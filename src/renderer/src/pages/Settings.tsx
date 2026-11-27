@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, Field, Modal, ProgressBar, Select, Spinner, TextInput, Toggle } from '../components/ui'
+import { MicrosoftSignInModal } from '../components/MicrosoftSignInModal'
 import { cn, formatBytes, simpleMarkdown } from '../lib/utils'
 import type { AppInfo, DeviceCodeInfo, JavaInfo } from '@shared/types'
 
@@ -170,11 +171,18 @@ export function SettingsPage(): React.JSX.Element {
       await refreshAccounts()
       toast('success', 'Signed in')
     } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Sign-in failed')
+      const message = error instanceof Error ? error.message : 'Sign-in failed'
+      toast(message.toLowerCase().includes('cancel') ? 'info' : 'error', message)
     } finally {
       setSigningIn(false)
       setDeviceCode(null)
     }
+  }
+
+  const cancelMicrosoft = async (): Promise<void> => {
+    await window.api.accounts.cancelSignIn().catch(() => undefined)
+    setSigningIn(false)
+    setDeviceCode(null)
   }
 
   const addOffline = async (): Promise<void> => {
@@ -440,8 +448,10 @@ export function SettingsPage(): React.JSX.Element {
                   <Shield size={13} /> Microsoft login is not set up
                 </p>
                 <p className="mt-1 text-[10.5px] leading-relaxed text-neutral-400">
-                  Add <span className="font-mono text-neutral-300">MS_CLIENT_ID</span> to your .env file and restart the
-                  launcher. Offline accounts keep working without it.
+                  This build has no embedded Azure client ID, so Microsoft sign-in is unavailable. Offline accounts keep
+                  working. Maintainers can set{' '}
+                  <span className="font-mono text-neutral-300">DEFAULT_MS_CLIENT_ID</span> in{' '}
+                  <span className="font-mono text-neutral-300">src/shared/msClientId.ts</span>.
                 </p>
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   <Button variant="secondary" size="sm" onClick={() => setMsSetupOpen(true)}>
@@ -482,8 +492,8 @@ export function SettingsPage(): React.JSX.Element {
             </Panel>
             <Panel title="How sign-in works">
               <p className="py-1 text-[10.5px] leading-relaxed text-neutral-500">
-                Sign-in uses Microsoft's device code flow. Your password never reaches the launcher; only the resulting
-                tokens are stored locally in accounts.json. Set MS_CLIENT_ID in the .env file to use your own Azure app.
+                Sign-in uses Microsoft's device code flow with a public client, so no client secret is shipped. Your
+                password never reaches the launcher; only the resulting tokens are stored locally in accounts.json.
               </p>
             </Panel>
           </>
@@ -730,25 +740,17 @@ export function SettingsPage(): React.JSX.Element {
         )}
       </div>
 
-      <Modal open={msSetupOpen} onClose={() => setMsSetupOpen(false)} title="Set up Microsoft login" size="sm">
+      <Modal open={msSetupOpen} onClose={() => setMsSetupOpen(false)} title="Microsoft login is not configured" size="sm">
         <div className="space-y-3 text-[11px] leading-relaxed text-neutral-400">
           <p>
-            Sign-in uses Microsoft's device code flow through a public Azure application that you own. The launcher never
-            ships or asks for a client secret.
+            This build has no public Azure application (client) ID, so Microsoft sign-in is unavailable. Offline accounts
+            keep working.
           </p>
-          <ol className="list-decimal space-y-1 pl-4">
-            <li>Open the Azure Portal and create an app under Entra ID → App registrations.</li>
-            <li>Choose “Accounts in any organizational directory and personal Microsoft accounts”.</li>
-            <li>Under Authentication, enable “Allow public client flows”.</li>
-            <li>Copy the Application (client) ID.</li>
-            <li>
-              Add <span className="font-mono text-neutral-200">MS_CLIENT_ID=&lt;client id&gt;</span> to your .env file and
-              restart the launcher.
-            </li>
-          </ol>
           <p className="text-neutral-500">
-            Development builds read <span className="font-mono text-neutral-300">.env</span> from the project root.
-            Packaged builds read <span className="font-mono text-neutral-300">%APPDATA%\UnknowLauncher\.env</span>.
+            Maintainers only: paste the ID into{' '}
+            <span className="font-mono text-neutral-300">src/shared/msClientId.ts</span> and rebuild. Development builds
+            may use <span className="font-mono text-neutral-300">MS_CLIENT_ID</span> in{' '}
+            <span className="font-mono text-neutral-300">.env</span> instead.
           </p>
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="ghost" size="sm" onClick={() => setMsSetupOpen(false)}>
@@ -759,7 +761,7 @@ export function SettingsPage(): React.JSX.Element {
               size="sm"
               onClick={() =>
                 void window.api.app.openExternal(
-                  'https://github.com/friendlyssmp-blip/Unknow-Launcher#microsoft-login-setup-ms_client_id'
+                  'https://github.com/friendlyssmp-blip/Unknow-Launcher#microsoft-login'
                 )
               }
             >
@@ -781,20 +783,14 @@ export function SettingsPage(): React.JSX.Element {
         </div>
       </Modal>
 
-      <Modal open={signingIn} onClose={() => !deviceCode && setSigningIn(false)} title="Sign in with Microsoft" size="sm">
-        {deviceCode ? (
-          <div className="space-y-3 text-center">
-            <p className="text-xs text-neutral-400">Enter this code at microsoft.com/link</p>
-            <p className="font-mono text-2xl font-bold tracking-widest text-white">{deviceCode.userCode}</p>
-            <Button variant="secondary" className="w-full" onClick={() => void window.api.app.openExternal(deviceCode.verificationUri)}>
-              Open sign-in page
-            </Button>
-            <p className="flex items-center justify-center gap-2 text-[11px] text-neutral-500"><Spinner size={12} /> Waiting...</p>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center py-6"><Spinner size={20} className="text-accent" /><p className="mt-2 text-[11px] text-neutral-500">Requesting code...</p></div>
-        )}
-      </Modal>
+      <MicrosoftSignInModal
+        open={signingIn}
+        deviceCode={deviceCode}
+        onCancel={() => void cancelMicrosoft()}
+        onCopyCode={() =>
+          void navigator.clipboard.writeText(deviceCode?.userCode ?? '').then(() => toast('success', 'Code copied'))
+        }
+      />
 
       <Modal open={resetOpen} onClose={() => setResetOpen(false)} title="Reset launcher" size="sm">
         <div className="space-y-3">

@@ -4,6 +4,7 @@ import { offlineUuid } from './minecraft'
 import { fetchJson } from './net'
 import { mainLog } from './logger'
 import type { Account, DeviceCodeInfo, SkinProfile } from '../shared/types'
+import { DEFAULT_MS_CLIENT_ID } from '../shared/msClientId'
 
 const DEVICE_CODE_URL = 'https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode'
 const TOKEN_URL = 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token'
@@ -13,13 +14,14 @@ const MC_LOGIN_URL = 'https://api.minecraftservices.com/authentication/login_wit
 const MC_PROFILE_URL = 'https://api.minecraftservices.com/minecraft/profile'
 const SCOPE = 'XboxLive.signin offline_access'
 
+/** Env override first (dev), then the public client ID embedded at build time. */
+function resolveClientId(): string {
+  return process.env.MS_CLIENT_ID?.trim() || DEFAULT_MS_CLIENT_ID.trim()
+}
+
 function clientId(): string {
-  const id = process.env.MS_CLIENT_ID?.trim()
-  if (!id) {
-    throw new Error(
-      'Microsoft login is not configured. Add MS_CLIENT_ID to your .env file (see README) and restart the launcher.'
-    )
-  }
+  const id = resolveClientId()
+  if (!id) throw new Error('Microsoft sign-in is not configured in this build.')
   return id
 }
 
@@ -43,7 +45,7 @@ interface McProfile {
 }
 
 export function hasMicrosoftConfig(): boolean {
-  return Boolean(process.env.MS_CLIENT_ID?.trim())
+  return Boolean(resolveClientId())
 }
 
 let signInCancelled = false
@@ -161,6 +163,7 @@ export async function signInMicrosoft(onDeviceCode: (info: DeviceCodeInfo) => vo
     device_code: string
     user_code: string
     verification_uri: string
+    verification_uri_complete?: string
     expires_in: number
     interval: number
     message: string
@@ -173,6 +176,9 @@ export async function signInMicrosoft(onDeviceCode: (info: DeviceCodeInfo) => vo
   onDeviceCode({
     userCode: codeResponse.user_code,
     verificationUri: codeResponse.verification_uri,
+    verificationUriComplete:
+      codeResponse.verification_uri_complete ??
+      `${codeResponse.verification_uri}?otc=${encodeURIComponent(codeResponse.user_code)}`,
     expiresIn: codeResponse.expires_in,
     message: codeResponse.message
   })

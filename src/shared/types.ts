@@ -27,6 +27,8 @@ export interface Account {
 export interface DeviceCodeInfo {
   userCode: string
   verificationUri: string
+  /** Prefilled login link when Microsoft provides one. */
+  verificationUriComplete?: string
   expiresIn: number
   message: string
 }

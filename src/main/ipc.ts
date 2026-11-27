@@ -230,7 +230,12 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('accounts:list', () => accountsStore.get().accounts)
   ipcMain.handle('accounts:active', () => getActiveAccount())
   ipcMain.handle('accounts:signin-microsoft', async () => {
-    return signInMicrosoft((info) => send('accounts:device-code', info))
+    return signInMicrosoft((info) => {
+      send('accounts:device-code', info)
+      // Open the login page once, with the code prefilled, like Prism Launcher.
+      const url = info.verificationUriComplete ?? info.verificationUri
+      void shell.openExternal(url).catch(() => undefined)
+    })
   })
   ipcMain.handle('accounts:has-microsoft-config', () => hasMicrosoftConfig())
   ipcMain.handle('accounts:cancel-signin', () => cancelMicrosoftSignIn())

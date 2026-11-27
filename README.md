@@ -144,16 +144,28 @@ npm install
 cp .env.example .env
 ```
 
-Fill in `.env`:
+Fill in `.env` only for optional integrations:
 
 ```env
-MS_CLIENT_ID=your-azure-application-client-id
+MS_CLIENT_ID=        # development override; release builds embed their own public client ID
 DISCORD_CLIENT_ID=
 ```
 
-### Microsoft login setup (MS_CLIENT_ID)
+### Microsoft login
 
-Microsoft authentication uses the OAuth 2.0 **device code** flow. You need your own public Azure application:
+Microsoft authentication uses the OAuth 2.0 **device code** flow with a public client, so no client secret
+exists. Players never create Azure apps or paste client IDs: release builds ship Unknow Launcher's own public
+client ID in [`src/shared/msClientId.ts`](src/shared/msClientId.ts).
+
+```ts
+// src/shared/msClientId.ts
+export const DEFAULT_MS_CLIENT_ID = '' // maintainer pastes the Unknow Application (client) ID here
+```
+
+The launcher resolves the ID in this order: `MS_CLIENT_ID` from `.env` (when non-empty) →
+`DEFAULT_MS_CLIENT_ID` → “not configured”.
+
+Maintainer setup (once per build):
 
 1. Open the [Azure Portal](https://portal.azure.com) and go to **Microsoft Entra ID → App registrations**.
 2. Click **New registration**.
@@ -161,17 +173,15 @@ Microsoft authentication uses the OAuth 2.0 **device code** flow. You need your 
 4. Leave **Redirect URI** empty (device code flow does not use one).
 5. After creation, copy the **Application (client) ID**.
 6. Open **Authentication → Advanced settings** and set **Allow public client flows** to **Yes**. Save.
-7. Paste the client ID into `.env` as `MS_CLIENT_ID=...`.
-8. Restart the launcher and use **Add Microsoft account** in the account menu.
+7. Paste the ID into `DEFAULT_MS_CLIENT_ID` and rebuild.
 
-Where the launcher looks for `.env`:
+For local development you can set `MS_CLIENT_ID` in `.env` instead of editing the constant. Development builds
+read `.env` from the project root, installed builds from `%APPDATA%\UnknowLauncher\.env`, and portable builds
+from the folder next to the executable.
 
-- Development: `.env` in the project root.
-- Installed builds: `%APPDATA%\UnknowLauncher\.env`.
-- Portable builds: `.env` next to the executable.
-
-If `MS_CLIENT_ID` is missing the launcher keeps working: offline accounts are unaffected and the Accounts
-settings page shows a setup notice with an **Open README** action.
+With an ID present, **Add Microsoft account** opens the device-code dialog, opens the Microsoft login page with
+the code prefilled, and waits for the Xbox Live → XSTS → Minecraft → ownership chain. Without an ID the launcher
+still works: offline accounts are unaffected and the Accounts settings page shows a short maintainer notice.
 
 The launcher never sees your password. Tokens are stored in `accounts.json` on your machine.
 
@@ -179,7 +189,7 @@ The launcher never sees your password. Tokens are stored in `accounts.json` on y
 
 | Variable            | Required | Purpose                                                                 |
 | ------------------- | -------- | ----------------------------------------------------------------------- |
-| `MS_CLIENT_ID`      | For Microsoft login | Azure application client ID used for device-code auth.       |
+| `MS_CLIENT_ID`      | No       | Development override for the embedded public client ID.                 |
 | `DISCORD_CLIENT_ID` | No       | Discord application ID used for Rich Presence.                          |
 
 `.env` is git-ignored. Never commit secrets.
@@ -268,7 +278,7 @@ publish:
 
 | Problem | Fix |
 | --- | --- |
-| Microsoft sign-in says it is not configured | Add `MS_CLIENT_ID` to `.env` (project root in dev, `%APPDATA%\UnknowLauncher\.env` when installed) and restart. Enable public client flows in Azure. |
+| Microsoft sign-in says it is not configured | That build has no embedded client ID. Maintainers: set `DEFAULT_MS_CLIENT_ID` in `src/shared/msClientId.ts` (or `MS_CLIENT_ID` in `.env` for development) and rebuild; the Azure app must allow public client flows. |
 | Game exits immediately | Open the instance **Logs** tab, then run **Repair files**. The crash banner lists common fixes. |
 | Wrong Java version | Settings → Java → **Detect Java**, or let the launcher download Temurin automatically. |
 | CurseForge search fails | The community proxy may be asleep or rate-limited. Try again shortly; Modrinth still works. |
