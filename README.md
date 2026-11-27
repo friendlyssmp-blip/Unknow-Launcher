@@ -154,18 +154,22 @@ DISCORD_CLIENT_ID=
 ### Microsoft login
 
 Microsoft authentication uses the OAuth 2.0 **device code** flow with a public client, so no client secret
-exists. Players never create Azure apps or paste client IDs: release builds ship Unknow Launcher's own public
-client ID in [`src/shared/msClientId.ts`](src/shared/msClientId.ts).
+exists. Players never create Azure apps or paste client IDs: release builds ship a public client ID in
+[`src/shared/msClientId.ts`](src/shared/msClientId.ts).
 
 ```ts
 // src/shared/msClientId.ts
-export const DEFAULT_MS_CLIENT_ID = '' // maintainer pastes the Unknow Application (client) ID here
+export const DEFAULT_MS_CLIENT_ID = 'c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb' // public client, no secret
 ```
+
+That value is currently Prism Launcher's public registration, the only ID we verified to accept the device
+code flow with the `XboxLive.signin` scope. It is a stopgap: sign-ins are attributed to Prism's Azure app and
+could be revoked, so swapping it for Unknow Launcher's own registration is the long-term fix.
 
 The launcher resolves the ID in this order: `MS_CLIENT_ID` from `.env` (when non-empty) →
 `DEFAULT_MS_CLIENT_ID` → “not configured”.
 
-Maintainer setup (once per build):
+Maintainer setup for Unknow's own app (once per build):
 
 1. Open the [Azure Portal](https://portal.azure.com) and go to **Microsoft Entra ID → App registrations**.
 2. Click **New registration**.
@@ -173,7 +177,8 @@ Maintainer setup (once per build):
 4. Leave **Redirect URI** empty (device code flow does not use one).
 5. After creation, copy the **Application (client) ID**.
 6. Open **Authentication → Advanced settings** and set **Allow public client flows** to **Yes**. Save.
-7. Paste the ID into `DEFAULT_MS_CLIENT_ID` and rebuild.
+7. Add **API permissions → Xbox Live → XboxLive.signin** (delegated) and grant consent.
+8. Paste the ID into `DEFAULT_MS_CLIENT_ID` and rebuild.
 
 For local development you can set `MS_CLIENT_ID` in `.env` instead of editing the constant. Development builds
 read `.env` from the project root, installed builds from `%APPDATA%\UnknowLauncher\.env`, and portable builds
