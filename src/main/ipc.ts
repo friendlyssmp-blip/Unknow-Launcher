@@ -74,6 +74,7 @@ import { downloads } from './net'
 import { checkForUpdates, downloadUpdate, getUpdateState, installUpdate } from './updater'
 import { discordRpc } from './rpc'
 import { mainLog } from './logger'
+import { DEFAULT_SETTINGS } from '../shared/defaults'
 import type { AppSettings, ContentType, InstanceCreateInput, InstancePatch, SearchQuery, SkinLibraryEntry } from '../shared/types'
 
 let win: BrowserWindow | null = null
@@ -203,7 +204,8 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     app.exit(0)
   })
 
-  ipcMain.handle('settings:get', () => settingsStore.get())
+  // Merge defaults so settings saved by older builds still expose new fields.
+  ipcMain.handle('settings:get', () => ({ ...DEFAULT_SETTINGS, ...settingsStore.get() }))
   ipcMain.handle('settings:update', (_event, patch: Partial<AppSettings>) => {
     const merged = { ...settingsStore.get(), ...patch }
     settingsStore.set(merged)
