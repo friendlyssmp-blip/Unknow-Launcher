@@ -14,7 +14,6 @@ import { fetchJson, fetchWithRetry } from './net'
 import { mainLog } from './logger'
 
 const CF_PROXY = 'https://reimagined-cf-proxy.onrender.com'
-const CF_DIRECT = 'https://api.curseforge.com'
 const MODRINTH = 'https://api.modrinth.com/v2'
 const USER_AGENT = 'UnknowLauncher/0.1.0 (github.com/friendlyssmp-blip/Unknow-Launcher)'
 
@@ -167,41 +166,26 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   })
 }
 
-function cfHeaders(): Record<string, string> {
-  // The proxy holds its own key; no credentials are forwarded from the client.
-  return { Accept: 'application/json' }
-}
-
 async function cfRequest<T>(pathname: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== '') query.set(key, String(value))
   }
-  const apiKey = process.env.CF_API_KEY?.trim()
-  const candidates: { url: string; headers: Record<string, string> }[] = []
-  if (apiKey) {
-    // With a key, go straight to CurseForge. The key must never be sent to the community proxy.
-    candidates.push({
-      url: `${CF_DIRECT}${pathname}?${query.toString()}`,
-      headers: { Accept: 'application/json', 'x-api-key': apiKey }
-    })
+  // CurseForge is reached only through the community proxy. The launcher never
+  // stores or forwards an API key; the proxy keeps its own credentials.
+  const url = `${CF_PROXY}${pathname}?${query.toString()}`
+  try {
+    const response = await fetchWithRetry(url, { headers: { Accept: 'application/json' } }, 1, 8000)
+    if (!response.ok) throw new Error(`CurseForge request failed (${response.status})`)
+    return (await response.json()) as T
+  } catch (error) {
+    mainLog.warn('CurseForge request failed', error)
+    throw error instanceof Error ? error : new Error('CurseForge is unavailable right now.')
   }
-  candidates.push({
-    url: `${CF_PROXY}${pathname}?${query.toString()}`,
-    headers: cfHeaders()
-  })
-  let lastError: unknown
-  for (const candidate of candidates) {
-    try {
-      const response = await fetchWithRetry(candidate.url, { headers: candidate.headers }, 1, 8000)
-      if (!response.ok) throw new Error(`CurseForge request failed (${response.status})`)
-      return (await response.json()) as T
-    } catch (error) {
-      lastError = error
-    }
-  }
-  mainLog.warn('CurseForge request failed', lastError)
-  throw lastError instanceof Error ? lastError : new Error('CurseForge is unavailable right now.')
+}
+
+function newestFirst(files: CfFile[]): CfFile[] {
+  return [...files].sort((a, b) => new Date(b.fileDate).getTime() - new Date(a.fileDate).getTime())
 }
 
 function cfFileUrl(file: CfFile): string {
@@ -340,7 +324,7 @@ async function cfProject(id: string): Promise<ProjectDetail> {
     body: project.description ?? project.summary,
     gallery: (project.screenshots ?? []).map((shot) => shot.url),
     links,
-    files: files.map(cfContentFile),
+    files: newestFirst(files).map(cfContentFile),
     license: undefined
   }
 }
@@ -351,7 +335,7 @@ async function cfFiles(id: string, mcVersion?: string, loader?: Loader): Promise
     modLoaderType: loader && loader !== 'vanilla' ? CF_LOADER[loader] : undefined,
     pageSize: 50
   })
-  return (response.data ?? []).map(cfContentFile)
+  return newestFirst(response.data ?? []).map(cfContentFile)
 }
 
 async function cfFile(projectId: string, fileId: string): Promise<ContentFile> {
@@ -541,12 +525,14 @@ export async function findCompatibleFile(
   loader: Loader
 ): Promise<ContentFile | null> {
   const files = await getContentFiles(provider, projectId, mcVersion, loader)
-  const compatible = files.filter((file) => {
+  const newest = [...files].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+  const compatible = newest.filter((file) => {
     if (file.gameVersions.length && !file.gameVersions.includes(mcVersion)) return false
     if (loader !== 'vanilla' && file.loaders.length && !file.loaders.includes(loader)) return false
     return true
   })
-  return compatible[0] ?? files[0] ?? null
+  // Prefer the latest compatible file, not whatever the provider returned first.
+  return compatible[0] ?? newest[0] ?? null
 }
 
 export async function featuredContent(type: ContentType, limit = 12): Promise<SearchResults> {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArchiveRestore,
   ArrowLeft,
@@ -41,14 +42,14 @@ const CONTENT_TABS: { type: ContentType | 'worlds'; label: string }[] = [
 ]
 
 export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.Element {
-  const { instances, refreshInstances, navigate, toast, progress } = useApp()
+  const { instances, refreshInstances, navigate, toast, progress, route } = useApp()
   const [instance, setInstance] = useState<Instance | null>(instances.find((entry) => entry.id === instanceId) ?? null)
   const [tab, setTab] = useState<'content' | 'logs' | 'screenshots'>('content')
   const [contentTab, setContentTab] = useState<ContentType | 'worlds'>('mod')
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [browseOpen, setBrowseOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportFormat, setExportFormat] = useState<'mrpack' | 'curseforge'>('mrpack')
@@ -64,8 +65,45 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const [refreshKey, setRefreshKey] = useState(0)
   const [playing, setPlaying] = useState(false)
   const logRef = useRef<HTMLDivElement>(null)
+  const menuBtnRef = useRef<HTMLButtonElement>(null)
 
   const running = instance ? ['running', 'launching', 'downloading', 'preparing'].includes(instance.status) : false
+
+  useEffect(() => {
+    if (route.page !== 'instance' || route.instanceId !== instanceId) return
+    if (route.action === 'browse') setBrowseOpen(true)
+    if (route.action === 'settings') setSettingsOpen(true)
+  }, [route.action, route.instanceId, route.page, instanceId])
+
+  useEffect(() => {
+    if (!menuPos) return
+    const close = (): void => setMenuPos(null)
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') close()
+    }
+    window.addEventListener('resize', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [menuPos])
+
+  const openMenu = (): void => {
+    if (menuPos) {
+      setMenuPos(null)
+      return
+    }
+    const rect = menuBtnRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const width = 240
+    const height = 340
+    const top = window.innerHeight - rect.bottom > height + 16 ? rect.bottom + 8 : Math.max(8, rect.top - height - 8)
+    const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width))
+    setMenuPos({ top, left })
+  }
 
   useEffect(() => {
     window.api.instances
@@ -149,7 +187,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
 
   const repair = async (): Promise<void> => {
     setRepairing(true)
-    setMenuOpen(false)
+    setMenuPos(null)
     try {
       await window.api.instances.repair(instanceId)
       toast('success', 'Instance repaired and backup created')
@@ -162,7 +200,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   }
 
   const duplicate = async (): Promise<void> => {
-    setMenuOpen(false)
+    setMenuPos(null)
     try {
       const copy = await window.api.instances.duplicate(instanceId)
       await refreshInstances()
@@ -182,7 +220,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   }
 
   const backupNow = async (): Promise<void> => {
-    setMenuOpen(false)
+    setMenuPos(null)
     try {
       const path = await window.api.instances.backup(instanceId)
       toast('success', `Backup created: ${path.split(/[\\/]/).pop()}`)
@@ -192,7 +230,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   }
 
   const openBackups = async (): Promise<void> => {
-    setMenuOpen(false)
+    setMenuPos(null)
     setBackups(await window.api.instances.backups(instanceId))
     setBackupsOpen(true)
   }
@@ -285,46 +323,59 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               <IconButton onClick={() => setSettingsOpen(true)} title="Instance settings">
                 <Settings2 size={16} />
               </IconButton>
-              <div className="flex items-stretch">
-                <Button
-                  variant={running ? 'danger' : 'primary'}
-                  className="h-11 rounded-r-none px-5 text-[13px] font-semibold"
+              <div className="flex items-stretch overflow-hidden rounded-lg">
+                <button
+                  className={cn(
+                    'flex h-11 items-center gap-2 rounded-l-lg px-5 text-[13px] font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                    running ? 'bg-red-500 hover:bg-red-500/90' : 'bg-accent hover:bg-accent/90'
+                  )}
                   onClick={() => void (running ? kill() : play())}
                   disabled={playing || instance.status === 'preparing' || instance.status === 'launching'}
                 >
                   {running ? <Square size={14} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
                   {running ? 'Kill game' : instance.status === 'preparing' || instance.status === 'launching' ? 'Starting...' : 'Play'}
-                </Button>
-                <div className="relative">
-                  <button
-                    onClick={() => setMenuOpen((value) => !value)}
-                    className="flex h-11 items-center justify-center rounded-r-lg border-l border-black/20 bg-accent px-2 text-white hover:brightness-110"
-                    aria-label="Instance actions"
-                  >
-                    <ChevronDown size={15} />
-                  </button>
-                  {menuOpen && (
-                    <>
-                      <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                      <div className="absolute right-0 top-12 z-50 w-60 rounded-xl border border-white/10 bg-ink-800 p-1 shadow-2xl animate-slide-up">
-                        <MenuItem icon={<Play size={13} />} label="Play" onClick={() => { setMenuOpen(false); void play() }} />
-                        <MenuItem icon={<Settings2 size={13} />} label="Launch options" onClick={() => { setMenuOpen(false); setSettingsOpen(true) }} />
-                        <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { setMenuOpen(false); void window.api.instances.openFolder(instanceId) }} />
-                        <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
-                        <MenuItem icon={<Download size={13} />} label="Export modpack" onClick={() => { setMenuOpen(false); setExportOpen(true) }} />
-                        <div className="my-1 border-t border-white/5" />
-                        <MenuItem icon={<RefreshCw size={13} />} label={repairing ? 'Repairing...' : 'Repair files'} onClick={() => void repair()} />
-                        <MenuItem icon={<ArchiveRestore size={13} />} label="Backup now" onClick={() => void backupNow()} />
-                        <MenuItem icon={<RotateCcw size={13} />} label="Backups" onClick={() => void openBackups()} />
-                        <div className="my-1 border-t border-white/5" />
-                        <MenuItem icon={<Trash2 size={13} />} label="Delete instance" danger onClick={() => { setMenuOpen(false); setDeleteOpen(true) }} />
-                      </div>
-                    </>
+                </button>
+                <button
+                  ref={menuBtnRef}
+                  onClick={openMenu}
+                  className={cn(
+                    'flex h-11 w-9 items-center justify-center rounded-r-lg text-white transition-colors',
+                    running ? 'bg-red-500 hover:bg-red-500/90' : 'bg-accent hover:bg-accent/90'
                   )}
-                </div>
+                  aria-label="Instance actions"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(menuPos)}
+                >
+                  <ChevronDown size={15} className={cn('transition-transform', menuPos && 'rotate-180')} />
+                </button>
               </div>
             </div>
           </div>
+
+          {menuPos &&
+            createPortal(
+              <>
+                <div className="fixed inset-0 z-[60]" onMouseDown={() => setMenuPos(null)} onContextMenu={(event) => { event.preventDefault(); setMenuPos(null) }} />
+                <div
+                  className="fixed z-[61] w-60 rounded-xl border border-white/10 bg-ink-800 p-1 shadow-2xl animate-slide-up"
+                  style={{ top: menuPos.top, left: menuPos.left }}
+                  role="menu"
+                >
+                  <MenuItem icon={<Play size={13} />} label="Play" onClick={() => { setMenuPos(null); void play() }} />
+                  <MenuItem icon={<Settings2 size={13} />} label="Launch options" onClick={() => { setMenuPos(null); setSettingsOpen(true) }} />
+                  <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { setMenuPos(null); void window.api.instances.openFolder(instanceId) }} />
+                  <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
+                  <MenuItem icon={<Download size={13} />} label="Export modpack" onClick={() => { setMenuPos(null); setExportOpen(true) }} />
+                  <div className="my-1 border-t border-white/5" />
+                  <MenuItem icon={<RefreshCw size={13} />} label={repairing ? 'Repairing...' : 'Repair files'} onClick={() => void repair()} />
+                  <MenuItem icon={<ArchiveRestore size={13} />} label="Backup now" onClick={() => void backupNow()} />
+                  <MenuItem icon={<RotateCcw size={13} />} label="Backups" onClick={() => void openBackups()} />
+                  <div className="my-1 border-t border-white/5" />
+                  <MenuItem icon={<Trash2 size={13} />} label="Delete instance" danger onClick={() => { setMenuPos(null); setDeleteOpen(true) }} />
+                </div>
+              </>,
+              document.body
+            )}
 
           {progress && progress.instanceId === instanceId && (
             <div className="mt-3 flex items-center gap-3 rounded-lg border border-accent/15 bg-accent/[0.04] px-3 py-2">

@@ -148,8 +148,6 @@ Fill in `.env`:
 
 ```env
 MS_CLIENT_ID=your-azure-application-client-id
-# optional
-CF_API_KEY=
 DISCORD_CLIENT_ID=
 ```
 
@@ -173,7 +171,6 @@ The launcher never sees your password. Tokens are stored in `accounts.json` on y
 | Variable            | Required | Purpose                                                                 |
 | ------------------- | -------- | ----------------------------------------------------------------------- |
 | `MS_CLIENT_ID`      | For Microsoft login | Azure application client ID used for device-code auth.       |
-| `CF_API_KEY`        | No       | Optional CurseForge API key (sent as `x-api-key`, direct fallback).     |
 | `DISCORD_CLIENT_ID` | No       | Discord application ID used for Rich Presence.                          |
 
 `.env` is git-ignored. Never commit secrets.
@@ -196,12 +193,12 @@ The renderer runs in a sandboxed browser context; all privileged operations go t
 
 ### CurseForge proxy
 
-CurseForge requests use the community proxy `https://reimagined-cf-proxy.onrender.com` by default.
-When `CF_API_KEY` is present, the launcher calls `https://api.curseforge.com` directly first and never sends your key
-to the proxy. Modrinth uses the official `https://api.modrinth.com/v2` API and sends a descriptive User-Agent.
+CurseForge requests go only through the community proxy `https://reimagined-cf-proxy.onrender.com`.
+The launcher never contains, reads, logs or sends a CurseForge API key. Modrinth uses the official
+`https://api.modrinth.com/v2` API and sends a descriptive User-Agent; neither provider needs a key from you.
 
 > The public proxy is a free Render service and can be asleep or rate-limited. Search automatically falls back to
-> Modrinth in the **Both** tab after a short timeout; add `CF_API_KEY` for reliable CurseForge access.
+> Modrinth in the **Both** tab after a short timeout, so content browsing keeps working.
 
 ---
 
@@ -265,7 +262,7 @@ publish:
 | Microsoft sign-in says it is not configured | Add `MS_CLIENT_ID` to `.env` and restart. Enable public client flows in Azure. |
 | Game exits immediately | Open the instance **Logs** tab, then run **Repair files**. The crash banner lists common fixes. |
 | Wrong Java version | Settings → Java → **Detect Java**, or let the launcher download Temurin automatically. |
-| CurseForge search fails | The community proxy may be rate-limited. Add `CF_API_KEY` or try again later. Modrinth still works. |
+| CurseForge search fails | The community proxy may be asleep or rate-limited. Try again shortly; Modrinth still works. |
 | Mods do not load | Check the loader matches the mod, and the mod version matches the instance Minecraft version. |
 | Installer update fails | Publish `latest.yml` together with the `.exe` (the release script does this automatically). |
 | Blank window after an update | Settings → Advanced → **Reset and restart**, then reinstall from the latest release. |

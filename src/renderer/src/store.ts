@@ -17,6 +17,7 @@ export interface Route {
   instanceId?: string
   query?: string
   section?: string
+  action?: 'browse' | 'settings'
 }
 
 export interface Toast {

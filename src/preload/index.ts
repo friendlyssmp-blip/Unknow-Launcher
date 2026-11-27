@@ -78,6 +78,7 @@ const api: AppApi = {
     updateContent: (id, keys) => ipcRenderer.invoke('instances:update-content', id, keys),
     logs: (id) => ipcRenderer.invoke('instances:logs', id),
     clearLogs: (id) => ipcRenderer.invoke('instances:clear-logs', id),
+    exportLogs: (id) => ipcRenderer.invoke('instances:export-logs', id),
     screenshots: (id) => ipcRenderer.invoke('instances:screenshots', id),
     deleteScreenshot: (id, path) => ipcRenderer.invoke('instances:delete-screenshot', id, path),
     worlds: (id) => ipcRenderer.invoke('instances:worlds', id),

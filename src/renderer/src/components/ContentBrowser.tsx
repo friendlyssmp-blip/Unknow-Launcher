@@ -15,7 +15,7 @@ import { useApp } from '../store'
 import { Badge, Button, Select, Skeleton, Spinner, TextInput } from './ui'
 import { ProjectDetailModal } from './ProjectDetailModal'
 import { cn, formatDate, formatNumber } from '../lib/utils'
-import type { ContentType, Instance, Provider, ProviderFilter, SearchHit } from '@shared/types'
+import type { ContentType, Instance, InstalledContent, Provider, ProviderFilter, SearchHit } from '@shared/types'
 
 const TYPES: { value: ContentType; label: string }[] = [
   { value: 'mod', label: 'Mods' },
@@ -65,7 +65,7 @@ export function ContentBrowser({
   const [error, setError] = useState<string | null>(null)
   const [view, setView] = useState<'list' | 'grid'>('list')
   const [installing, setInstalling] = useState<string | null>(null)
-  const [installedKeys, setInstalledKeys] = useState<Set<string>>(new Set())
+  const [installed, setInstalled] = useState<InstalledContent[]>([])
   const [detail, setDetail] = useState<{ provider: Provider; id: string } | null>(null)
   const [targetId, setTargetId] = useState<string | undefined>(instance?.id ?? instances[0]?.id)
   const requestId = useRef(0)
@@ -82,9 +82,18 @@ export function ContentBrowser({
     if (!target) return
     window.api.instances
       .content(target.id, type)
-      .then((items) => setInstalledKeys(new Set(items.map((item) => `${item.provider}:${item.projectId}`))))
+      .then(setInstalled)
       .catch(() => undefined)
   }, [target?.id, type, instance, onInstalled])
+
+  const normalizeName = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const installedFor = (hit: SearchHit): InstalledContent | undefined =>
+    installed.find(
+      (item) =>
+        item.type === hit.type &&
+        ((item.slug && hit.slug && item.slug.toLowerCase() === hit.slug.toLowerCase()) ||
+          normalizeName(item.name) === normalizeName(hit.name))
+    )
 
   useEffect(() => {
     if (provider === 'both') {
@@ -167,7 +176,8 @@ export function ContentBrowser({
     setInstalling(hit.id)
     try {
       await window.api.content.install(target.id, hit.provider, hit.type === 'world' ? 'world' : hit.type, hit.id, fileId)
-      setInstalledKeys((current) => new Set([...current, `${hit.provider}:${hit.id}`]))
+      const items = await window.api.instances.content(target.id, type)
+      setInstalled(items)
       toast('success', `${hit.name} installed into ${target.name}`)
       onInstalled?.()
     } catch (reason) {
@@ -319,7 +329,8 @@ export function ContentBrowser({
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
             {results.map((hit) => {
               const key = `${hit.provider}:${hit.id}`
-              const installed = installedKeys.has(key)
+              const entry = installedFor(hit)
+              const isInstalled = Boolean(entry) && hit.type !== 'modpack'
               return (
                 <div
                   key={key}
@@ -341,14 +352,20 @@ export function ContentBrowser({
                   <p className="mt-2 line-clamp-2 min-h-[30px] text-[10.5px] leading-relaxed text-neutral-500">{hit.summary}</p>
                   <div className="mt-2 flex-1" />
                   <Button
-                    variant={installed ? 'success' : 'primary'}
+                    variant={isInstalled ? 'success' : 'primary'}
                     size="sm"
                     className="w-full"
                     onClick={() => void install(hit)}
-                    disabled={Boolean(installing) || (installed && hit.type !== 'modpack')}
+                    disabled={Boolean(installing) || isInstalled}
                   >
-                    {installing === hit.id ? <Spinner size={12} /> : installed && hit.type !== 'modpack' ? <Check size={12} /> : <Download size={12} />}
-                    {installing === hit.id ? 'Installing...' : installed && hit.type !== 'modpack' ? 'Installed' : hit.type === 'modpack' ? 'Create instance' : 'Install'}
+                    {installing === hit.id ? <Spinner size={12} /> : isInstalled ? <Check size={12} /> : <Download size={12} />}
+                    {installing === hit.id
+                      ? 'Installing...'
+                      : isInstalled
+                        ? `Installed (${entry?.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'})`
+                        : hit.type === 'modpack'
+                          ? 'Create instance'
+                          : 'Install'}
                   </Button>
                 </div>
               )
@@ -358,7 +375,8 @@ export function ContentBrowser({
           <div className="space-y-1.5">
             {results.map((hit) => {
               const key = `${hit.provider}:${hit.id}`
-              const installed = installedKeys.has(key)
+              const entry = installedFor(hit)
+              const isInstalled = Boolean(entry) && hit.type !== 'modpack'
               return (
                 <div
                   key={key}
@@ -392,14 +410,20 @@ export function ContentBrowser({
                     <p className="text-[9.5px] text-neutral-600">updated</p>
                   </div>
                   <Button
-                    variant={installed ? 'success' : 'primary'}
+                    variant={isInstalled ? 'success' : 'primary'}
                     size="sm"
-                    className="w-[104px] shrink-0"
+                    className="w-[150px] shrink-0 px-2 text-[10.5px]"
                     onClick={() => void install(hit)}
-                    disabled={Boolean(installing) || (installed && hit.type !== 'modpack')}
+                    disabled={Boolean(installing) || isInstalled}
                   >
-                    {installing === hit.id ? <Spinner size={12} /> : installed && hit.type !== 'modpack' ? <Check size={12} /> : <Download size={12} />}
-                    {installing === hit.id ? 'Installing' : installed && hit.type !== 'modpack' ? 'Installed' : hit.type === 'modpack' ? 'Get' : 'Install'}
+                    {installing === hit.id ? <Spinner size={12} /> : isInstalled ? <Check size={12} /> : <Download size={12} />}
+                    {installing === hit.id
+                      ? 'Installing'
+                      : isInstalled
+                        ? `Installed (${entry?.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'})`
+                        : hit.type === 'modpack'
+                          ? 'Get'
+                          : 'Install'}
                   </Button>
                 </div>
               )
@@ -424,8 +448,7 @@ export function ContentBrowser({
         instanceId={target?.id}
         onClose={() => setDetail(null)}
         onInstalled={() => {
-          const key = detail ? `${detail.provider}:${detail.id}` : ''
-          if (key) setInstalledKeys((current) => new Set([...current, key]))
+          if (target) void window.api.instances.content(target.id, type).then(setInstalled).catch(() => undefined)
           onInstalled?.()
         }}
       />

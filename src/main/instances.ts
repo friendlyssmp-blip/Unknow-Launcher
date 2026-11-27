@@ -147,17 +147,43 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
   }
   persist(instance)
 
+  let loaderReady = input.loader === 'vanilla'
   if (input.loader !== 'vanilla') {
     try {
       progressSink({ stage: 'loader', current: 0, total: 1, detail: `Installing ${input.loader}...`, instanceId: id })
       await installLoader(input.mcVersion, input.loader, loaderVersion, (progress) =>
         progressSink({ ...progress, instanceId: id })
       )
+      loaderReady = true
     } catch (error) {
       mainLog.warn(`Loader install failed for ${instance.name}`, error)
     }
   }
+
+  // Fabric gets a small, curated starter set once its loader is ready.
+  if (input.loader === 'fabric' && loaderReady) await installRecommendedFabricMods(instance)
   return instance
+}
+
+const FABRIC_RECOMMENDED = ['fabric-api', 'modmenu', 'sodium']
+
+async function installRecommendedFabricMods(instance: Instance): Promise<void> {
+  for (const slug of FABRIC_RECOMMENDED) {
+    try {
+      const project = await getProject('modrinth', slug)
+      await installContent(instance.id, 'modrinth', 'mod', project.id)
+    } catch (error) {
+      // One missing recommendation must never block instance creation.
+      mainLog.warn(`Recommended Fabric mod ${slug} could not be installed`, error)
+      progressSink({
+        stage: 'content',
+        current: 1,
+        total: 1,
+        detail: `Skipped ${slug}: ${error instanceof Error ? error.message : 'install failed'}`,
+        instanceId: instance.id
+      })
+    }
+  }
 }
 
 export async function updateInstance(id: string, patch: InstancePatch): Promise<Instance> {
@@ -405,11 +431,13 @@ async function resolveDependencies(
       let name = depFile.name
       let author = 'Dependency'
       let iconUrl: string | undefined
+      let slug: string | undefined
       try {
         const project = await getProject(provider, dependency.projectId)
         name = project.name
         author = project.author
         iconUrl = project.iconUrl
+        slug = project.slug
       } catch {
         // keep the file name
       }
@@ -417,6 +445,7 @@ async function resolveDependencies(
         key,
         provider,
         projectId: dependency.projectId,
+        slug,
         name,
         fileName: sanitizeFileName(depFile.fileName),
         relPath: '',
@@ -508,6 +537,7 @@ export async function installContent(
     key,
     provider,
     projectId,
+    slug: project.slug,
     name: project.name,
     fileName: sanitizeFileName(file.fileName),
     relPath: '',
@@ -1069,6 +1099,20 @@ export function readLogs(id: string): LogLine[] {
 
 export function clearLogs(id: string): void {
   fs.writeFileSync(path.join(instanceDir(id), 'logs', 'launch.log'), '')
+}
+
+export function exportLogs(id: string): string {
+  const instance = getInstance(id)
+  if (!instance) throw new Error('Instance not found')
+  const zip = new AdmZip()
+  const logs = path.join(instanceDir(id), 'logs')
+  if (fs.existsSync(logs)) zip.addLocalFolder(logs)
+  const crashes = path.join(instanceDir(id), 'crash-reports')
+  if (fs.existsSync(crashes)) zip.addLocalFolder(crashes, 'crash-reports')
+  if (!zip.getEntries().length) throw new Error('No logs to export yet. Launch the game once first.')
+  const target = path.join(app.getPath('downloads'), `${sanitizeFileName(instance.name)}-logs.zip`)
+  zip.writeZip(target)
+  return target
 }
 
 /* ------------------------------- helper for UI ------------------------------- */

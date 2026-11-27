@@ -1,6 +1,22 @@
-import { Calendar, Clock, Play } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  ArchiveRestore,
+  Calendar,
+  Clock,
+  Copy,
+  Download,
+  FileArchive,
+  FolderOpen,
+  FolderPlus,
+  Image as ImageIcon,
+  Play,
+  Plus,
+  Settings2,
+  Trash2
+} from 'lucide-react'
 import { useApp } from '../store'
-import { Badge } from './ui'
+import { Badge, Button, Field, Modal, TextInput } from './ui'
 import { cn, formatPlaytime, instanceIcon, timeAgo } from '../lib/utils'
 import type { Instance } from '@shared/types'
 
@@ -12,10 +28,48 @@ const LOADER_COLORS: Record<string, string> = {
   quilt: 'from-fuchsia-400/30 to-fuchsia-900/10'
 }
 
+const LOADER_BADGE: Record<string, 'neutral' | 'yellow' | 'red' | 'accent' | 'purple'> = {
+  vanilla: 'neutral',
+  fabric: 'yellow',
+  forge: 'red',
+  neoforge: 'accent',
+  quilt: 'purple'
+}
+
+function LoaderBadge({ instance, className }: { instance: Instance; className?: string }): React.JSX.Element {
+  return (
+    <Badge color={LOADER_BADGE[instance.loader] ?? 'neutral'} className={cn('capitalize', className)}>
+      {instance.loader}
+    </Badge>
+  )
+}
+
 export function InstanceCard({ instance, view }: { instance: Instance; view: 'grid' | 'list' }): React.JSX.Element {
-  const { navigate, toast, refreshInstances } = useApp()
+  const { instances, navigate, toast, refreshInstances } = useApp()
   const icon = instanceIcon(instance)
   const running = instance.status === 'running' || instance.status === 'launching'
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [groupOpen, setGroupOpen] = useState(false)
+  const [groupName, setGroupName] = useState(instance.group ?? '')
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const groups = [...new Set(instances.map((entry) => entry.group).filter((value): value is string => Boolean(value)))]
+
+  useEffect(() => {
+    if (!menu) return
+    const close = (): void => setMenu(null)
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setMenu(null)
+    }
+    window.addEventListener('resize', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [menu])
 
   const play = async (event: React.MouseEvent): Promise<void> => {
     event.stopPropagation()
@@ -31,91 +85,260 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
     }
   }
 
+  const openMenu = (event: React.MouseEvent): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    const width = 232
+    const height = 404
+    setMenu({
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8))
+    })
+  }
+
+  const closeMenu = (): void => setMenu(null)
+
+  const changeImage = async (): Promise<void> => {
+    closeMenu()
+    try {
+      await window.api.instances.setIcon(instance.id)
+      await refreshInstances()
+      toast('success', 'Instance image updated')
+    } catch (error) {
+      if (error instanceof Error && error.message !== 'No image selected') toast('error', error.message)
+    }
+  }
+
+  const saveGroup = async (): Promise<void> => {
+    try {
+      await window.api.instances.setGroup(instance.id, groupName.trim() || null)
+      await refreshInstances()
+      setGroupOpen(false)
+      toast('success', groupName.trim() ? `Moved to ${groupName.trim()}` : 'Removed from group')
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not move this instance')
+    }
+  }
+
+  const duplicate = async (): Promise<void> => {
+    closeMenu()
+    try {
+      const copy = await window.api.instances.duplicate(instance.id)
+      await refreshInstances()
+      toast('success', 'Instance duplicated')
+      navigate({ page: 'instance', instanceId: copy.id })
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Duplicate failed')
+    }
+  }
+
+  const exportPack = async (): Promise<void> => {
+    closeMenu()
+    setBusy(true)
+    try {
+      const output = await window.api.instances.exportModpack(instance.id, 'mrpack')
+      toast('success', `Exported to ${output}`)
+      void window.api.app.showItemInFolder(output)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Export failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const exportLogs = async (): Promise<void> => {
+    closeMenu()
+    try {
+      const output = await window.api.instances.exportLogs(instance.id)
+      toast('success', `Logs saved to ${output}`)
+      void window.api.app.showItemInFolder(output)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not export logs')
+    }
+  }
+
+  const remove = async (): Promise<void> => {
+    try {
+      await window.api.instances.remove(instance.id)
+      await refreshInstances()
+      setDeleteOpen(false)
+      toast('success', 'Instance deleted')
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not delete this instance')
+    }
+  }
+
+  const overlays = (
+    <>
+      {menu &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-[60]" onMouseDown={closeMenu} onContextMenu={(event) => { event.preventDefault(); closeMenu() }} />
+            <div
+              className="fixed z-[61] w-[232px] rounded-xl border border-white/10 bg-ink-800 p-1 shadow-2xl animate-slide-up"
+              style={{ left: menu.x, top: menu.y }}
+              role="menu"
+            >
+              <MenuItem icon={<Play size={13} />} label="Play" onClick={() => { closeMenu(); void window.api.instances.play(instance.id).then(() => refreshInstances()).catch((error: unknown) => toast('error', error instanceof Error ? error.message : 'Could not launch')) }} />
+              <MenuItem icon={<Plus size={13} />} label="Add Content" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'browse' }) }} />
+              <MenuItem icon={<Settings2 size={13} />} label="Instance settings" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'settings' }) }} />
+              <div className="my-1 border-t border-white/5" />
+              <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { closeMenu(); void window.api.instances.openFolder(instance.id) }} />
+              <MenuItem icon={<ImageIcon size={13} />} label="Change image" onClick={() => void changeImage()} />
+              <MenuItem icon={<FolderPlus size={13} />} label="Move to group…" onClick={() => { closeMenu(); setGroupName(instance.group ?? ''); setGroupOpen(true) }} />
+              <div className="my-1 border-t border-white/5" />
+              <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
+              <MenuItem icon={<Download size={13} />} label="Export modpack" onClick={() => void exportPack()} />
+              <MenuItem icon={<FileArchive size={13} />} label="Export logs (.zip)" onClick={() => void exportLogs()} />
+              <MenuItem icon={<ArchiveRestore size={13} />} label="Backup now" onClick={() => { closeMenu(); void window.api.instances.backup(instance.id).then(() => toast('success', 'Backup created')).catch((error: unknown) => toast('error', error instanceof Error ? error.message : 'Backup failed')) }} />
+              <div className="my-1 border-t border-white/5" />
+              <MenuItem icon={<Trash2 size={13} />} label="Delete profile" danger onClick={() => { closeMenu(); setDeleteOpen(true) }} />
+            </div>
+          </>,
+          document.body
+        )}
+
+      <Modal open={groupOpen} onClose={() => setGroupOpen(false)} title="Move to group" size="sm">
+        <div className="space-y-4">
+          <Field label="Group" hint="Leave empty to remove this instance from its group.">
+            <TextInput value={groupName} onChange={(event) => setGroupName(event.target.value)} list="instance-card-groups" placeholder="Ungrouped" autoFocus />
+            <datalist id="instance-card-groups">
+              {groups.map((entry) => <option key={entry} value={entry} />)}
+            </datalist>
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setGroupOpen(false)}>Cancel</Button>
+            <Button variant="primary" onClick={() => void saveGroup()}>Save</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete instance" size="sm">
+        <div className="space-y-3">
+          <p className="text-xs leading-relaxed text-neutral-400">
+            Delete <strong className="text-white">{instance.name}</strong>? The instance folder, worlds, mods and screenshots
+            will be removed. This cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDeleteOpen(false)} disabled={busy}>Cancel</Button>
+            <Button variant="danger" onClick={() => void remove()} disabled={busy}><Trash2 size={13} /> Delete forever</Button>
+          </div>
+        </div>
+      </Modal>
+    </>
+  )
+
   if (view === 'list') {
     return (
-      <button
-        onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
-        className="group flex w-full items-center gap-3.5 rounded-xl border border-white/5 bg-ink-800/70 px-3 py-2.5 text-left transition-colors hover:border-white/10 hover:bg-ink-800"
-      >
-        <div className={cn('h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
-          {icon && <img src={icon} alt="" className="h-full w-full object-cover" />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-[13px] font-semibold text-neutral-100">{instance.name}</p>
-            <Badge color="neutral">MC {instance.mcVersion}</Badge>
-            <Badge color={instance.loader === 'fabric' ? 'yellow' : instance.loader === 'forge' ? 'red' : instance.loader === 'neoforge' ? 'accent' : 'purple'}>
-              {instance.loader}
-            </Badge>
-          </div>
-          <p className="mt-0.5 truncate text-[11px] text-neutral-500">{instance.description || 'No description yet'}</p>
-        </div>
-        <div className="hidden w-24 text-right lg:block">
-          <p className="text-[10px] text-neutral-600">Playtime</p>
-          <p className="text-[11px] text-neutral-300">{formatPlaytime(instance.playtimeMs)}</p>
-        </div>
-        <div className="hidden w-28 text-right md:block">
-          <p className="text-[10px] text-neutral-600">Last played</p>
-          <p className="text-[11px] text-neutral-300">{timeAgo(instance.lastPlayed)}</p>
-        </div>
-        <span
-          onClick={play}
-          className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white transition-transform hover:scale-105"
+      <>
+        <button
+          onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
+          onContextMenu={openMenu}
+          className="group flex w-full items-center gap-3.5 rounded-xl border border-white/5 bg-ink-800/70 px-3 py-2.5 text-left transition-colors hover:border-white/10 hover:bg-ink-800"
         >
-          <Play size={13} fill="currentColor" />
-        </span>
-      </button>
+          <div className={cn('h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
+            {icon && <img src={icon} alt="" className="h-full w-full object-cover" />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <p className="truncate text-[13px] font-semibold text-neutral-100">{instance.name}</p>
+              <Badge color="neutral">MC {instance.mcVersion}</Badge>
+              <LoaderBadge instance={instance} />
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-neutral-500">{instance.description || 'No description yet'}</p>
+          </div>
+          <div className="hidden w-24 text-right lg:block">
+            <p className="text-[10px] text-neutral-600">Playtime</p>
+            <p className="text-[11px] text-neutral-300">{formatPlaytime(instance.playtimeMs)}</p>
+          </div>
+          <div className="hidden w-28 text-right md:block">
+            <p className="text-[10px] text-neutral-600">Last played</p>
+            <p className="text-[11px] text-neutral-300">{timeAgo(instance.lastPlayed)}</p>
+          </div>
+          <span
+            onClick={play}
+            className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white transition-transform hover:scale-105"
+          >
+            <Play size={13} fill="currentColor" />
+          </span>
+        </button>
+        {overlays}
+      </>
     )
   }
 
   return (
-    <div
-      onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
-      className="card-hover group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-white/5 bg-ink-800"
-    >
-      <div className={cn('relative h-[104px] overflow-hidden bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
-        {icon ? (
-          <img src={icon} alt="" className="h-full w-full object-cover opacity-80 transition-transform duration-500 group-hover:scale-105" />
-        ) : (
-          <div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'radial-gradient(circle at 30% 20%, rgba(255,255,255,0.25), transparent 55%)' }} />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/20 to-transparent" />
-        <div className="absolute left-2.5 top-2.5 flex gap-1">
-          <Badge color="neutral" className="border-black/20 bg-black/50 backdrop-blur">MC {instance.mcVersion}</Badge>
-          <Badge
-            color={instance.loader === 'fabric' ? 'yellow' : instance.loader === 'forge' ? 'red' : instance.loader === 'neoforge' ? 'accent' : 'purple'}
-            className="border-black/20 bg-black/50 capitalize backdrop-blur"
-          >
-            {instance.loader}
-          </Badge>
-        </div>
-        {running && (
-          <Badge color="green" className="absolute right-2.5 top-2.5 border-black/20 bg-black/60 backdrop-blur">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Running
-          </Badge>
-        )}
-      </div>
-      <div className="flex flex-1 flex-col p-3">
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-semibold text-neutral-100">{instance.name}</p>
-            <p className="mt-0.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-relaxed text-neutral-500">
-              {instance.description || 'A fresh Minecraft instance.'}
-            </p>
+    <>
+      <div
+        onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
+        onContextMenu={openMenu}
+        className="card-hover group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-white/5 bg-ink-800"
+      >
+        <div className={cn('relative h-[104px] overflow-hidden bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
+          {icon ? (
+            <img src={icon} alt="" className="h-full w-full object-cover opacity-80 transition-transform duration-500 group-hover:scale-105" />
+          ) : (
+            <div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'radial-gradient(circle at 30% 20%, rgba(255,255,255,0.25), transparent 55%)' }} />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/20 to-transparent" />
+          <div className="absolute left-2.5 top-2.5 flex gap-1">
+            <Badge color="neutral" className="border-black/20 bg-black/50 backdrop-blur">MC {instance.mcVersion}</Badge>
+            <LoaderBadge instance={instance} className="border-black/20 bg-black/50 backdrop-blur" />
           </div>
-          <button
-            onClick={play}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-white opacity-0 shadow-lg transition-all hover:brightness-110 group-hover:opacity-100"
-            title="Play"
-          >
-            <Play size={13} fill="currentColor" />
-          </button>
+          {running && (
+            <Badge color="green" className="absolute right-2.5 top-2.5 border-black/20 bg-black/60 backdrop-blur">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Running
+            </Badge>
+          )}
         </div>
-        <div className="mt-2 flex items-center justify-between border-t border-white/[0.04] pt-2 text-[9.5px] text-neutral-600">
-          <span className="flex items-center gap-1"><Clock size={9} /> {formatPlaytime(instance.playtimeMs)}</span>
-          <span className="flex items-center gap-1"><Calendar size={9} /> {timeAgo(instance.lastPlayed)}</span>
+        <div className="flex flex-1 flex-col p-3">
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-semibold text-neutral-100">{instance.name}</p>
+              <p className="mt-0.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-relaxed text-neutral-500">
+                {instance.description || 'A fresh Minecraft instance.'}
+              </p>
+            </div>
+            <button
+              onClick={play}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-white opacity-0 shadow-lg transition-all hover:brightness-110 group-hover:opacity-100"
+              title="Play"
+            >
+              <Play size={13} fill="currentColor" />
+            </button>
+          </div>
+          <div className="mt-2 flex items-center justify-between border-t border-white/[0.04] pt-2 text-[9.5px] text-neutral-600">
+            <span className="flex items-center gap-1"><Clock size={9} /> {formatPlaytime(instance.playtimeMs)}</span>
+            <span className="flex items-center gap-1"><Calendar size={9} /> {timeAgo(instance.lastPlayed)}</span>
+          </div>
         </div>
       </div>
-    </div>
+      {overlays}
+    </>
+  )
+}
+
+function MenuItem({
+  icon,
+  label,
+  onClick,
+  danger
+}: {
+  icon: React.ReactNode
+  label: string
+  onClick: () => void
+  danger?: boolean
+}): React.JSX.Element {
+  return (
+    <button
+      role="menuitem"
+      onClick={onClick}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11.5px] transition-colors',
+        danger ? 'text-red-400 hover:bg-red-500/5' : 'text-neutral-300 hover:bg-white/5'
+      )}
+    >
+      {icon} {label}
+    </button>
   )
 }

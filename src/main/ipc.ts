@@ -27,6 +27,7 @@ import {
   deleteScreenshot,
   deleteWorld,
   duplicateInstance,
+  exportLogs,
   exportModpack,
   getInstance,
   importFromPath,
@@ -281,6 +282,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('instances:update-content', (_event, id: string, keys: string[]) => updateContent(id, keys))
   ipcMain.handle('instances:logs', (_event, id: string) => readLogs(id))
   ipcMain.handle('instances:clear-logs', (_event, id: string) => clearLogs(id))
+  ipcMain.handle('instances:export-logs', (_event, id: string) => exportLogs(id))
   ipcMain.handle('instances:screenshots', (_event, id: string) => listScreenshots(id))
   ipcMain.handle('instances:delete-screenshot', (_event, id: string, screenshotPath: string) =>
     deleteScreenshot(id, screenshotPath)

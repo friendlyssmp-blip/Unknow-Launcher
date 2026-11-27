@@ -460,7 +460,7 @@ export function SettingsPage(): React.JSX.Element {
                 <TextInput value={settings.proxy} onChange={(event) => patch({ proxy: event.target.value })} placeholder="Direct connection" />
               </Field>
               <p className="mt-2 flex items-center gap-1.5 text-[10.5px] text-neutral-600">
-                <Server size={11} /> CurseForge runs through a community proxy; an optional CF_API_KEY in .env adds a direct fallback.
+                <Server size={11} /> CurseForge runs through a community proxy only. No API key is stored or sent by the launcher.
               </p>
             </Panel>
           </>

@@ -3,14 +3,15 @@ import { ImagePlus, Info, Loader2, Plus, Sparkles, X } from 'lucide-react'
 import { useApp } from '../store'
 import { Button, Field, Modal, ProgressBar, Segmented, Select, Spinner, TextInput } from './ui'
 import { cn, mediaUrl } from '../lib/utils'
+import { LOADER_LOGOS } from '../lib/logos'
 import type { Loader, LoaderVersion, VersionSummary } from '@shared/types'
 
-const LOADERS: { value: Loader; label: string; hint: string; color: string }[] = [
-  { value: 'vanilla', label: 'Vanilla', hint: 'The official Minecraft experience without mods.', color: 'from-stone-500/30 to-stone-700/10' },
-  { value: 'fabric', label: 'Fabric', hint: 'Lightweight, fast mod loader with quick version support.', color: 'from-amber-300/25 to-amber-700/10' },
-  { value: 'forge', label: 'Forge', hint: 'The classic mod loader, best for large modpacks.', color: 'from-red-400/25 to-red-800/10' },
-  { value: 'neoforge', label: 'NeoForge', hint: 'A modern fork of Forge for Minecraft 1.20.2 and newer.', color: 'from-orange-400/25 to-orange-800/10' },
-  { value: 'quilt', label: 'Quilt', hint: 'A Fabric-compatible loader focused on extensibility.', color: 'from-fuchsia-400/25 to-fuchsia-800/10' }
+const LOADERS: { value: Loader; label: string; hint: string }[] = [
+  { value: 'vanilla', label: 'Vanilla', hint: 'The official Minecraft experience without mods.' },
+  { value: 'fabric', label: 'Fabric', hint: 'Lightweight, fast mod loader with quick version support.' },
+  { value: 'forge', label: 'Forge', hint: 'The classic mod loader, best for large modpacks.' },
+  { value: 'neoforge', label: 'NeoForge', hint: 'A modern fork of Forge for Minecraft 1.20.2 and newer.' },
+  { value: 'quilt', label: 'Quilt', hint: 'A Fabric-compatible loader focused on extensibility.' }
 ]
 
 export function CreateProfileDialog({
@@ -288,22 +289,17 @@ export function CreateProfileDialog({
                   key={option.value}
                   onClick={() => setLoader(option.value)}
                   disabled={creating}
+                  aria-pressed={loader === option.value}
+                  aria-label={`${option.label} modloader`}
                   className={cn(
                     'relative flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition-colors',
                     loader === option.value
-                      ? 'border-accent/50 bg-accent/[0.07]'
+                      ? 'border-accent/60 bg-accent/[0.07] ring-1 ring-accent/30'
                       : 'border-white/5 bg-ink-800 hover:border-white/10 hover:bg-ink-750'
                   )}
                   title={option.hint}
                 >
-                  <span
-                    className={cn(
-                      'flex h-6 w-6 items-center justify-center rounded-md bg-gradient-to-br text-[10px] font-black uppercase text-white',
-                      option.color
-                    )}
-                  >
-                    {option.label.slice(0, 1)}
-                  </span>
+                  <img src={LOADER_LOGOS[option.value]} alt="" className="h-7 w-full max-w-[88px] object-contain object-left" draggable={false} />
                   <span className="text-[11px] font-medium text-neutral-200">{option.label}</span>
                   {loader === option.value && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-accent" />}
                 </button>

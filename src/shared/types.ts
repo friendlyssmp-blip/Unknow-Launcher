@@ -181,6 +181,7 @@ export interface InstalledContent {
   key: string
   provider: Provider
   projectId: string
+  slug?: string
   name: string
   fileName: string
   relPath: string

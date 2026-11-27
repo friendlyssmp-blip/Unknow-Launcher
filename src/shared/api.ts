@@ -103,6 +103,7 @@ export interface AppApi {
     updateContent(id: string, keys: string[]): Promise<number>
     logs(id: string): Promise<LogLine[]>
     clearLogs(id: string): Promise<void>
+    exportLogs(id: string): Promise<string>
     screenshots(id: string): Promise<ScreenshotInfo[]>
     deleteScreenshot(id: string, path: string): Promise<void>
     worlds(id: string): Promise<WorldInfo[]>

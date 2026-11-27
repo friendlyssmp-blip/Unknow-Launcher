@@ -3,7 +3,7 @@ import { Calendar, Download, ExternalLink, FileArchive, Loader2, Package, Refres
 import { useApp } from '../store'
 import { Badge, Button, Modal, Segmented, Select, Skeleton, Spinner } from './ui'
 import { cn, formatBytes, formatDate, formatNumber, sanitizeHtml, simpleMarkdown } from '../lib/utils'
-import type { ContentFile, ProjectDetail, Provider } from '@shared/types'
+import type { ContentFile, InstalledContent, ProjectDetail, Provider } from '@shared/types'
 
 export function ProjectDetailModal({
   open,
@@ -20,7 +20,7 @@ export function ProjectDetailModal({
   onClose: () => void
   onInstalled?: () => void
 }): React.JSX.Element {
-  const { toast } = useApp()
+  const { toast, instances } = useApp()
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -28,6 +28,7 @@ export function ProjectDetailModal({
   const [installing, setInstalling] = useState<string | null>(null)
   const [versionFilter, setVersionFilter] = useState('all')
   const [loaderFilter, setLoaderFilter] = useState('all')
+  const [installed, setInstalled] = useState<InstalledContent[]>([])
 
   useEffect(() => {
     if (!open || !provider || !projectId) return
@@ -42,6 +43,29 @@ export function ProjectDetailModal({
       .finally(() => setLoading(false))
   }, [open, provider, projectId])
 
+  useEffect(() => {
+    if (!instanceId) {
+      setInstalled([])
+      return
+    }
+    const type = project?.type ?? 'mod'
+    window.api.instances
+      .content(instanceId, type)
+      .then(setInstalled)
+      .catch(() => setInstalled([]))
+  }, [instanceId, project?.id, project?.type])
+
+  const installedEntry = useMemo(() => {
+    if (!project) return undefined
+    const normalize = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    return installed.find(
+      (item) =>
+        item.type === project.type &&
+        ((item.slug && project.slug && item.slug.toLowerCase() === project.slug.toLowerCase()) ||
+          normalize(item.name) === normalize(project.name))
+    )
+  }, [installed, project])
+
   const versions = useMemo(() => {
     if (!project) return []
     return [...new Set(project.files.flatMap((file) => file.gameVersions))].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
@@ -54,12 +78,26 @@ export function ProjectDetailModal({
 
   const filteredFiles = useMemo(() => {
     if (!project) return []
-    return project.files.filter((file) => {
-      if (versionFilter !== 'all' && !file.gameVersions.includes(versionFilter)) return false
-      if (loaderFilter !== 'all' && !file.loaders.includes(loaderFilter)) return false
-      return true
-    })
+    return project.files
+      .filter((file) => {
+        if (versionFilter !== 'all' && !file.gameVersions.includes(versionFilter)) return false
+        if (loaderFilter !== 'all' && !file.loaders.includes(loaderFilter)) return false
+        return true
+      })
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
   }, [project, versionFilter, loaderFilter])
+
+  // Default the Files tab to the open instance's Minecraft version and loader,
+  // so the first row is the newest compatible build.
+  useEffect(() => {
+    if (!project || !instanceId) return
+    const target = instances.find((entry) => entry.id === instanceId)
+    if (!target) return
+    if (project.files.some((file) => file.gameVersions.includes(target.mcVersion))) setVersionFilter(target.mcVersion)
+    if (target.loader !== 'vanilla' && project.files.some((file) => file.loaders.includes(target.loader))) {
+      setLoaderFilter(target.loader)
+    }
+  }, [project, instanceId])
 
   const install = async (file?: ContentFile): Promise<void> => {
     if (!provider || !projectId) return
@@ -85,6 +123,7 @@ export function ProjectDetailModal({
     setInstalling(file?.id ?? 'latest')
     try {
       await window.api.content.install(instanceId, provider, project?.type === 'modpack' ? 'mod' : (project?.type ?? 'mod'), projectId, file?.id)
+      await window.api.instances.content(instanceId, project?.type ?? 'mod').then(setInstalled).catch(() => undefined)
       toast('success', `${project?.name ?? 'Content'} installed`)
       onInstalled?.()
     } catch (reason) {
@@ -116,11 +155,23 @@ export function ProjectDetailModal({
       footer={
         <div className="flex items-center justify-between gap-3">
           <span className="text-[10.5px] text-neutral-600">
-            {instanceId ? 'Installed into the open instance with automatic dependency resolution.' : project?.type === 'modpack' ? 'This will create a new instance.' : 'Open an instance to install this content.'}
+            {installedEntry
+              ? `Already installed from ${installedEntry.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'}. Use the Files tab to pick another version.`
+              : instanceId
+                ? 'Installed into the open instance with automatic dependency resolution.'
+                : project?.type === 'modpack'
+                  ? 'This will create a new instance.'
+                  : 'Open an instance to install this content.'}
           </span>
-          <Button variant="primary" onClick={() => void install()} disabled={!project || Boolean(installing)}>
-            {installing === 'latest' || installing === 'pack' ? <Spinner size={14} /> : <Download size={14} />}
-            {compatibleInstallLabel}
+          <Button
+            variant={installedEntry ? 'success' : 'primary'}
+            onClick={() => void install()}
+            disabled={!project || Boolean(installing) || Boolean(installedEntry)}
+          >
+            {installing === 'latest' || installing === 'pack' ? <Spinner size={14} /> : installedEntry ? <Star size={14} /> : <Download size={14} />}
+            {installedEntry
+              ? `Installed (${installedEntry.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'})`
+              : compatibleInstallLabel}
           </Button>
         </div>
       }
@@ -228,7 +279,7 @@ export function ProjectDetailModal({
                     </Select>
                     <Badge>{filteredFiles.length} files</Badge>
                   </div>
-                  {filteredFiles.slice(0, 60).map((file) => (
+                  {filteredFiles.slice(0, 60).map((file, index) => (
                     <div key={file.id} className="flex items-center gap-3 rounded-lg border border-white/5 bg-ink-800/60 p-2.5">
                       <FileArchive size={16} className="shrink-0 text-neutral-500" />
                       <div className="min-w-0 flex-1">
@@ -238,6 +289,7 @@ export function ProjectDetailModal({
                           {file.gameVersions.length > 4 ? '...' : ''} · {formatDate(file.date)}
                         </p>
                       </div>
+                      {index === 0 && <Badge color="green">Latest</Badge>}
                       <Badge color={file.releaseType === 'release' ? 'green' : file.releaseType === 'beta' ? 'yellow' : 'red'}>
                         {file.releaseType}
                       </Badge>

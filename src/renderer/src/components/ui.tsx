@@ -216,16 +216,16 @@ export function Toggle({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-40',
-        checked ? 'bg-accent' : 'bg-ink-500'
+        'flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 motion-reduce:transition-none disabled:opacity-40',
+        checked ? 'bg-accent' : 'bg-white/15'
       )}
       role="switch"
       aria-checked={checked}
     >
       <span
         className={cn(
-          'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-[18px]' : 'translate-x-0.5'
+          'block h-4 w-4 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.35)] transition-transform duration-200 motion-reduce:transition-none',
+          checked ? 'translate-x-4' : 'translate-x-0'
         )}
       />
     </button>

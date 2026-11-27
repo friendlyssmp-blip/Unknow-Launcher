@@ -1,18 +1,10 @@
 import { useState } from 'react'
-import {
-  Boxes,
-  CircleHelp,
-  Crown,
-  Download,
-  Home,
-  MessageCircle,
-  Plus,
-  Settings,
-  Sparkles
-} from 'lucide-react'
+import { Boxes, CircleHelp, Download, Home, Plus, Settings, Sparkles } from 'lucide-react'
 import { useApp } from '../store'
 import { cn, skinHead } from '../lib/utils'
-import { Modal, Button, Kbd, Badge } from './ui'
+import { Modal, Button, Kbd } from './ui'
+import discordLogo from '../assets/logos/Discord_logo.svg'
+import githubLogo from '../assets/logos/GitHub_logo.png'
 
 function NavButton({
   label,
@@ -51,9 +43,8 @@ function NavButton({
 }
 
 export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { route, navigate, activeAccount, downloads, update, toggleDownloads, instances } = useApp()
+  const { route, navigate, activeAccount, downloads, update, toggleDownloads, instances, toast } = useApp()
   const [helpOpen, setHelpOpen] = useState(false)
-  const [supportOpen, setSupportOpen] = useState(false)
 
   const activeDownloads = downloads.filter((task) => task.state === 'downloading' || task.state === 'queued').length
   const page = route.page
@@ -109,14 +100,6 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
           </button>
         )}
         <button
-          onClick={() => setSupportOpen(true)}
-          className="flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[9px] text-amber-400/80 transition-colors hover:bg-amber-400/5 hover:text-amber-300"
-          title="Supporter"
-        >
-          <Crown size={16} />
-          <span>Supporter</span>
-        </button>
-        <button
           onClick={() => navigate({ page: 'settings', section: 'accounts' })}
           className="flex w-full flex-col items-center gap-1 rounded-xl py-1.5 text-[9px] text-neutral-500 transition-colors hover:text-white"
           title={activeAccount?.username ?? 'Account'}
@@ -135,12 +118,20 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
           <span className="max-w-full truncate">{activeAccount?.username ?? 'Account'}</span>
         </button>
         <button
-          onClick={() => void window.api.app.openExternal('https://discord.gg/minecraft')}
+          onClick={() => toast('info', 'There is no Discord yet')}
           className="flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[9px] text-neutral-500 transition-colors hover:text-[#8b9eff]"
-          title="Community Discord"
+          title="Discord"
         >
-          <MessageCircle size={15} />
+          <img src={discordLogo} alt="" className="h-4 w-4" />
           <span>Discord</span>
+        </button>
+        <button
+          onClick={() => void window.api.app.openExternal('https://github.com/friendlyssmp-blip/Unknow-Launcher')}
+          className="flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[9px] text-neutral-500 transition-colors hover:text-white"
+          title="GitHub"
+        >
+          <img src={githubLogo} alt="" className="h-4 w-4 brightness-0 invert" />
+          <span>GitHub</span>
         </button>
         <button
           onClick={() => toggleDownloads(true)}
@@ -216,40 +207,6 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
             {instances.length} instances · {activeDownloads} active downloads ·{' '}
             {window.api ? 'launcher online' : 'launcher offline'}
           </p>
-        </div>
-      </Modal>
-
-      <Modal
-        open={supportOpen}
-        onClose={() => setSupportOpen(false)}
-        title="Support Unknow Launcher"
-        subtitle="No ads. No trackers. Just a fast launcher."
-        size="sm"
-      >
-        <div className="space-y-3 text-xs leading-relaxed text-neutral-400">
-          <div className="flex items-center gap-2">
-            <Badge color="accent">Free forever</Badge>
-            <Badge color="green">No ads</Badge>
-          </div>
-          <p>
-            Unknow Launcher is an open-source project. You can support development by starring the repository, sharing it
-            with friends, or sponsoring the maintainers.
-          </p>
-          <div className="rounded-lg border border-white/5 bg-ink-800 p-3">
-            <p className="text-neutral-300">Supporter benefits</p>
-            <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-neutral-500">
-              <li>A warm feeling and our gratitude</li>
-              <li>Early access builds from the GitHub releases page</li>
-              <li>Your name in the project credits</li>
-            </ul>
-          </div>
-          <Button
-            variant="primary"
-            className="w-full"
-            onClick={() => void window.api.app.openExternal('https://github.com/friendlyssmp-blip/Unknow-Launcher')}
-          >
-            <Crown size={14} /> Visit the project
-          </Button>
         </div>
       </Modal>
     </aside>
