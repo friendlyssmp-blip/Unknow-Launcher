@@ -36,6 +36,7 @@ const api: AppApi = {
     list: () => ipcRenderer.invoke('accounts:list'),
     active: () => ipcRenderer.invoke('accounts:active'),
     signInMicrosoft: () => ipcRenderer.invoke('accounts:signin-microsoft'),
+    hasMicrosoftConfig: () => ipcRenderer.invoke('accounts:has-microsoft-config'),
     addOffline: (username) => ipcRenderer.invoke('accounts:add-offline', username),
     setActive: (id) => ipcRenderer.invoke('accounts:set-active', id),
     remove: (id) => ipcRenderer.invoke('accounts:remove', id),

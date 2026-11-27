@@ -95,6 +95,9 @@ export function SettingsPage(): React.JSX.Element {
   const [signingIn, setSigningIn] = useState(false)
   const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
+  const [msConfigured, setMsConfigured] = useState<boolean | null>(null)
+  const [msSetupOpen, setMsSetupOpen] = useState(false)
+  const [avatarFailed, setAvatarFailed] = useState(false)
 
   useEffect(() => {
     if (route.section) setSection(route.section as Section)
@@ -102,6 +105,10 @@ export function SettingsPage(): React.JSX.Element {
 
   useEffect(() => {
     window.api.app.info().then(setInfo)
+    window.api.accounts
+      .hasMicrosoftConfig()
+      .then(setMsConfigured)
+      .catch(() => setMsConfigured(false))
     const unsubscribe = window.api.accounts.onDeviceCode(setDeviceCode)
     return unsubscribe
   }, [])
@@ -113,6 +120,9 @@ export function SettingsPage(): React.JSX.Element {
   if (!settings) {
     return <div className="p-6 text-xs text-neutral-500">Loading settings...</div>
   }
+
+  // Cache-busted hourly so an updated YouTube avatar appears after a refresh or relaunch.
+  const avatarUrl = `https://unavatar.io/youtube/@MoustachePetit?v=${new Date().toISOString().slice(0, 13)}`
 
   const patch = (value: Partial<typeof settings>): void => {
     void setSettings(value)
@@ -149,6 +159,10 @@ export function SettingsPage(): React.JSX.Element {
   }
 
   const addMicrosoft = async (): Promise<void> => {
+    if (msConfigured === false) {
+      setMsSetupOpen(true)
+      return
+    }
     setDeviceCode(null)
     setSigningIn(true)
     try {
@@ -416,6 +430,25 @@ export function SettingsPage(): React.JSX.Element {
           <>
             <h2 className="mb-1 text-lg font-semibold text-white">Accounts</h2>
             <p className="mb-4 text-xs text-neutral-500">Microsoft accounts unlock online play and skins. Offline accounts work on LAN and offline servers.</p>
+            {msConfigured === false && (
+              <div className="mb-4 rounded-xl border border-amber-400/25 bg-amber-500/[0.06] p-4">
+                <p className="flex items-center gap-2 text-[12px] font-semibold text-amber-200">
+                  <Shield size={13} /> Microsoft login is not set up
+                </p>
+                <p className="mt-1 text-[10.5px] leading-relaxed text-neutral-400">
+                  Add <span className="font-mono text-neutral-300">MS_CLIENT_ID</span> to your .env file and restart the
+                  launcher. Offline accounts keep working without it.
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => setMsSetupOpen(true)}>
+                    <ExternalLink size={11} /> Setup guide
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => void window.api.app.openPath('data')}>
+                    Open data folder
+                  </Button>
+                </div>
+              </div>
+            )}
             <Panel title="Signed in">
               <div className="space-y-1.5 py-2">
                 {accounts.length === 0 && <p className="text-[11px] text-neutral-500">No accounts yet.</p>}
@@ -437,8 +470,9 @@ export function SettingsPage(): React.JSX.Element {
                   </div>
                 ))}
               </div>
-              <div className="flex flex-wrap gap-2 pt-2">
+              <div className="flex flex-wrap items-center gap-2 pt-2">
                 <Button variant="primary" size="sm" onClick={() => void addMicrosoft()}><User size={12} /> Add Microsoft account</Button>
+                {msConfigured === false && <Badge color="yellow">Not configured</Badge>}
                 <Button variant="secondary" size="sm" onClick={() => setOfflineOpen(true)}>Add offline account</Button>
               </div>
             </Panel>
@@ -564,14 +598,83 @@ export function SettingsPage(): React.JSX.Element {
               </div>
             </Panel>
             <Panel title="Credits">
-              <p className="py-1 text-[10.5px] leading-relaxed text-neutral-500">
-                Data from Mojang, CurseForge (via community proxy) and Modrinth. Built with Electron, React, Vite,
-                TailwindCSS and electron-updater.
+              <div className="flex items-center gap-3 py-2">
+                {avatarFailed ? (
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-accent/30 bg-accent/15 text-sm font-bold text-accent">
+                    A
+                  </div>
+                ) : (
+                  <img
+                    src={avatarUrl}
+                    alt="Ande"
+                    onError={() => setAvatarFailed(true)}
+                    className="h-11 w-11 shrink-0 rounded-full border border-white/10 bg-ink-700 object-cover"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12px] font-semibold text-neutral-100">Ande</p>
+                  <button
+                    onClick={() => void window.api.app.openExternal('https://www.youtube.com/@MoustachePetit')}
+                    className="truncate text-[10.5px] text-neutral-500 transition-colors hover:text-accent"
+                  >
+                    @MoustachePetit
+                  </button>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void window.api.app.openExternal('https://www.youtube.com/@MoustachePetit')}
+                >
+                  YouTube <ExternalLink size={11} />
+                </Button>
+              </div>
+              <p className="mt-1 border-t border-white/[0.04] pt-2 text-[10.5px] leading-relaxed text-neutral-500">
+                Launcher design and development by Ande (@MoustachePetit). Data from Mojang, CurseForge (via community
+                proxy) and Modrinth. Built with Electron, React, Vite, TailwindCSS and electron-updater.
               </p>
             </Panel>
           </>
         )}
       </div>
+
+      <Modal open={msSetupOpen} onClose={() => setMsSetupOpen(false)} title="Set up Microsoft login" size="sm">
+        <div className="space-y-3 text-[11px] leading-relaxed text-neutral-400">
+          <p>
+            Sign-in uses Microsoft's device code flow through a public Azure application that you own. The launcher never
+            ships or asks for a client secret.
+          </p>
+          <ol className="list-decimal space-y-1 pl-4">
+            <li>Open the Azure Portal and create an app under Entra ID → App registrations.</li>
+            <li>Choose “Accounts in any organizational directory and personal Microsoft accounts”.</li>
+            <li>Under Authentication, enable “Allow public client flows”.</li>
+            <li>Copy the Application (client) ID.</li>
+            <li>
+              Add <span className="font-mono text-neutral-200">MS_CLIENT_ID=&lt;client id&gt;</span> to your .env file and
+              restart the launcher.
+            </li>
+          </ol>
+          <p className="text-neutral-500">
+            Development builds read <span className="font-mono text-neutral-300">.env</span> from the project root.
+            Packaged builds read <span className="font-mono text-neutral-300">%APPDATA%\UnknowLauncher\.env</span>.
+          </p>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="ghost" size="sm" onClick={() => setMsSetupOpen(false)}>
+              Close
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() =>
+                void window.api.app.openExternal(
+                  'https://github.com/friendlyssmp-blip/Unknow-Launcher#microsoft-login-setup-ms_client_id'
+                )
+              }
+            >
+              Open README <ExternalLink size={11} />
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal open={offlineOpen} onClose={() => setOfflineOpen(false)} title="Add offline account" size="sm">
         <div className="space-y-3">

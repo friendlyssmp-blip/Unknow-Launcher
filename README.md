@@ -164,6 +164,15 @@ Microsoft authentication uses the OAuth 2.0 **device code** flow. You need your 
 7. Paste the client ID into `.env` as `MS_CLIENT_ID=...`.
 8. Restart the launcher and use **Add Microsoft account** in the account menu.
 
+Where the launcher looks for `.env`:
+
+- Development: `.env` in the project root.
+- Installed builds: `%APPDATA%\UnknowLauncher\.env`.
+- Portable builds: `.env` next to the executable.
+
+If `MS_CLIENT_ID` is missing the launcher keeps working: offline accounts are unaffected and the Accounts
+settings page shows a setup notice with an **Open README** action.
+
 The launcher never sees your password. Tokens are stored in `accounts.json` on your machine.
 
 ### Environment variables
@@ -259,7 +268,7 @@ publish:
 
 | Problem | Fix |
 | --- | --- |
-| Microsoft sign-in says it is not configured | Add `MS_CLIENT_ID` to `.env` and restart. Enable public client flows in Azure. |
+| Microsoft sign-in says it is not configured | Add `MS_CLIENT_ID` to `.env` (project root in dev, `%APPDATA%\UnknowLauncher\.env` when installed) and restart. Enable public client flows in Azure. |
 | Game exits immediately | Open the instance **Logs** tab, then run **Repair files**. The crash banner lists common fixes. |
 | Wrong Java version | Settings → Java → **Detect Java**, or let the launcher download Temurin automatically. |
 | CurseForge search fails | The community proxy may be asleep or rate-limited. Try again shortly; Modrinth still works. |

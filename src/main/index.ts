@@ -22,7 +22,19 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 function loadEnvFile(): void {
-  const candidates = [path.join(process.cwd(), '.env'), path.join(app.getAppPath(), '.env')]
+  // Dev runs from the project root, packaged builds read the .env next to the
+  // executable or in the user data folder so end users can configure them.
+  const candidates: string[] = [path.join(process.cwd(), '.env'), path.join(app.getAppPath(), '.env')]
+  try {
+    candidates.push(path.join(app.getPath('userData'), '.env'))
+  } catch {
+    // userData is unavailable on some restricted systems
+  }
+  try {
+    candidates.push(path.join(path.dirname(process.execPath), '.env'))
+  } catch {
+    // portable builds may block process.execPath
+  }
   for (const file of candidates) {
     if (!fs.existsSync(file)) continue
     try {

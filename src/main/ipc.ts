@@ -12,7 +12,17 @@ import {
   getActiveAccount,
   newsCacheStore
 } from './store'
-import { addOfflineAccount, getSkinProfile, refreshAccount, removeAccount, setActiveAccount, setActiveCape, signInMicrosoft, uploadSkin } from './auth'
+import {
+  addOfflineAccount,
+  getSkinProfile,
+  hasMicrosoftConfig,
+  refreshAccount,
+  removeAccount,
+  setActiveAccount,
+  setActiveCape,
+  signInMicrosoft,
+  uploadSkin
+} from './auth'
 import { detectJava, downloadJava, listRuntimes } from './java'
 import { listVersions } from './minecraft'
 import { listLoaderVersions } from './loaders'
@@ -211,6 +221,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('accounts:signin-microsoft', async () => {
     return signInMicrosoft((info) => send('accounts:device-code', info))
   })
+  ipcMain.handle('accounts:has-microsoft-config', () => hasMicrosoftConfig())
   ipcMain.handle('accounts:add-offline', (_event, username: string) => addOfflineAccount(username))
   ipcMain.handle('accounts:set-active', (_event, id: string) => setActiveAccount(id))
   ipcMain.handle('accounts:remove', (_event, id: string) => removeAccount(id))

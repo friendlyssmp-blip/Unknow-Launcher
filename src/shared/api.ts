@@ -61,6 +61,7 @@ export interface AppApi {
     list(): Promise<Account[]>
     active(): Promise<Account | null>
     signInMicrosoft(): Promise<Account>
+    hasMicrosoftConfig(): Promise<boolean>
     addOffline(username: string): Promise<Account>
     setActive(id: string): Promise<Account | null>
     remove(id: string): Promise<void>
