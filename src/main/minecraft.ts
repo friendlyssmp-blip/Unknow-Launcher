@@ -335,9 +335,16 @@ export async function ensureVersionInstalled(
     }
   }
 
-  const classpath = (json.libraries ?? [])
-    .filter((library) => isAllowed(library.rules) && library.downloads?.artifact)
-    .map((library) => path.join(LIBRARIES_DIR, library.downloads!.artifact!.path))
+  // Fabric, Quilt and NeoForge ship plain Maven libraries without a
+  // downloads.artifact entry. They are downloaded above, but they must also be
+  // on the classpath or the game fails with NoClassDefFoundError.
+  const classpath: string[] = []
+  for (const library of json.libraries ?? []) {
+    if (!isAllowed(library.rules)) continue
+    const artifact = library.downloads?.artifact
+    const entry = path.join(LIBRARIES_DIR, artifact?.path ?? libraryRelativePath(library.name))
+    if (artifact || fs.existsSync(entry)) classpath.push(entry)
+  }
   classpath.push(clientJar)
 
   return { json, clientJar, nativesDir, classpath }
