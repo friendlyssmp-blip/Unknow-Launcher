@@ -13,7 +13,9 @@ import type {
 import { fetchJson, fetchWithRetry } from './net'
 import { mainLog } from './logger'
 
-const CF_PROXY = 'https://reimagined-cf-proxy.onrender.com'
+// The community proxy exposes CurseForge under /api/cf and maps the paths
+// without the upstream /v1 prefix (e.g. /api/cf/mods/search).
+const CF_PROXY = 'https://reimagined-cf-proxy.onrender.com/api/cf'
 const MODRINTH = 'https://api.modrinth.com/v2'
 const USER_AGENT = 'UnknowLauncher/0.1.0 (github.com/friendlyssmp-blip/Unknow-Launcher)'
 
@@ -176,11 +178,11 @@ async function cfRequest<T>(pathname: string, params: Record<string, string | nu
   const url = `${CF_PROXY}${pathname}?${query.toString()}`
   try {
     const response = await fetchWithRetry(url, { headers: { Accept: 'application/json' } }, 1, 8000)
-    if (!response.ok) throw new Error(`CurseForge request failed (${response.status})`)
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
     return (await response.json()) as T
   } catch (error) {
-    mainLog.warn('CurseForge request failed', error)
-    throw error instanceof Error ? error : new Error('CurseForge is unavailable right now.')
+    mainLog.warn(`CurseForge request failed (${pathname})`, error)
+    throw new Error('CurseForge is temporarily unavailable. Try Modrinth or retry in a moment.')
   }
 }
 
@@ -286,7 +288,7 @@ async function cfSearch(query: SearchQuery, limit: number, offset: number): Prom
           : query.sort === 'featured'
             ? 1
             : 2
-  const data = await cfRequest<{ data: CfMod[]; pagination: { totalCount: number } }>('/v1/mods/search', {
+  const data = await cfRequest<{ data: CfMod[]; pagination: { totalCount: number } }>('/mods/search', {
     gameId: 432,
     classId: CF_CLASS[query.type],
     searchFilter: query.query || undefined,
@@ -308,8 +310,8 @@ async function cfSearch(query: SearchQuery, limit: number, offset: number): Prom
 
 async function cfProject(id: string): Promise<ProjectDetail> {
   const [projectResponse, filesResponse] = await Promise.all([
-    cfRequest<{ data: CfProject }>(`/v1/mods/${id}`),
-    cfRequest<{ data: CfFile[] }>(`/v1/mods/${id}/files`, { pageSize: 50 })
+    cfRequest<{ data: CfProject }>(`/mods/${id}`),
+    cfRequest<{ data: CfFile[] }>(`/mods/${id}/files`, { pageSize: 50 })
   ])
   const project = projectResponse.data
   const files = filesResponse.data ?? []
@@ -330,7 +332,7 @@ async function cfProject(id: string): Promise<ProjectDetail> {
 }
 
 async function cfFiles(id: string, mcVersion?: string, loader?: Loader): Promise<ContentFile[]> {
-  const response = await cfRequest<{ data: CfFile[] }>(`/v1/mods/${id}/files`, {
+  const response = await cfRequest<{ data: CfFile[] }>(`/mods/${id}/files`, {
     gameVersion: mcVersion,
     modLoaderType: loader && loader !== 'vanilla' ? CF_LOADER[loader] : undefined,
     pageSize: 50
@@ -339,8 +341,12 @@ async function cfFiles(id: string, mcVersion?: string, loader?: Loader): Promise
 }
 
 async function cfFile(projectId: string, fileId: string): Promise<ContentFile> {
-  const response = await cfRequest<{ data: CfFile }>(`/v1/mods/${projectId}/files/${fileId}`)
-  return cfContentFile(response.data)
+  // The proxy does not expose the single-file route, so look the file up in the
+  // project listing instead of failing the install or update.
+  const files = await cfFiles(projectId)
+  const match = files.find((file) => file.id === fileId) ?? files[0]
+  if (!match) throw new Error('CurseForge file is no longer available.')
+  return match
 }
 
 function mrHit(hit: MrHit): SearchHit {
@@ -480,10 +486,22 @@ export async function searchContent(query: SearchQuery): Promise<SearchResults> 
   )
   const results = settled.filter((entry) => entry.status === 'fulfilled').map((entry) => (entry as PromiseFulfilledResult<SearchResults>).value)
   if (!results.length) {
-    const reason = settled[0]?.status === 'rejected' ? String((settled[0] as PromiseRejectedResult).reason) : 'No providers available'
-    throw new Error(reason)
+    if (query.provider === 'both') throw new Error('CurseForge and Modrinth are both unavailable right now. Try again shortly.')
+    throw new Error(
+      query.provider === 'curseforge'
+        ? 'CurseForge is temporarily unavailable. Try Modrinth or retry in a moment.'
+        : 'Modrinth is unavailable right now. Try again shortly.'
+    )
   }
-  if (results.length === 1) return results[0]
+  // A single failing provider must never hide the other one's results.
+  const failed = settled.findIndex((entry) => entry.status === 'rejected')
+  const warning =
+    results.length < tasks.length && failed >= 0
+      ? query.provider === 'both'
+        ? 'CurseForge is temporarily unavailable. Showing Modrinth results only.'
+        : undefined
+      : undefined
+  if (results.length === 1) return { ...results[0], warning }
   const merged: SearchHit[] = []
   const length = Math.max(results[0].hits.length, results[1].hits.length)
   for (let index = 0; index < length; index++) {
@@ -494,7 +512,8 @@ export async function searchContent(query: SearchQuery): Promise<SearchResults> 
     hits: merged,
     total: results.reduce((sum, entry) => sum + entry.total, 0),
     offset,
-    limit
+    limit,
+    warning
   }
 }
 
@@ -552,7 +571,7 @@ export async function listCategories(
   type: ContentType
 ): Promise<{ name: string; slug: string }[]> {
   if (provider === 'curseforge') {
-    const response = await cfRequest<{ data: { name: string; slug: string; classId?: number }[] }>('/v1/categories', {
+    const response = await cfRequest<{ data: { name: string; slug: string; classId?: number }[] }>('/categories', {
       gameId: 432,
       classId: CF_CLASS[type]
     })

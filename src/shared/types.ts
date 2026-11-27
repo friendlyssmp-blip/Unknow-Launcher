@@ -143,6 +143,8 @@ export interface SearchResults {
   total: number
   offset: number
   limit: number
+  /** Set when one of the providers failed but results from the other are shown. */
+  warning?: string
 }
 
 export interface ContentDependency {
@@ -203,6 +205,7 @@ export interface DownloadTask {
   label: string
   detail?: string
   kind?: 'game' | 'mod' | 'java' | 'asset' | 'library' | 'other'
+  iconUrl?: string
   state: 'queued' | 'downloading' | 'paused' | 'done' | 'error' | 'cancelled'
   total: number
   received: number

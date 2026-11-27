@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AlertTriangle,
   Check,
   Download,
   Grid2x2,
@@ -63,6 +64,7 @@ export function ContentBrowser({
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [warning, setWarning] = useState<string | null>(null)
   const [view, setView] = useState<'list' | 'grid'>('list')
   const [installing, setInstalling] = useState<string | null>(null)
   const [installed, setInstalled] = useState<InstalledContent[]>([])
@@ -112,6 +114,7 @@ export function ContentBrowser({
     if (replace) setLoading(true)
     else setLoadingMore(true)
     setError(null)
+    if (replace) setWarning(null)
     try {
       const response = await window.api.content.search({
         provider,
@@ -126,6 +129,7 @@ export function ContentBrowser({
       })
       if (id !== requestId.current) return
       setTotal(response.total)
+      setWarning(response.warning ?? null)
       setResults((current) => (replace ? response.hits : [...current, ...response.hits]))
     } catch (reason) {
       if (id !== requestId.current) return
@@ -298,6 +302,11 @@ export function ContentBrowser({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        {warning && !error && (
+          <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-500/[0.06] px-3 py-2 text-[11px] text-amber-200/90">
+            <AlertTriangle size={12} /> {warning}
+          </div>
+        )}
         {error ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <Package size={28} className="text-neutral-700" />
