@@ -41,7 +41,9 @@ const api: AppApi = {
     addOffline: (username) => ipcRenderer.invoke('accounts:add-offline', username),
     setActive: (id) => ipcRenderer.invoke('accounts:set-active', id),
     remove: (id) => ipcRenderer.invoke('accounts:remove', id),
-    onDeviceCode: (cb) => on('accounts:device-code', cb)
+    ensureSession: () => ipcRenderer.invoke('accounts:ensure-session'),
+    onDeviceCode: (cb) => on('accounts:device-code', cb),
+    onSessionExpired: (cb) => on('accounts:session-expired', cb)
   },
   versions: {
     list: (type) => ipcRenderer.invoke('versions:list', type),
@@ -121,7 +123,12 @@ const api: AppApi = {
     setCape: (capeId) => ipcRenderer.invoke('skins:set-cape', capeId),
     library: () => ipcRenderer.invoke('skins:library'),
     save: (entry) => ipcRenderer.invoke('skins:save', entry),
-    remove: (id) => ipcRenderer.invoke('skins:remove', id)
+    remove: (id) => ipcRenderer.invoke('skins:remove', id),
+    rename: (id, name) => ipcRenderer.invoke('skins:rename', id, name),
+    equip: (id) => ipcRenderer.invoke('skins:equip', id),
+    setModel: (id, model) => ipcRenderer.invoke('skins:set-model', id, model),
+    texture: (id) => ipcRenderer.invoke('skins:texture', id),
+    openFile: (id) => ipcRenderer.invoke('skins:open-file', id)
   },
   updater: {
     state: () => ipcRenderer.invoke('updater:state'),

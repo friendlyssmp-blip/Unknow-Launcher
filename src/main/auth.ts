@@ -3,6 +3,7 @@ import { accountsStore, getActiveAccount } from './store'
 import { offlineUuid } from './minecraft'
 import { fetchJson } from './net'
 import { mainLog } from './logger'
+import { assertSkinPng, decodeSkinPng, getOfflineSkinProfile } from './skins'
 import type { Account, DeviceCodeInfo, SkinProfile } from '../shared/types'
 import { DEFAULT_MS_CLIENT_ID } from '../shared/msClientId'
 
@@ -12,7 +13,12 @@ const XBL_URL = 'https://user.auth.xboxlive.com/user/authenticate'
 const XSTS_URL = 'https://xsts.auth.xboxlive.com/xsts/authorize'
 const MC_LOGIN_URL = 'https://api.minecraftservices.com/authentication/login_with_xbox'
 const MC_PROFILE_URL = 'https://api.minecraftservices.com/minecraft/profile'
-const SCOPE = 'XboxLive.signin offline_access'
+const SCOPE = 'XboxLive.signin XboxLive.offline_access'
+/** Renew this long before the Minecraft token expires so actions never race it. */
+const REFRESH_MARGIN_MS = 120_000
+const REAUTH_MESSAGE = 'Session expired — sign in with Microsoft again.'
+
+export const SESSION_EXPIRED_MESSAGE = REAUTH_MESSAGE
 
 /** Env override first (dev), then the public client ID embedded at build time. */
 function resolveClientId(): string {
@@ -44,15 +50,56 @@ interface McProfile {
   capes?: { id: string; state: string; url: string; alias: string }[]
 }
 
+/** The refresh token is gone or revoked: only a new sign-in can fix it. */
+class SessionExpiredError extends Error {
+  constructor() {
+    super(REAUTH_MESSAGE)
+    this.name = 'SessionExpiredError'
+  }
+}
+
+/** Microsoft or the network is unreachable right now; keep the account intact. */
+class TransientError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'TransientError'
+  }
+}
+
 export function hasMicrosoftConfig(): boolean {
   return Boolean(resolveClientId())
 }
 
 let signInCancelled = false
+let expiredSink: ((account: Account) => void) | null = null
+
+/** Lets the main process surface a single “sign in again” notice to the UI. */
+export function setSessionExpiredSink(fn: ((account: Account) => void) | null): void {
+  expiredSink = fn
+}
 
 /** Aborts an in-flight device code sign-in from the UI. */
 export function cancelMicrosoftSignIn(): void {
   signInCancelled = true
+}
+
+function updateAccount(id: string, patch: Partial<Account>): Account | null {
+  const file = accountsStore.get()
+  const current = file.accounts.find((entry) => entry.id === id)
+  if (!current) return null
+  const updated: Account = { ...current, ...patch }
+  accountsStore.set({
+    accounts: file.accounts.map((entry) => (entry.id === id ? updated : entry)),
+    activeId: file.activeId
+  })
+  return updated
+}
+
+/** Marks the account once and notifies the UI, so the toast is never repeated. */
+function markNeedsReauth(account: Account): void {
+  const alreadyMarked = Boolean(accountsStore.get().accounts.find((entry) => entry.id === account.id)?.needsReauth)
+  updateAccount(account.id, { needsReauth: true, accessToken: undefined, expiresAt: undefined })
+  if (!alreadyMarked) expiredSink?.({ ...account, needsReauth: true })
 }
 
 async function pollDeviceToken(deviceCode: string, intervalSeconds: number, expiresIn: number): Promise<TokenResponse> {
@@ -152,7 +199,21 @@ function toAccount(profile: McProfile, tokens: TokenResponse, previousId?: strin
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token,
     expiresAt: Date.now() + tokens.expires_in * 1000 - 60_000,
-    xuid: (tokens as unknown as { xuid?: string }).xuid
+    xuid: (tokens as unknown as { xuid?: string }).xuid,
+    needsReauth: false
+  }
+}
+
+async function textureDataUrl(url?: string): Promise<string | undefined> {
+  if (!url) return undefined
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) })
+    if (!response.ok) return undefined
+    const buffer = Buffer.from(await response.arrayBuffer())
+    if (!buffer.length || buffer.length > 1024 * 1024) return undefined
+    return `data:image/png;base64,${buffer.toString('base64')}`
+  } catch {
+    return undefined
   }
 }
 
@@ -200,35 +261,144 @@ export async function signInMicrosoft(onDeviceCode: (info: DeviceCodeInfo) => vo
   return account
 }
 
-export async function refreshAccount(account: Account): Promise<Account> {
-  if (account.type === 'offline') return account
-  if (account.expiresAt && account.expiresAt > Date.now() + 30_000) return account
-  if (!account.refreshToken) throw new Error('Your session expired. Please sign in again.')
-
-  const response = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token',
-      client_id: clientId(),
-      refresh_token: account.refreshToken,
-      scope: SCOPE
+async function grantRefreshToken(
+  refreshToken: string
+): Promise<{ access_token: string; refresh_token?: string; expires_in: number }> {
+  let response: Response
+  try {
+    response = await fetch(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: clientId(),
+        refresh_token: refreshToken,
+        scope: SCOPE
+      }),
+      signal: AbortSignal.timeout(30_000)
     })
-  })
-  if (!response.ok) throw new Error('Your Microsoft session expired. Please sign in again.')
-  const tokens = (await response.json()) as TokenResponse
-  const xbl = await authenticateXboxLive(tokens.access_token)
+  } catch {
+    throw new TransientError('Could not reach Microsoft to renew your session. Check your connection and try again.')
+  }
+  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>
+  if (response.ok && typeof data.access_token === 'string') {
+    return {
+      access_token: data.access_token,
+      refresh_token: typeof data.refresh_token === 'string' ? data.refresh_token : undefined,
+      expires_in: Number(data.expires_in ?? 3600)
+    }
+  }
+  const code = String(data.error ?? '')
+  if (code === 'invalid_client' || code === 'unauthorized_client') {
+    throw new Error('Microsoft no longer accepts this launcher build. Update Unknow Launcher and try again.')
+  }
+  if (
+    code === 'invalid_grant' ||
+    code === 'interaction_required' ||
+    code === 'consent_required' ||
+    response.status === 400 ||
+    response.status === 401
+  ) {
+    throw new SessionExpiredError()
+  }
+  throw new TransientError('Microsoft is not responding right now. Your session will renew automatically later.')
+}
+
+/** Rebuilds Xbox → XSTS → Minecraft tokens from a Microsoft access token. */
+async function rebuildSession(account: Account, msAccessToken: string, msRefreshToken?: string): Promise<Account> {
+  const xbl = await authenticateXboxLive(msAccessToken)
   const xsts = await authorizeXsts(xbl.token)
   const mc = await loginMinecraft(xsts)
   const profile = await fetchMcProfile(mc.access_token)
-  const updated = toAccount(profile, { ...mc, refresh_token: tokens.refresh_token ?? account.refreshToken }, account.id)
-
+  const updated = toAccount(
+    profile,
+    { ...mc, refresh_token: msRefreshToken ?? account.refreshToken ?? '' },
+    account.id
+  )
   const file = accountsStore.get()
   accountsStore.set({
     accounts: file.accounts.map((entry) => (entry.id === account.id ? updated : entry)),
     activeId: file.activeId
   })
   return updated
+}
+
+function tokenIsFresh(account: Account): boolean {
+  return Boolean(account.accessToken) && Boolean(account.expiresAt) && account.expiresAt! > Date.now() + REFRESH_MARGIN_MS
+}
+
+const refreshInFlight = new Map<string, Promise<Account>>()
+
+async function refreshMicrosoftSession(account: Account): Promise<Account> {
+  if (!account.refreshToken) {
+    markNeedsReauth(account)
+    throw new SessionExpiredError()
+  }
+  let tokens: { access_token: string; refresh_token?: string; expires_in: number }
+  try {
+    tokens = await grantRefreshToken(account.refreshToken)
+  } catch (error) {
+    if (error instanceof SessionExpiredError) {
+      markNeedsReauth(account)
+      throw error
+    }
+    mainLog.warn(`Could not renew the session for ${account.username} right now`)
+    throw error
+  }
+
+  try {
+    return await rebuildSession(account, tokens.access_token, tokens.refresh_token)
+  } catch (error) {
+    // The Microsoft token is fine, so a chain failure is temporary, not a sign-in problem.
+    mainLog.warn(`Could not rebuild the Minecraft session for ${account.username}`, error)
+    throw error
+  }
+}
+
+/**
+ * Guarantees a usable Minecraft session for an account.
+ * Returns immediately when the token is fresh, otherwise refreshes silently and
+ * keeps the stored refresh token valid so the user is never asked to sign in again.
+ */
+export async function ensureValidMinecraftSession(accountId?: string): Promise<Account> {
+  const file = accountsStore.get()
+  const account = accountId ? file.accounts.find((entry) => entry.id === accountId) : getActiveAccount()
+  if (!account) throw new Error('No account selected. Add an account in the top bar first.')
+  if (account.type === 'offline') return account
+  if (tokenIsFresh(account)) return account
+
+  const pending = refreshInFlight.get(account.id)
+  if (pending) return pending
+  const task = refreshMicrosoftSession(account).finally(() => refreshInFlight.delete(account.id))
+  refreshInFlight.set(account.id, task)
+  return task
+}
+
+/** Kept for existing call sites; resolves through the shared session cache. */
+export function refreshAccount(account: Account): Promise<Account> {
+  return ensureValidMinecraftSession(account.id)
+}
+
+/** Refreshes every Microsoft account without blocking startup on failures. */
+export async function refreshAllMicrosoftAccounts(): Promise<void> {
+  for (const account of accountsStore.get().accounts) {
+    if (account.type !== 'microsoft') continue
+    try {
+      await ensureValidMinecraftSession(account.id)
+    } catch (error) {
+      mainLog.warn(`Session check failed for ${account.username}: ${(error as Error).message}`)
+    }
+  }
+}
+
+let maintenanceStarted = false
+
+/** Background keep-alive so tokens never expire while the launcher stays open. */
+export function startSessionMaintenance(): void {
+  if (maintenanceStarted) return
+  maintenanceStarted = true
+  const timer = setInterval(() => void refreshAllMicrosoftAccounts(), 30 * 60 * 1000)
+  timer.unref?.()
 }
 
 export function addOfflineAccount(username: string): Account {
@@ -260,23 +430,18 @@ export function removeAccount(id: string): void {
   accountsStore.set({ accounts, activeId: file.activeId === id ? (accounts[0]?.id ?? null) : file.activeId })
 }
 
-export async function getValidAccount(): Promise<Account> {
-  const account = getActiveAccount()
-  if (!account) throw new Error('No account selected. Add an account in the top bar first.')
-  return refreshAccount(account)
-}
-
 export async function getSkinProfile(): Promise<SkinProfile> {
-  const account = await getValidAccount()
-  if (account.type === 'offline') {
-    const fallback: SkinProfile = { model: 'classic', capes: [] }
-    return fallback
-  }
+  const account = await ensureValidMinecraftSession()
+  if (account.type === 'offline') return getOfflineSkinProfile(account)
   const profile = await fetchMcProfile(account.accessToken!)
   const skin = profile.skins?.find((entry) => entry.state === 'ACTIVE')
+  const url = skin?.url ?? account.skinUrl
   return {
-    skinUrl: skin?.url ?? account.skinUrl,
+    skinUrl: url,
+    textureDataUrl: await textureDataUrl(url),
     model: skin?.variant === 'SLIM' ? 'slim' : 'classic',
+    source: 'microsoft',
+    needsReauth: false,
     capes: (profile.capes ?? []).map((cape) => ({
       id: cape.id,
       alias: cape.alias,
@@ -287,11 +452,13 @@ export async function getSkinProfile(): Promise<SkinProfile> {
 }
 
 export async function uploadSkin(dataUrl: string, model: 'classic' | 'slim'): Promise<void> {
-  const account = await getValidAccount()
-  if (account.type === 'offline') throw new Error('Skins require a Microsoft account.')
-  const base64 = dataUrl.replace(/^data:image\/\w+;base64,/, '')
-  const buffer = Buffer.from(base64, 'base64')
+  const account = await ensureValidMinecraftSession()
+  if (account.type === 'offline') {
+    throw new Error('Offline accounts use the local skin library instead of the Minecraft skin service.')
+  }
+  const buffer = decodeSkinPng(dataUrl)
   if (buffer.length > 24 * 1024) throw new Error('Skin files must be smaller than 24 KB.')
+  assertSkinPng(buffer)
   const form = new FormData()
   form.append('variant', model)
   form.append('file', new Blob([buffer], { type: 'image/png' }), 'skin.png')
@@ -314,7 +481,7 @@ export async function uploadSkin(dataUrl: string, model: 'classic' | 'slim'): Pr
 }
 
 export async function setActiveCape(capeId: string): Promise<void> {
-  const account = await getValidAccount()
+  const account = await ensureValidMinecraftSession()
   if (account.type === 'offline') throw new Error('Capes require a Microsoft account.')
   const response = await fetch(`${MC_PROFILE_URL}/capes/active`, {
     method: 'PUT',

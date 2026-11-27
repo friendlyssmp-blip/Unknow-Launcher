@@ -1,4 +1,4 @@
-import { app, BrowserWindow, net, Notification, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, net, Notification, powerMonitor, protocol, session, shell } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -8,7 +8,7 @@ import { registerIpc, send, broadcastDownloads } from './ipc'
 import { setDownloadSink } from './net'
 import { detectJava } from './java'
 import { setInstanceEvents, getInstance } from './instances'
-import { refreshAccount } from './auth'
+import { refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
 import { createTray, destroyTray } from './tray'
 import { initUpdater, setUpdaterSink } from './updater'
 import { discordRpc } from './rpc'
@@ -225,6 +225,9 @@ function registerMediaProtocol(): void {
 
 function wireEvents(): void {
   setDownloadSink(() => broadcastDownloads())
+  setSessionExpiredSink((account) =>
+    send('accounts:session-expired', { id: account.id, username: account.username })
+  )
   setUpdaterSink((state) => send('updater:state', state))
 
   setInstanceEvents({
@@ -282,16 +285,15 @@ async function bootstrap(): Promise<void> {
 
   setTimeout(async () => {
     try {
-      const found = await detectJava()
-      mainLog.info(`Startup Java detection: ${found.length} runtimes`)
-      const account = getActiveAccount()
-      if (account?.type === 'microsoft' && account.expiresAt && account.expiresAt < Date.now() + 60_000) {
-        await refreshAccount(account).catch((error) => mainLog.warn('Token refresh failed', error))
-      }
       const current = accountsStore.get()
       if (!current.activeId && current.accounts.length) {
         accountsStore.set({ accounts: current.accounts, activeId: current.accounts[0].id })
       }
+      const found = await detectJava()
+      mainLog.info(`Startup Java detection: ${found.length} runtimes`)
+      startSessionMaintenance()
+      // Silent refresh on startup keeps accounts signed in across days.
+      await refreshAllMicrosoftAccounts()
     } catch (error) {
       mainLog.warn('Startup tasks failed', error)
     }
@@ -308,6 +310,9 @@ app.whenReady().then(async () => {
   } catch (error) {
     mainLog.error('Failed to start', error)
   }
+
+  // Tokens can go stale while the machine sleeps; renew as soon as it wakes up.
+  powerMonitor.on('resume', () => void refreshAllMicrosoftAccounts())
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

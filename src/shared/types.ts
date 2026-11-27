@@ -22,6 +22,8 @@ export interface Account {
   refreshToken?: string
   expiresAt?: number
   xuid?: string
+  /** Set when the refresh token is revoked and a fresh sign-in is required. */
+  needsReauth?: boolean
 }
 
 export interface DeviceCodeInfo {
@@ -276,13 +278,24 @@ export interface SkinLibraryEntry {
   id: string
   name: string
   model: 'classic' | 'slim'
-  dataUrl: string
+  /** Inline PNG for the shared library used by Microsoft uploads. */
+  dataUrl?: string
+  /** Absolute PNG path for offline skins stored under userData/skins. */
+  file?: string
+  /** Offline entries belong to a single local account. */
+  accountId?: string
+  /** Marked by the library IPC for the account's equipped offline skin. */
+  equipped?: boolean
   createdAt: number
 }
 
 export interface SkinProfile {
   skinUrl?: string
+  /** PNG data URL so skinview3d never hits a tainted or blocked canvas. */
+  textureDataUrl?: string
   model: 'classic' | 'slim'
+  source: 'microsoft' | 'local'
+  needsReauth?: boolean
   capes: { id: string; alias: string; url: string; active: boolean }[]
 }
 

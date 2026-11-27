@@ -66,7 +66,11 @@ export interface AppApi {
     addOffline(username: string): Promise<Account>
     setActive(id: string): Promise<Account | null>
     remove(id: string): Promise<void>
+    /** Renews the active session silently before Play or any Minecraft call. */
+    ensureSession(): Promise<Account | null>
     onDeviceCode(cb: (info: DeviceCodeInfo) => void): Unsubscribe
+    /** Fired once when the refresh token is revoked and a new sign-in is needed. */
+    onSessionExpired(cb: (info: { id: string; username: string }) => void): Unsubscribe
   }
   versions: {
     list(type?: 'release' | 'snapshot' | 'all'): Promise<VersionSummary[]>
@@ -143,8 +147,15 @@ export interface AppApi {
     upload(dataUrl: string, model: 'classic' | 'slim'): Promise<void>
     setCape(capeId: string): Promise<void>
     library(): Promise<SkinLibraryEntry[]>
-    save(entry: Omit<SkinLibraryEntry, 'id' | 'createdAt'>): Promise<SkinLibraryEntry[]>
+    save(entry: { name: string; model: 'classic' | 'slim'; dataUrl: string }): Promise<SkinLibraryEntry[]>
     remove(id: string): Promise<SkinLibraryEntry[]>
+    rename(id: string, name: string): Promise<SkinLibraryEntry[]>
+    /** Equips a local skin on the active offline account. */
+    equip(id: string): Promise<SkinLibraryEntry[]>
+    setModel(id: string, model: 'classic' | 'slim'): Promise<SkinLibraryEntry[]>
+    /** PNG data URL for 3D previews; avoids canvas tainting. */
+    texture(id: string): Promise<string | undefined>
+    openFile(id: string): Promise<void>
   }
   updater: {
     state(): Promise<UpdateState>

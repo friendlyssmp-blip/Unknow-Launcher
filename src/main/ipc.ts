@@ -15,15 +15,25 @@ import {
 import {
   addOfflineAccount,
   cancelMicrosoftSignIn,
+  ensureValidMinecraftSession,
   getSkinProfile,
   hasMicrosoftConfig,
-  refreshAccount,
   removeAccount,
   setActiveAccount,
   setActiveCape,
   signInMicrosoft,
   uploadSkin
 } from './auth'
+import {
+  accountSkinLibrary,
+  deleteOfflineSkin,
+  equipOfflineSkin,
+  renameSkin,
+  saveOfflineSkin,
+  setSkinModel,
+  skinEntryFile,
+  skinEntryTexture
+} from './skins'
 import { detectJava, downloadJava, listRuntimes } from './java'
 import { listVersions } from './minecraft'
 import { listLoaderVersions } from './loaders'
@@ -358,15 +368,40 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('skins:profile', () => getSkinProfile())
   ipcMain.handle('skins:upload', (_event, dataUrl: string, model: 'classic' | 'slim') => uploadSkin(dataUrl, model))
   ipcMain.handle('skins:set-cape', (_event, capeId: string) => setActiveCape(capeId))
-  ipcMain.handle('skins:library', () => skinsStore.get())
-  ipcMain.handle('skins:save', (_event, entry: Omit<SkinLibraryEntry, 'id' | 'createdAt'>) => {
-    const item: SkinLibraryEntry = { ...entry, id: `${Date.now()}`, createdAt: Date.now() }
-    skinsStore.set([item, ...skinsStore.get()].slice(0, 30))
-    return skinsStore.get()
+  ipcMain.handle('skins:library', () => accountSkinLibrary(getActiveAccount()))
+  ipcMain.handle('skins:save', (_event, entry: { name: string; model: 'classic' | 'slim'; dataUrl: string }) => {
+    const account = getActiveAccount()
+    if (account?.type === 'offline') return saveOfflineSkin(account.id, entry)
+    const item: SkinLibraryEntry = {
+      id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+      name: entry.name,
+      model: entry.model,
+      dataUrl: entry.dataUrl,
+      createdAt: Date.now()
+    }
+    skinsStore.set([item, ...skinsStore.get()].slice(0, 60))
+    return accountSkinLibrary(account)
   })
   ipcMain.handle('skins:remove', (_event, id: string) => {
-    skinsStore.set(skinsStore.get().filter((entry) => entry.id !== id))
-    return skinsStore.get()
+    const entry = skinsStore.get().find((item) => item.id === id)
+    if (entry?.accountId) return deleteOfflineSkin(entry.accountId, id)
+    skinsStore.set(skinsStore.get().filter((item) => item.id !== id))
+    return accountSkinLibrary(getActiveAccount())
+  })
+  ipcMain.handle('skins:rename', (_event, id: string, name: string) => renameSkin(id, name))
+  ipcMain.handle('skins:equip', (_event, id: string) => {
+    const account = getActiveAccount()
+    if (!account || account.type !== 'offline') throw new Error('Local skins can only be equipped on offline accounts.')
+    return equipOfflineSkin(account.id, id)
+  })
+  ipcMain.handle('skins:set-model', (_event, id: string, model: 'classic' | 'slim') => {
+    setSkinModel(id, model)
+    return accountSkinLibrary(getActiveAccount())
+  })
+  ipcMain.handle('skins:texture', (_event, id: string) => skinEntryTexture(id))
+  ipcMain.handle('skins:open-file', (_event, id: string) => {
+    const file = skinEntryFile(id)
+    if (file && fs.existsSync(file)) shell.showItemInFolder(file)
   })
 
   ipcMain.handle('updater:state', () => getUpdateState())
@@ -390,7 +425,11 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   // Ensure the renderer can always recover from a stale account token.
   ipcMain.handle('accounts:refresh', async () => {
     const account = getActiveAccount()
-    return account ? refreshAccount(account) : null
+    return account ? ensureValidMinecraftSession(account.id) : null
+  })
+  ipcMain.handle('accounts:ensure-session', async () => {
+    const account = getActiveAccount()
+    return account ? ensureValidMinecraftSession(account.id) : null
   })
 }
 

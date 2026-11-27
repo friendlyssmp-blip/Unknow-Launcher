@@ -179,6 +179,9 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
               <span className="max-w-[110px] truncate text-[12px] font-medium text-neutral-200">
                 {activeAccount?.username ?? 'Add account'}
               </span>
+              {activeAccount?.needsReauth && (
+                <span title="Sign in again" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+              )}
               <ChevronDown size={13} className="text-neutral-500" />
             </button>
 
@@ -210,9 +213,14 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                           <span className="flex items-center gap-1.5 text-[12px] font-medium text-neutral-200">
                             {account.username}
                             {account.type === 'offline' && <Badge color="yellow">Offline</Badge>}
+                            {account.needsReauth && <Badge color="red">Sign in again</Badge>}
                           </span>
                           <span className="text-[10px] text-neutral-500">
-                            {account.type === 'microsoft' ? 'Microsoft account' : 'Offline account'}
+                            {account.type === 'microsoft'
+                              ? account.needsReauth
+                                ? 'Session expired — sign in with Microsoft again'
+                                : 'Microsoft account'
+                              : 'Offline account'}
                           </span>
                         </span>
                         {activeAccount?.id === account.id && <Check size={14} className="text-accent" />}

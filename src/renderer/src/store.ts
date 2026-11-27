@@ -137,6 +137,11 @@ export const useApp = create<AppState>((set, get) => ({
       }
     })
     window.api.accounts.onDeviceCode(() => undefined)
+    window.api.accounts.onSessionExpired(() => {
+      // One clear notice, then the account badge asks for a fresh sign-in.
+      get().toast('error', 'Session expired — sign in with Microsoft again.')
+      void get().refreshAccounts()
+    })
   },
 
   refreshInstances: async () => {

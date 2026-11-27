@@ -563,7 +563,10 @@ export async function launchInstance(
   ensureDir(LOGS_DIR)
   const logStream = fs.createWriteStream(opts.logPath, { flags: 'a' })
   logStream.write(`\n=== Launch ${new Date().toISOString()} ===\n`)
-  logStream.write(`> ${command} ${args.join(' ')}\n\n`)
+  // Never write the Minecraft access token (or session id) into the log file.
+  const token = opts.account.accessToken
+  const safeArgs = token ? args.map((arg) => (arg === token ? '<redacted>' : arg)) : args
+  logStream.write(`> ${command} ${safeArgs.join(' ')}\n\n`)
 
   emit({ instanceId: opts.instance.id, status: 'launching', message: 'Starting Minecraft...' })
 

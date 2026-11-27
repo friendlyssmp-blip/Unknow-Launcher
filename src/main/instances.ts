@@ -17,7 +17,8 @@ import {
   verifyInstanceFiles
 } from './minecraft'
 import { ensureJava } from './java'
-import { refreshAccount } from './auth'
+import { ensureValidMinecraftSession } from './auth'
+import { applyOfflineSkin } from './skins'
 import {
   findCompatibleFile,
   getContentFile,
@@ -255,9 +256,10 @@ export async function playInstance(id: string): Promise<void> {
   if (!account) throw new Error('Add an account before playing.')
 
   const settings = settingsStore.get()
-  let profile
+  let profile = account
   try {
-    profile = account.type === 'microsoft' ? await refreshAccount(account) : account
+    // Always renew silently before Play so an expired token never blocks the game.
+    profile = await ensureValidMinecraftSession(account.id)
   } catch (error) {
     setStatus(id, 'idle')
     throw error
@@ -306,6 +308,8 @@ export async function playInstance(id: string): Promise<void> {
       fullInstance.settings.maxRamMb = recommended
       fullInstance.settings.minRamMb = Math.min(1024, recommended)
     }
+    if (profile.type === 'offline') applyOfflineSkin(fullInstance, profile)
+
     const onLog = (line: LogLine): void => {
       const buffer = logBuffers.get(id) ?? []
       buffer.push(line)
