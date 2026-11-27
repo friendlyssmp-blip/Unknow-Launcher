@@ -197,8 +197,11 @@ The renderer runs in a sandboxed browser context; all privileged operations go t
 ### CurseForge proxy
 
 CurseForge requests use the community proxy `https://reimagined-cf-proxy.onrender.com` by default.
-When `CF_API_KEY` is present, the launcher can also fall back to `https://api.curseforge.com` with your key.
-Modrinth uses the official `https://api.modrinth.com/v2` API and sends a descriptive User-Agent.
+When `CF_API_KEY` is present, the launcher calls `https://api.curseforge.com` directly first and never sends your key
+to the proxy. Modrinth uses the official `https://api.modrinth.com/v2` API and sends a descriptive User-Agent.
+
+> The public proxy is a free Render service and can be asleep or rate-limited. Search automatically falls back to
+> Modrinth in the **Both** tab after a short timeout; add `CF_API_KEY` for reliable CurseForge access.
 
 ---
 

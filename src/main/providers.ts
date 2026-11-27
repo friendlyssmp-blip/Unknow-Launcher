@@ -168,27 +168,32 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 function cfHeaders(): Record<string, string> {
-  const key = process.env.CF_API_KEY?.trim()
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (key) headers['x-api-key'] = key
-  return headers
+  // The proxy holds its own key; no credentials are forwarded from the client.
+  return { Accept: 'application/json' }
 }
 
 async function cfRequest<T>(pathname: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
-  const url = new URL(`${CF_PROXY}${pathname}`)
+  const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== '') url.searchParams.set(key, String(value))
+    if (value !== undefined && value !== '') query.set(key, String(value))
   }
-  const bases = [url.toString()]
-  if (process.env.CF_API_KEY) {
-    const direct = new URL(`${CF_DIRECT}${pathname}`)
-    direct.search = url.search
-    bases.push(direct.toString())
+  const apiKey = process.env.CF_API_KEY?.trim()
+  const candidates: { url: string; headers: Record<string, string> }[] = []
+  if (apiKey) {
+    // With a key, go straight to CurseForge. The key must never be sent to the community proxy.
+    candidates.push({
+      url: `${CF_DIRECT}${pathname}?${query.toString()}`,
+      headers: { Accept: 'application/json', 'x-api-key': apiKey }
+    })
   }
+  candidates.push({
+    url: `${CF_PROXY}${pathname}?${query.toString()}`,
+    headers: cfHeaders()
+  })
   let lastError: unknown
-  for (const candidate of bases) {
+  for (const candidate of candidates) {
     try {
-      const response = await fetchWithRetry(candidate, { headers: cfHeaders() }, 1, 8000)
+      const response = await fetchWithRetry(candidate.url, { headers: candidate.headers }, 1, 8000)
       if (!response.ok) throw new Error(`CurseForge request failed (${response.status})`)
       return (await response.json()) as T
     } catch (error) {
