@@ -1,4 +1,5 @@
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
+import { cn } from './lib/utils'
 import { AlertTriangle, Boxes } from 'lucide-react'
 import { useApp } from './store'
 import { TitleBar } from './components/TitleBar'
@@ -57,18 +58,44 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 }
 
 function Splash(): React.JSX.Element {
+  const animated = useApp((state) => state.settings?.animations ?? true)
+
   return (
-    <div className="flex h-screen flex-col items-center justify-center bg-ink-900">
-      <div className="relative">
-        <div className="absolute inset-0 animate-ping rounded-2xl bg-accent/20" />
-        <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-white shadow-[0_0_40px_-8px_rgb(var(--accent))]">
-          <Boxes size={26} />
+    <div className="relative flex h-screen flex-col items-center justify-center overflow-hidden bg-ink-950">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-70"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 42%, rgb(var(--accent) / 0.22), transparent 42%), radial-gradient(circle at 50% 120%, rgb(var(--accent) / 0.12), transparent 55%)'
+        }}
+      />
+      <div
+        className={cn(
+          'relative flex flex-col items-center',
+          animated && 'splash-motion animate-[splash-rise_0.7s_cubic-bezier(0.22,1,0.36,1)_both]'
+        )}
+      >
+        <div className="relative">
+          {animated && <div className="splash-motion absolute -inset-6 animate-pulse rounded-[28px] bg-accent/15 blur-2xl" />}
+          <div className="relative flex h-20 w-20 items-center justify-center rounded-[22px] border border-accent/30 bg-gradient-to-br from-accent/30 to-accent/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_50px_-18px_rgb(var(--accent)/0.9)]">
+            <Boxes size={34} className="text-accent" />
+          </div>
+          <div className="absolute inset-x-1 -bottom-3 h-[2px] rounded-full bg-accent/60 blur-[2px]" />
         </div>
-      </div>
-      <p className="mt-5 text-sm font-semibold tracking-wide text-white">Unknow Launcher</p>
-      <p className="mt-1 text-[11px] text-neutral-500">Loading your library...</p>
-      <div className="mt-4 h-1 w-40 overflow-hidden rounded-full bg-white/5">
-        <div className="h-full w-1/2 animate-[skeleton_1.4s_ease_infinite] rounded-full bg-accent/70" />
+
+        <p className="mt-8 text-[17px] font-bold uppercase tracking-[0.32em] text-white">Unknow</p>
+        <p className="mt-1.5 text-[10.5px] uppercase tracking-[0.42em] text-neutral-500">Launcher</p>
+
+        <div className="mt-8 h-[3px] w-56 overflow-hidden rounded-full bg-white/[0.06]">
+          <div
+            className={cn(
+              'h-full w-1/2 rounded-full bg-gradient-to-r from-accent/40 via-accent to-accent/40',
+              animated && 'splash-motion animate-[splash-sheen_1.25s_ease-in-out_infinite]'
+            )}
+          />
+        </div>
+        <p className="mt-3 text-[10.5px] text-neutral-600">Preparing your library</p>
       </div>
     </div>
   )
@@ -77,9 +104,13 @@ function Splash(): React.JSX.Element {
 function Shell(): React.JSX.Element {
   const { ready, init, route, navigate, refreshInstances, togglePalette, back, forward, toast } = useApp()
   const [createOpen, setCreateOpen] = useState(false)
+  const [splashElapsed, setSplashElapsed] = useState(false)
 
   useEffect(() => {
     void init()
+    // Keep the intro on screen briefly so it never flickers on fast machines.
+    const timer = window.setTimeout(() => setSplashElapsed(true), 1500)
+    return () => window.clearTimeout(timer)
   }, [])
 
   useEffect(() => {
@@ -115,7 +146,7 @@ function Shell(): React.JSX.Element {
     return () => window.removeEventListener('keydown', handler)
   }, [])
 
-  if (!ready) return <Splash />
+  if (!ready || !splashElapsed) return <Splash />
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-ink-900 text-neutral-200">

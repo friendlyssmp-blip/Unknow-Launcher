@@ -54,6 +54,7 @@ export function SkinsPage(): React.JSX.Element {
   const [model, setModel] = useState<'classic' | 'slim'>('classic')
   const [pending, setPending] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = async (): Promise<void> => {
@@ -147,8 +148,10 @@ export function SkinsPage(): React.JSX.Element {
     setLibrary(await window.api.skins.remove(id))
   }
 
+  const selectedEntry = library.find((entry) => entry.id === selectedId) ?? null
   const isOffline = activeAccount?.type === 'offline'
-  const previewUrl = pending ?? profile?.skinUrl
+  // Selecting a saved skin only previews it; Apply uploads it explicitly.
+  const previewUrl = pending ?? selectedEntry?.dataUrl ?? profile?.skinUrl
 
   return (
     <div className="px-6 py-5">
@@ -188,7 +191,9 @@ export function SkinsPage(): React.JSX.Element {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-semibold text-white">{activeAccount?.username}</p>
-                <p className="text-[10px] text-neutral-500">{pending ? 'New skin preview (not uploaded)' : 'Current Minecraft skin'}</p>
+                <p className="text-[10px] text-neutral-500">
+                  {pending ? 'New skin preview (not uploaded)' : selectedEntry ? 'Library preview (not applied)' : 'Current Minecraft skin'}
+                </p>
               </div>
               <Badge color={model === 'slim' ? 'purple' : 'neutral'}>{model === 'slim' ? 'Slim' : 'Classic'}</Badge>
             </div>
@@ -268,30 +273,69 @@ export function SkinsPage(): React.JSX.Element {
             </div>
 
             <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
-              <div className="mb-2 flex items-center justify-between">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-200"><Sparkles size={12} className="text-accent" /> Skin library</p>
-                <span className="text-[10px] text-neutral-600">Saved locally</span>
+              <div className="mb-3 flex items-center justify-between">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-200"><Sparkles size={12} className="text-accent" /> My Skins</p>
+                <span className="text-[10px] text-neutral-600">{library.length} saved locally</span>
               </div>
-              {library.length === 0 ? (
-                <p className="py-5 text-center text-[11px] text-neutral-500">
-                  Choose a skin and press Save to keep it in your local library.
-                </p>
-              ) : (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {library.map((entry) => (
-                    <div key={entry.id} className="group relative overflow-hidden rounded-lg border border-white/5 bg-ink-750">
-                      <div className="checker flex h-24 items-center justify-center">
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                <button
+                  onClick={() => fileRef.current?.click()}
+                  className="flex h-[124px] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-white/15 bg-ink-750/60 text-neutral-400 transition-colors hover:border-accent/50 hover:text-accent"
+                >
+                  <UploadCloud size={18} />
+                  <span className="text-[10px] font-medium">Create</span>
+                </button>
+                <button
+                  onClick={() => (pending ? void saveToLibrary() : toast('info', 'Choose a skin file first.'))}
+                  className="flex h-[124px] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-white/15 bg-ink-750/60 text-neutral-400 transition-colors hover:border-accent/50 hover:text-accent"
+                >
+                  <Save size={18} />
+                  <span className="text-[10px] font-medium">Save</span>
+                </button>
+                {library.map((entry) => {
+                  const active = entry.id === selectedId
+                  return (
+                    <div
+                      key={entry.id}
+                      className={cn(
+                        'group relative overflow-hidden rounded-lg border bg-ink-750 transition-colors',
+                        active ? 'border-accent ring-1 ring-accent/60' : 'border-white/5 hover:border-white/20'
+                      )}
+                    >
+                      <button
+                        onClick={() => setSelectedId(active ? null : entry.id)}
+                        onDoubleClick={() => void applyLibrary(entry)}
+                        className="checker flex h-[92px] w-full items-center justify-center"
+                        title={entry.name}
+                      >
                         <img src={entry.dataUrl} alt={entry.name} className="h-full object-contain" />
-                      </div>
+                      </button>
                       <div className="flex items-center justify-between px-1.5 py-1">
                         <span className="truncate text-[9.5px] text-neutral-400">{entry.name}</span>
                         <span className="flex">
-                          <button onClick={() => void applyLibrary(entry)} title="Apply" className="p-0.5 text-neutral-500 hover:text-accent"><Download size={10} /></button>
+                          <button onClick={() => void applyLibrary(entry)} title="Apply to Minecraft" className="p-0.5 text-neutral-500 hover:text-accent"><Download size={10} /></button>
+                          <button
+                            onClick={() => { setSelectedId(entry.id); setModel(entry.model); toast('info', `Editing ${entry.name} as ${entry.model}`) }}
+                            title="Edit model"
+                            className="p-0.5 text-neutral-500 hover:text-neutral-200"
+                          ><ImageIcon size={10} /></button>
                           <button onClick={() => void removeLibrary(entry.id)} title="Delete" className="p-0.5 text-neutral-500 hover:text-red-400"><Trash2 size={10} /></button>
                         </span>
                       </div>
                     </div>
-                  ))}
+                  )
+                })}
+              </div>
+              {library.length === 0 && (
+                <p className="mt-3 text-[10.5px] text-neutral-600">Choose a skin and press Save to keep it here.</p>
+              )}
+              {selectedEntry && (
+                <div className="mt-3 flex items-center gap-2 rounded-lg border border-accent/25 bg-accent/[0.05] px-2.5 py-2">
+                  <Shirt size={12} className="text-accent" />
+                  <span className="min-w-0 flex-1 truncate text-[10.5px] text-neutral-300">{selectedEntry.name} selected</span>
+                  <Button size="xs" variant="primary" onClick={() => void applyLibrary(selectedEntry)} disabled={busy}>
+                    Apply
+                  </Button>
                 </div>
               )}
             </div>
