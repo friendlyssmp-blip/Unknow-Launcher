@@ -277,6 +277,7 @@ export interface UpdateState {
   percent?: number
   message?: string
   releaseDate?: string
+  url?: string
 }
 
 export interface MCAsset {

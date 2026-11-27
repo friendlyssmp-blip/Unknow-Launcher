@@ -1,11 +1,24 @@
-import { app } from 'electron'
+import { app, shell } from 'electron'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
+import semver from 'semver'
 import { logger } from './logger'
 import type { UpdateState } from '../shared/types'
+
+const RELEASES_API = 'https://api.github.com/repos/friendlyssmp-blip/Unknow-Launcher/releases/latest'
+
+interface GithubRelease {
+  tag_name: string
+  name?: string
+  body?: string
+  html_url: string
+  published_at?: string
+  prerelease?: boolean
+}
 
 let state: UpdateState = { status: 'idle' }
 let sink: ((value: UpdateState) => void) | null = null
 let initialized = false
+let releaseUrl: string | undefined
 
 export function setUpdaterSink(fn: (value: UpdateState) => void): void {
   sink = fn
@@ -20,6 +33,68 @@ function notesToString(notes: UpdateInfo['releaseNotes']): string | undefined {
   if (!notes) return undefined
   if (typeof notes === 'string') return notes
   return notes.map((note) => `## ${note.version}\n${note.note ?? ''}`).join('\n\n')
+}
+
+/**
+ * Release metadata check that works in every build type (dev, unpacked or
+ * installed). electron-updater only knows how to replace an installed app, but
+ * the launcher can still tell the user a newer release exists and send them to
+ * the download page.
+ */
+async function checkGithubRelease(): Promise<UpdateState> {
+  const current = app.getVersion()
+  publish({ status: 'checking', message: undefined, percent: undefined })
+
+  let release: GithubRelease | null = null
+  try {
+    const response = await fetch(RELEASES_API, {
+      headers: {
+        accept: 'application/vnd.github+json',
+        'user-agent': `Unknow-Launcher/${current}`
+      }
+    })
+    if (response.status === 404) {
+      publish({
+        status: 'not-available',
+        version: current,
+        message: `No releases have been published yet. You are running v${current}.`
+      })
+      return state
+    }
+    if (!response.ok) throw new Error(`GitHub responded with ${response.status}`)
+    release = (await response.json()) as GithubRelease
+  } catch (error) {
+    publish({
+      status: 'error',
+      message: error instanceof Error ? `Update check failed: ${error.message}` : 'Update check failed'
+    })
+    return state
+  }
+
+  const latestVersion = release.tag_name.replace(/^v/i, '').trim()
+  releaseUrl = release.html_url
+
+  if (semver.valid(latestVersion) && semver.valid(current) && semver.gt(latestVersion, current)) {
+    publish({
+      status: 'available',
+      version: latestVersion,
+      notes: release.body || undefined,
+      releaseDate: release.published_at,
+      url: release.html_url,
+      message: app.isPackaged
+        ? undefined
+        : 'Download the installer from the release page to update this development build.'
+    })
+    return state
+  }
+
+  publish({
+    status: 'not-available',
+    version: current,
+    notes: undefined,
+    message: `You are up to date on v${current}.`
+  })
+  return state
 }
 
 export function initUpdater(): void {
@@ -40,16 +115,17 @@ export function initUpdater(): void {
   autoUpdater.on('update-downloaded', (info) =>
     publish({ status: 'downloaded', version: info.version, notes: notesToString(info.releaseNotes), percent: 100 })
   )
-  autoUpdater.on('error', (error) => publish({ status: 'error', message: error.message }))
+  autoUpdater.on('error', (error) => {
+    logger.warn('Updater error', error)
+    publish({ status: 'error', message: error.message })
+  })
 
-  if (app.isPackaged) {
-    setTimeout(() => {
-      void checkForUpdates()
-    }, 12000)
-    setInterval(() => {
-      void checkForUpdates()
-    }, 4 * 60 * 60 * 1000)
-  }
+  setTimeout(() => {
+    void checkForUpdates()
+  }, 12000)
+  setInterval(() => {
+    void checkForUpdates()
+  }, 4 * 60 * 60 * 1000)
 }
 
 export function getUpdateState(): UpdateState {
@@ -57,26 +133,39 @@ export function getUpdateState(): UpdateState {
 }
 
 export async function checkForUpdates(): Promise<UpdateState> {
-  if (!app.isPackaged) {
-    publish({ status: 'idle', message: 'Updates are available in packaged builds only.' })
-    return state
-  }
+  if (!app.isPackaged) return checkGithubRelease()
   try {
     publish({ status: 'checking' })
     await autoUpdater.checkForUpdates()
+    // electron-updater reports failures through its error event instead of
+    // throwing, so fall back to the release feed to keep the button useful.
+    if (state.status === 'error') return checkGithubRelease()
   } catch (error) {
-    publish({ status: 'error', message: error instanceof Error ? error.message : 'Update check failed' })
+    logger.warn('electron-updater check failed, using GitHub releases', error)
+    return checkGithubRelease()
   }
   return state
 }
 
 export async function downloadUpdate(): Promise<void> {
-  if (!app.isPackaged) return
+  if (!app.isPackaged) {
+    if (!releaseUrl) await checkGithubRelease()
+    if (releaseUrl) {
+      await shell.openExternal(releaseUrl)
+      publish({ status: 'available', message: 'Opened the release download page in your browser.' })
+    }
+    return
+  }
   try {
     publish({ status: 'downloading', percent: 0 })
     await autoUpdater.downloadUpdate()
   } catch (error) {
-    publish({ status: 'error', message: error instanceof Error ? error.message : 'Update download failed' })
+    if (!releaseUrl) await checkGithubRelease()
+    if (releaseUrl) await shell.openExternal(releaseUrl)
+    publish({
+      status: 'error',
+      message: error instanceof Error ? `Update download failed: ${error.message}` : 'Update download failed'
+    })
   }
 }
 
