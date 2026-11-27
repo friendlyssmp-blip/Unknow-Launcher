@@ -71,7 +71,14 @@ import {
 } from './providers'
 import { addServer, featuredServers, listServers, pingServer, removeServer } from './servers'
 import { downloads } from './net'
-import { checkForUpdates, downloadUpdate, getUpdateState, installUpdate } from './updater'
+import {
+  applyUpdateInterval,
+  checkForUpdates,
+  downloadUpdate,
+  getChangelogForCurrentVersion,
+  getUpdateState,
+  installUpdate
+} from './updater'
 import { discordRpc } from './rpc'
 import { mainLog } from './logger'
 import { DEFAULT_SETTINGS } from '../shared/defaults'
@@ -216,6 +223,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     }
     setInstancesDir(merged.instancesDir)
     setCacheDir(merged.cacheDir)
+    applyUpdateInterval()
     return merged
   })
 
@@ -360,6 +368,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('updater:check', () => checkForUpdates())
   ipcMain.handle('updater:download', () => downloadUpdate())
   ipcMain.handle('updater:install', () => installUpdate())
+  ipcMain.handle('updater:changelog', () => getChangelogForCurrentVersion())
   ipcMain.handle('news:list', () => fetchNews())
 
   ipcMain.handle('rpc:set-activity', (_event, activity: { details?: string; state?: string; startTimestamp?: number } | null) => {

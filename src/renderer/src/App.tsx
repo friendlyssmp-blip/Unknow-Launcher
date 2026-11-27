@@ -8,6 +8,7 @@ import { TopBar } from './components/TopBar'
 import { Toasts } from './components/Toasts'
 import { DownloadsPanel } from './components/DownloadsPanel'
 import { CommandPalette } from './components/CommandPalette'
+import { UpdateNotice } from './components/UpdateNotice'
 import { CreateProfileDialog } from './components/CreateProfileDialog'
 import { HomePage } from './pages/Home'
 import { InstancesPage } from './pages/Instances'
@@ -172,6 +173,7 @@ function Shell(): React.JSX.Element {
       <Toasts />
       <DownloadsPanel />
       <CommandPalette onCreate={() => setCreateOpen(true)} />
+      <UpdateNotice />
       <CreateProfileDialog open={createOpen} onClose={() => setCreateOpen(false)} />
     </div>
   )

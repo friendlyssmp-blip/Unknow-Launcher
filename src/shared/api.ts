@@ -151,6 +151,8 @@ export interface AppApi {
     check(): Promise<UpdateState>
     download(): Promise<void>
     install(): Promise<void>
+    /** Release notes for the running version, shown once after an upgrade. */
+    changelog(): Promise<{ version: string; notes?: string }>
     onState(cb: (state: UpdateState) => void): Unsubscribe
   }
   news: {

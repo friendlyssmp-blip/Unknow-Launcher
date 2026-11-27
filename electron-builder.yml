@@ -1,3 +1,6 @@
+# Never change appId or productName: NSIS and electron-updater use them to find
+# the existing per-user install and upgrade it in place instead of installing a
+# second copy under a new name.
 appId: com.unknow.launcher
 productName: Unknow Launcher
 copyright: Copyright © 2026 Unknow Launcher
@@ -22,10 +25,14 @@ win:
   # the electron-updater download link built from latest.yml.
   artifactName: Unknow-Launcher-${version}-Setup.${ext}
   icon: build/icon.png
+# One-click, per-user install. Upgrades reuse the same directory under
+# %LOCALAPPDATA%\Programs and run without the "Choose Installation Options"
+# wizard page that the assisted installer showed on every update.
 nsis:
-  oneClick: false
+  oneClick: true
   perMachine: false
-  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  deleteAppDataOnUninstall: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Unknow Launcher

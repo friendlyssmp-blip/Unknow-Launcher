@@ -97,6 +97,12 @@ export interface AppSettings {
   autoBackup: boolean
   maxBackups: number
   autoUpdate: boolean
+  /** Minutes between background update checks; 0 means manual only. */
+  updateIntervalMinutes: number
+  /** Download and install found updates without asking. */
+  autoInstallUpdates: boolean
+  /** Last version whose release notes were already shown after an upgrade. */
+  lastSeenChangelogVersion: string | null
   sidebarPinned: boolean
   window: { width: number; height: number; x?: number; y?: number; maximized?: boolean }
 }
@@ -280,6 +286,8 @@ export interface SkinProfile {
 
 export interface UpdateState {
   status: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
+  /** Version of the running build, for “current vs available” labels. */
+  currentVersion?: string
   version?: string
   notes?: string
   percent?: number

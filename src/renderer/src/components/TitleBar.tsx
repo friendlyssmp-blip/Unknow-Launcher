@@ -44,7 +44,7 @@ export function TitleBar(): React.JSX.Element {
 
       {checking && (
         <span className="mr-2 flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[10.5px] font-medium text-neutral-400">
-          <Spinner size={10} /> Checking for updates…
+          <Spinner size={10} /> Looking for updates…
         </span>
       )}
 
@@ -52,7 +52,8 @@ export function TitleBar(): React.JSX.Element {
         <button
           onClick={() => navigate({ page: 'settings', section: 'updates' })}
           className={cn(
-            'titlebar-no-drag mr-2 flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent-soft px-2 py-1 text-[10.5px] font-semibold text-accent transition-colors hover:bg-accent/20'
+            'titlebar-no-drag mr-2 flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent-soft px-2 py-1 text-[10.5px] font-semibold text-accent transition-colors hover:bg-accent/20',
+            update.status === 'available' && 'update-glow'
           )}
         >
           {update.status === 'downloading' ? <Download size={11} /> : update.status === 'downloaded' ? <RefreshCw size={11} /> : <Sparkles size={11} />}
@@ -60,7 +61,9 @@ export function TitleBar(): React.JSX.Element {
             ? `Update ${update.percent ?? 0}%`
             : update.status === 'downloaded'
               ? 'Installing update…'
-              : 'Update available'}
+              : update.version
+                ? `Update available — v${update.version}`
+                : 'Update available'}
         </button>
       )}
 

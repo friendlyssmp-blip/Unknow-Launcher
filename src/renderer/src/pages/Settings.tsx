@@ -545,16 +545,34 @@ export function SettingsPage(): React.JSX.Element {
         {section === 'updates' && (
           <>
             <h2 className="mb-1 text-lg font-semibold text-white">Updates</h2>
-            <p className="mb-4 text-xs text-neutral-500">The launcher checks for updates on startup and every four hours.</p>
+            <p className="mb-4 text-xs text-neutral-500">
+              The launcher looks for updates on startup, on the interval below, and whenever you ask.
+            </p>
             <Panel title="Launcher update">
               <div className="space-y-3 py-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {update.status === 'checking' && <Spinner size={13} className="text-accent" />}
-                  <Badge color={update.status === 'error' ? 'red' : update.status === 'available' || update.status === 'downloaded' ? 'accent' : 'neutral'}>
-                    {update.status.replace('-', ' ')}
+                  <Badge
+                    color={
+                      update.status === 'error'
+                        ? 'red'
+                        : update.status === 'available' || update.status === 'downloaded'
+                          ? 'accent'
+                          : 'neutral'
+                    }
+                  >
+                    {update.status === 'checking' ? 'checking' : update.status.replace('-', ' ')}
                   </Badge>
-                  {update.version && <span className="text-[11px] text-neutral-400">v{update.version}</span>}
+                  <span className="text-[11px] text-neutral-400">
+                    Installed v{info?.version ?? update.currentVersion ?? '0.0.0'}
+                    {update.status === 'available' && update.version ? ` · Available v${update.version}` : ''}
+                  </span>
                 </div>
+                {update.status === 'checking' && <p className="text-[11px] text-neutral-400">Looking for updates…</p>}
+                {update.status === 'not-available' && <p className="text-[11px] text-neutral-400">You're on the latest version.</p>}
+                {update.status === 'available' && (
+                  <p className="text-[11px] font-medium text-accent">Update available — v{update.version}</p>
+                )}
                 {update.message && <p className="text-[10.5px] text-neutral-500">{update.message}</p>}
                 {update.status === 'downloading' && (
                   <div className="space-y-1">
@@ -565,22 +583,45 @@ export function SettingsPage(): React.JSX.Element {
                     </p>
                   </div>
                 )}
-                {update.status === 'downloaded' && <ProgressBar value={100} color="green" />}
-                {update.notes && (
-                  <div className="markdown-body max-h-56 overflow-y-auto rounded-lg border border-white/5 bg-ink-900/70 p-3" dangerouslySetInnerHTML={{ __html: simpleMarkdown(update.notes) }} />
+                {update.status === 'downloaded' && (
+                  <div className="space-y-1">
+                    <ProgressBar value={100} color="green" />
+                    <p className="text-[10px] text-neutral-500">Installing the update and restarting the launcher…</p>
+                  </div>
                 )}
+                {(update.status === 'available' || update.status === 'downloaded') &&
+                  (update.notes ? (
+                    <div
+                      className="markdown-body max-h-56 overflow-y-auto rounded-lg border border-white/5 bg-ink-900/70 p-3"
+                      dangerouslySetInnerHTML={{ __html: simpleMarkdown(update.notes) }}
+                    />
+                  ) : (
+                    <p className="text-[10.5px] text-neutral-500">No release notes for this version.</p>
+                  ))}
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => void window.api.updater.check().then((state) => toast('info', state.message ?? `Updates: ${state.status}`))}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      void window.api.updater
+                        .check()
+                        .then((state) => toast('info', state.message ?? `Updates: ${state.status}`))
+                        .catch((error) => toast('error', error instanceof Error ? error.message : 'Update check failed'))
+                    }
+                  >
                     <RefreshCw size={12} /> Check for updates
                   </Button>
                   {update.status === 'available' && (
-                    <Button variant="primary" size="sm" onClick={() => void window.api.updater.download().catch((error) => toast('error', error instanceof Error ? error.message : 'Update download failed'))}>
-                      <Download size={12} /> Download update
-                    </Button>
-                  )}
-                  {update.status === 'downloaded' && (
-                    <Button variant="primary" size="sm" onClick={() => void window.api.updater.install()}>
-                      <RefreshCw size={12} /> Restart now
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() =>
+                        void window.api.updater
+                          .download()
+                          .catch((error) => toast('error', error instanceof Error ? error.message : 'Update download failed'))
+                      }
+                    >
+                      <Download size={12} /> Download &amp; install
                     </Button>
                   )}
                   {update.status === 'error' && (
@@ -591,8 +632,34 @@ export function SettingsPage(): React.JSX.Element {
                 </div>
               </div>
             </Panel>
+            <Panel title="Automatic updates">
+              <Row title="Check for updates every" description="Background checks stay quiet and only flag a new version.">
+                <Select
+                  value={String(settings.updateIntervalMinutes)}
+                  onChange={(event) => patch({ updateIntervalMinutes: Number(event.target.value) })}
+                  className="h-8 w-[150px] text-[11px]"
+                >
+                  <option value="15">15 minutes</option>
+                  <option value="30">30 minutes</option>
+                  <option value="60">1 hour</option>
+                  <option value="180">3 hours</option>
+                  <option value="0">Manual only</option>
+                </Select>
+              </Row>
+              <Row
+                title="Automatically download and install updates"
+                description="Skips the prompt and restarts the launcher as soon as an update is ready."
+              >
+                <Toggle
+                  checked={settings.autoInstallUpdates}
+                  onChange={(value) => patch({ autoInstallUpdates: value })}
+                />
+              </Row>
+            </Panel>
             <Panel title="Release channel">
-              <p className="py-1 text-[10.5px] text-neutral-500">Stable builds from GitHub Releases (friendlyssmp-blip/Unknow-Launcher).</p>
+              <p className="py-1 text-[10.5px] text-neutral-500">
+                Stable builds from GitHub Releases (friendlyssmp-blip/Unknow-Launcher). Release notes come from each release.
+              </p>
             </Panel>
           </>
         )}

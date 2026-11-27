@@ -27,6 +27,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoBackup: true,
   maxBackups: 5,
   autoUpdate: true,
+  updateIntervalMinutes: 60,
+  autoInstallUpdates: false,
+  lastSeenChangelogVersion: null,
   sidebarPinned: true,
   window: { width: 1440, height: 900, maximized: false }
 }

@@ -2,9 +2,12 @@ import { app, shell } from 'electron'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
 import semver from 'semver'
 import { logger } from './logger'
+import { settingsStore } from './store'
 import type { UpdateState } from '../shared/types'
 
 const RELEASES_API = 'https://api.github.com/repos/friendlyssmp-blip/Unknow-Launcher/releases?per_page=30'
+const FIRST_CHECK_DELAY = 12_000
+const RELEASES_TTL = 5 * 60_000
 
 interface GithubRelease {
   tag_name: string
@@ -36,6 +39,10 @@ let state: UpdateState = { status: 'idle' }
 let sink: ((value: UpdateState) => void) | null = null
 let initialized = false
 let releaseUrl: string | undefined
+let intervalTimer: NodeJS.Timeout | null = null
+let firstCheckTimer: NodeJS.Timeout | null = null
+let releasesCache: { at: number; releases: GithubRelease[] } | null = null
+const noteCache = new Map<string, string | undefined>()
 
 export function setUpdaterSink(fn: (value: UpdateState) => void): void {
   sink = fn
@@ -52,6 +59,69 @@ function notesToString(notes: UpdateInfo['releaseNotes']): string | undefined {
   return notes.map((note) => `## ${note.version}\n${note.note ?? ''}`).join('\n\n')
 }
 
+async function fetchReleases(): Promise<GithubRelease[]> {
+  if (releasesCache && Date.now() - releasesCache.at < RELEASES_TTL) return releasesCache.releases
+  const response = await fetch(RELEASES_API, {
+    headers: {
+      accept: 'application/vnd.github+json',
+      'user-agent': `Unknow-Launcher/${app.getVersion()}`
+    }
+  })
+  if (!response.ok) throw new Error(`GitHub responded with ${response.status}`)
+  const body = (await response.json()) as GithubRelease[] | GithubRelease
+  const releases = Array.isArray(body) ? body : [body]
+  releasesCache = { at: Date.now(), releases }
+  return releases
+}
+
+/**
+ * Release notes for the running build, used by the one-time “What's new”
+ * panel after an upgrade. Notes live on the GitHub release body.
+ */
+export async function getChangelogForCurrentVersion(): Promise<{ version: string; notes?: string }> {
+  const version = app.getVersion()
+  if (noteCache.has(version)) return { version, notes: noteCache.get(version) }
+  try {
+    const releases = await fetchReleases()
+    const release = releases.find((entry) => entry.tag_name.replace(/^v/i, '').trim() === version)
+    const notes = release?.body?.trim() || undefined
+    noteCache.set(version, notes)
+    return { version, notes }
+  } catch (error) {
+    logger.warn('Could not load release notes for the running version', error)
+    return { version }
+  }
+}
+
+/** Configured minutes between background checks; 0 means manual only. */
+function intervalMinutes(): number {
+  const value = settingsStore.get().updateIntervalMinutes
+  return typeof value === 'number' && value >= 0 ? value : 60
+}
+
+function scheduleNextCheck(): void {
+  if (intervalTimer) {
+    clearInterval(intervalTimer)
+    intervalTimer = null
+  }
+  const minutes = intervalMinutes()
+  if (minutes <= 0) return
+  intervalTimer = setInterval(() => {
+    void checkForUpdates()
+  }, minutes * 60_000)
+}
+
+/** Called after the interval setting changes so the new timer takes effect. */
+export function applyUpdateInterval(): void {
+  scheduleNextCheck()
+}
+
+async function autoDownloadIfEnabled(): Promise<void> {
+  if (!app.isPackaged || !settingsStore.get().autoInstallUpdates) return
+  if (state.status !== 'available') return
+  await downloadUpdate()
+}
+
 /**
  * Release metadata check that works in every build type (dev, unpacked or
  * installed). electron-updater only knows how to replace an installed app, but
@@ -60,23 +130,16 @@ function notesToString(notes: UpdateInfo['releaseNotes']): string | undefined {
  */
 async function checkGithubRelease(): Promise<UpdateState> {
   const current = app.getVersion()
-  publish({ status: 'checking', message: undefined, percent: undefined })
+  publish({ status: 'checking', currentVersion: current, message: undefined, percent: undefined })
 
   let release: GithubRelease | null = null
   try {
-    const response = await fetch(RELEASES_API, {
-      headers: {
-        accept: 'application/vnd.github+json',
-        'user-agent': `Unknow-Launcher/${current}`
-      }
-    })
-    if (!response.ok) throw new Error(`GitHub responded with ${response.status}`)
-    const releases = (await response.json()) as GithubRelease[] | GithubRelease
-    release = pickLatest(Array.isArray(releases) ? releases : [releases])
+    release = pickLatest(await fetchReleases())
     if (!release) {
       publish({
         status: 'not-available',
         version: current,
+        currentVersion: current,
         message: `No releases have been published yet. You are running v${current}.`
       })
       return state
@@ -84,6 +147,7 @@ async function checkGithubRelease(): Promise<UpdateState> {
   } catch (error) {
     publish({
       status: 'error',
+      currentVersion: current,
       message: error instanceof Error ? `Update check failed: ${error.message}` : 'Update check failed'
     })
     return state
@@ -95,22 +159,25 @@ async function checkGithubRelease(): Promise<UpdateState> {
   if (semver.valid(latestVersion) && semver.valid(current) && semver.gt(latestVersion, current)) {
     publish({
       status: 'available',
+      currentVersion: current,
       version: latestVersion,
-      notes: release.body || undefined,
+      notes: release.body?.trim() || undefined,
       releaseDate: release.published_at,
       url: release.html_url,
       message: app.isPackaged
         ? undefined
         : 'Download the installer from the release page to update this development build.'
     })
+    await autoDownloadIfEnabled()
     return state
   }
 
   publish({
     status: 'not-available',
+    currentVersion: current,
     version: current,
     notes: undefined,
-    message: `You are up to date on v${current}.`
+    message: `You are on the latest version.`
   })
   return state
 }
@@ -124,9 +191,18 @@ export function initUpdater(): void {
 
   autoUpdater.on('checking-for-update', () => publish({ status: 'checking' }))
   autoUpdater.on('update-available', (info) => {
-    publish({ status: 'available', version: info.version, notes: notesToString(info.releaseNotes), releaseDate: info.releaseDate })
+    publish({
+      status: 'available',
+      currentVersion: app.getVersion(),
+      version: info.version,
+      notes: notesToString(info.releaseNotes),
+      releaseDate: info.releaseDate
+    })
+    void autoDownloadIfEnabled()
   })
-  autoUpdater.on('update-not-available', () => publish({ status: 'not-available', percent: undefined }))
+  autoUpdater.on('update-not-available', () =>
+    publish({ status: 'not-available', currentVersion: app.getVersion(), percent: undefined, message: 'You are on the latest version.' })
+  )
   autoUpdater.on('download-progress', (progress) =>
     publish({
       status: 'downloading',
@@ -143,30 +219,34 @@ export function initUpdater(): void {
       percent: 100,
       message: 'Installing the update and restarting the launcher...'
     })
-    // Apply automatically; leaving the user on a restart dead-end is worse.
-    setTimeout(() => autoUpdater.quitAndInstall(false, true), 1500)
+    // Install silently and reopen the app: the NSIS one-click installer never
+    // shows a wizard page for an existing per-user install.
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 1500)
   })
   autoUpdater.on('error', (error) => {
     logger.warn('Updater error', error)
     publish({ status: 'error', message: error.message })
   })
 
-  setTimeout(() => {
+  firstCheckTimer = setTimeout(() => {
+    firstCheckTimer = null
     void checkForUpdates()
-  }, 12000)
-  setInterval(() => {
-    void checkForUpdates()
-  }, 4 * 60 * 60 * 1000)
+  }, FIRST_CHECK_DELAY)
+  scheduleNextCheck()
 }
 
 export function getUpdateState(): UpdateState {
-  return state
+  return { currentVersion: app.getVersion(), ...state }
 }
 
 export async function checkForUpdates(): Promise<UpdateState> {
+  // Every check (manual or timer) restarts the interval so ticks stay spaced.
+  scheduleNextCheck()
+  // Never install without telling the user an update was found first unless
+  // fully automatic updates were enabled in Settings.
+  publish({ status: 'checking', currentVersion: app.getVersion() })
   if (!app.isPackaged) return checkGithubRelease()
   try {
-    publish({ status: 'checking' })
     await autoUpdater.checkForUpdates()
     // Only trust a positive result from electron-updater. "not-available" or
     // "error" can also mean its latest.yml feed is missing or stale, so the
@@ -204,7 +284,7 @@ export async function downloadUpdate(): Promise<void> {
 
 export function installUpdate(): void {
   if (app.isPackaged && state.status === 'downloaded') {
-    setImmediate(() => autoUpdater.quitAndInstall(false, true))
+    setImmediate(() => autoUpdater.quitAndInstall(true, true))
     return
   }
   if (releaseUrl) void shell.openExternal(releaseUrl)
