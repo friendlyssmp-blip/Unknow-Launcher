@@ -22,6 +22,20 @@ function run(command) {
   execSync(command, { stdio: 'inherit' })
 }
 
+function buildInstaller(publish) {
+  const command = `npx electron-builder --win nsis --publish ${publish}`
+  try {
+    run(command)
+  } catch {
+    console.warn(
+      '\nPackaging failed. On Windows this is usually 7-Zip being unable to create the winCodeSign symlinks.\n' +
+        'Retrying without executable resource editing. Enable Windows Developer Mode (or run as administrator)\n' +
+        'if you want the app icon and version metadata embedded in the executable.'
+    )
+    run(`${command} -c.win.signAndEditExecutable=false`)
+  }
+}
+
 function hasGh() {
   try {
     execSync('gh --version', { stdio: 'ignore' })
@@ -38,7 +52,7 @@ try {
   const tag = `v${version}`
 
   run('npm run build')
-  run('npx electron-builder --win nsis --publish never')
+  buildInstaller('never')
 
   run('git add -A')
   run(`git commit -m "Release ${tag}"`)
@@ -66,7 +80,7 @@ try {
     console.log(`\nPublished GitHub Release ${tag}.`)
   } else {
     console.log('\ngh CLI not found. Publishing with electron-builder instead...')
-    run('npx electron-builder --win nsis --publish always')
+    buildInstaller('always')
     console.log(`\nPublished ${tag} through electron-builder.`)
   }
 } catch (error) {

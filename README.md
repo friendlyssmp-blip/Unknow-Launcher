@@ -269,6 +269,7 @@ publish:
 | Mods do not load | Check the loader matches the mod, and the mod version matches the instance Minecraft version. |
 | Installer update fails | Publish `latest.yml` together with the `.exe` (the release script does this automatically). |
 | Blank window after an update | Settings → Advanced → **Reset and restart**, then reinstall from the latest release. |
+| `Cannot create symbolic link ... winCodeSign` while packaging | Enable **Windows Developer Mode** (or run the terminal as administrator) so electron-builder can extract its signing tools. The release script falls back to packaging without executable icon/version editing if symlinks are unavailable. |
 
 Logs: `%APPDATA%\UnknowLauncher\logs\launcher.log` and per-instance `logs/launch.log`.
 
