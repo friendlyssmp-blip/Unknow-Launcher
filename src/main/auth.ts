@@ -46,10 +46,18 @@ export function hasMicrosoftConfig(): boolean {
   return Boolean(process.env.MS_CLIENT_ID?.trim())
 }
 
+let signInCancelled = false
+
+/** Aborts an in-flight device code sign-in from the UI. */
+export function cancelMicrosoftSignIn(): void {
+  signInCancelled = true
+}
+
 async function pollDeviceToken(deviceCode: string, intervalSeconds: number, expiresIn: number): Promise<TokenResponse> {
   const deadline = Date.now() + expiresIn * 1000
   let interval = Math.max(2, intervalSeconds)
   while (Date.now() < deadline) {
+    if (signInCancelled) throw new Error('Sign-in cancelled.')
     await new Promise((resolve) => setTimeout(resolve, interval * 1000))
     const body = new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
@@ -145,6 +153,7 @@ function toAccount(profile: McProfile, tokens: TokenResponse, previousId?: strin
 
 export async function signInMicrosoft(onDeviceCode: (info: DeviceCodeInfo) => void): Promise<Account> {
   const id = clientId()
+  signInCancelled = false
   const codeResponse = await fetchJson<{
     device_code: string
     user_code: string

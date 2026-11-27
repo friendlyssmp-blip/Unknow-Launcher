@@ -14,6 +14,7 @@ import {
 } from './store'
 import {
   addOfflineAccount,
+  cancelMicrosoftSignIn,
   getSkinProfile,
   hasMicrosoftConfig,
   refreshAccount,
@@ -222,6 +223,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     return signInMicrosoft((info) => send('accounts:device-code', info))
   })
   ipcMain.handle('accounts:has-microsoft-config', () => hasMicrosoftConfig())
+  ipcMain.handle('accounts:cancel-signin', () => cancelMicrosoftSignIn())
   ipcMain.handle('accounts:add-offline', (_event, username: string) => addOfflineAccount(username))
   ipcMain.handle('accounts:set-active', (_event, id: string) => setActiveAccount(id))
   ipcMain.handle('accounts:remove', (_event, id: string) => removeAccount(id))

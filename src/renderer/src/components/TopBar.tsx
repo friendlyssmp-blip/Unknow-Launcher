@@ -41,6 +41,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   const [offlineName, setOfflineName] = useState('')
   const [signingIn, setSigningIn] = useState(false)
   const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null)
+  const [setupOpen, setSetupOpen] = useState(false)
   const [version, setVersion] = useState('0.1.0')
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -66,6 +67,13 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   }
 
   const startMicrosoft = async (): Promise<void> => {
+    // Fail fast with a short empty state instead of a long Azure essay.
+    const configured = await window.api.accounts.hasMicrosoftConfig().catch(() => false)
+    if (!configured) {
+      setAccountOpen(false)
+      setSetupOpen(true)
+      return
+    }
     setAccountOpen(false)
     setDeviceCode(null)
     setSigningIn(true)
@@ -74,11 +82,18 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
       await refreshAccounts()
       toast('success', 'Signed in to Minecraft')
     } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Microsoft sign-in failed')
+      const message = error instanceof Error ? error.message : 'Microsoft sign-in failed'
+      toast(message.toLowerCase().includes('cancel') ? 'info' : 'error', message)
     } finally {
       setSigningIn(false)
       setDeviceCode(null)
     }
+  }
+
+  const cancelSignIn = async (): Promise<void> => {
+    await window.api.accounts.cancelSignIn().catch(() => undefined)
+    setSigningIn(false)
+    setDeviceCode(null)
   }
 
   const addOffline = async (): Promise<void> => {
@@ -352,25 +367,34 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
             <div className="rounded-xl border border-accent/20 bg-accent-soft p-4 text-center">
               <p className="text-[10px] uppercase tracking-widest text-neutral-500">Your code</p>
               <p className="mt-1 font-mono text-2xl font-bold tracking-[0.15em] text-white">{deviceCode.userCode}</p>
-              <p className="mt-1.5 text-[11px] text-neutral-500">{deviceCode.expiresIn} seconds remaining</p>
+              <p className="mt-1.5 text-[11px] text-neutral-500">Expires in about {Math.round(deviceCode.expiresIn / 60)} minutes</p>
             </div>
             <Button
               variant="primary"
               className="w-full"
-              onClick={() => void navigator.clipboard.writeText(deviceCode.userCode)}
+              onClick={() =>
+                void window.api.app
+                  .openExternal(`${deviceCode.verificationUri}?otc=${encodeURIComponent(deviceCode.userCode)}`)
+                  .then(() => toast('info', 'Opened the Microsoft login page with your code filled in.'))
+              }
             >
-              Copy code
+              <ExternalLink size={14} /> Open login page
             </Button>
             <Button
               variant="secondary"
               className="w-full"
-              onClick={() => void window.api.app.openExternal(deviceCode.verificationUri)}
+              onClick={() =>
+                void navigator.clipboard.writeText(deviceCode.userCode).then(() => toast('success', 'Code copied'))
+              }
             >
-              <ExternalLink size={14} /> Open microsoft.com/link
+              Copy code
             </Button>
             <p className="flex items-center gap-2 text-[11px] text-neutral-500">
               <Spinner size={12} className="text-accent" /> Waiting for you to finish signing in...
             </p>
+            <Button variant="ghost" className="w-full" onClick={() => void cancelSignIn()}>
+              Cancel
+            </Button>
           </div>
         ) : (
           <div className="flex flex-col items-center py-8">
@@ -401,6 +425,40 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
             </Button>
             <Button variant="primary" onClick={() => void addOffline()} disabled={offlineName.trim().length < 3}>
               Add account
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={setupOpen} onClose={() => setSetupOpen(false)} title="Microsoft login is not set up yet" size="sm">
+        <div className="space-y-4 text-xs leading-relaxed text-neutral-400">
+          <p>
+            Signing in needs a public Azure application ID in <span className="font-mono text-neutral-200">MS_CLIENT_ID</span>.
+            Offline accounts keep working without it.
+          </p>
+          <div className="flex flex-col gap-2">
+            <Button
+              variant="primary"
+              onClick={() =>
+                void window.api.app.openExternal(
+                  'https://github.com/friendlyssmp-blip/Unknow-Launcher#microsoft-login-setup-ms_client_id'
+                )
+              }
+            >
+              <ExternalLink size={13} /> Open setup guide
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                void window.api.app.openExternal(
+                  'https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade'
+                )
+              }
+            >
+              <ExternalLink size={13} /> Open Azure Portal
+            </Button>
+            <Button variant="ghost" onClick={() => setSetupOpen(false)}>
+              Not now
             </Button>
           </div>
         </div>

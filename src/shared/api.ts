@@ -62,6 +62,7 @@ export interface AppApi {
     active(): Promise<Account | null>
     signInMicrosoft(): Promise<Account>
     hasMicrosoftConfig(): Promise<boolean>
+    cancelSignIn(): Promise<void>
     addOffline(username: string): Promise<Account>
     setActive(id: string): Promise<Account | null>
     remove(id: string): Promise<void>
