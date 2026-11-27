@@ -18,13 +18,14 @@ class DownloadManager {
     return [...this.tasks.values()].sort((a, b) => b.createdAt - a.createdAt)
   }
 
-  create(label: string, detail?: string, kind: DownloadTask['kind'] = 'other'): string {
+  create(label: string, detail?: string, kind: DownloadTask['kind'] = 'other', iconUrl?: string): string {
     const id = crypto.randomUUID()
     this.tasks.set(id, {
       id,
       label,
       detail,
       kind,
+      iconUrl,
       state: 'queued',
       total: 0,
       received: 0,
@@ -159,6 +160,7 @@ export interface DownloadOptions {
   label?: string
   detail?: string
   kind?: DownloadTask['kind']
+  iconUrl?: string
   taskId?: string
   signal?: AbortSignal
   onProgress?: (received: number, total: number) => void
@@ -174,7 +176,7 @@ export async function downloadToFile(url: string, dest: string, options: Downloa
 
   const taskId =
     options.taskId ??
-    downloads.create(options.label ?? path.basename(dest), options.detail, options.kind ?? 'other')
+    downloads.create(options.label ?? path.basename(dest), options.detail, options.kind ?? 'other', options.iconUrl)
   downloads.update(taskId, { state: 'downloading', total: options.size ?? 0 })
 
   const controller = downloads.controller(taskId)

@@ -35,6 +35,33 @@ function isNoise(value: string | undefined): boolean {
   return /^https?:\/\//i.test(trimmed) || /^[0-9a-f]{32,}$/i.test(trimmed)
 }
 
+function TaskTile({ task }: { task: DownloadTask }): React.JSX.Element {
+  const [failed, setFailed] = useState(false)
+  const kind = KINDS[task.kind ?? 'other']
+  const Icon = kind.icon
+  const showImage = Boolean(task.iconUrl) && !failed
+
+  return (
+    <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border', kind.tile)}>
+      {showImage ? (
+        <img
+          src={task.iconUrl}
+          alt=""
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className="h-full w-full bg-ink-900 object-cover"
+        />
+      ) : task.state === 'done' ? (
+        <CheckCircle2 size={16} />
+      ) : task.state === 'error' ? (
+        <XCircle size={16} className="text-red-400" />
+      ) : (
+        <Icon size={16} />
+      )}
+    </div>
+  )
+}
+
 function friendlyName(task: DownloadTask): string {
   if (!isNoise(task.label)) return task.label
   const fromUrl = task.detail && /^https?:\/\//i.test(task.detail) ? task.detail.split('/').pop() : undefined
@@ -118,22 +145,13 @@ export function DownloadsPanel(): React.JSX.Element | null {
             <div className="divide-y divide-white/[0.04]">
               {visible.map((task) => {
                 const kind = KINDS[task.kind ?? 'other']
-                const Icon = kind.icon
                 const activeTask = task.state === 'downloading' || task.state === 'queued'
                 const percent = task.total ? Math.min(100, (task.received / task.total) * 100) : 0
                 const detail = isNoise(task.detail) ? undefined : task.detail
                 return (
                   <div key={task.id} className="px-5 py-3 transition-colors hover:bg-white/[0.02]">
                     <div className="flex items-start gap-3">
-                      <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border', kind.tile)}>
-                        {task.state === 'done' ? (
-                          <CheckCircle2 size={16} />
-                        ) : task.state === 'error' ? (
-                          <XCircle size={16} className="text-red-400" />
-                        ) : (
-                          <Icon size={16} />
-                        )}
-                      </div>
+                      <TaskTile task={task} />
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">

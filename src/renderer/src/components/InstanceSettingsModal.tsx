@@ -44,6 +44,10 @@ export function InstanceSettingsModal({
   const [downloading, setDownloading] = useState(false)
   const [minRam, setMinRam] = useState(instance.settings.minRamMb)
   const [maxRam, setMaxRam] = useState(instance.settings.maxRamMb)
+  const [autoRam, setAutoRam] = useState(instance.settings.autoRam ?? false)
+  const [recommended, setRecommended] = useState<number | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteConfirm, setDeleteConfirm] = useState('')
   const [jvmArgs, setJvmArgs] = useState(instance.settings.jvmArgs)
   const [width, setWidth] = useState(instance.settings.resolutionWidth)
   const [height, setHeight] = useState(instance.settings.resolutionHeight)
@@ -68,6 +72,9 @@ export function InstanceSettingsModal({
     setJavaPath(instance.settings.javaPath ?? '')
     setMinRam(instance.settings.minRamMb)
     setMaxRam(instance.settings.maxRamMb)
+    setAutoRam(instance.settings.autoRam ?? false)
+    setDeleteOpen(false)
+    setDeleteConfirm('')
     setJvmArgs(instance.settings.jvmArgs)
     setWidth(instance.settings.resolutionWidth)
     setHeight(instance.settings.resolutionHeight)
@@ -134,10 +141,32 @@ export function InstanceSettingsModal({
   }
 
   const suggestRam = async (): Promise<void> => {
-    const { recommended } = await window.api.instances.suggestedRam(instance.id)
-    setMaxRam(recommended)
-    setMinRam(Math.min(1024, recommended))
-    toast('info', `Recommended ${recommended} MB based on your system and mod count`)
+    const result = await window.api.instances.suggestedRam(instance.id)
+    setRecommended(result.recommended)
+    setMaxRam(result.recommended)
+    setMinRam(Math.min(1024, result.recommended))
+    toast('info', `Recommended ${result.recommended} MB based on your system and mod count`)
+  }
+
+  const toggleAutoRam = async (value: boolean): Promise<void> => {
+    setAutoRam(value)
+    if (!value) return
+    const result = await window.api.instances.suggestedRam(instance.id)
+    setRecommended(result.recommended)
+    setMaxRam(result.recommended)
+    setMinRam(Math.min(1024, result.recommended))
+  }
+
+  const removeInstance = async (): Promise<void> => {
+    try {
+      await window.api.instances.remove(instance.id)
+      toast('success', `${instance.name} deleted`)
+      onSaved()
+      onClose()
+      useApp.getState().navigate({ page: 'instances' })
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not delete the instance')
+    }
   }
 
   const save = async (): Promise<void> => {
@@ -152,6 +181,7 @@ export function InstanceSettingsModal({
         loaderVersion: loader === 'vanilla' ? undefined : loaderVersion || undefined,
         settings: {
           javaPath: javaPath.trim() || undefined,
+          autoRam,
           minRamMb: Math.min(minRam, maxRam),
           maxRamMb: Math.max(minRam, maxRam),
           jvmArgs,
@@ -345,7 +375,17 @@ export function InstanceSettingsModal({
               <p className="text-xs font-semibold text-neutral-200">Memory allocation</p>
               <Button size="xs" variant="secondary" onClick={() => void suggestRam()}><Sparkles size={10} /> Suggest</Button>
             </div>
-            <div className="space-y-3">
+            <div className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-white/5 bg-ink-900/40 px-3 py-2">
+              <div className="min-w-0">
+                <p className="text-[11.5px] font-medium text-neutral-200">Use RAM recommended by the launcher</p>
+                <p className="mt-0.5 text-[10px] leading-relaxed text-neutral-500">
+                  Picks a safe heap for this instance and its mod count without starving Windows.
+                  {autoRam && recommended ? ` Suggested: ${recommended} MB.` : ''}
+                </p>
+              </div>
+              <Toggle checked={autoRam} onChange={(value) => void toggleAutoRam(value)} />
+            </div>
+            <div className={autoRam ? 'pointer-events-none space-y-3 opacity-50' : 'space-y-3'}>
               <div>
                 <div className="flex items-center justify-between text-[11px] text-neutral-400">
                   <span>Minimum RAM</span>
@@ -421,12 +461,47 @@ export function InstanceSettingsModal({
           <div className="rounded-xl border border-red-500/15 bg-red-500/[0.03] p-3">
             <p className="flex items-center gap-1.5 text-[11px] font-medium text-red-300"><Trash2 size={11} /> Danger zone</p>
             <p className="mt-1 text-[10px] leading-relaxed text-neutral-500">
-              Deleting an instance removes its mods, worlds and screenshots from disk. Create a backup first from the
-              instance menu.
+              Deleting an instance removes its mods, worlds and screenshots from disk. Back it up first if you might want
+              it back.
             </p>
+            <Button variant="danger" size="sm" className="mt-2" onClick={() => setDeleteOpen(true)}>
+              <Trash2 size={12} /> Delete instance
+            </Button>
           </div>
         </div>
       )}
+
+      <Modal
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title="Delete instance"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={deleteConfirm.trim() !== instance.name}
+              onClick={() => void removeInstance()}
+            >
+              <Trash2 size={12} /> Delete instance
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-xs leading-relaxed text-neutral-400">
+            This removes <span className="font-medium text-neutral-200">{instance.name}</span> and its mods, worlds,
+            screenshots and settings from disk. This cannot be undone.
+          </p>
+          <Field label={`Type “${instance.name}” to confirm`}>
+            <TextInput value={deleteConfirm} onChange={(event) => setDeleteConfirm(event.target.value)} autoFocus />
+          </Field>
+        </div>
+      </Modal>
     </Modal>
   )
 }

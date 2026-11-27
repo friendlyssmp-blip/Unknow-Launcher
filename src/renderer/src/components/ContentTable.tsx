@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Lock } from 'lucide-react'
 import {
   ArrowUpDown,
   Check,
@@ -14,7 +15,7 @@ import {
   UploadCloud
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, EmptyState, IconButton, Select, Skeleton, Toggle } from './ui'
+import { Badge, Button, EmptyState, IconButton, Modal, Select, Skeleton, Toggle } from './ui'
 import { cn, formatDate } from '../lib/utils'
 import type { ContentType, InstalledContent } from '@shared/types'
 
@@ -38,6 +39,12 @@ export function ContentTable({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [columns, setColumns] = useState({ author: true, status: true, env: true })
   const [columnsOpen, setColumnsOpen] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<{ keys: string[]; label: string } | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  // Fabric API is required by the loader itself, so it can never be removed.
+  const isProtected = (item: InstalledContent): boolean =>
+    /^fabric[-_]?api/i.test(item.fileName) || /^fabric api$/i.test(item.name.trim())
 
   const load = async (check = false): Promise<void> => {
     setLoading(!check)
@@ -80,15 +87,36 @@ export function ContentTable({
     setItems((current) => current.map((entry) => (entry.key === item.key ? { ...entry, enabled } : entry)))
   }
 
-  const remove = async (item: InstalledContent): Promise<void> => {
-    await window.api.instances.deleteContent(instanceId, item.key)
-    setItems((current) => current.filter((entry) => entry.key !== item.key))
-    setSelected((current) => {
-      const next = new Set(current)
-      next.delete(item.key)
-      return next
+  const askDelete = (target: InstalledContent | InstalledContent[]): void => {
+    const list = Array.isArray(target) ? target : [target]
+    const removable = list.filter((entry) => !isProtected(entry))
+    if (!removable.length) {
+      toast('info', 'Fabric API is required and cannot be removed.')
+      return
+    }
+    setPendingDelete({
+      keys: removable.map((entry) => entry.key),
+      label: removable.length === 1 ? removable[0].name : `${removable.length} files`
     })
-    toast('success', `${item.name} deleted`)
+  }
+
+  const confirmDelete = async (): Promise<void> => {
+    if (!pendingDelete) return
+    setDeleting(true)
+    try {
+      for (const key of pendingDelete.keys) {
+        await window.api.instances.deleteContent(instanceId, key)
+      }
+      const keys = new Set(pendingDelete.keys)
+      setItems((current) => current.filter((entry) => !keys.has(entry.key)))
+      setSelected((current) => new Set([...current].filter((key) => !keys.has(key))))
+      toast('success', `${pendingDelete.label} deleted`)
+      setPendingDelete(null)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Delete failed')
+    } finally {
+      setDeleting(false)
+    }
   }
 
   const update = async (keys: string[]): Promise<void> => {
@@ -287,13 +315,23 @@ export function ContentTable({
                   </div>
                 </td>
                 <td className="px-2 py-2">
-                  <button
-                    onClick={() => void remove(item)}
-                    className="rounded p-1.5 text-neutral-600 opacity-0 transition-colors hover:bg-red-500/10 hover:text-red-400 group-hover:opacity-100"
-                    title="Delete"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                  {isProtected(item) ? (
+                    <button
+                      onClick={() => toast('info', 'Fabric API is required and cannot be removed.')}
+                      className="rounded p-1.5 text-neutral-700 transition-colors hover:text-amber-300"
+                      title="Required by the Fabric loader"
+                    >
+                      <Lock size={12} />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => askDelete(item)}
+                      className="rounded p-1.5 text-neutral-600 opacity-0 transition-colors hover:bg-red-500/10 hover:text-red-400 group-hover:opacity-100"
+                      title="Delete"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -307,13 +345,43 @@ export function ContentTable({
         <span>{visible.length} files shown</span>
         <span className="flex items-center gap-2">
           {selected.size > 0 && (
-            <Button size="xs" variant="secondary" onClick={() => void update([...selected])} disabled={updating}>
-              <Check size={10} /> Update selected ({selected.size})
-            </Button>
+            <>
+              <Button size="xs" variant="secondary" onClick={() => void update([...selected])} disabled={updating}>
+                <Check size={10} /> Update selected ({selected.size})
+              </Button>
+              <Button
+                size="xs"
+                variant="danger"
+                onClick={() => askDelete(items.filter((entry) => selected.has(entry.key)))}
+              >
+                <Trash2 size={10} /> Delete selected ({selected.size})
+              </Button>
+            </>
           )}
           <Film size={11} /> Mods are disabled by renaming them to .jar.disabled
         </span>
       </div>
+
+      <Modal
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        title="Delete content"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" size="sm" onClick={() => void confirmDelete()} disabled={deleting}>
+              {deleting ? <Skeleton className="h-3 w-3" /> : <Trash2 size={12} />} Delete
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-xs leading-relaxed text-neutral-400">
+          Delete <span className="font-medium text-neutral-200">{pendingDelete?.label}</span>? This cannot be undone.
+        </p>
+      </Modal>
     </div>
   )
 }

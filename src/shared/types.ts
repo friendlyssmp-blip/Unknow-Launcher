@@ -33,6 +33,8 @@ export interface DeviceCodeInfo {
 
 export interface InstanceSettings {
   javaPath?: string
+  /** Let the launcher pick a safe heap for this instance. */
+  autoRam?: boolean
   minRamMb: number
   maxRamMb: number
   jvmArgs: string
@@ -80,6 +82,8 @@ export interface AppSettings {
   defaultJvmArgs: string
   ramMinMb: number
   ramMaxMb: number
+  /** Global default: compute a safe heap instead of using ramMaxMb. */
+  useRecommendedRam: boolean
   resolutionWidth: number
   resolutionHeight: number
   fullscreen: boolean
@@ -279,6 +283,8 @@ export interface UpdateState {
   version?: string
   notes?: string
   percent?: number
+  transferred?: number
+  total?: number
   message?: string
   releaseDate?: string
   url?: string

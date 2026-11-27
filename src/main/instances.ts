@@ -216,7 +216,7 @@ export async function updateInstance(id: string, patch: InstancePatch): Promise<
 export function deleteInstance(id: string): void {
   const instance = getInstance(id)
   if (!instance) return
-  runningProcesses.get(id)?.kill()
+  if (runningProcesses.has(id)) throw new Error('Stop the game before deleting this instance.')
   instancesStore.set(instancesStore.get().filter((entry) => entry.id !== id))
   const content = contentStore.get()
   delete content[id]
@@ -300,6 +300,12 @@ export async function playInstance(id: string): Promise<void> {
 
     const fullInstance = getInstance(id)!
     const base = getInstance(id)!
+    // Recommended heap keeps heavy modpacks stable without starving the OS.
+    if (fullInstance.settings.autoRam ?? settings.useRecommendedRam) {
+      const { recommended } = await suggestedRam(id)
+      fullInstance.settings.maxRamMb = recommended
+      fullInstance.settings.minRamMb = Math.min(1024, recommended)
+    }
     const onLog = (line: LogLine): void => {
       const buffer = logBuffers.get(id) ?? []
       buffer.push(line)
@@ -491,6 +497,7 @@ async function downloadContentFile(
     label: entry.name,
     detail: entry.versionName,
     kind: entry.type === 'mod' ? 'mod' : 'asset',
+    iconUrl: entry.iconUrl,
     onProgress: (received, total) =>
       notifyContentProgress({
         stage: 'content',
@@ -528,8 +535,9 @@ export async function installContent(
     await downloadToFile(file.url, archive, {
       sha1: file.sha1,
       label: project.name,
-      detail: 'CurseForge modpack',
-      kind: 'mod'
+      detail: type === 'world' ? 'World' : 'Modpack',
+      kind: 'asset',
+      iconUrl: project.iconUrl
     })
     const zip = new AdmZip(archive)
     const saves = ensureDir(path.join(instanceDir(instanceId), 'saves'))
