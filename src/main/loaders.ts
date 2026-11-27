@@ -176,7 +176,11 @@ async function installForge(mcVersion: string, loaderVersion: string, onProgress
   const url = `https://maven.minecraftforge.net/net/minecraftforge/forge/${mcVersion}-${loaderVersion}/${jarName}`
   const jarPath = path.join(ensureDir(path.join(RUNTIMES_DIR, 'installers')), jarName)
   onProgress?.({ stage: 'loader', current: 0, total: 1, detail: 'Downloading Forge installer...' })
-  await downloadToFile(url, jarPath, { label: `Forge ${loaderVersion} installer` })
+  await downloadToFile(url, jarPath, {
+    label: `Forge ${loaderVersion} installer`,
+    detail: 'Loader installer',
+    kind: 'game'
+  })
 
   const requiredJava = mcVersion.startsWith('1.17') || mcVersion.startsWith('1.18') ? 17 : mcVersion.startsWith('1.20.5') || mcVersion.startsWith('1.21') ? 21 : 8
   const java = await ensureJava(requiredJava, null)
@@ -218,7 +222,11 @@ async function installNeoForge(mcVersion: string, loaderVersion: string, onProgr
   const url = `https://maven.neoforged.net/releases/net/neoforged/neoforge/${loaderVersion}/${jarName}`
   const jarPath = path.join(ensureDir(path.join(RUNTIMES_DIR, 'installers')), jarName)
   onProgress?.({ stage: 'loader', current: 0, total: 1, detail: 'Downloading NeoForge installer...' })
-  await downloadToFile(url, jarPath, { label: `NeoForge ${loaderVersion} installer` })
+  await downloadToFile(url, jarPath, {
+    label: `NeoForge ${loaderVersion} installer`,
+    detail: 'Loader installer',
+    kind: 'game'
+  })
 
   const java = await ensureJava(21, null)
   onProgress?.({ stage: 'loader', current: 0, total: 1, detail: 'Running NeoForge installer...' })

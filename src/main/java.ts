@@ -196,6 +196,8 @@ export async function downloadJava(
   await downloadToFile(pkg.link, archivePath, {
     size: pkg.size,
     label: `Java ${major} (Temurin)`,
+    detail: 'Runtime',
+    kind: 'java',
     onProgress: (received, total) =>
       onProgress?.({ stage: 'java', current: received, total, detail: `Downloading Java ${major}...` })
   })

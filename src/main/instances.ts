@@ -489,6 +489,8 @@ async function downloadContentFile(
     sha1: file.sha1,
     size: file.size,
     label: entry.name,
+    detail: entry.versionName,
+    kind: entry.type === 'mod' ? 'mod' : 'asset',
     onProgress: (received, total) =>
       notifyContentProgress({
         stage: 'content',
@@ -523,7 +525,12 @@ export async function installContent(
     const tempDir = path.join(cacheDir(), 'worlds', crypto.randomUUID())
     ensureDir(tempDir)
     const archive = path.join(tempDir, `${sanitizeFileName(file.fileName)}.zip`)
-    await downloadToFile(file.url, archive, { sha1: file.sha1, label: project.name })
+    await downloadToFile(file.url, archive, {
+      sha1: file.sha1,
+      label: project.name,
+      detail: 'CurseForge modpack',
+      kind: 'mod'
+    })
     const zip = new AdmZip(archive)
     const saves = ensureDir(path.join(instanceDir(instanceId), 'saves'))
     zip.extractAllTo(saves, true)
@@ -724,7 +731,13 @@ export async function installModpackFromSource(
       const target = safeJoin(instanceDir(instance.id), file.path)
       const url = file.downloads[0]
       if (!url) continue
-      await downloadToFile(url, target, { sha1: file.hashes.sha1, size: file.fileSize, label: path.basename(file.path) })
+      await downloadToFile(url, target, {
+        sha1: file.hashes.sha1,
+        size: file.fileSize,
+        label: path.basename(file.path),
+        detail: 'Modpack file',
+        kind: 'mod'
+      })
     }
     for (const folder of ['overrides', 'client-overrides']) {
       const overrideDir = path.join(sourceDir, folder)
@@ -774,7 +787,13 @@ export async function installModpackFromSource(
         }
         const dest = ensureDir(path.join(instanceDir(instance.id), 'mods'))
         const target = path.join(dest, sanitizeFileName(file.fileName))
-        await downloadToFile(file.url, target, { sha1: file.sha1, size: file.size, label: file.name })
+        await downloadToFile(file.url, target, {
+          sha1: file.sha1,
+          size: file.size,
+          label: file.name,
+          detail: 'CurseForge modpack',
+          kind: 'mod'
+        })
         content.relPath = path.relative(instanceDir(instance.id), target)
         items.push(content)
       } catch (error) {

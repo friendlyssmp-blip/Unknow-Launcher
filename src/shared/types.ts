@@ -202,6 +202,7 @@ export interface DownloadTask {
   id: string
   label: string
   detail?: string
+  kind?: 'game' | 'mod' | 'java' | 'asset' | 'library' | 'other'
   state: 'queued' | 'downloading' | 'paused' | 'done' | 'error' | 'cancelled'
   total: number
   received: number

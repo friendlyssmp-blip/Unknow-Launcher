@@ -186,13 +186,24 @@ async function downloadLibraries(json: VersionJson, onProgress?: (info: Progress
       const artifact = library.downloads?.artifact
       if (artifact) {
         const dest = path.join(LIBRARIES_DIR, artifact.path)
-        await downloadToFile(artifact.url, dest, { sha1: artifact.sha1, size: artifact.size })
+        await downloadToFile(artifact.url, dest, {
+          sha1: artifact.sha1,
+          size: artifact.size,
+          label: `Library ${path.basename(artifact.path)}`,
+          detail: 'Minecraft library',
+          kind: 'library'
+        })
       } else if (library.name.includes(':')) {
         const rel = libraryRelativePath(library.name)
         const dest = path.join(LIBRARIES_DIR, rel)
         if (!fs.existsSync(dest)) {
           const base = library.url ?? 'https://libraries.minecraft.net/'
-          await downloadToFile(`${base}${rel}`, dest, { sha1: undefined })
+          await downloadToFile(`${base}${rel}`, dest, {
+            sha1: undefined,
+            label: `Library ${path.basename(rel)}`,
+            detail: 'Minecraft library',
+            kind: 'library'
+          })
         }
       }
 
@@ -201,7 +212,13 @@ async function downloadLibraries(json: VersionJson, onProgress?: (info: Progress
         const classifier = classifierKey ? library.downloads?.classifiers?.[classifierKey] : undefined
         if (classifier) {
           const archive = path.join(LIBRARIES_DIR, classifier.path)
-          await downloadToFile(classifier.url, archive, { sha1: classifier.sha1, size: classifier.size })
+          await downloadToFile(classifier.url, archive, {
+            sha1: classifier.sha1,
+            size: classifier.size,
+            label: `Native ${path.basename(classifier.path)}`,
+            detail: 'Windows native',
+            kind: 'library'
+          })
           nativesFiles.push(archive)
         }
       }
@@ -225,6 +242,8 @@ async function downloadClient(json: VersionJson, onProgress?: (info: ProgressInf
     sha1: json.downloads.client.sha1,
     size: json.downloads.client.size,
     label: `Minecraft ${json.id}`,
+    detail: 'Game client',
+    kind: 'game',
     onProgress: (received, total) => onProgress?.({ stage: 'client', current: received, total })
   })
   return jar
@@ -234,12 +253,18 @@ async function downloadAssets(json: VersionJson, onProgress?: (info: ProgressInf
   if (!json.assetIndex) return
   const indexDir = ensureDir(path.join(ASSETS_DIR, 'indexes'))
   const indexPath = path.join(indexDir, `${json.assetIndex.id}.json`)
-  await downloadToFile(json.assetIndex.url, indexPath, { sha1: json.assetIndex.sha1, size: json.assetIndex.size })
+  await downloadToFile(json.assetIndex.url, indexPath, {
+    sha1: json.assetIndex.sha1,
+    size: json.assetIndex.size,
+    label: `Asset index ${json.assetIndex.id}`,
+    detail: 'Game assets',
+    kind: 'asset'
+  })
   const index = JSON.parse(fs.readFileSync(indexPath, 'utf-8')) as { objects: Record<string, { hash: string; size: number }> }
-  const entries = Object.values(index.objects)
+  const entries = Object.entries(index.objects)
   let done = 0
   let lastReport = 0
-  await pool(entries, 24, async (entry) => {
+  await pool(entries, 24, async ([assetName, entry]) => {
     const prefix = entry.hash.slice(0, 2)
     const dest = path.join(ASSETS_DIR, 'objects', prefix, entry.hash)
     if (fs.existsSync(dest)) {
@@ -249,7 +274,12 @@ async function downloadAssets(json: VersionJson, onProgress?: (info: ProgressInf
         return
       }
     }
-    await downloadToFile(`${RESOURCES_URL}/${prefix}/${entry.hash}`, dest, { size: entry.size })
+    await downloadToFile(`${RESOURCES_URL}/${prefix}/${entry.hash}`, dest, {
+      size: entry.size,
+      label: `Asset ${path.posix.basename(assetName)}`,
+      detail: 'Game asset',
+      kind: 'asset'
+    })
     done++
     if (onProgress && Date.now() - lastReport > 300) {
       lastReport = Date.now()
@@ -263,7 +293,13 @@ async function downloadLogging(json: VersionJson): Promise<void> {
   const config = json.logging?.client?.file
   if (!config) return
   const dir = ensureDir(path.join(ASSETS_DIR, 'log_configs'))
-  await downloadToFile(config.url, path.join(dir, config.id), { sha1: config.sha1, size: config.size })
+  await downloadToFile(config.url, path.join(dir, config.id), {
+    sha1: config.sha1,
+    size: config.size,
+    label: 'Logging configuration',
+    detail: 'Game files',
+    kind: 'game'
+  })
 }
 
 export interface InstalledVersion {

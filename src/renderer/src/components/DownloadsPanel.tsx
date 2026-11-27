@@ -1,8 +1,47 @@
 import { useState } from 'react'
-import { ArrowDownToLine, CheckCircle2, Download, Pause, Trash2, X, XCircle } from 'lucide-react'
+import {
+  ArrowDownToLine,
+  Boxes,
+  CheckCircle2,
+  Cpu,
+  Download,
+  FileArchive,
+  Gamepad2,
+  Package,
+  Trash2,
+  X,
+  XCircle,
+  type LucideIcon
+} from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, IconButton, ProgressBar, Spinner } from './ui'
 import { cn, formatBytes } from '../lib/utils'
+import type { DownloadTask } from '@shared/types'
+
+type Kind = NonNullable<DownloadTask['kind']>
+
+const KINDS: Record<Kind, { label: string; icon: LucideIcon; tile: string }> = {
+  game: { label: 'Game', icon: Gamepad2, tile: 'border-emerald-400/20 bg-emerald-500/10 text-emerald-300' },
+  mod: { label: 'Mod', icon: Package, tile: 'border-accent/20 bg-accent/10 text-accent' },
+  java: { label: 'Java', icon: Cpu, tile: 'border-amber-400/20 bg-amber-500/10 text-amber-300' },
+  asset: { label: 'Assets', icon: Boxes, tile: 'border-sky-400/20 bg-sky-500/10 text-sky-300' },
+  library: { label: 'Library', icon: FileArchive, tile: 'border-white/10 bg-white/[0.06] text-neutral-300' },
+  other: { label: 'File', icon: FileArchive, tile: 'border-white/10 bg-white/[0.04] text-neutral-400' }
+}
+
+function isNoise(value: string | undefined): boolean {
+  if (!value) return true
+  const trimmed = value.trim()
+  return /^https?:\/\//i.test(trimmed) || /^[0-9a-f]{32,}$/i.test(trimmed)
+}
+
+function friendlyName(task: DownloadTask): string {
+  if (!isNoise(task.label)) return task.label
+  const fromUrl = task.detail && /^https?:\/\//i.test(task.detail) ? task.detail.split('/').pop() : undefined
+  if (fromUrl && !isNoise(fromUrl)) return decodeURIComponent(fromUrl)
+  const kind = task.kind ?? 'other'
+  return KINDS[kind].label === 'File' ? 'Download' : `${KINDS[kind].label} download`
+}
 
 export function DownloadsPanel(): React.JSX.Element | null {
   const { downloadsOpen, toggleDownloads, downloads, progress } = useApp()
@@ -15,7 +54,7 @@ export function DownloadsPanel(): React.JSX.Element | null {
   return (
     <div className="fixed inset-0 z-[60] flex justify-end bg-black/50 backdrop-blur-[2px]" onMouseDown={() => toggleDownloads(false)}>
       <aside
-        className="flex h-full w-[420px] max-w-[92vw] flex-col border-l border-white/10 bg-ink-850 shadow-2xl animate-fade-in"
+        className="flex h-full w-[440px] max-w-[92vw] flex-col border-l border-white/10 bg-ink-850 shadow-2xl animate-fade-in"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
@@ -78,35 +117,54 @@ export function DownloadsPanel(): React.JSX.Element | null {
           ) : (
             <div className="divide-y divide-white/[0.04]">
               {visible.map((task) => {
-                const percent = task.total ? (task.received / task.total) * 100 : 0
+                const kind = KINDS[task.kind ?? 'other']
+                const Icon = kind.icon
+                const activeTask = task.state === 'downloading' || task.state === 'queued'
+                const percent = task.total ? Math.min(100, (task.received / task.total) * 100) : 0
+                const detail = isNoise(task.detail) ? undefined : task.detail
                 return (
-                  <div key={task.id} className="px-5 py-3">
-                    <div className="flex items-start gap-2.5">
-                      <div className="mt-0.5">
+                  <div key={task.id} className="px-5 py-3 transition-colors hover:bg-white/[0.02]">
+                    <div className="flex items-start gap-3">
+                      <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border', kind.tile)}>
                         {task.state === 'done' ? (
-                          <CheckCircle2 size={15} className="text-emerald-400" />
+                          <CheckCircle2 size={16} />
                         ) : task.state === 'error' ? (
-                          <XCircle size={15} className="text-red-400" />
-                        ) : task.state === 'paused' || task.state === 'cancelled' ? (
-                          <Pause size={15} className="text-neutral-500" />
+                          <XCircle size={16} className="text-red-400" />
                         ) : (
-                          <Spinner size={14} className="text-accent" />
+                          <Icon size={16} />
                         )}
                       </div>
+
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12px] font-medium text-neutral-200">{task.label}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-[12px] font-medium text-neutral-100" title={friendlyName(task)}>
+                            {friendlyName(task)}
+                          </p>
+                          <span className={cn('shrink-0 rounded border px-1 py-px text-[8.5px] font-semibold uppercase tracking-wide', kind.tile)}>
+                            {kind.label}
+                          </span>
+                          {activeTask && <Spinner size={11} className="ml-auto shrink-0 text-accent" />}
+                        </div>
+
                         <p className="mt-0.5 truncate text-[10.5px] text-neutral-500">
                           {task.state === 'error'
-                            ? task.error
+                            ? task.error ?? 'Download failed'
                             : task.state === 'done'
-                              ? formatBytes(task.total || task.received)
-                              : `${formatBytes(task.received)} / ${formatBytes(task.total)}${task.speed ? ` · ${formatBytes(task.speed)}/s` : ''}`}
+                              ? `${detail ? `${detail} · ` : ''}${formatBytes(task.total || task.received)} · Completed`
+                              : task.state === 'cancelled'
+                                ? `${detail ? `${detail} · ` : ''}Cancelled`
+                                : `${detail ? `${detail} · ` : ''}${formatBytes(task.received)} / ${formatBytes(task.total)}${task.speed ? ` · ${formatBytes(task.speed)}/s` : ''}`}
                         </p>
-                        {(task.state === 'downloading' || task.state === 'queued') && (
-                          <ProgressBar className="mt-1.5" value={percent} />
+
+                        {activeTask && (
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <ProgressBar className="flex-1" value={percent} />
+                            <span className="w-8 shrink-0 text-right text-[9.5px] text-neutral-400">{Math.round(percent)}%</span>
+                          </div>
                         )}
                       </div>
-                      {(task.state === 'downloading' || task.state === 'queued') && (
+
+                      {activeTask && (
                         <IconButton onClick={() => void window.api.downloads.cancel(task.id)} className="h-6 w-6" aria-label="Cancel">
                           <X size={12} />
                         </IconButton>
