@@ -7,6 +7,40 @@ import type { FeaturedServer, ServerInfo } from '@shared/types'
 
 type PingState = { online?: boolean; players?: { online: number; max: number }; motd?: string; ping?: number; version?: string; icon?: string }
 
+/**
+ * Server favicon with graceful fallbacks. The ping favicon is preferred, then a
+ * public icon resolver, and finally a neutral glyph so a missing icon never
+ * leaves a broken image or shifts the card layout.
+ */
+function ServerIcon({ address, icon, className }: { address: string; icon?: string; className?: string }): React.JSX.Element {
+  const host = address.split(':')[0]?.trim() ?? ''
+  const candidates = [icon, host ? `https://api.mcsrvstat.us/icon/${encodeURIComponent(host)}` : undefined].filter(
+    (value): value is string => Boolean(value)
+  )
+  const [attempt, setAttempt] = useState(0)
+  const src = candidates[attempt]
+
+  useEffect(() => {
+    setAttempt(0)
+  }, [icon, address])
+
+  return (
+    <div className={cn('flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-ink-750', className)}>
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          className="h-full w-full object-cover"
+          onError={() => setAttempt((current) => current + 1)}
+        />
+      ) : (
+        <Server size={16} className="text-neutral-600" />
+      )}
+    </div>
+  )
+}
+
 export function ServersPage(): React.JSX.Element {
   const { instances, toast, refreshInstances } = useApp()
   const [servers, setServers] = useState<ServerInfo[]>([])
@@ -96,13 +130,14 @@ export function ServersPage(): React.JSX.Element {
     const online = ping?.online
     return (
       <div key={server.id} className="flex items-center gap-3 rounded-xl border border-white/5 bg-ink-800 p-3">
-        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-ink-750">
-          {ping?.icon ? (
-            <img src={ping.icon} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <Server size={18} className="m-auto mt-3.5 text-neutral-600" />
-          )}
-          <span className={cn('absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full border border-ink-800', online ? 'bg-emerald-500' : 'bg-red-500')} />
+        <div className="relative shrink-0">
+          <ServerIcon address={server.address} icon={ping?.icon} className="h-12 w-12" />
+          <span
+            className={cn(
+              'absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-ink-800',
+              online ? 'bg-emerald-500' : 'bg-red-500'
+            )}
+          />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -171,7 +206,15 @@ export function ServersPage(): React.JSX.Element {
           <h2 className="flex items-center gap-2 text-[13px] font-semibold text-neutral-200">
             <Activity size={13} className="text-accent" /> Featured servers
           </h2>
-          <button onClick={() => void window.api.servers.featured().then(() => pingAll())} className="text-[10.5px] text-neutral-500 hover:text-accent">
+          <button
+            onClick={() =>
+              void window.api.servers.featured().then((list) => {
+                setFeatured(list)
+                return pingAll(servers, list)
+              })
+            }
+            className="text-[10.5px] text-neutral-500 hover:text-accent"
+          >
             Update status
           </button>
         </div>
@@ -179,16 +222,26 @@ export function ServersPage(): React.JSX.Element {
           {featured.map((server) => (
             <div key={server.id} className="rounded-xl border border-white/5 bg-ink-800 p-3">
               <div className="flex items-start gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-accent/20 to-white/5 text-accent">
-                  <Server size={16} />
-                </div>
+                <ServerIcon address={server.address} icon={pings[server.address]?.icon} className="h-10 w-10" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-[12px] font-semibold text-neutral-100">{server.name}</p>
                     {pings[server.address]?.online ? <Wifi size={11} className="text-emerald-400" /> : <WifiOff size={11} className="text-neutral-600" />}
                   </div>
                   <p className="text-[10px] text-neutral-600">{server.address}</p>
-                  <p className="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-neutral-500">{server.description}</p>
+                  <p className="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-neutral-500">
+                    {pings[server.address]?.motd || server.description}
+                  </p>
+                  {(pings[server.address]?.players || pings[server.address]?.version) && (
+                    <p className="mt-1 flex items-center gap-2 text-[9.5px] text-neutral-600">
+                      {pings[server.address]?.players && (
+                        <span className="flex items-center gap-1">
+                          <Users size={9} /> {pings[server.address]!.players!.online}/{pings[server.address]!.players!.max}
+                        </span>
+                      )}
+                      {pings[server.address]?.version && <span className="truncate">{pings[server.address]!.version}</span>}
+                    </p>
+                  )}
                 </div>
                 <Button size="xs" variant="secondary" onClick={() => setJoinTarget(server)}>Join</Button>
               </div>
