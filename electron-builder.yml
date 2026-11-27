@@ -18,7 +18,9 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: ${productName}-${version}-Setup.${ext}
+  # No spaces: GitHub rewrites them to dots in download URLs, which breaks
+  # the electron-updater download link built from latest.yml.
+  artifactName: Unknow-Launcher-${version}-Setup.${ext}
   icon: build/icon.png
 nsis:
   oneClick: false

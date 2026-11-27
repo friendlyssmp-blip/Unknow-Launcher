@@ -4,7 +4,7 @@ import semver from 'semver'
 import { logger } from './logger'
 import type { UpdateState } from '../shared/types'
 
-const RELEASES_API = 'https://api.github.com/repos/friendlyssmp-blip/Unknow-Launcher/releases/latest'
+const RELEASES_API = 'https://api.github.com/repos/friendlyssmp-blip/Unknow-Launcher/releases?per_page=30'
 
 interface GithubRelease {
   tag_name: string
@@ -12,7 +12,24 @@ interface GithubRelease {
   body?: string
   html_url: string
   published_at?: string
+  draft?: boolean
   prerelease?: boolean
+}
+
+/** Highest non-draft release by semver, so drafts and stale tags never win. */
+function pickLatest(releases: GithubRelease[]): GithubRelease | null {
+  let best: GithubRelease | null = null
+  let bestVersion: string | null = null
+  for (const release of releases) {
+    if (release.draft) continue
+    const version = release.tag_name.replace(/^v/i, '').trim()
+    if (!semver.valid(version)) continue
+    if (!bestVersion || semver.gt(version, bestVersion)) {
+      best = release
+      bestVersion = version
+    }
+  }
+  return best
 }
 
 let state: UpdateState = { status: 'idle' }
@@ -53,7 +70,10 @@ async function checkGithubRelease(): Promise<UpdateState> {
         'user-agent': `Unknow-Launcher/${current}`
       }
     })
-    if (response.status === 404) {
+    if (!response.ok) throw new Error(`GitHub responded with ${response.status}`)
+    const releases = (await response.json()) as GithubRelease[] | GithubRelease
+    release = pickLatest(Array.isArray(releases) ? releases : [releases])
+    if (!release) {
       publish({
         status: 'not-available',
         version: current,
@@ -61,8 +81,6 @@ async function checkGithubRelease(): Promise<UpdateState> {
       })
       return state
     }
-    if (!response.ok) throw new Error(`GitHub responded with ${response.status}`)
-    release = (await response.json()) as GithubRelease
   } catch (error) {
     publish({
       status: 'error',
@@ -137,14 +155,16 @@ export async function checkForUpdates(): Promise<UpdateState> {
   try {
     publish({ status: 'checking' })
     await autoUpdater.checkForUpdates()
-    // electron-updater reports failures through its error event instead of
-    // throwing, so fall back to the release feed to keep the button useful.
-    if (state.status === 'error') return checkGithubRelease()
+    // Only trust a positive result from electron-updater. "not-available" or
+    // "error" can also mean its latest.yml feed is missing or stale, so the
+    // published GitHub release is the authoritative fallback.
+    if (state.status === 'available' || state.status === 'downloading' || state.status === 'downloaded') {
+      return state
+    }
   } catch (error) {
     logger.warn('electron-updater check failed, using GitHub releases', error)
-    return checkGithubRelease()
   }
-  return state
+  return checkGithubRelease()
 }
 
 export async function downloadUpdate(): Promise<void> {
