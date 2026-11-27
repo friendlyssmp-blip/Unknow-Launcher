@@ -42,7 +42,7 @@ type Section =
 const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'general', label: 'General', icon: <SettingsIcon size={14} /> },
   { id: 'appearance', label: 'Appearance', icon: <Palette size={14} /> },
-  { id: 'java', label: 'Java', icon: <Cpu size={14} /> },
+  { id: 'java', label: 'Java & memory', icon: <Cpu size={14} /> },
   { id: 'game', label: 'Game defaults', icon: <Gauge size={14} /> },
   { id: 'downloads', label: 'Downloads', icon: <Download size={14} /> },
   { id: 'instances', label: 'Instances', icon: <Boxes size={14} /> },
@@ -236,14 +236,6 @@ export function SettingsPage(): React.JSX.Element {
                 <Toggle checked={settings.closeToTray} onChange={(value) => patch({ closeToTray: value })} />
               </Row>
             </Panel>
-            <Panel title="Appearance defaults">
-              <Row title="Compact mode" description="Reduce spacing and font sizes.">
-                <Toggle checked={settings.compact} onChange={(value) => patch({ compact: value })} />
-              </Row>
-              <Row title="Animations" description="Enable smooth transitions and hover effects.">
-                <Toggle checked={settings.animations} onChange={(value) => patch({ animations: value })} />
-              </Row>
-            </Panel>
           </>
         )}
 
@@ -293,10 +285,30 @@ export function SettingsPage(): React.JSX.Element {
 
         {section === 'java' && (
           <>
-            <h2 className="mb-1 text-lg font-semibold text-white">Java</h2>
+            <h2 className="mb-1 text-lg font-semibold text-white">Java & memory</h2>
             <p className="mb-4 text-xs text-neutral-500">
-              The launcher chooses the Java version required by each Minecraft version, and installs Temurin automatically when needed.
+              The launcher picks the Java version each Minecraft version needs and installs Temurin automatically.
+              Instances can override both the runtime and the memory from their own settings.
             </p>
+            <Panel title="Memory">
+              <Row
+                title="Use RAM recommended by the launcher"
+                description="Picks a safe heap from your system memory and this profile's mod count, without starving Windows."
+              >
+                <Toggle checked={settings.useRecommendedRam} onChange={(value) => patch({ useRecommendedRam: value })} />
+              </Row>
+              <div className={settings.useRecommendedRam ? 'pointer-events-none opacity-50' : ''}>
+                <Row title="Minimum RAM" description={`${settings.ramMinMb} MB`}>
+                  <input type="range" min={512} max={8192} step={512} value={settings.ramMinMb} onChange={(event) => patch({ ramMinMb: Number(event.target.value) })} className="w-56 accent-[rgb(var(--accent))]" />
+                </Row>
+                <Row title="Maximum RAM" description={`${settings.ramMaxMb} MB`}>
+                  <input type="range" min={1024} max={32768} step={512} value={settings.ramMaxMb} onChange={(event) => patch({ ramMaxMb: Number(event.target.value) })} className="w-56 accent-[rgb(var(--accent))]" />
+                </Row>
+              </div>
+              <p className="pt-2 text-[10px] text-neutral-600">
+                Per-instance overrides live in Instance settings → Java & memory.
+              </p>
+            </Panel>
             <Panel title="Default runtime">
               <Row title="Automatic detection" description="Scan JAVA_HOME, PATH, the registry and common install folders.">
                 <Toggle checked={settings.autoDetectJava} onChange={(value) => patch({ autoDetectJava: value })} />
@@ -353,14 +365,6 @@ export function SettingsPage(): React.JSX.Element {
           <>
             <h2 className="mb-1 text-lg font-semibold text-white">Game defaults</h2>
             <p className="mb-4 text-xs text-neutral-500">Applied to new instances. Existing instances keep their own settings.</p>
-            <Panel title="Memory">
-              <Row title="Minimum RAM" description={`${settings.ramMinMb} MB`}>
-                <input type="range" min={512} max={8192} step={512} value={settings.ramMinMb} onChange={(event) => patch({ ramMinMb: Number(event.target.value) })} className="w-56 accent-[rgb(var(--accent))]" />
-              </Row>
-              <Row title="Maximum RAM" description={`${settings.ramMaxMb} MB`}>
-                <input type="range" min={1024} max={32768} step={512} value={settings.ramMaxMb} onChange={(event) => patch({ ramMaxMb: Number(event.target.value) })} className="w-56 accent-[rgb(var(--accent))]" />
-              </Row>
-            </Panel>
             <Panel title="Window">
               <div className="grid gap-3 py-3 sm:grid-cols-2">
                 <Field label="Width"><TextInput type="number" value={settings.resolutionWidth} onChange={(event) => patch({ resolutionWidth: Number(event.target.value) || 854 })} /></Field>
@@ -552,7 +556,16 @@ export function SettingsPage(): React.JSX.Element {
                   {update.version && <span className="text-[11px] text-neutral-400">v{update.version}</span>}
                 </div>
                 {update.message && <p className="text-[10.5px] text-neutral-500">{update.message}</p>}
-                {update.status === 'downloading' && <ProgressBar value={update.percent ?? 0} />}
+                {update.status === 'downloading' && (
+                  <div className="space-y-1">
+                    <ProgressBar value={update.percent ?? 0} />
+                    <p className="text-[10px] text-neutral-500">
+                      {update.percent ?? 0}%
+                      {update.total ? ` · ${formatBytes(update.transferred ?? 0)} of ${formatBytes(update.total)}` : ''}
+                    </p>
+                  </div>
+                )}
+                {update.status === 'downloaded' && <ProgressBar value={100} color="green" />}
                 {update.notes && (
                   <div className="markdown-body max-h-56 overflow-y-auto rounded-lg border border-white/5 bg-ink-900/70 p-3" dangerouslySetInnerHTML={{ __html: simpleMarkdown(update.notes) }} />
                 )}
@@ -560,8 +573,21 @@ export function SettingsPage(): React.JSX.Element {
                   <Button variant="secondary" size="sm" onClick={() => void window.api.updater.check().then((state) => toast('info', state.message ?? `Updates: ${state.status}`))}>
                     <RefreshCw size={12} /> Check for updates
                   </Button>
-                  {update.status === 'available' && <Button variant="primary" size="sm" onClick={() => void window.api.updater.download()}>Download update</Button>}
-                  {update.status === 'downloaded' && <Button variant="primary" size="sm" onClick={() => void window.api.updater.install()}>Restart & install</Button>}
+                  {update.status === 'available' && (
+                    <Button variant="primary" size="sm" onClick={() => void window.api.updater.download().catch((error) => toast('error', error instanceof Error ? error.message : 'Update download failed'))}>
+                      <Download size={12} /> Download update
+                    </Button>
+                  )}
+                  {update.status === 'downloaded' && (
+                    <Button variant="primary" size="sm" onClick={() => void window.api.updater.install()}>
+                      <RefreshCw size={12} /> Restart now
+                    </Button>
+                  )}
+                  {update.status === 'error' && (
+                    <Button variant="secondary" size="sm" onClick={() => void window.api.updater.check()}>
+                      Retry
+                    </Button>
+                  )}
                 </div>
               </div>
             </Panel>
@@ -612,7 +638,7 @@ export function SettingsPage(): React.JSX.Element {
                   />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-semibold text-neutral-100">Ande</p>
+                  <p className="text-[12px] font-semibold text-neutral-100">Creator</p>
                   <button
                     onClick={() => void window.api.app.openExternal('https://www.youtube.com/@MoustachePetit')}
                     className="truncate text-[10.5px] text-neutral-500 transition-colors hover:text-accent"

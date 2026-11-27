@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultJvmArgs: '-XX:+UseG1GC -XX:+UnlockExperimentalVMOptions',
   ramMinMb: 1024,
   ramMaxMb: 4096,
+  useRecommendedRam: true,
   resolutionWidth: 1280,
   resolutionHeight: 720,
   fullscreen: false,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Download, Maximize2, Minus, Square, X, RefreshCw, Sparkles } from 'lucide-react'
 import { useApp } from '../store'
-import { IconButton } from './ui'
+import { IconButton, Spinner } from './ui'
 import { cn } from '../lib/utils'
 
 export function TitleBar(): React.JSX.Element {
@@ -19,6 +19,7 @@ export function TitleBar(): React.JSX.Element {
   const canBack = historyIndex > 0
   const canForward = historyIndex < history.length - 1
   const showUpdate = ['available', 'downloading', 'downloaded'].includes(update.status)
+  const checking = update.status === 'checking'
 
   return (
     <header className="titlebar-drag relative z-40 flex h-9 shrink-0 items-center border-b border-white/5 bg-ink-950 pl-3">
@@ -41,6 +42,12 @@ export function TitleBar(): React.JSX.Element {
 
       <div className="flex-1" />
 
+      {checking && (
+        <span className="mr-2 flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[10.5px] font-medium text-neutral-400">
+          <Spinner size={10} /> Checking for updates…
+        </span>
+      )}
+
       {showUpdate && (
         <button
           onClick={() => navigate({ page: 'settings', section: 'updates' })}
@@ -52,7 +59,7 @@ export function TitleBar(): React.JSX.Element {
           {update.status === 'downloading'
             ? `Update ${update.percent ?? 0}%`
             : update.status === 'downloaded'
-              ? 'Restart to update'
+              ? 'Installing update…'
               : 'Update available'}
         </button>
       )}

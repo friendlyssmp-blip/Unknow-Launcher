@@ -128,11 +128,24 @@ export function initUpdater(): void {
   })
   autoUpdater.on('update-not-available', () => publish({ status: 'not-available', percent: undefined }))
   autoUpdater.on('download-progress', (progress) =>
-    publish({ status: 'downloading', percent: Math.round(progress.percent) })
+    publish({
+      status: 'downloading',
+      percent: Math.round(progress.percent),
+      transferred: progress.transferred,
+      total: progress.total
+    })
   )
-  autoUpdater.on('update-downloaded', (info) =>
-    publish({ status: 'downloaded', version: info.version, notes: notesToString(info.releaseNotes), percent: 100 })
-  )
+  autoUpdater.on('update-downloaded', (info) => {
+    publish({
+      status: 'downloaded',
+      version: info.version,
+      notes: notesToString(info.releaseNotes),
+      percent: 100,
+      message: 'Installing the update and restarting the launcher...'
+    })
+    // Apply automatically; leaving the user on a restart dead-end is worse.
+    setTimeout(() => autoUpdater.quitAndInstall(false, true), 1500)
+  })
   autoUpdater.on('error', (error) => {
     logger.warn('Updater error', error)
     publish({ status: 'error', message: error.message })
@@ -190,6 +203,9 @@ export async function downloadUpdate(): Promise<void> {
 }
 
 export function installUpdate(): void {
-  if (state.status !== 'downloaded') return
-  setImmediate(() => autoUpdater.quitAndInstall(false, true))
+  if (app.isPackaged && state.status === 'downloaded') {
+    setImmediate(() => autoUpdater.quitAndInstall(false, true))
+    return
+  }
+  if (releaseUrl) void shell.openExternal(releaseUrl)
 }
