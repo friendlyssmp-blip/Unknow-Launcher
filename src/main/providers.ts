@@ -472,6 +472,33 @@ async function mrVersion(fileId: string): Promise<ContentFile> {
   return mrFile(version)
 }
 
+/** Normalized title so "ImmediatelyFast" and "immediately-fast" collapse together. */
+function dedupeKey(hit: SearchHit): string {
+  return `${hit.type}:${hit.name.toLowerCase().replace(/[^a-z0-9]/g, '')}`
+}
+
+/**
+ * With provider "both" the same project is often published on CurseForge and
+ * Modrinth. Keep a single row per project: the one with the most recent update
+ * wins, because that is the source that will install the freshest file. Ties go
+ * to Modrinth, whose icons and descriptions are usually richer. Map insertion
+ * order keeps the winner where the project first appeared in the page.
+ */
+function dedupeHits(hits: SearchHit[]): SearchHit[] {
+  const winners = new Map<string, SearchHit>()
+  for (const hit of hits) {
+    const key = dedupeKey(hit)
+    const existing = winners.get(key)
+    if (!existing) {
+      winners.set(key, hit)
+      continue
+    }
+    const delta = new Date(hit.updated).getTime() - new Date(existing.updated).getTime()
+    if (delta > 0 || (delta === 0 && hit.provider === 'modrinth')) winners.set(key, hit)
+  }
+  return [...winners.values()]
+}
+
 export async function searchContent(query: SearchQuery): Promise<SearchResults> {
   const limit = Math.min(query.limit || 20, 50)
   const offset = query.offset || 0
@@ -509,8 +536,10 @@ export async function searchContent(query: SearchQuery): Promise<SearchResults> 
     if (results[1].hits[index]) merged.push(results[1].hits[index])
   }
   return {
-    hits: merged,
-    total: results.reduce((sum, entry) => sum + entry.total, 0),
+    hits: dedupeHits(merged),
+    // Cross-provider duplicates make the summed count misleadingly high, so
+    // report the larger catalog instead of twice the same projects.
+    total: Math.max(results[0].total, results[1].total),
     offset,
     limit,
     warning

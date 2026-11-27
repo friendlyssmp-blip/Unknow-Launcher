@@ -109,6 +109,9 @@ async function authorizeXsts(xblToken: string): Promise<{ token: string; uhs: st
     if (data.XErr === 2148916233) {
       throw new Error('This Microsoft account does not have an Xbox profile. Create one at xbox.com first.')
     }
+    if (data.XErr === 2148916235) {
+      throw new Error('Xbox Live is not available in your country or region.')
+    }
     if (data.XErr === 2148916238) {
       throw new Error('This is a child account and must be added to a Microsoft Family group before it can play.')
     }
