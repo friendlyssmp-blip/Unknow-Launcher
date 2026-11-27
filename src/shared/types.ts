@@ -214,6 +214,16 @@ export interface InstalledContent {
   url?: string
   updateFileId?: string
   updateVersion?: string
+  /** Changed on disk since the current game process started. */
+  pendingRestart?: boolean
+}
+
+/** Emitted when installed files change while the game is running. */
+export interface ContentChangeEvent {
+  instanceId: string
+  /** Changes waiting for the next game start. */
+  pending: number
+  message?: string
 }
 
 export interface DownloadTask {

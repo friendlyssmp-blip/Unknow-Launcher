@@ -69,6 +69,15 @@ export function ContentTable({
     void load(false)
   }, [instanceId, type])
 
+  // Installs, toggles and files dropped in Explorer while the game runs.
+  useEffect(() => {
+    const unsubscribe = window.api.instances.onContentChange((event) => {
+      if (event.instanceId !== instanceId) return
+      void load(false)
+    })
+    return unsubscribe
+  }, [instanceId, type])
+
   const updateCount = items.filter((item) => item.updateFileId).length
 
   const visible = useMemo(() => {
@@ -276,6 +285,11 @@ export function ContentTable({
                       <p className="truncate text-[10px] text-neutral-600">
                         {item.fileName} · {item.versionName}
                       </p>
+                      {item.pendingRestart && (
+                        <span className="mt-1 inline-flex">
+                          <Badge color="yellow">Pending restart</Badge>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </td>

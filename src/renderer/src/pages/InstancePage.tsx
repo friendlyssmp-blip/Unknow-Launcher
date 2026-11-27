@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  AlertTriangle,
   ArchiveRestore,
   ArrowLeft,
   Boxes,
@@ -64,6 +65,9 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const [preview, setPreview] = useState<ScreenshotInfo | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [pending, setPending] = useState(0)
+  const [restarting, setRestarting] = useState(false)
+  const [bannerHidden, setBannerHidden] = useState(false)
   const logRef = useRef<HTMLDivElement>(null)
   const menuBtnRef = useRef<HTMLButtonElement>(null)
 
@@ -138,10 +142,24 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       setCounts(next)
       if (results[4]?.status === 'fulfilled') setWorlds(results[4].value as WorldInfo[])
     })
+    window.api.instances
+      .pendingRestart(instanceId)
+      .then(setPending)
+      .catch(() => undefined)
   }
 
   useEffect(() => {
     loadCounts()
+  }, [instanceId, refreshKey])
+
+  useEffect(() => {
+    const unsubscribe = window.api.instances.onContentChange((event) => {
+      if (event.instanceId !== instanceId) return
+      setPending(event.pending)
+      setBannerHidden(false)
+      loadCounts()
+    })
+    return unsubscribe
   }, [instanceId, refreshKey])
 
   useEffect(() => {
@@ -191,6 +209,20 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       toast('error', error instanceof Error ? error.message : 'Could not stop the game')
     } finally {
       setRefreshKey((value) => value + 1)
+      void refreshInstances()
+    }
+  }
+
+  const restartGame = async (): Promise<void> => {
+    setRestarting(true)
+    try {
+      await window.api.instances.restart(instanceId)
+      toast('success', 'Restarting Minecraft to load your changes')
+      setRefreshKey((value) => value + 1)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not restart the game')
+    } finally {
+      setRestarting(false)
       void refreshInstances()
     }
   }
@@ -446,6 +478,26 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
 
       {tab === 'content' && (
         <div>
+          {running && pending > 0 && !bannerHidden && (
+            <div className="mx-5 mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/20 bg-amber-500/[0.06] px-3 py-2.5">
+              <AlertTriangle size={15} className="shrink-0 text-amber-300" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-medium text-amber-100">
+                  Minecraft is running. New files are saved and will load after a restart.
+                </p>
+                <p className="mt-0.5 text-[10.5px] leading-relaxed text-amber-200/70">
+                  {pending} change{pending === 1 ? '' : 's'} waiting — Fabric, Forge and NeoForge read mods when the game starts.
+                </p>
+              </div>
+              <Button variant="primary" size="sm" onClick={() => void restartGame()} disabled={restarting}>
+                {restarting ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
+                {restarting ? 'Restarting...' : 'Restart game to apply'}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setBannerHidden(true)} disabled={restarting}>
+                Keep playing
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-1 border-b border-white/5 px-5 py-2">
             {CONTENT_TABS.map((entry) => (
               <button

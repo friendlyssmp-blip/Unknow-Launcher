@@ -61,8 +61,10 @@ import {
   listInstances,
   listScreenshots,
   listWorlds,
+  pendingRestartCount,
   playInstance,
   reconcileRunningGames,
+  restartInstance,
   readLogs,
   repairInstance,
   restoreBackup,
@@ -300,6 +302,8 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     await playInstance(id)
   })
   ipcMain.handle('instances:kill', (_event, id: string) => killInstance(id))
+  ipcMain.handle('instances:restart', (_event, id: string) => restartInstance(id))
+  ipcMain.handle('instances:pending-restart', (_event, id: string) => pendingRestartCount(id))
   ipcMain.handle('instances:repair', (_event, id: string) => repairInstance(id))
   ipcMain.handle('instances:open-folder', (_event, id: string) => shell.openPath(instanceFolder(id)))
   ipcMain.handle('instances:export', (_event, id: string, format: 'mrpack' | 'curseforge') =>

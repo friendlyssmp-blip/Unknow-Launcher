@@ -182,7 +182,12 @@ export function ContentBrowser({
       await window.api.content.install(target.id, hit.provider, hit.type === 'world' ? 'world' : hit.type, hit.id, fileId)
       const items = await window.api.instances.content(target.id, type)
       setInstalled(items)
-      toast('success', `${hit.name} installed into ${target.name}`)
+      toast(
+        'success',
+        target.status === 'running'
+          ? 'Installed while Minecraft is open. Restart the game to load it.'
+          : `${hit.name} installed into ${target.name}`
+      )
       onInstalled?.()
     } catch (reason) {
       toast('error', reason instanceof Error ? reason.message : 'Install failed')

@@ -32,6 +32,7 @@ import {
 } from './providers'
 import { mainLog } from './logger'
 import type {
+  ContentChangeEvent,
   ContentFile,
   ContentType,
   ImportResult,
@@ -52,15 +53,23 @@ import { DEFAULT_SETTINGS } from '../shared/defaults'
 type EventSink = (event: PlayEvent) => void
 type LogSink = (event: { instanceId: string; line: LogLine }) => void
 type ProgressSink = (info: ProgressInfo & { instanceId?: string }) => void
+type ContentSink = (event: ContentChangeEvent) => void
 
 let playSink: EventSink = () => undefined
 let logSink: LogSink = () => undefined
 let progressSink: ProgressSink = () => undefined
+let contentSink: ContentSink = () => undefined
 
-export function setInstanceEvents(sinks: { play?: EventSink; log?: LogSink; progress?: ProgressSink }): void {
+export function setInstanceEvents(sinks: {
+  play?: EventSink
+  log?: LogSink
+  progress?: ProgressSink
+  content?: ContentSink
+}): void {
   if (sinks.play) playSink = sinks.play
   if (sinks.log) logSink = sinks.log
   if (sinks.progress) progressSink = sinks.progress
+  if (sinks.content) contentSink = sinks.content
 }
 
 const startTimes = new Map<string, number>()
@@ -108,6 +117,7 @@ function finishRun(id: string, instance: Instance, status: 'idle' | 'exited'): v
   startTimes.delete(id)
   launchingInstances.delete(id)
   runningProcesses.delete(id)
+  stopContentWatcher(id)
   forgetRunningGame(id)
   const elapsed = started ? Date.now() - started : 0
   persist({ ...instance, status, playtimeMs: instance.playtimeMs + elapsed })
@@ -128,12 +138,16 @@ export function reconcileRunningGames(): Instance[] {
     }
     const tracked = runningProcesses.get(entry.instanceId)
     if (tracked) {
-      if (tracked.alive()) continue
+      if (tracked.alive()) {
+        if (!contentWatchers.has(entry.instanceId)) startContentWatcher(entry.instanceId)
+        continue
+      }
       finishRun(entry.instanceId, instance, 'exited')
       continue
     }
     if (isPidAlive(entry.pid)) {
       adoptRunningGame(entry.instanceId, entry.pid)
+      startContentWatcher(entry.instanceId)
       if (instance.status !== 'running') persist({ ...instance, status: 'running' })
       continue
     }
@@ -150,6 +164,176 @@ export function startRunningMonitor(): void {
   if (runningMonitor) return
   runningMonitor = setInterval(() => reconcileRunningGames(), 4000)
   runningMonitor.unref?.()
+}
+
+/* --------------------------- changes while running --------------------------- */
+
+interface PendingRestartState {
+  since: number
+  keys: string[]
+}
+
+function pendingFile(id: string): string {
+  return path.join(instanceDir(id), 'pending-restart.json')
+}
+
+function readPendingRestart(id: string): PendingRestartState {
+  try {
+    const file = pendingFile(id)
+    if (!fs.existsSync(file)) return { since: 0, keys: [] }
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as Partial<PendingRestartState>
+    return { since: parsed.since ?? 0, keys: Array.isArray(parsed.keys) ? parsed.keys : [] }
+  } catch {
+    return { since: 0, keys: [] }
+  }
+}
+
+function writePendingRestart(id: string, state: PendingRestartState): void {
+  try {
+    ensureDir(instanceDir(id))
+    fs.writeFileSync(pendingFile(id), JSON.stringify(state, null, 2))
+  } catch (error) {
+    mainLog.warn('Could not save the pending restart list', error)
+  }
+}
+
+function isGameRunning(id: string): boolean {
+  const game = runningProcesses.get(id)
+  return Boolean(game?.alive())
+}
+
+/** Content files changed since the current game process started. */
+export function pendingRestartCount(id: string): number {
+  return readPendingRestart(id).keys.length
+}
+
+function markPendingRestart(id: string, keys: string[], message?: string): void {
+  // With the game closed there is nothing to reload: the next Play picks the files up.
+  if (!keys.length || !isGameRunning(id)) return
+  const state = readPendingRestart(id)
+  const merged = new Set([...state.keys, ...keys])
+  writePendingRestart(id, { since: state.since || Date.now(), keys: [...merged] })
+  contentSink({ instanceId: id, pending: merged.size, message })
+}
+
+function clearPendingRestart(id: string): void {
+  const state = readPendingRestart(id)
+  if (!state.keys.length) return
+  writePendingRestart(id, { since: 0, keys: [] })
+  contentSink({ instanceId: id, pending: 0 })
+}
+
+interface ContentWatcher {
+  handles: fs.FSWatcher[]
+  known: Map<string, Set<string>>
+  timers: Map<string, NodeJS.Timeout>
+}
+
+const contentWatchers = new Map<string, ContentWatcher>()
+
+const WATCHED_FOLDERS: { name: string; type: ContentType; pattern: RegExp }[] = [
+  { name: 'mods', type: 'mod', pattern: /\.jar(\.disabled)?$/i },
+  { name: 'resourcepacks', type: 'resourcepack', pattern: /\.zip(\.disabled)?$/i }
+]
+
+function folderEntries(dir: string): string[] {
+  try {
+    return fs.readdirSync(dir).filter((name) => !name.startsWith('.'))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Watches the instance folders while the game runs so jars copied from Explorer
+ * appear in the content list and wait for the next start. Never kills the game.
+ */
+export function startContentWatcher(id: string): void {
+  if (contentWatchers.has(id)) return
+  const root = instanceDir(id)
+  const state: ContentWatcher = { handles: [], known: new Map(), timers: new Map() }
+  contentWatchers.set(id, state)
+
+  const check = (folder: (typeof WATCHED_FOLDERS)[number]): void => {
+    const dir = path.join(root, folder.name)
+    const current = folderEntries(dir)
+    const previous = state.known.get(folder.name) ?? new Set<string>()
+    const added = current.filter(
+      (name) => !previous.has(name) && folder.pattern.test(name) && !name.endsWith('.part')
+    )
+    state.known.set(folder.name, new Set(current))
+    if (!added.length || !isGameRunning(id)) return
+
+    const items = [...contentFor(id)]
+    const keys: string[] = []
+    for (const name of added) {
+      const existing = items.find(
+        (entry) => entry.fileName === name || entry.fileName === name.replace(/\.disabled$/i, '')
+      )
+      if (existing) {
+        keys.push(existing.key)
+        continue
+      }
+      const entry: InstalledContent = {
+        key: `local:${folder.name}:${name}`,
+        provider: 'curseforge',
+        projectId: `local:${name}`,
+        name: name.replace(/\.disabled$/i, '').replace(/\.(jar|zip)$/i, ''),
+        fileName: name,
+        relPath: path.join(folder.name, name),
+        type: folder.type,
+        versionId: '',
+        versionName: 'Local file',
+        author: 'Local file',
+        enabled: !name.endsWith('.disabled'),
+        installedAt: Date.now()
+      }
+      items.push(entry)
+      keys.push(entry.key)
+    }
+    saveContent(id, items)
+    markPendingRestart(
+      id,
+      keys,
+      folder.type === 'mod'
+        ? 'New mod detected — restart the game to load it.'
+        : 'New content detected — restart the game to load it.'
+    )
+  }
+
+  for (const folder of WATCHED_FOLDERS) {
+    const dir = ensureDir(path.join(root, folder.name))
+    state.known.set(folder.name, new Set(folderEntries(dir)))
+    try {
+      const handle = fs.watch(dir, () => {
+        if (state.timers.has(folder.name)) return
+        const timer = setTimeout(() => {
+          state.timers.delete(folder.name)
+          check(folder)
+        }, 600)
+        timer.unref?.()
+        state.timers.set(folder.name, timer)
+      })
+      handle.on('error', () => undefined)
+      state.handles.push(handle)
+    } catch (error) {
+      mainLog.warn(`Could not watch ${folder.name} for new files`, error)
+    }
+  }
+}
+
+export function stopContentWatcher(id: string): void {
+  const state = contentWatchers.get(id)
+  if (!state) return
+  for (const timer of state.timers.values()) clearTimeout(timer)
+  for (const handle of state.handles) {
+    try {
+      handle.close()
+    } catch {
+      // already closed
+    }
+  }
+  contentWatchers.delete(id)
 }
 
 export function getInstance(id: string): Instance | null {
@@ -278,6 +462,7 @@ export function deleteInstance(id: string): void {
   const instance = getInstance(id)
   if (!instance) return
   if (runningProcesses.has(id)) throw new Error('Stop the game before deleting this instance.')
+  stopContentWatcher(id)
   instancesStore.set(instancesStore.get().filter((entry) => entry.id !== id))
   const content = contentStore.get()
   delete content[id]
@@ -407,6 +592,10 @@ export async function playInstance(id: string): Promise<void> {
         if (event.status === 'running') {
           launchingInstances.delete(id)
           startTimes.set(id, Date.now())
+          // The loader already read the folders, so anything marked before this
+          // point is loaded and the pending flags can be cleared.
+          clearPendingRestart(id)
+          startContentWatcher(id)
           persist({ ...base, status: 'running', lastPlayed: Date.now() })
         }
         if (event.status === 'exited' || event.status === 'crashed') {
@@ -457,6 +646,22 @@ export async function killInstance(id: string): Promise<void> {
     const instance = getInstance(id)
     if (instance) finishRun(id, instance, 'exited')
   }
+}
+
+/**
+ * Soft relaunch: stops the game and immediately starts it again with the same
+ * instance and account so newly installed mods are loaded by the mod loader.
+ */
+export async function restartInstance(id: string): Promise<void> {
+  const instance = getInstance(id)
+  if (!instance) throw new Error('Instance not found')
+  if (isGameRunning(id)) {
+    await killInstance(id)
+    if (isGameRunning(id)) throw new Error('Minecraft is still closing. Try again in a moment.')
+    // Windows keeps the JVM's file handles briefly after the process exits.
+    await new Promise((resolve) => setTimeout(resolve, 800))
+  }
+  await playInstance(id)
 }
 
 export async function repairInstance(id: string): Promise<void> {
@@ -616,6 +821,7 @@ export async function installContent(
   if (!file) throw new Error('No compatible file was found for this instance.')
 
   const items = [...contentFor(instanceId)]
+  const previousKeys = new Set(items.map((item) => item.key))
 
   if (type === 'world') {
     const tempDir = path.join(cacheDir(), 'worlds', crypto.randomUUID())
@@ -668,6 +874,11 @@ export async function installContent(
 
   await resolveDependencies(instance, file, provider, type === 'modpack' ? 'mod' : type, items, new Set([key]))
   saveContent(instanceId, items)
+  // Everything written while the game is open waits for the next process start.
+  markPendingRestart(
+    instanceId,
+    items.filter((item) => !previousKeys.has(item.key) || item.key === key).map((item) => item.key)
+  )
   notifyContentProgress({ stage: 'content', current: 1, total: 1, detail: `${project.name} installed`, instanceId })
   return items.filter((item) => item.type === type)
 }
@@ -677,7 +888,11 @@ export async function listContent(instanceId: string, type: ContentType): Promis
   if (!instance) return []
   if (type === 'world') return []
   const items = contentFor(instanceId)
-  return items.filter((entry) => entry.type === type)
+  const running = isGameRunning(instanceId)
+  const pending = new Set(readPendingRestart(instanceId).keys)
+  return items
+    .filter((entry) => entry.type === type)
+    .map((entry) => ({ ...entry, pendingRestart: running && pending.has(entry.key) }))
 }
 
 export function toggleContent(instanceId: string, key: string, enabled: boolean): void {
@@ -698,6 +913,7 @@ export function toggleContent(instanceId: string, key: string, enabled: boolean)
     mainLog.warn('Could not toggle content', error)
   }
   saveContent(instanceId, items)
+  markPendingRestart(instanceId, [key])
 }
 
 export function deleteContentEntry(instanceId: string, key: string): void {
@@ -712,6 +928,7 @@ export function deleteContentEntry(instanceId: string, key: string): void {
     instanceId,
     items.filter((item) => item.key !== key)
   )
+  markPendingRestart(instanceId, [key])
 }
 
 export async function checkContentUpdates(instanceId: string): Promise<InstalledContent[]> {
@@ -744,6 +961,7 @@ export async function updateContent(instanceId: string, keys: string[]): Promise
   const instance = getInstance(instanceId)
   if (!instance) return 0
   const items = [...contentFor(instanceId)]
+  const touched: string[] = []
   let updated = 0
   for (const key of keys) {
     const entry = items.find((item) => item.key === key)
@@ -758,9 +976,11 @@ export async function updateContent(instanceId: string, keys: string[]): Promise
     entry.enabled = true
     entry.updateFileId = undefined
     entry.updateVersion = undefined
+    touched.push(key)
     updated++
   }
   saveContent(instanceId, items)
+  markPendingRestart(instanceId, touched)
   return updated
 }
 

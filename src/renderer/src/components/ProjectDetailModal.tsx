@@ -124,7 +124,13 @@ export function ProjectDetailModal({
     try {
       await window.api.content.install(instanceId, provider, project?.type === 'modpack' ? 'mod' : (project?.type ?? 'mod'), projectId, file?.id)
       await window.api.instances.content(instanceId, project?.type ?? 'mod').then(setInstalled).catch(() => undefined)
-      toast('success', `${project?.name ?? 'Content'} installed`)
+      const stillRunning = useApp.getState().instances.find((entry) => entry.id === instanceId)?.status === 'running'
+      toast(
+        'success',
+        stillRunning
+          ? 'Installed while Minecraft is open. Restart the game to load it.'
+          : `${project?.name ?? 'Content'} installed`
+      )
       onInstalled?.()
     } catch (reason) {
       toast('error', reason instanceof Error ? reason.message : 'Install failed')

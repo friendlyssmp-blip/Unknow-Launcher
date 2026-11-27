@@ -2,6 +2,7 @@ import type {
   Account,
   AppInfo,
   AppSettings,
+  ContentChangeEvent,
   ContentFile,
   DeviceCodeInfo,
   DownloadTask,
@@ -91,6 +92,10 @@ export interface AppApi {
     duplicate(id: string): Promise<Instance>
     play(id: string): Promise<void>
     kill(id: string): Promise<void>
+    /** Soft relaunch with the same account and settings (mods load on start). */
+    restart(id: string): Promise<void>
+    /** Files changed since the current game process started. */
+    pendingRestart(id: string): Promise<number>
     repair(id: string): Promise<void>
     openFolder(id: string): Promise<void>
     exportModpack(id: string, format: 'mrpack' | 'curseforge'): Promise<string>
@@ -120,6 +125,7 @@ export interface AppApi {
     backupWorld(id: string, folder: string): Promise<string>
     onLog(cb: (event: { instanceId: string; line: LogLine }) => void): Unsubscribe
     onPlayEvent(cb: (event: PlayEvent) => void): Unsubscribe
+    onContentChange(cb: (event: ContentChangeEvent) => void): Unsubscribe
     onTrayPlay(cb: (instanceId: string) => void): Unsubscribe
   }
   content: {

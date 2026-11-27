@@ -233,6 +233,7 @@ function wireEvents(): void {
   setUpdaterSink((state) => send('updater:state', state))
 
   setInstanceEvents({
+    content: (event) => send('instances:content-changed', event),
     play: (event) => {
       send('instances:play-event', event)
       if (event.status === 'running') {

@@ -136,6 +136,10 @@ export const useApp = create<AppState>((set, get) => ({
         void get().refreshInstances()
       }
     })
+    window.api.instances.onContentChange((event) => {
+      // The watcher reports jars copied into the instance while the game runs.
+      if (event.message) get().toast('info', event.message)
+    })
     window.api.accounts.onDeviceCode(() => undefined)
     window.api.accounts.onSessionExpired(() => {
       // One clear notice, then the account badge asks for a fresh sign-in.

@@ -64,6 +64,8 @@ const api: AppApi = {
     duplicate: (id) => ipcRenderer.invoke('instances:duplicate', id),
     play: (id) => ipcRenderer.invoke('instances:play', id),
     kill: (id) => ipcRenderer.invoke('instances:kill', id),
+    restart: (id) => ipcRenderer.invoke('instances:restart', id),
+    pendingRestart: (id) => ipcRenderer.invoke('instances:pending-restart', id),
     repair: (id) => ipcRenderer.invoke('instances:repair', id),
     openFolder: (id) => ipcRenderer.invoke('instances:open-folder', id),
     exportModpack: (id, format) => ipcRenderer.invoke('instances:export', id, format),
@@ -92,6 +94,7 @@ const api: AppApi = {
     backupWorld: (id, folder) => ipcRenderer.invoke('instances:backup-world', id, folder),
     onLog: (cb) => on('instances:log', cb),
     onPlayEvent: (cb) => on('instances:play-event', cb),
+    onContentChange: (cb) => on('instances:content-changed', cb),
     onTrayPlay: (cb) => on('tray:play', cb)
   },
   content: {
