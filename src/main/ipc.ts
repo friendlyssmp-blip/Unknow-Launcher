@@ -62,9 +62,11 @@ import {
   listScreenshots,
   listWorlds,
   playInstance,
+  reconcileRunningGames,
   readLogs,
   repairInstance,
   restoreBackup,
+  saveInstanceBanner,
   saveInstanceIcon,
   setInstanceGroup,
   suggestedRam,
@@ -95,6 +97,9 @@ import { DEFAULT_SETTINGS } from '../shared/defaults'
 import type { AppSettings, ContentType, InstanceCreateInput, InstancePatch, SearchQuery, SkinLibraryEntry } from '../shared/types'
 
 let win: BrowserWindow | null = null
+
+/** Files the user explicitly picked; the media protocol only serves these from outside the data folders. */
+export const approvedMedia = new Set<string>()
 
 function send(channel: string, payload: unknown): void {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
@@ -201,7 +206,10 @@ export function registerIpc(mainWindow: BrowserWindow): void {
       properties: ['openFile'],
       filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
     })
-    return result.canceled ? null : result.filePaths[0]
+    if (result.canceled || !result.filePaths[0]) return null
+    // Allow the picked file to be previewed before it is copied into the instance.
+    approvedMedia.add(path.resolve(result.filePaths[0]))
+    return result.filePaths[0]
   })
   ipcMain.handle('app:relaunch', () => {
     app.relaunch()
@@ -265,14 +273,22 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   )
 
   ipcMain.handle('instances:list', () => listInstances())
+  ipcMain.handle('instances:reconcile', () => reconcileRunningGames())
   ipcMain.handle('instances:get', (_event, id: string) => getInstance(id))
   ipcMain.handle('instances:create', async (_event, input: InstanceCreateInput) => {
-    const instance = await createInstance(input)
+    let instance = await createInstance(input)
     if (input.icon && fs.existsSync(input.icon)) {
       try {
-        return saveInstanceIcon(instance.id, input.icon)
+        instance = saveInstanceIcon(instance.id, input.icon)
       } catch {
-        return instance
+        // keep the instance without an image
+      }
+    }
+    if (input.banner && fs.existsSync(input.banner)) {
+      try {
+        instance = saveInstanceBanner(instance.id, input.banner)
+      } catch {
+        // keep the instance without a banner
       }
     }
     return instance
@@ -311,6 +327,15 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     })
     if (result.canceled) throw new Error('No image selected')
     return saveInstanceIcon(id, result.filePaths[0])
+  })
+  ipcMain.handle('instances:set-banner', async (_event, id: string) => {
+    if (!win) throw new Error('Window unavailable')
+    const result = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+    })
+    if (result.canceled) throw new Error('No image selected')
+    return saveInstanceBanner(id, result.filePaths[0])
   })
   ipcMain.handle('instances:suggested-ram', (_event, id: string) => suggestedRam(id))
   ipcMain.handle('instances:content', (_event, id: string, type: ContentType) => listContent(id, type))
@@ -355,7 +380,9 @@ export function registerIpc(mainWindow: BrowserWindow): void {
 
   ipcMain.handle('downloads:list', () => downloads.list())
   ipcMain.handle('downloads:clear', () => downloads.clear())
+  ipcMain.handle('downloads:clear-finished', () => downloads.clearFinished())
   ipcMain.handle('downloads:cancel', (_event, id: string) => downloads.cancel(id))
+  ipcMain.handle('downloads:retry', (_event, id: string) => downloads.retry(id))
 
   ipcMain.handle('servers:list', (_event, instanceId?: string) => listServers(instanceId))
   ipcMain.handle('servers:add', (_event, input: { name: string; address: string; instanceId?: string }) =>

@@ -25,6 +25,7 @@ export function CreateProfileDialog({
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [iconPath, setIconPath] = useState<string | undefined>()
+  const [bannerPath, setBannerPath] = useState<string | undefined>()
   const [mcVersion, setMcVersion] = useState('')
   const [versionMode, setVersionMode] = useState<'release' | 'snapshot' | 'all'>('release')
   const [loader, setLoader] = useState<Loader>('fabric')
@@ -92,6 +93,7 @@ export function CreateProfileDialog({
     setName('')
     setDescription('')
     setIconPath(undefined)
+    setBannerPath(undefined)
     setLoader('fabric')
     setLoaderVersion('')
     setGroup('')
@@ -100,6 +102,11 @@ export function CreateProfileDialog({
   const pickIcon = async (): Promise<void> => {
     const picked = await window.api.app.pickImage()
     if (picked) setIconPath(picked)
+  }
+
+  const pickBanner = async (): Promise<void> => {
+    const picked = await window.api.app.pickImage()
+    if (picked) setBannerPath(picked)
   }
 
   const create = async (): Promise<void> => {
@@ -117,6 +124,7 @@ export function CreateProfileDialog({
         name: name.trim(),
         description: description.trim(),
         icon: iconPath,
+        banner: bannerPath,
         mcVersion,
         loader,
         loaderVersion: loader === 'vanilla' ? undefined : loaderVersion || undefined,
@@ -205,6 +213,35 @@ export function CreateProfileDialog({
           <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">
             A square image works best. You can change it later in instance settings.
           </p>
+
+          <button
+            onClick={() => void pickBanner()}
+            disabled={creating}
+            className="group relative mt-3 flex aspect-[16/7] w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-white/10 bg-ink-800 transition-colors hover:border-accent/40 hover:bg-ink-750"
+            title="Optional wide banner for the instance card"
+          >
+            {bannerPath ? (
+              <>
+                <img src={mediaUrl(bannerPath)} alt="Instance banner" className="h-full w-full object-cover" />
+                <span className="absolute inset-0 flex items-center justify-center bg-black/60 opacity-0 transition-opacity group-hover:opacity-100">
+                  <span className="text-[10.5px] font-medium text-white">Change banner</span>
+                </span>
+              </>
+            ) : (
+              <>
+                <ImagePlus size={18} className="text-neutral-600" />
+                <span className="mt-1 text-[9.5px] text-neutral-500">Add banner (optional)</span>
+              </>
+            )}
+          </button>
+          {bannerPath && (
+            <button
+              onClick={() => setBannerPath(undefined)}
+              className="mt-1.5 flex w-full items-center justify-center gap-1 text-[10px] text-neutral-500 hover:text-red-400"
+            >
+              <X size={10} /> Remove banner
+            </button>
+          )}
         </div>
 
         <div className="space-y-4">

@@ -13,6 +13,7 @@ export function setDownloadSink(fn: (tasks: DownloadTask[]) => void): void {
 class DownloadManager {
   private tasks = new Map<string, DownloadTask>()
   private controllers = new Map<string, AbortController>()
+  private retries = new Map<string, () => Promise<void>>()
 
   list(): DownloadTask[] {
     return [...this.tasks.values()].sort((a, b) => b.createdAt - a.createdAt)
@@ -69,6 +70,7 @@ class DownloadManager {
   complete(id: string): void {
     this.update(id, { state: 'done', received: this.tasks.get(id)?.total ?? 0, speed: 0 })
     this.controllers.delete(id)
+    this.retries.delete(id)
   }
 
   fail(id: string, error: string): void {
@@ -81,7 +83,34 @@ class DownloadManager {
       if (task.state === 'downloading' || task.state === 'queued') this.cancel(task.id)
     }
     this.tasks.clear()
+    this.retries.clear()
     this.emit()
+  }
+
+  clearFinished(): void {
+    for (const task of this.list()) {
+      if (task.state === 'done' || task.state === 'error' || task.state === 'cancelled') {
+        this.tasks.delete(task.id)
+        this.retries.delete(task.id)
+      }
+    }
+    this.emit()
+  }
+
+  /** Keeps the last attempt so a failed row can be retried without losing its metadata. */
+  registerRetry(id: string, run: () => Promise<void>): void {
+    this.retries.set(id, run)
+  }
+
+  canRetry(id: string): boolean {
+    return this.retries.has(id)
+  }
+
+  async retry(id: string): Promise<void> {
+    const run = this.retries.get(id)
+    if (!run) throw new Error('This download can no longer be retried.')
+    this.update(id, { state: 'queued', error: undefined, received: 0, speed: 0 })
+    await run()
   }
 
   private emit(): void {
@@ -171,12 +200,14 @@ export async function downloadToFile(url: string, dest: string, options: Downloa
   ensureDir(path.dirname(dest))
   if (options.sha1 && fs.existsSync(dest) && (await verifySha1(dest, options.sha1))) {
     options.onProgress?.(options.size ?? fs.statSync(dest).size, options.size ?? fs.statSync(dest).size)
+    if (options.taskId) downloads.complete(options.taskId)
     return
   }
 
   const taskId =
     options.taskId ??
     downloads.create(options.label ?? path.basename(dest), options.detail, options.kind ?? 'other', options.iconUrl)
+  downloads.registerRetry(taskId, () => downloadToFile(url, dest, { ...options, taskId }))
   downloads.update(taskId, { state: 'downloading', total: options.size ?? 0 })
 
   const controller = downloads.controller(taskId)

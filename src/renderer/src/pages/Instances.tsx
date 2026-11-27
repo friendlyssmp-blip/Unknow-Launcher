@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ChevronDown,
   FolderPlus,
@@ -27,6 +27,14 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
   const [groupName, setGroupName] = useState('')
   const [groupSelection, setGroupSelection] = useState<Set<string>>(new Set())
   const [importing, setImporting] = useState(false)
+
+  useEffect(() => {
+    // Clear Running badges whose process already exited before this page mounted.
+    window.api.instances
+      .reconcile()
+      .then(() => refreshInstances())
+      .catch(() => undefined)
+  }, [])
 
   const filtered = useMemo(() => {
     let list = instances.filter((instance) => {

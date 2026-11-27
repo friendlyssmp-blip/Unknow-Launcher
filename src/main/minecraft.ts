@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import AdmZip from 'adm-zip'
-import { ASSETS_DIR, LIBRARIES_DIR, LOGS_DIR, VERSIONS_DIR, cacheDir, ensureDir } from './paths'
+import { ASSETS_DIR, DATA_DIR, LIBRARIES_DIR, LOGS_DIR, VERSIONS_DIR, cacheDir, ensureDir } from './paths'
 import { downloadToFile, fetchJson, pool, sha1File, verifySha1 } from './net'
 import { mainLog } from './logger'
 import type { Account, Instance, JavaInfo, LogLine, PlayEvent, ProgressInfo, VersionSummary } from '../shared/types'
@@ -442,7 +442,88 @@ export interface LaunchResult {
   createdAt: number
 }
 
-export const runningProcesses = new Map<string, ChildProcess>()
+export interface RunningGame {
+  pid?: number
+  kill: () => void
+  alive: () => boolean
+}
+
+/** Games owned or adopted by the launcher, keyed by instance id. */
+export const runningProcesses = new Map<string, RunningGame>()
+
+/** Games outlive the launcher, so their PIDs survive an update restart. */
+const RUNNING_FILE = path.join(DATA_DIR, 'running-games.json')
+
+type RunningRecord = Record<string, { pid: number; startedAt: number }>
+
+function readRunningRecords(): RunningRecord {
+  try {
+    if (!fs.existsSync(RUNNING_FILE)) return {}
+    return JSON.parse(fs.readFileSync(RUNNING_FILE, 'utf-8')) as RunningRecord
+  } catch {
+    return {}
+  }
+}
+
+function writeRunningRecords(records: RunningRecord): void {
+  try {
+    fs.writeFileSync(RUNNING_FILE, JSON.stringify(records, null, 2))
+  } catch (error) {
+    mainLog.warn('Could not persist the running game list', error)
+  }
+}
+
+export function rememberRunningGame(instanceId: string, pid: number): void {
+  const records = readRunningRecords()
+  records[instanceId] = { pid, startedAt: Date.now() }
+  writeRunningRecords(records)
+}
+
+export function forgetRunningGame(instanceId: string): void {
+  const records = readRunningRecords()
+  if (!(instanceId in records)) return
+  delete records[instanceId]
+  writeRunningRecords(records)
+}
+
+export function recordedRunningGames(): { instanceId: string; pid: number }[] {
+  return Object.entries(readRunningRecords()).map(([instanceId, entry]) => ({ instanceId, pid: entry.pid }))
+}
+
+/** True while the PID exists, even if the launcher did not spawn it. */
+export function isPidAlive(pid: number): boolean {
+  if (!Number.isFinite(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** Kills the whole Java process tree so the game window really closes. */
+export function killProcessTree(pid: number): void {
+  if (process.platform === 'win32') {
+    execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => undefined)
+    return
+  }
+  try {
+    process.kill(pid, 'SIGTERM')
+  } catch {
+    // already gone
+  }
+}
+
+/** Re-attaches a game that kept running after the launcher restarted. */
+export function adoptRunningGame(instanceId: string, pid: number): RunningGame {
+  const game: RunningGame = {
+    pid,
+    kill: () => killProcessTree(pid),
+    alive: () => isPidAlive(pid)
+  }
+  runningProcesses.set(instanceId, game)
+  return game
+}
 
 export interface LaunchOptions {
   instance: Instance
@@ -573,9 +654,17 @@ export async function launchInstance(
   const child = spawn(command, args, {
     cwd,
     env: { ...process.env, ...opts.instance.settings.env },
-    windowsHide: false
+    // A separate process group keeps Minecraft alive when the launcher
+    // restarts for an update; the hidden console flag avoids a black window.
+    detached: true,
+    windowsHide: true
   })
-  runningProcesses.set(opts.instance.id, child)
+  if (child.pid) rememberRunningGame(opts.instance.id, child.pid)
+  runningProcesses.set(opts.instance.id, {
+    pid: child.pid,
+    kill: () => (child.pid ? killProcessTree(child.pid) : child.kill()),
+    alive: () => child.exitCode === null && child.signalCode === null
+  })
 
   const forward = (chunk: Buffer, stream: 'stdout' | 'stderr'): void => {
     const text = chunk.toString('utf-8')
@@ -595,10 +684,12 @@ export async function launchInstance(
     emit({ instanceId: opts.instance.id, status: 'crashed', message: error.message })
     logStream.end()
     runningProcesses.delete(opts.instance.id)
+    forgetRunningGame(opts.instance.id)
   })
   child.on('exit', (code) => {
     logStream.write(`\n[launcher] Process exited with code ${code}\n`)
     runningProcesses.delete(opts.instance.id)
+    forgetRunningGame(opts.instance.id)
     emit({
       instanceId: opts.instance.id,
       status: code === 0 ? 'exited' : 'crashed',

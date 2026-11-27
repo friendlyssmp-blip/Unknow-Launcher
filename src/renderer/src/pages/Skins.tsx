@@ -121,10 +121,14 @@ function SkinPreview({
   )
 }
 
-/** Cape textures are 64x32 sheets; crop the front face instead of showing the sheet. */
-function CapePreview({ url, className }: { url: string; className?: string }): React.JSX.Element {
+/**
+ * Cape sheets are 64x32 textures where the cape panel is a 10x16 block at 0,0.
+ * Scaling the sheet by 6.4 on both axes crops exactly that panel.
+ */
+function CapePreview({ texture, url, className }: { texture?: string; url?: string; className?: string }): React.JSX.Element {
   const [failed, setFailed] = useState(false)
-  if (failed) {
+  const source = texture ?? url
+  if (!source || failed) {
     return (
       <div className={cn('flex items-center justify-center', className)}>
         <Shirt size={18} className="text-neutral-700" />
@@ -132,14 +136,22 @@ function CapePreview({ url, className }: { url: string; className?: string }): R
     )
   }
   return (
-    <div className={cn('relative overflow-hidden', className)}>
-      <img
-        src={url}
-        alt=""
-        onError={() => setFailed(true)}
-        className="absolute left-0 top-0 max-w-none"
-        style={{ width: '640%', imageRendering: 'pixelated' }}
+    <div className={cn('relative overflow-hidden rounded-md', className)}>
+      <div
+        role="img"
+        aria-label="Cape"
+        className="h-full w-full"
+        style={{
+          backgroundImage: `url("${source}")`,
+          backgroundSize: '640% 640%',
+          backgroundPosition: '0 0',
+          backgroundRepeat: 'no-repeat',
+          imageRendering: 'pixelated'
+        }}
       />
+      {!texture && (
+        <img src={source} alt="" className="hidden" onError={() => setFailed(true)} />
+      )}
     </div>
   )
 }
@@ -512,7 +524,11 @@ export function SkinsPage(): React.JSX.Element {
                           )}
                         >
                           <div className="checker flex h-[62px] items-center justify-center">
-                            <CapePreview url={cape.url} className="h-[62px] w-[52px]" />
+                            <CapePreview
+                              texture={cape.textureDataUrl}
+                              url={cape.url}
+                              className="h-[62px] w-[39px]"
+                            />
                           </div>
                           <div className="flex items-center justify-between gap-1 px-2 py-1.5">
                             <span className="truncate text-[10px] text-neutral-300">{cape.alias}</span>

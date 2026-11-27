@@ -74,6 +74,8 @@ const api: AppApi = {
     restore: (id, path) => ipcRenderer.invoke('instances:restore', id, path),
     setGroup: (id, group) => ipcRenderer.invoke('instances:set-group', id, group),
     setIcon: (id) => ipcRenderer.invoke('instances:set-icon', id),
+    setBanner: (id) => ipcRenderer.invoke('instances:set-banner', id),
+    reconcile: () => ipcRenderer.invoke('instances:reconcile'),
     suggestedRam: (id) => ipcRenderer.invoke('instances:suggested-ram', id),
     content: (id, type: ContentType) => ipcRenderer.invoke('instances:content', id, type),
     toggleContent: (id, key, enabled) => ipcRenderer.invoke('instances:toggle-content', id, key, enabled),
@@ -107,7 +109,9 @@ const api: AppApi = {
   downloads: {
     list: () => ipcRenderer.invoke('downloads:list'),
     clear: () => ipcRenderer.invoke('downloads:clear'),
+    clearFinished: () => ipcRenderer.invoke('downloads:clear-finished'),
     cancel: (id) => ipcRenderer.invoke('downloads:cancel', id),
+    retry: (id) => ipcRenderer.invoke('downloads:retry', id),
     onUpdate: (cb) => on('downloads:update', cb)
   },
   servers: {

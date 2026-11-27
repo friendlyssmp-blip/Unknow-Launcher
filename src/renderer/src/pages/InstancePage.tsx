@@ -67,7 +67,8 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const logRef = useRef<HTMLDivElement>(null)
   const menuBtnRef = useRef<HTMLButtonElement>(null)
 
-  const running = instance ? ['running', 'launching', 'downloading', 'preparing'].includes(instance.status) : false
+  const running = instance?.status === 'running'
+  const starting = instance ? ['preparing', 'launching', 'downloading'].includes(instance.status) : false
 
   useEffect(() => {
     if (route.page !== 'instance' || route.instanceId !== instanceId) return
@@ -110,6 +111,8 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       .get(instanceId)
       .then((value) => setInstance(value))
       .catch(() => setInstance(null))
+    // Adopt a game that outlived a launcher restart and drop stale Running badges.
+    window.api.instances.reconcile().catch(() => undefined)
   }, [instanceId, refreshKey])
 
   useEffect(() => {
@@ -181,8 +184,15 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   }
 
   const kill = async (): Promise<void> => {
-    await window.api.instances.kill(instanceId)
-    toast('info', 'Game process terminated')
+    try {
+      await window.api.instances.kill(instanceId)
+      toast('info', 'Minecraft stopped')
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not stop the game')
+    } finally {
+      setRefreshKey((value) => value + 1)
+      void refreshInstances()
+    }
   }
 
   const repair = async (): Promise<void> => {
@@ -288,7 +298,13 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   return (
     <div className="pb-8">
       <div className="relative overflow-hidden border-b border-white/5 bg-gradient-to-br from-ink-750 via-ink-850 to-ink-900">
-        {icon && <img src={icon} alt="" className="absolute inset-0 h-full w-full object-cover opacity-[0.09] blur-2xl" />}
+        {(instance.banner || icon) && (
+          <img
+            src={mediaUrl(instance.banner) ?? icon}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover opacity-[0.12] blur-2xl"
+          />
+        )}
         <div className="relative px-6 py-5">
           <button onClick={() => navigate({ page: 'instances' })} className="mb-3 flex items-center gap-1 text-[10.5px] text-neutral-500 hover:text-white">
             <ArrowLeft size={11} /> My Instances <span className="text-neutral-700">/</span> <span className="text-neutral-400">{instance.name}</span>
@@ -326,21 +342,31 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               <div className="flex items-stretch overflow-hidden rounded-lg">
                 <button
                   className={cn(
-                    'flex h-11 items-center gap-2 rounded-l-lg px-5 text-[13px] font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                    running ? 'bg-red-500 hover:bg-red-500/90' : 'bg-accent hover:bg-accent/90'
+                    'flex h-11 items-center gap-2 rounded-l-lg px-5 text-[13px] font-semibold text-white transition-colors disabled:cursor-not-allowed',
+                    running
+                      ? 'bg-red-500 hover:bg-red-600'
+                      : starting
+                        ? 'bg-ink-700 text-neutral-400'
+                        : 'bg-accent hover:bg-accent/90'
                   )}
                   onClick={() => void (running ? kill() : play())}
-                  disabled={playing || instance.status === 'preparing' || instance.status === 'launching'}
+                  disabled={playing || starting}
                 >
-                  {running ? <Square size={14} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
-                  {running ? 'Kill game' : instance.status === 'preparing' || instance.status === 'launching' ? 'Starting...' : 'Play'}
+                  {running ? (
+                    <Square size={14} fill="currentColor" />
+                  ) : starting ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <Play size={15} fill="currentColor" />
+                  )}
+                  {running ? 'Stop' : starting ? 'Starting...' : 'Play'}
                 </button>
                 <button
                   ref={menuBtnRef}
                   onClick={openMenu}
                   className={cn(
                     'flex h-11 w-9 items-center justify-center rounded-r-lg text-white transition-colors',
-                    running ? 'bg-red-500 hover:bg-red-500/90' : 'bg-accent hover:bg-accent/90'
+                    running ? 'bg-red-500 hover:bg-red-600' : starting ? 'bg-ink-700 text-neutral-400' : 'bg-accent hover:bg-accent/90'
                   )}
                   aria-label="Instance actions"
                   aria-haspopup="menu"
@@ -361,7 +387,11 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                   style={{ top: menuPos.top, left: menuPos.left }}
                   role="menu"
                 >
-                  <MenuItem icon={<Play size={13} />} label="Play" onClick={() => { setMenuPos(null); void play() }} />
+                  {running ? (
+                    <MenuItem icon={<Square size={13} />} label="Stop" onClick={() => { setMenuPos(null); void kill() }} />
+                  ) : (
+                    <MenuItem icon={<Play size={13} />} label="Play" onClick={() => { setMenuPos(null); void play() }} />
+                  )}
                   <MenuItem icon={<Settings2 size={13} />} label="Launch options" onClick={() => { setMenuPos(null); setSettingsOpen(true) }} />
                   <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { setMenuPos(null); void window.api.instances.openFolder(instanceId) }} />
                   <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
@@ -506,7 +536,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             >
               <UploadCloud size={12} /> Report
             </Button>
-            {running && <Button size="sm" variant="danger" onClick={() => void kill()}><Square size={11} fill="currentColor" /> Kill game</Button>}
+            {running && <Button size="sm" variant="danger" onClick={() => void kill()}><Square size={11} fill="currentColor" /> Stop</Button>}
           </div>
           <div ref={logRef} className="h-[calc(100vh-340px)] min-h-[280px] overflow-y-auto bg-[#080808] px-4 py-3">
             {filteredLogs.length === 0 ? (

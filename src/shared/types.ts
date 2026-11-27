@@ -56,6 +56,8 @@ export interface Instance {
   name: string
   description: string
   icon?: string
+  /** Wide image shown as the card banner. */
+  banner?: string
   group?: string
   mcVersion: string
   loader: Loader
@@ -296,7 +298,7 @@ export interface SkinProfile {
   model: 'classic' | 'slim'
   source: 'microsoft' | 'local'
   needsReauth?: boolean
-  capes: { id: string; alias: string; url: string; active: boolean }[]
+  capes: { id: string; alias: string; url: string; textureDataUrl?: string; active: boolean }[]
 }
 
 export interface UpdateState {
@@ -332,6 +334,7 @@ export interface InstanceCreateInput {
   name: string
   description?: string
   icon?: string
+  banner?: string
   mcVersion: string
   loader: Loader
   loaderVersion?: string
@@ -342,6 +345,7 @@ export interface InstancePatch {
   name?: string
   description?: string
   icon?: string
+  banner?: string
   group?: string
   mcVersion?: string
   loader?: Loader

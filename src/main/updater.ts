@@ -217,7 +217,8 @@ export function initUpdater(): void {
       version: info.version,
       notes: notesToString(info.releaseNotes),
       percent: 100,
-      message: 'Installing the update and restarting the launcher...'
+      // Games are detached processes, so only the launcher restarts here.
+      message: 'Update ready — the launcher restarts, Minecraft keeps running if it is open.'
     })
     // Install silently and reopen the app: the NSIS one-click installer never
     // shows a wizard page for an existing per-user install.
@@ -284,6 +285,7 @@ export async function downloadUpdate(): Promise<void> {
 
 export function installUpdate(): void {
   if (app.isPackaged && state.status === 'downloaded') {
+    // Never stop tracked games on this path: Minecraft owns its own process.
     setImmediate(() => autoUpdater.quitAndInstall(true, true))
     return
   }

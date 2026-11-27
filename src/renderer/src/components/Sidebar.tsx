@@ -122,7 +122,12 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
               {activeAccount?.username?.slice(0, 2).toUpperCase() ?? '?'}
             </span>
           )}
-          <span className="max-w-full truncate">{activeAccount?.username ?? 'Account'}</span>
+          <span
+            className="line-clamp-2 w-full break-words px-0.5 text-center text-[9px] leading-[1.15] text-neutral-400"
+            title={activeAccount?.username ?? 'Account'}
+          >
+            {activeAccount?.username ?? 'Account'}
+          </span>
         </button>
         <button
           onClick={() => toast('info', 'There is no Discord yet')}

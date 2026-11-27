@@ -115,6 +115,18 @@ function Shell(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
+    // Coming back from an update restart: adopt live games and clear stale badges.
+    const sync = (): void => {
+      void window.api.instances
+        .reconcile()
+        .then(() => refreshInstances())
+        .catch(() => undefined)
+    }
+    window.addEventListener('focus', sync)
+    return () => window.removeEventListener('focus', sync)
+  }, [])
+
+  useEffect(() => {
     const unsubscribe = window.api.instances.onTrayPlay((instanceId) => {
       navigate({ page: 'instance', instanceId })
       void window.api.instances.play(instanceId).catch((error) => {

@@ -176,7 +176,10 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                   {activeAccount?.username?.slice(0, 2).toUpperCase() ?? '?'}
                 </span>
               )}
-              <span className="max-w-[110px] truncate text-[12px] font-medium text-neutral-200">
+              <span
+                className="max-w-[170px] truncate text-[12px] font-medium text-neutral-200"
+                title={activeAccount?.username ?? 'Add account'}
+              >
                 {activeAccount?.username ?? 'Add account'}
               </span>
               {activeAccount?.needsReauth && (

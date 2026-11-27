@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Cpu, Download, FolderOpen, Image, RefreshCw, Save, Sparkles, Trash2 } from 'lucide-react'
 import { useApp } from '../store'
 import { Button, Field, Modal, Segmented, Select, Spinner, TextArea, TextInput, Toggle } from './ui'
+import { mediaUrl } from '../lib/utils'
 import type { Instance, JavaInfo, LoaderVersion, VersionSummary } from '@shared/types'
 
 function parseEnv(text: string): Record<string, string> {
@@ -214,6 +215,26 @@ export function InstanceSettingsModal({
     }
   }
 
+  const changeBanner = async (): Promise<void> => {
+    try {
+      await window.api.instances.setBanner(instance.id)
+      onSaved()
+      toast('success', 'Banner updated')
+    } catch (error) {
+      if (error instanceof Error && error.message !== 'No image selected') toast('error', error.message)
+    }
+  }
+
+  const removeBanner = async (): Promise<void> => {
+    try {
+      await window.api.instances.update(instance.id, { banner: undefined })
+      onSaved()
+      toast('success', 'Banner removed')
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not remove the banner')
+    }
+  }
+
   const versionOptions = (): React.JSX.Element => (
     <>
       {mcVersion && !versions.some((version) => version.id === mcVersion) && <option value={mcVersion}>{mcVersion} (current)</option>}
@@ -280,6 +301,29 @@ export function InstanceSettingsModal({
               <Field label="Description">
                 <TextInput value={description} onChange={(event) => setDescription(event.target.value)} maxLength={160} />
               </Field>
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <p className="text-[11px] font-medium text-neutral-300">Card banner</p>
+              <div className="flex gap-1.5">
+                <Button size="xs" variant="secondary" onClick={() => void changeBanner()}>
+                  <Image size={10} /> {instance.banner ? 'Change banner' : 'Upload banner'}
+                </Button>
+                {instance.banner && (
+                  <Button size="xs" variant="ghost" onClick={() => void removeBanner()}>
+                    <Trash2 size={10} /> Remove
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className="flex aspect-[16/6] w-full items-center justify-center overflow-hidden rounded-xl border border-white/5 bg-ink-800">
+              {instance.banner ? (
+                <img src={mediaUrl(instance.banner)} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <p className="text-[10px] text-neutral-600">Optional wide image shown at the top of the instance card.</p>
+              )}
             </div>
           </div>
 

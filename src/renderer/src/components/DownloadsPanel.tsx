@@ -8,6 +8,7 @@ import {
   FileArchive,
   Gamepad2,
   Package,
+  RotateCcw,
   Trash2,
   X,
   XCircle,
@@ -27,6 +28,15 @@ const KINDS: Record<Kind, { label: string; icon: LucideIcon; tile: string }> = {
   asset: { label: 'Assets', icon: Boxes, tile: 'border-sky-400/20 bg-sky-500/10 text-sky-300' },
   library: { label: 'Library', icon: FileArchive, tile: 'border-white/10 bg-white/[0.06] text-neutral-300' },
   other: { label: 'File', icon: FileArchive, tile: 'border-white/10 bg-white/[0.04] text-neutral-400' }
+}
+
+const STATE_LABEL: Record<DownloadTask['state'], string> = {
+  queued: 'Queued',
+  downloading: 'Downloading',
+  paused: 'Paused',
+  done: 'Completed',
+  error: 'Failed',
+  cancelled: 'Cancelled'
 }
 
 function isNoise(value: string | undefined): boolean {
@@ -71,12 +81,29 @@ function friendlyName(task: DownloadTask): string {
 }
 
 export function DownloadsPanel(): React.JSX.Element | null {
-  const { downloadsOpen, toggleDownloads, downloads, progress } = useApp()
-  const [filter, setFilter] = useState<'active' | 'all'>('all')
+  const { downloadsOpen, toggleDownloads, downloads, progress, toast } = useApp()
+  const [filter, setFilter] = useState<'all' | 'active' | 'done'>('all')
 
   if (!downloadsOpen) return null
-  const visible = filter === 'active' ? downloads.filter((task) => task.state === 'downloading' || task.state === 'queued') : downloads
-  const active = downloads.filter((task) => task.state === 'downloading' || task.state === 'queued')
+
+  const isActive = (task: DownloadTask): boolean => task.state === 'downloading' || task.state === 'queued'
+  const active = downloads.filter(isActive)
+  const finished = downloads.filter((task) => !isActive(task))
+  const visible = filter === 'active' ? active : filter === 'done' ? downloads.filter((task) => task.state === 'done') : downloads
+
+  const retry = async (task: DownloadTask): Promise<void> => {
+    try {
+      await window.api.downloads.retry(task.id)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not retry this download')
+    }
+  }
+
+  const filters: { value: typeof filter; label: string; count: number }[] = [
+    { value: 'all', label: 'All', count: downloads.length },
+    { value: 'active', label: 'Active', count: active.length },
+    { value: 'done', label: 'Completed', count: downloads.filter((task) => task.state === 'done').length }
+  ]
 
   return (
     <div className="fixed inset-0 z-[60] flex justify-end bg-black/50 backdrop-blur-[2px]" onMouseDown={() => toggleDownloads(false)}>
@@ -92,11 +119,9 @@ export function DownloadsPanel(): React.JSX.Element | null {
             </h2>
             <p className="mt-0.5 text-[11px] text-neutral-500">Game files, mods and Java runtimes</p>
           </div>
-          <div className="flex items-center gap-1">
-            <IconButton onClick={() => toggleDownloads(false)} aria-label="Close downloads">
-              <X size={16} />
-            </IconButton>
-          </div>
+          <IconButton onClick={() => toggleDownloads(false)} aria-label="Close downloads">
+            <X size={16} />
+          </IconButton>
         </div>
 
         {progress && (
@@ -114,21 +139,28 @@ export function DownloadsPanel(): React.JSX.Element | null {
         )}
 
         <div className="flex items-center gap-1 border-b border-white/5 px-5 py-2">
-          {(['all', 'active'] as const).map((value) => (
+          {filters.map((entry) => (
             <button
-              key={value}
-              onClick={() => setFilter(value)}
+              key={entry.value}
+              onClick={() => setFilter(entry.value)}
               className={cn(
-                'rounded-md px-2.5 py-1 text-[11px] font-medium capitalize transition-colors',
-                filter === value ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-200'
+                'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
+                filter === entry.value ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-200'
               )}
             >
-              {value}
+              {entry.label}
+              {entry.count > 0 && <span className="text-[9.5px] text-neutral-500">{entry.count}</span>}
             </button>
           ))}
           <div className="flex-1" />
-          <Button variant="ghost" size="xs" onClick={() => void window.api.downloads.clear()}>
-            <Trash2 size={12} /> Clear
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => void window.api.downloads.clearFinished()}
+            disabled={finished.length === 0}
+            title="Remove completed, failed and cancelled rows"
+          >
+            <Trash2 size={12} /> Clear completed
           </Button>
         </div>
 
@@ -136,16 +168,21 @@ export function DownloadsPanel(): React.JSX.Element | null {
           {visible.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-8 py-20 text-center">
               <ArrowDownToLine size={28} className="mb-3 text-neutral-700" />
-              <p className="text-sm text-neutral-300">No downloads yet</p>
+              <p className="text-sm text-neutral-300">
+                {filter === 'active' ? 'Nothing downloading' : filter === 'done' ? 'No completed downloads' : 'No downloads yet'}
+              </p>
               <p className="mt-1 text-[11px] text-neutral-600">
-                Installs from Browse and Add Content appear here with live progress.
+                {filter === 'done'
+                  ? 'Finished files will be listed here.'
+                  : 'Installs from Browse and Add Content appear here with live progress.'}
               </p>
             </div>
           ) : (
             <div className="divide-y divide-white/[0.04]">
               {visible.map((task) => {
                 const kind = KINDS[task.kind ?? 'other']
-                const activeTask = task.state === 'downloading' || task.state === 'queued'
+                const activeTask = isActive(task)
+                const failed = task.state === 'error'
                 const percent = task.total ? Math.min(100, (task.received / task.total) * 100) : 0
                 const detail = isNoise(task.detail) ? undefined : task.detail
                 return (
@@ -161,17 +198,32 @@ export function DownloadsPanel(): React.JSX.Element | null {
                           <span className={cn('shrink-0 rounded border px-1 py-px text-[8.5px] font-semibold uppercase tracking-wide', kind.tile)}>
                             {kind.label}
                           </span>
-                          {activeTask && <Spinner size={11} className="ml-auto shrink-0 text-accent" />}
+                          <span
+                            className={cn(
+                              'ml-auto shrink-0 rounded px-1.5 py-px text-[8.5px] font-semibold uppercase tracking-wide',
+                              task.state === 'done'
+                                ? 'bg-emerald-500/10 text-emerald-300'
+                                : failed
+                                  ? 'bg-red-500/10 text-red-300'
+                                  : task.state === 'cancelled'
+                                    ? 'bg-white/5 text-neutral-400'
+                                    : 'bg-accent/10 text-accent'
+                            )}
+                          >
+                            {STATE_LABEL[task.state]}
+                          </span>
                         </div>
 
-                        <p className="mt-0.5 truncate text-[10.5px] text-neutral-500">
-                          {task.state === 'error'
+                        <p className={cn('mt-0.5 truncate text-[10.5px]', failed ? 'text-red-300/90' : 'text-neutral-500')}>
+                          {failed
                             ? task.error ?? 'Download failed'
                             : task.state === 'done'
-                              ? `${detail ? `${detail} · ` : ''}${formatBytes(task.total || task.received)} · Completed`
+                              ? `${detail ? `${detail} · ` : ''}${formatBytes(task.total || task.received)}`
                               : task.state === 'cancelled'
                                 ? `${detail ? `${detail} · ` : ''}Cancelled`
-                                : `${detail ? `${detail} · ` : ''}${formatBytes(task.received)} / ${formatBytes(task.total)}${task.speed ? ` · ${formatBytes(task.speed)}/s` : ''}`}
+                                : task.state === 'queued'
+                                  ? `${detail ? `${detail} · ` : ''}Waiting to start`
+                                  : `${detail ? `${detail} · ` : ''}${formatBytes(task.received)} / ${formatBytes(task.total)}${task.speed ? ` · ${formatBytes(task.speed)}/s` : ''}`}
                         </p>
 
                         {activeTask && (
@@ -182,11 +234,18 @@ export function DownloadsPanel(): React.JSX.Element | null {
                         )}
                       </div>
 
-                      {activeTask && (
-                        <IconButton onClick={() => void window.api.downloads.cancel(task.id)} className="h-6 w-6" aria-label="Cancel">
-                          <X size={12} />
-                        </IconButton>
-                      )}
+                      <div className="flex shrink-0 items-center gap-1">
+                        {activeTask && (
+                          <IconButton onClick={() => void window.api.downloads.cancel(task.id)} className="h-6 w-6" aria-label="Cancel download">
+                            <X size={12} />
+                          </IconButton>
+                        )}
+                        {failed && (
+                          <IconButton onClick={() => void retry(task)} className="h-6 w-6" aria-label="Retry download" title="Retry">
+                            <RotateCcw size={12} />
+                          </IconButton>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )
@@ -195,7 +254,7 @@ export function DownloadsPanel(): React.JSX.Element | null {
           )}
         </div>
         <div className="border-t border-white/5 px-5 py-3 text-[10.5px] text-neutral-600">
-          Parallel downloads: {active.length > 0 ? `${active.length} in progress` : 'idle'}
+          {active.length > 0 ? `${active.length} in progress` : 'Idle'} · {downloads.length} total
         </div>
       </aside>
     </div>

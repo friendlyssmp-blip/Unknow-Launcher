@@ -12,6 +12,7 @@ import {
   Server,
   Shirt,
   Sparkles,
+  Square,
   TrendingUp
 } from 'lucide-react'
 import { useApp } from '../store'
@@ -62,6 +63,16 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
     }
   }
 
+  const stop = async (id: string): Promise<void> => {
+    try {
+      await window.api.instances.kill(id)
+      await refreshInstances()
+      toast('info', 'Minecraft stopped')
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not stop the game')
+    }
+  }
+
   const greeting = (() => {
     const hour = new Date().getHours()
     if (hour < 5) return 'Playing late'
@@ -91,9 +102,23 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               {recent ? (
-                <Button variant="primary" onClick={() => void play(recent.id)} disabled={playing === recent.id}>
-                  {playing === recent.id ? <Spinner size={14} /> : <Play size={14} fill="currentColor" />}
-                  {playing === recent.id ? 'Launching...' : `Play ${recent.name}`}
+                <Button
+                  variant={recent.status === 'running' ? 'danger' : 'primary'}
+                  onClick={() => void (recent.status === 'running' ? stop(recent.id) : play(recent.id))}
+                  disabled={playing === recent.id}
+                >
+                  {playing === recent.id ? (
+                    <Spinner size={14} />
+                  ) : recent.status === 'running' ? (
+                    <Square size={13} fill="currentColor" />
+                  ) : (
+                    <Play size={14} fill="currentColor" />
+                  )}
+                  {recent.status === 'running'
+                    ? 'Stop'
+                    : playing === recent.id
+                      ? 'Launching...'
+                      : `Play ${recent.name}`}
                 </Button>
               ) : (
                 <Button variant="primary" onClick={onCreate}>
@@ -153,16 +178,22 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
               </p>
             </div>
             <Button
-              variant="primary"
+              variant={recent.status === 'running' ? 'danger' : 'primary'}
               className="shrink-0"
               onClick={(event) => {
                 event.stopPropagation()
-                void play(recent.id)
+                void (recent.status === 'running' ? stop(recent.id) : play(recent.id))
               }}
               disabled={playing === recent.id}
             >
-              {playing === recent.id ? <Spinner size={14} /> : <Play size={14} fill="currentColor" />}
-              Play
+              {playing === recent.id ? (
+                <Spinner size={14} />
+              ) : recent.status === 'running' ? (
+                <Square size={13} fill="currentColor" />
+              ) : (
+                <Play size={14} fill="currentColor" />
+              )}
+              {recent.status === 'running' ? 'Stop' : 'Play'}
             </Button>
           </div>
         </section>

@@ -9,8 +9,12 @@ import { contentStore, getActiveAccount, instancesStore, settingsStore } from '.
 import { downloadToFile, pool, sha1File } from './net'
 import { installLoader, listLoaderVersions } from './loaders'
 import {
+  adoptRunningGame,
   buildLaunchCommand,
+  forgetRunningGame,
+  isPidAlive,
   launchInstance,
+  recordedRunningGames,
   requiredJavaMajor,
   resolveVersion,
   runningProcesses,
@@ -85,11 +89,67 @@ function defaultSettings(): Instance['settings'] {
   }
 }
 
+/** Instances between Play and a live process; keeps refresh from flashing Play. */
+const launchingInstances = new Set<string>()
+
 export function listInstances(): Instance[] {
   return instancesStore.get().map((instance) => ({
     ...instance,
-    status: runningProcesses.has(instance.id) ? 'running' : 'idle'
+    status: runningProcesses.has(instance.id)
+      ? 'running'
+      : launchingInstances.has(instance.id)
+        ? 'preparing'
+        : 'idle'
   }))
+}
+
+function finishRun(id: string, instance: Instance, status: 'idle' | 'exited'): void {
+  const started = startTimes.get(id)
+  startTimes.delete(id)
+  launchingInstances.delete(id)
+  runningProcesses.delete(id)
+  forgetRunningGame(id)
+  const elapsed = started ? Date.now() - started : 0
+  persist({ ...instance, status, playtimeMs: instance.playtimeMs + elapsed })
+  playSink({ instanceId: id, status })
+}
+
+/**
+ * Reconciles the UI with reality: adopts games that survived a launcher restart
+ * and clears instances whose process is gone (closed, crashed or killed).
+ */
+export function reconcileRunningGames(): Instance[] {
+  const runningStatuses: Instance['status'][] = ['running', 'launching', 'preparing', 'downloading']
+  for (const entry of recordedRunningGames()) {
+    const instance = getInstance(entry.instanceId)
+    if (!instance) {
+      forgetRunningGame(entry.instanceId)
+      continue
+    }
+    const tracked = runningProcesses.get(entry.instanceId)
+    if (tracked) {
+      if (tracked.alive()) continue
+      finishRun(entry.instanceId, instance, 'exited')
+      continue
+    }
+    if (isPidAlive(entry.pid)) {
+      adoptRunningGame(entry.instanceId, entry.pid)
+      if (instance.status !== 'running') persist({ ...instance, status: 'running' })
+      continue
+    }
+    forgetRunningGame(entry.instanceId)
+    if (runningStatuses.includes(instance.status)) finishRun(entry.instanceId, instance, 'idle')
+  }
+  return listInstances()
+}
+
+let runningMonitor: NodeJS.Timeout | null = null
+
+/** Polls adopted games so closing Minecraft outside the launcher still updates the UI. */
+export function startRunningMonitor(): void {
+  if (runningMonitor) return
+  runningMonitor = setInterval(() => reconcileRunningGames(), 4000)
+  runningMonitor.unref?.()
 }
 
 export function getInstance(id: string): Instance | null {
@@ -232,10 +292,15 @@ export function duplicateInstance(id: string): Instance {
   const source = instanceDir(id)
   const target = ensureDir(instanceDir(newId))
   fs.cpSync(source, target, { recursive: true })
+  // Image paths point inside the old folder, so re-target them at the copy.
+  const copiedIcon = path.join(target, 'icon.png')
+  const copiedBanner = path.join(target, 'banner.png')
   const copy: Instance = {
     ...instance,
     id: newId,
     name: `${instance.name} (Copy)`,
+    icon: fs.existsSync(copiedIcon) ? copiedIcon : undefined,
+    banner: fs.existsSync(copiedBanner) ? copiedBanner : undefined,
     created: Date.now(),
     playtimeMs: 0,
     lastPlayed: undefined,
@@ -265,6 +330,7 @@ export async function playInstance(id: string): Promise<void> {
     throw error
   }
 
+  launchingInstances.add(id)
   setStatus(id, 'preparing')
   try {
     let loaderVersion = instance.loaderVersion
@@ -339,10 +405,13 @@ export async function playInstance(id: string): Promise<void> {
       async (event) => {
         playSink(event)
         if (event.status === 'running') {
+          launchingInstances.delete(id)
           startTimes.set(id, Date.now())
           persist({ ...base, status: 'running', lastPlayed: Date.now() })
         }
         if (event.status === 'exited' || event.status === 'crashed') {
+          launchingInstances.delete(id)
+          runningProcesses.delete(id)
           const started = startTimes.get(id)
           startTimes.delete(id)
           const current = getInstance(id) ?? base
@@ -360,7 +429,9 @@ export async function playInstance(id: string): Promise<void> {
         }
       }
     )
+    launchingInstances.delete(id)
   } catch (error) {
+    launchingInstances.delete(id)
     setStatus(id, 'crashed')
     const message = error instanceof Error ? error.message : 'Launch failed'
     playSink({ instanceId: id, status: 'crashed', message })
@@ -369,9 +440,23 @@ export async function playInstance(id: string): Promise<void> {
 }
 
 export async function killInstance(id: string): Promise<void> {
-  const child = runningProcesses.get(id)
-  if (!child) return
-  child.kill()
+  const game = runningProcesses.get(id)
+  if (!game) {
+    // Nothing alive: drop stale launch state instead of surfacing an error.
+    launchingInstances.delete(id)
+    const instance = getInstance(id)
+    if (instance && instance.status !== 'idle') persist({ ...instance, status: 'idle' })
+    return
+  }
+  game.kill()
+  const deadline = Date.now() + 6000
+  while (Date.now() < deadline && game.alive()) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  if (!game.alive()) {
+    const instance = getInstance(id)
+    if (instance) finishRun(id, instance, 'exited')
+  }
 }
 
 export async function repairInstance(id: string): Promise<void> {
@@ -1167,6 +1252,16 @@ export function saveInstanceIcon(id: string, sourcePath: string): Instance {
   const target = path.join(instanceDir(id), 'icon.png')
   fs.copyFileSync(sourcePath, target)
   const updated = { ...instance, icon: target }
+  persist(updated)
+  return updated
+}
+
+export function saveInstanceBanner(id: string, sourcePath: string): Instance {
+  const instance = getInstance(id)
+  if (!instance) throw new Error('Instance not found')
+  const target = path.join(instanceDir(id), 'banner.png')
+  fs.copyFileSync(sourcePath, target)
+  const updated = { ...instance, banner: target }
   persist(updated)
   return updated
 }

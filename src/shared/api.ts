@@ -101,6 +101,9 @@ export interface AppApi {
     restore(id: string, backupPath: string): Promise<void>
     setGroup(id: string, group: string | null): Promise<Instance>
     setIcon(id: string): Promise<Instance>
+    setBanner(id: string): Promise<Instance>
+    /** Syncs Running badges with real processes and adopts games started earlier. */
+    reconcile(): Promise<Instance[]>
     suggestedRam(id: string): Promise<{ recommended: number }>
     content(id: string, type: ContentType): Promise<InstalledContent[]>
     toggleContent(id: string, key: string, enabled: boolean): Promise<void>
@@ -132,7 +135,9 @@ export interface AppApi {
   downloads: {
     list(): Promise<DownloadTask[]>
     clear(): Promise<void>
+    clearFinished(): Promise<void>
     cancel(id: string): Promise<void>
+    retry(id: string): Promise<void>
     onUpdate(cb: (tasks: DownloadTask[]) => void): Unsubscribe
   }
   servers: {

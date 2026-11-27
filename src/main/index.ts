@@ -4,10 +4,10 @@ import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { DATA_DIR, RUNTIMES_DIR, cacheDir, ensureBaseDirs, instancesDir, setCacheDir, setInstancesDir } from './paths'
 import { accountsStore, flushAll, getActiveAccount, settingsStore } from './store'
-import { registerIpc, send, broadcastDownloads } from './ipc'
+import { registerIpc, send, broadcastDownloads, approvedMedia } from './ipc'
 import { setDownloadSink } from './net'
 import { detectJava } from './java'
-import { setInstanceEvents, getInstance } from './instances'
+import { setInstanceEvents, getInstance, reconcileRunningGames, startRunningMonitor } from './instances'
 import { refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
 import { createTray, destroyTray } from './tray'
 import { initUpdater, setUpdaterSink } from './updater'
@@ -210,11 +210,13 @@ function registerMediaProtocol(): void {
       if (url.host !== 'media') return new Response('Not found', { status: 404 })
       const decoded = decodeURIComponent(url.pathname.replace(/^\//, ''))
       const resolved = path.resolve(decoded)
-      const allowed = [DATA_DIR, instancesDir(), cacheDir(), RUNTIMES_DIR].some((root) => {
-        const normalized = path.resolve(root).toLowerCase()
-        const target = resolved.toLowerCase()
-        return target === normalized || target.startsWith(`${normalized}${path.sep}`)
-      })
+      const allowed =
+        approvedMedia.has(resolved) ||
+        [DATA_DIR, instancesDir(), cacheDir(), RUNTIMES_DIR].some((root) => {
+          const normalized = path.resolve(root).toLowerCase()
+          const target = resolved.toLowerCase()
+          return target === normalized || target.startsWith(`${normalized}${path.sep}`)
+        })
       if (!allowed) return new Response('Forbidden', { status: 403 })
       return await net.fetch(pathToFileURL(resolved).toString())
     } catch {
@@ -278,6 +280,10 @@ async function bootstrap(): Promise<void> {
   }
 
   wireEvents()
+  // A game launched before an update restart is still alive: adopt it and
+  // clear any Running badge whose process is gone.
+  reconcileRunningGames()
+  startRunningMonitor()
   initUpdater()
   createWindow()
 
@@ -332,6 +338,8 @@ app.on('before-quit', () => {
   flushAll()
   destroyTray()
   discordRpc.shutdown()
+  // Minecraft runs detached on purpose: quitting or updating the launcher must
+  // never terminate a game that is still open.
 })
 
 process.on('uncaughtException', (error) => {

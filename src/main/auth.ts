@@ -206,8 +206,10 @@ function toAccount(profile: McProfile, tokens: TokenResponse, previousId?: strin
 
 async function textureDataUrl(url?: string): Promise<string | undefined> {
   if (!url) return undefined
+  // Mojang still hands out http:// texture links; the renderer only allows https.
+  const target = url.replace(/^http:\/\//i, 'https://')
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) })
+    const response = await fetch(target, { signal: AbortSignal.timeout(15_000) })
     if (!response.ok) return undefined
     const buffer = Buffer.from(await response.arrayBuffer())
     if (!buffer.length || buffer.length > 1024 * 1024) return undefined
@@ -436,16 +438,20 @@ export async function getSkinProfile(): Promise<SkinProfile> {
   const profile = await fetchMcProfile(account.accessToken!)
   const skin = profile.skins?.find((entry) => entry.state === 'ACTIVE')
   const url = skin?.url ?? account.skinUrl
+  const capes = profile.capes ?? []
+  // Cape sheets are fetched here as data URLs so no CSP or http URL can break them.
+  const capeTextures = await Promise.all(capes.map((cape) => textureDataUrl(cape.url)))
   return {
     skinUrl: url,
     textureDataUrl: await textureDataUrl(url),
     model: skin?.variant === 'SLIM' ? 'slim' : 'classic',
     source: 'microsoft',
     needsReauth: false,
-    capes: (profile.capes ?? []).map((cape) => ({
+    capes: capes.map((cape, index) => ({
       id: cape.id,
       alias: cape.alias,
-      url: cape.url,
+      url: cape.url.replace(/^http:\/\//i, 'https://'),
+      textureDataUrl: capeTextures[index],
       active: cape.state === 'ACTIVE'
     }))
   }
