@@ -1,0 +1,168 @@
+import type {
+  Account,
+  AppInfo,
+  AppSettings,
+  ContentFile,
+  DeviceCodeInfo,
+  DownloadTask,
+  FeaturedServer,
+  ImportResult,
+  Instance,
+  InstanceCreateInput,
+  InstancePatch,
+  JavaInfo,
+  JavaProgress,
+  Loader,
+  LoaderVersion,
+  LogLine,
+  PlayEvent,
+  ProgressInfo,
+  ProjectDetail,
+  ScreenshotInfo,
+  SearchQuery,
+  SearchResults,
+  ServerInfo,
+  SkinLibraryEntry,
+  SkinProfile,
+  UpdateState,
+  VersionSummary,
+  WorldInfo,
+  InstalledContent,
+  ContentType
+} from './types'
+
+export type Unsubscribe = () => void
+
+export interface AppApi {
+  window: {
+    minimize(): void
+    toggleMaximize(): void
+    close(): void
+    isMaximized(): Promise<boolean>
+    onMaximizeChange(cb: (maximized: boolean) => void): Unsubscribe
+  }
+  app: {
+    info(): Promise<AppInfo>
+    openPath(kind: 'data' | 'instances' | 'runtimes' | 'logs' | 'cache' | 'instance' | 'folder', target?: string): Promise<void>
+    openExternal(url: string): Promise<void>
+    pickFile(filters?: { name: string; extensions: string[] }[]): Promise<string | null>
+    pickDirectory(): Promise<string | null>
+    pickImage(): Promise<string | null>
+    showItemInFolder(path: string): Promise<void>
+    relaunch(): Promise<void>
+    resetLauncher(): Promise<void>
+    clearCache(): Promise<void>
+  }
+  settings: {
+    get(): Promise<AppSettings>
+    update(patch: Partial<AppSettings>): Promise<AppSettings>
+  }
+  accounts: {
+    list(): Promise<Account[]>
+    active(): Promise<Account | null>
+    signInMicrosoft(): Promise<Account>
+    addOffline(username: string): Promise<Account>
+    setActive(id: string): Promise<Account | null>
+    remove(id: string): Promise<void>
+    onDeviceCode(cb: (info: DeviceCodeInfo) => void): Unsubscribe
+  }
+  versions: {
+    list(type?: 'release' | 'snapshot' | 'all'): Promise<VersionSummary[]>
+    loaders(loader: Loader, mcVersion: string): Promise<LoaderVersion[]>
+  }
+  java: {
+    detect(): Promise<JavaInfo[]>
+    listRuntimes(): Promise<JavaInfo[]>
+    download(major: number): Promise<JavaInfo>
+    onProgress(cb: (info: JavaProgress) => void): Unsubscribe
+  }
+  instances: {
+    list(): Promise<Instance[]>
+    get(id: string): Promise<Instance | null>
+    create(input: InstanceCreateInput): Promise<Instance>
+    update(id: string, patch: InstancePatch): Promise<Instance>
+    remove(id: string): Promise<void>
+    duplicate(id: string): Promise<Instance>
+    play(id: string): Promise<void>
+    kill(id: string): Promise<void>
+    repair(id: string): Promise<void>
+    openFolder(id: string): Promise<void>
+    exportModpack(id: string, format: 'mrpack' | 'curseforge'): Promise<string>
+    importFromFile(): Promise<ImportResult>
+    importPath(path: string): Promise<ImportResult>
+    backup(id: string): Promise<string>
+    backups(id: string): Promise<{ name: string; path: string; size: number; createdAt: number }[]>
+    restore(id: string, backupPath: string): Promise<void>
+    setGroup(id: string, group: string | null): Promise<Instance>
+    setIcon(id: string): Promise<Instance>
+    suggestedRam(id: string): Promise<{ recommended: number }>
+    content(id: string, type: ContentType): Promise<InstalledContent[]>
+    toggleContent(id: string, key: string, enabled: boolean): Promise<void>
+    deleteContent(id: string, key: string): Promise<void>
+    checkContentUpdates(id: string): Promise<InstalledContent[]>
+    updateContent(id: string, keys: string[]): Promise<number>
+    logs(id: string): Promise<LogLine[]>
+    clearLogs(id: string): Promise<void>
+    screenshots(id: string): Promise<ScreenshotInfo[]>
+    deleteScreenshot(id: string, path: string): Promise<void>
+    worlds(id: string): Promise<WorldInfo[]>
+    deleteWorld(id: string, folder: string): Promise<void>
+    backupWorld(id: string, folder: string): Promise<string>
+    onLog(cb: (event: { instanceId: string; line: LogLine }) => void): Unsubscribe
+    onPlayEvent(cb: (event: PlayEvent) => void): Unsubscribe
+    onTrayPlay(cb: (instanceId: string) => void): Unsubscribe
+  }
+  content: {
+    search(query: SearchQuery): Promise<SearchResults>
+    project(provider: 'curseforge' | 'modrinth', id: string): Promise<ProjectDetail>
+    files(provider: 'curseforge' | 'modrinth', id: string, mcVersion?: string, loader?: Loader): Promise<ContentFile[]>
+    install(instanceId: string, provider: 'curseforge' | 'modrinth', type: ContentType, projectId: string, fileId?: string): Promise<InstalledContent[]>
+    featured(type: ContentType, limit?: number): Promise<SearchResults>
+    categories(provider: 'curseforge' | 'modrinth', type: ContentType): Promise<{ name: string; slug: string }[]>
+    installModpack(provider: 'curseforge' | 'modrinth', projectId: string, fileId?: string): Promise<Instance>
+    onProgress(cb: (info: ProgressInfo & { instanceId?: string }) => void): Unsubscribe
+  }
+  downloads: {
+    list(): Promise<DownloadTask[]>
+    clear(): Promise<void>
+    cancel(id: string): Promise<void>
+    onUpdate(cb: (tasks: DownloadTask[]) => void): Unsubscribe
+  }
+  servers: {
+    list(instanceId?: string): Promise<ServerInfo[]>
+    add(input: { name: string; address: string; instanceId?: string }): Promise<ServerInfo>
+    remove(id: string): Promise<void>
+    ping(address: string): Promise<Partial<ServerInfo>>
+    featured(): Promise<FeaturedServer[]>
+  }
+  skins: {
+    profile(): Promise<SkinProfile>
+    upload(dataUrl: string, model: 'classic' | 'slim'): Promise<void>
+    setCape(capeId: string): Promise<void>
+    library(): Promise<SkinLibraryEntry[]>
+    save(entry: Omit<SkinLibraryEntry, 'id' | 'createdAt'>): Promise<SkinLibraryEntry[]>
+    remove(id: string): Promise<SkinLibraryEntry[]>
+  }
+  updater: {
+    state(): Promise<UpdateState>
+    check(): Promise<UpdateState>
+    download(): Promise<void>
+    install(): Promise<void>
+    onState(cb: (state: UpdateState) => void): Unsubscribe
+  }
+  news: {
+    list(): Promise<{ title: string; link: string; date: string; summary: string }[]>
+  }
+  rpc: {
+    setActivity(activity: { details?: string; state?: string; startTimestamp?: number } | null): Promise<void>
+  }
+  shell: {
+    showNotification(title: string, body: string): Promise<void>
+  }
+}
+
+declare global {
+  interface Window {
+    api: AppApi
+  }
+}

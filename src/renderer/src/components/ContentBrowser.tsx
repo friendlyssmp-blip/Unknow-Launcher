@@ -1,0 +1,443 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Check,
+  Download,
+  Grid2x2,
+  List,
+  Package,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  X
+} from 'lucide-react'
+import { useApp } from '../store'
+import { Badge, Button, Select, Skeleton, Spinner, TextInput } from './ui'
+import { ProjectDetailModal } from './ProjectDetailModal'
+import { cn, formatDate, formatNumber } from '../lib/utils'
+import type { ContentType, Instance, Provider, ProviderFilter, SearchHit } from '@shared/types'
+
+const TYPES: { value: ContentType; label: string }[] = [
+  { value: 'mod', label: 'Mods' },
+  { value: 'modpack', label: 'Modpacks' },
+  { value: 'resourcepack', label: 'Resource Packs' },
+  { value: 'shader', label: 'Shaders' },
+  { value: 'datapack', label: 'Data Packs' },
+  { value: 'world', label: 'Worlds' }
+]
+
+const SORTS = [
+  { value: 'featured', label: 'Featured' },
+  { value: 'popularity', label: 'Popularity' },
+  { value: 'downloads', label: 'Downloads' },
+  { value: 'updated', label: 'Latest update' },
+  { value: 'newest', label: 'Newest' },
+  { value: 'name', label: 'Name' }
+]
+
+const PAGE_SIZE = 24
+
+export function ContentBrowser({
+  instance,
+  initialType = 'mod',
+  onInstalled,
+  compact = false
+}: {
+  instance?: Instance
+  initialType?: ContentType
+  onInstalled?: () => void
+  compact?: boolean
+}): React.JSX.Element {
+  const { instances, toast, refreshInstances, navigate } = useApp()
+  const [provider, setProvider] = useState<ProviderFilter>('both')
+  const [type, setType] = useState<ContentType>(instance ? initialType : initialType)
+  const [query, setQuery] = useState('')
+  const [debounced, setDebounced] = useState('')
+  const [sort, setSort] = useState('popularity')
+  const [category, setCategory] = useState('')
+  const [categories, setCategories] = useState<{ name: string; slug: string }[]>([])
+  const [useMc, setUseMc] = useState(Boolean(instance))
+  const [useLoader, setUseLoader] = useState(Boolean(instance))
+  const [results, setResults] = useState<SearchHit[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [view, setView] = useState<'list' | 'grid'>('list')
+  const [installing, setInstalling] = useState<string | null>(null)
+  const [installedKeys, setInstalledKeys] = useState<Set<string>>(new Set())
+  const [detail, setDetail] = useState<{ provider: Provider; id: string } | null>(null)
+  const [targetId, setTargetId] = useState<string | undefined>(instance?.id ?? instances[0]?.id)
+  const requestId = useRef(0)
+  const sentinel = useRef<HTMLDivElement>(null)
+
+  const target = instance ?? instances.find((entry) => entry.id === targetId) ?? instances[0]
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(query), 320)
+    return () => clearTimeout(timer)
+  }, [query])
+
+  useEffect(() => {
+    if (!target) return
+    window.api.instances
+      .content(target.id, type)
+      .then((items) => setInstalledKeys(new Set(items.map((item) => `${item.provider}:${item.projectId}`))))
+      .catch(() => undefined)
+  }, [target?.id, type, instance, onInstalled])
+
+  useEffect(() => {
+    if (provider === 'both') {
+      setCategories([])
+      setCategory('')
+      return
+    }
+    window.api.content
+      .categories(provider, type)
+      .then((items) => setCategories(items.slice(0, 40)))
+      .catch(() => setCategories([]))
+  }, [provider, type])
+
+  const search = async (offset: number, replace: boolean): Promise<void> => {
+    const id = ++requestId.current
+    if (replace) setLoading(true)
+    else setLoadingMore(true)
+    setError(null)
+    try {
+      const response = await window.api.content.search({
+        provider,
+        type,
+        query: debounced,
+        mcVersion: useMc ? target?.mcVersion : undefined,
+        loader: useLoader ? target?.loader : undefined,
+        category: category || undefined,
+        sort,
+        offset,
+        limit: PAGE_SIZE
+      })
+      if (id !== requestId.current) return
+      setTotal(response.total)
+      setResults((current) => (replace ? response.hits : [...current, ...response.hits]))
+    } catch (reason) {
+      if (id !== requestId.current) return
+      setError(reason instanceof Error ? reason.message : 'Search failed')
+      if (replace) setResults([])
+    } finally {
+      if (id === requestId.current) {
+        setLoading(false)
+        setLoadingMore(false)
+      }
+    }
+  }
+
+  useEffect(() => {
+    void search(0, true)
+  }, [provider, type, debounced, sort, category, useMc, useLoader, target?.id, target?.mcVersion, target?.loader])
+
+  useEffect(() => {
+    if (!sentinel.current) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting && !loading && !loadingMore && results.length > 0 && results.length < total) {
+        void search(results.length, false)
+      }
+    })
+    observer.observe(sentinel.current)
+    return () => observer.disconnect()
+  }, [results.length, total, loading, loadingMore])
+
+  const install = async (hit: SearchHit, fileId?: string): Promise<void> => {
+    if (hit.type === 'modpack') {
+      setInstalling(hit.id)
+      try {
+        const created = await window.api.content.installModpack(hit.provider, hit.id)
+        await refreshInstances()
+        toast('success', `${created.name} installed`)
+        navigate({ page: 'instance', instanceId: created.id })
+      } catch (reason) {
+        toast('error', reason instanceof Error ? reason.message : 'Modpack install failed')
+      } finally {
+        setInstalling(null)
+      }
+      return
+    }
+    if (!target) {
+      toast('error', 'Create or select an instance before installing content.')
+      return
+    }
+    setInstalling(hit.id)
+    try {
+      await window.api.content.install(target.id, hit.provider, hit.type === 'world' ? 'world' : hit.type, hit.id, fileId)
+      setInstalledKeys((current) => new Set([...current, `${hit.provider}:${hit.id}`]))
+      toast('success', `${hit.name} installed into ${target.name}`)
+      onInstalled?.()
+    } catch (reason) {
+      toast('error', reason instanceof Error ? reason.message : 'Install failed')
+    } finally {
+      setInstalling(null)
+    }
+  }
+
+  const typeSupportsLoader = type === 'mod' || type === 'modpack' || type === 'datapack'
+  const activeFilters = (useMc ? 1 : 0) + (useLoader && typeSupportsLoader ? 1 : 0)
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className={cn('border-b border-white/5 bg-ink-850/60', compact ? 'px-5 py-3' : 'px-1 pb-3')}>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-lg border border-white/5 bg-ink-800 p-0.5">
+            {(['curseforge', 'modrinth', 'both'] as ProviderFilter[]).map((value) => (
+              <button
+                key={value}
+                onClick={() => setProvider(value)}
+                className={cn(
+                  'rounded-md px-2.5 py-1.5 text-[11px] font-medium capitalize transition-colors',
+                  provider === value ? 'bg-ink-600 text-white shadow-sm' : 'text-neutral-500 hover:text-neutral-200'
+                )}
+              >
+                {value === 'curseforge' ? 'CurseForge' : value === 'modrinth' ? 'Modrinth' : 'Both'}
+              </button>
+            ))}
+          </div>
+
+          <Select value={type} onChange={(event) => setType(event.target.value as ContentType)} className="h-8 w-[140px] text-[11.5px]">
+            {TYPES.filter((entry) => !instance || entry.value !== 'modpack').map((entry) => (
+              <option key={entry.value} value={entry.value}>{entry.label}</option>
+            ))}
+          </Select>
+
+          <div className="relative min-w-[180px] flex-1">
+            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={`Search ${TYPES.find((entry) => entry.value === type)?.label.toLowerCase() ?? 'content'}...`}
+              className="h-8 w-full rounded-lg border border-ink-600 bg-ink-800 pl-8 pr-3 text-[12px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
+            />
+          </div>
+
+          <Select value={sort} onChange={(event) => setSort(event.target.value)} className="h-8 w-[140px] text-[11.5px]">
+            {SORTS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
+          </Select>
+
+          {provider !== 'both' && categories.length > 0 && (
+            <Select value={category} onChange={(event) => setCategory(event.target.value)} className="h-8 w-[140px] text-[11.5px]">
+              <option value="">All categories</option>
+              {categories.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name}</option>)}
+            </Select>
+          )}
+
+          <div className="flex items-center rounded-lg border border-white/5 bg-ink-800 p-0.5">
+            <button
+              onClick={() => setView('list')}
+              className={cn('rounded p-1.5', view === 'list' ? 'bg-ink-600 text-white' : 'text-neutral-500 hover:text-white')}
+              title="List view"
+            >
+              <List size={13} />
+            </button>
+            <button
+              onClick={() => setView('grid')}
+              className={cn('rounded p-1.5', view === 'grid' ? 'bg-ink-600 text-white' : 'text-neutral-500 hover:text-white')}
+              title="Grid view"
+            >
+              <Grid2x2 size={13} />
+            </button>
+          </div>
+
+          <button
+            onClick={() => void search(0, true)}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-white/5 bg-ink-800 px-2.5 text-[11px] text-neutral-400 hover:text-white"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
+          </button>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {instance ? (
+            <>
+              {useMc && (
+                <FilterChip label={`Minecraft ${instance.mcVersion}`} onRemove={() => setUseMc(false)} />
+              )}
+              {useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
+                <FilterChip label={instance.loader} onRemove={() => setUseLoader(false)} />
+              )}
+              {!useMc && (
+                <button onClick={() => setUseMc(true)} className="rounded-md border border-dashed border-white/10 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-200">
+                  + Minecraft {instance.mcVersion}
+                </button>
+              )}
+              {!useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
+                <button onClick={() => setUseLoader(true)} className="rounded-md border border-dashed border-white/10 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-200">
+                  + {instance.loader}
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] text-neutral-500">Install to:</span>
+              <Select value={target?.id ?? ''} onChange={(event) => setTargetId(event.target.value)} className="h-7 w-[190px] text-[11px]">
+                {instances.length === 0 && <option value="">No instances</option>}
+                {instances.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </Select>
+            </div>
+          )}
+          <div className="flex-1" />
+          <span className="flex items-center gap-1 text-[10px] text-neutral-500">
+            <SlidersHorizontal size={10} /> {activeFilters} filters · {formatNumber(total)} results
+          </span>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        {error ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <Package size={28} className="text-neutral-700" />
+            <p className="mt-3 text-sm font-medium text-neutral-300">Search is unavailable</p>
+            <p className="mt-1 max-w-md text-xs text-neutral-500">{error}</p>
+            <Button variant="secondary" size="sm" className="mt-4" onClick={() => void search(0, true)}>
+              Try again
+            </Button>
+          </div>
+        ) : loading ? (
+          <div className={cn(view === 'grid' ? 'grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4' : 'space-y-2')}>
+            {Array.from({ length: view === 'grid' ? 8 : 9 }).map((_, index) =>
+              view === 'grid' ? (
+                <Skeleton key={index} className="h-[180px]" />
+              ) : (
+                <Skeleton key={index} className="h-[72px]" />
+              )
+            )}
+          </div>
+        ) : results.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-24 text-center">
+            <Search size={26} className="text-neutral-700" />
+            <p className="mt-3 text-sm font-medium text-neutral-300">No results</p>
+            <p className="mt-1 max-w-sm text-xs text-neutral-500">
+              Try a different search term{useMc || useLoader ? ', or remove a filter chip' : ''}.
+            </p>
+          </div>
+        ) : view === 'grid' ? (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+            {results.map((hit) => {
+              const key = `${hit.provider}:${hit.id}`
+              const installed = installedKeys.has(key)
+              return (
+                <div
+                  key={key}
+                  className="group flex flex-col rounded-xl border border-white/5 bg-ink-800 p-3 transition-colors hover:border-white/10"
+                >
+                  <button className="flex items-start gap-2.5 text-left" onClick={() => setDetail({ provider: hit.provider, id: hit.id })}>
+                    <div className="checker h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10">
+                      {hit.iconUrl ? <img src={hit.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package size={18} className="m-auto mt-3 text-neutral-600" />}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-[12.5px] font-semibold text-neutral-100">{hit.name}</p>
+                      <p className="truncate text-[10.5px] text-neutral-500">by {hit.author}</p>
+                      <div className="mt-1 flex items-center gap-1">
+                        <Badge color={hit.provider === 'curseforge' ? 'accent' : 'green'}>{hit.provider === 'curseforge' ? 'CF' : 'MR'}</Badge>
+                        <span className="text-[10px] text-neutral-600">{formatNumber(hit.downloads)}</span>
+                      </div>
+                    </div>
+                  </button>
+                  <p className="mt-2 line-clamp-2 min-h-[30px] text-[10.5px] leading-relaxed text-neutral-500">{hit.summary}</p>
+                  <div className="mt-2 flex-1" />
+                  <Button
+                    variant={installed ? 'success' : 'primary'}
+                    size="sm"
+                    className="w-full"
+                    onClick={() => void install(hit)}
+                    disabled={Boolean(installing) || (installed && hit.type !== 'modpack')}
+                  >
+                    {installing === hit.id ? <Spinner size={12} /> : installed && hit.type !== 'modpack' ? <Check size={12} /> : <Download size={12} />}
+                    {installing === hit.id ? 'Installing...' : installed && hit.type !== 'modpack' ? 'Installed' : hit.type === 'modpack' ? 'Create instance' : 'Install'}
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {results.map((hit) => {
+              const key = `${hit.provider}:${hit.id}`
+              const installed = installedKeys.has(key)
+              return (
+                <div
+                  key={key}
+                  className="group flex items-center gap-3 rounded-xl border border-transparent bg-ink-800/50 px-3 py-2.5 transition-colors hover:border-white/5 hover:bg-ink-800"
+                >
+                  <button onClick={() => setDetail({ provider: hit.provider, id: hit.id })} className="checker h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10">
+                    {hit.iconUrl ? <img src={hit.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package size={17} className="m-auto mt-3 text-neutral-600" />}
+                  </button>
+                  <button className="min-w-0 flex-1 text-left" onClick={() => setDetail({ provider: hit.provider, id: hit.id })}>
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-[12.5px] font-semibold text-neutral-100">{hit.name}</p>
+                      <span className="text-[10px] text-neutral-600">by {hit.author}</span>
+                      <Badge color={hit.provider === 'curseforge' ? 'accent' : 'green'}>{hit.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'}</Badge>
+                    </div>
+                    <p className="mt-0.5 line-clamp-1 text-[11px] text-neutral-500">{hit.summary}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      {hit.categories.slice(0, 3).map((category) => (
+                        <span key={category} className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-neutral-500">{category}</span>
+                      ))}
+                      {hit.versions.slice(0, 3).map((version) => (
+                        <span key={version} className="rounded bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] text-neutral-600">{version}</span>
+                      ))}
+                    </div>
+                  </button>
+                  <div className="hidden w-24 shrink-0 text-right md:block">
+                    <p className="text-[11px] font-medium text-neutral-300">{formatNumber(hit.downloads)}</p>
+                    <p className="text-[9.5px] text-neutral-600">downloads</p>
+                  </div>
+                  <div className="hidden w-24 shrink-0 text-right lg:block">
+                    <p className="text-[10.5px] text-neutral-400">{formatDate(hit.updated)}</p>
+                    <p className="text-[9.5px] text-neutral-600">updated</p>
+                  </div>
+                  <Button
+                    variant={installed ? 'success' : 'primary'}
+                    size="sm"
+                    className="w-[104px] shrink-0"
+                    onClick={() => void install(hit)}
+                    disabled={Boolean(installing) || (installed && hit.type !== 'modpack')}
+                  >
+                    {installing === hit.id ? <Spinner size={12} /> : installed && hit.type !== 'modpack' ? <Check size={12} /> : <Download size={12} />}
+                    {installing === hit.id ? 'Installing' : installed && hit.type !== 'modpack' ? 'Installed' : hit.type === 'modpack' ? 'Get' : 'Install'}
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        <div ref={sentinel} className="h-8" />
+        {loadingMore && (
+          <div className="flex items-center justify-center py-3 text-[11px] text-neutral-500">
+            <Spinner size={12} className="mr-2" /> Loading more...
+          </div>
+        )}
+        {!loading && results.length > 0 && results.length >= total && (
+          <p className="py-4 text-center text-[10.5px] text-neutral-700">End of results · {formatNumber(total)} projects</p>
+        )}
+      </div>
+
+      <ProjectDetailModal
+        open={Boolean(detail)}
+        provider={detail?.provider ?? null}
+        projectId={detail?.id ?? null}
+        instanceId={target?.id}
+        onClose={() => setDetail(null)}
+        onInstalled={() => {
+          const key = detail ? `${detail.provider}:${detail.id}` : ''
+          if (key) setInstalledKeys((current) => new Set([...current, key]))
+          onInstalled?.()
+        }}
+      />
+    </div>
+  )
+}
+
+function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }): React.JSX.Element {
+  return (
+    <span className="flex items-center gap-1 rounded-md border border-accent/20 bg-accent-soft px-2 py-1 text-[10px] font-medium text-accent">
+      {label}
+      <button onClick={onRemove} className="text-accent/70 hover:text-accent"><X size={10} /></button>
+    </span>
+  )
+}

@@ -1,0 +1,344 @@
+export type Loader = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'quilt'
+export type ContentType = 'mod' | 'resourcepack' | 'shader' | 'datapack' | 'world' | 'modpack'
+export type Provider = 'curseforge' | 'modrinth'
+export type ProviderFilter = Provider | 'both'
+export type GameStatus = 'idle' | 'preparing' | 'downloading' | 'launching' | 'running' | 'exited' | 'crashed'
+
+export interface JavaInfo {
+  path: string
+  major: number
+  version: string
+  vendor?: string
+  source: 'detected' | 'downloaded' | 'custom'
+}
+
+export interface Account {
+  id: string
+  type: 'microsoft' | 'offline'
+  username: string
+  uuid: string
+  skinUrl?: string
+  accessToken?: string
+  refreshToken?: string
+  expiresAt?: number
+  xuid?: string
+}
+
+export interface DeviceCodeInfo {
+  userCode: string
+  verificationUri: string
+  expiresIn: number
+  message: string
+}
+
+export interface InstanceSettings {
+  javaPath?: string
+  minRamMb: number
+  maxRamMb: number
+  jvmArgs: string
+  resolutionWidth: number
+  resolutionHeight: number
+  fullscreen: boolean
+  env: Record<string, string>
+  preLaunch: string
+  postExit: string
+  autoJoin?: string
+}
+
+export interface Instance {
+  id: string
+  name: string
+  description: string
+  icon?: string
+  group?: string
+  mcVersion: string
+  loader: Loader
+  loaderVersion?: string
+  created: number
+  lastPlayed?: number
+  playtimeMs: number
+  status: GameStatus
+  settings: InstanceSettings
+  modpack?: {
+    provider: Provider
+    projectId: string
+    versionId: string
+    name?: string
+  }
+}
+
+export interface AppSettings {
+  accent: string
+  theme: 'dark' | 'midnight' | 'graphite'
+  compact: boolean
+  animations: boolean
+  afterLaunch: 'keep' | 'minimize' | 'close'
+  startWithWindows: boolean
+  closeToTray: boolean
+  javaPath: string | null
+  autoDetectJava: boolean
+  defaultJvmArgs: string
+  ramMinMb: number
+  ramMaxMb: number
+  resolutionWidth: number
+  resolutionHeight: number
+  fullscreen: boolean
+  parallelDownloads: number
+  cacheDir: string | null
+  instancesDir: string | null
+  proxy: string
+  privacyOptIn: boolean
+  debugLogging: boolean
+  discordRpc: boolean
+  autoBackup: boolean
+  maxBackups: number
+  autoUpdate: boolean
+  sidebarPinned: boolean
+  window: { width: number; height: number; x?: number; y?: number; maximized?: boolean }
+}
+
+export interface VersionSummary {
+  id: string
+  type: 'release' | 'snapshot' | 'old_beta' | 'old_alpha'
+  releaseTime: string
+}
+
+export interface LoaderVersion {
+  version: string
+  stable: boolean
+  recommended?: boolean
+}
+
+export interface SearchQuery {
+  provider: ProviderFilter
+  type: ContentType
+  query: string
+  mcVersion?: string
+  loader?: Loader
+  category?: string
+  sort?: string
+  offset: number
+  limit: number
+}
+
+export interface SearchHit {
+  id: string
+  provider: Provider
+  type: ContentType
+  name: string
+  slug: string
+  author: string
+  summary: string
+  iconUrl?: string
+  downloads: number
+  updated: string
+  categories: string[]
+  versions: string[]
+  loaders: string[]
+  url?: string
+}
+
+export interface SearchResults {
+  hits: SearchHit[]
+  total: number
+  offset: number
+  limit: number
+}
+
+export interface ContentDependency {
+  projectId: string
+  versionId?: string
+  type: 'required' | 'optional' | 'incompatible' | 'embedded'
+  name?: string
+}
+
+export interface ContentFile {
+  id: string
+  name: string
+  fileName: string
+  url: string
+  size: number
+  sha1?: string
+  releaseType: string
+  gameVersions: string[]
+  loaders: string[]
+  changelog?: string
+  dependencies: ContentDependency[]
+  downloads: number
+  date: string
+}
+
+export interface ProjectDetail extends SearchHit {
+  body: string
+  gallery: string[]
+  links: { label: string; url: string }[]
+  files: ContentFile[]
+  featuredVersions?: string[]
+  license?: string
+}
+
+export interface InstalledContent {
+  key: string
+  provider: Provider
+  projectId: string
+  name: string
+  fileName: string
+  relPath: string
+  type: ContentType
+  versionId: string
+  versionName: string
+  author: string
+  iconUrl?: string
+  sha1?: string
+  enabled: boolean
+  installedAt: number
+  url?: string
+  updateFileId?: string
+  updateVersion?: string
+}
+
+export interface DownloadTask {
+  id: string
+  label: string
+  detail?: string
+  state: 'queued' | 'downloading' | 'paused' | 'done' | 'error' | 'cancelled'
+  total: number
+  received: number
+  speed: number
+  error?: string
+  createdAt: number
+}
+
+export interface LogLine {
+  stream: 'stdout' | 'stderr' | 'system'
+  line: string
+  time: number
+}
+
+export interface ScreenshotInfo {
+  name: string
+  path: string
+  size: number
+  modified: number
+  url: string
+}
+
+export interface WorldInfo {
+  name: string
+  folder: string
+  path: string
+  size: number
+  lastPlayed?: number
+  iconUrl?: string
+}
+
+export interface ServerInfo {
+  id: string
+  name: string
+  address: string
+  instanceId?: string
+  icon?: string
+  players?: { online: number; max: number }
+  motd?: string
+  ping?: number
+  version?: string
+  online?: boolean
+}
+
+export interface FeaturedServer {
+  id: string
+  name: string
+  address: string
+  description: string
+  icon?: string
+  players?: number
+  version?: string
+}
+
+export interface SkinLibraryEntry {
+  id: string
+  name: string
+  model: 'classic' | 'slim'
+  dataUrl: string
+  createdAt: number
+}
+
+export interface SkinProfile {
+  skinUrl?: string
+  model: 'classic' | 'slim'
+  capes: { id: string; alias: string; url: string; active: boolean }[]
+}
+
+export interface UpdateState {
+  status: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
+  version?: string
+  notes?: string
+  percent?: number
+  message?: string
+  releaseDate?: string
+}
+
+export interface MCAsset {
+  id: string
+  url: string
+  path: string
+  sha1: string
+  size: number
+}
+
+export interface AppInfo {
+  version: string
+  platform: string
+  paths: { data: string; instances: string; runtimes: string; logs: string; cache: string }
+  system: { totalMemMb: number; cpu: string; arch: string }
+}
+
+export interface InstanceCreateInput {
+  name: string
+  description?: string
+  icon?: string
+  mcVersion: string
+  loader: Loader
+  loaderVersion?: string
+  group?: string
+}
+
+export interface InstancePatch {
+  name?: string
+  description?: string
+  icon?: string
+  group?: string
+  mcVersion?: string
+  loader?: Loader
+  loaderVersion?: string
+  settings?: Partial<InstanceSettings>
+}
+
+export interface InstanceExportResult {
+  path: string
+}
+
+export interface ImportResult {
+  instances: Instance[]
+  message: string
+}
+
+export interface PlayEvent {
+  instanceId: string
+  status: GameStatus
+  message?: string
+}
+
+export interface ToastEvent {
+  kind: 'info' | 'success' | 'error'
+  message: string
+}
+
+export interface ProgressInfo {
+  stage: string
+  current: number
+  total: number
+  detail?: string
+}
+
+export type JavaProgress = ProgressInfo

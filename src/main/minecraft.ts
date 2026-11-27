@@ -1,0 +1,587 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { spawn, type ChildProcess } from 'node:child_process'
+import AdmZip from 'adm-zip'
+import { ASSETS_DIR, LIBRARIES_DIR, LOGS_DIR, VERSIONS_DIR, cacheDir, ensureDir } from './paths'
+import { downloadToFile, fetchJson, pool, sha1File, verifySha1 } from './net'
+import { mainLog } from './logger'
+import type { Account, Instance, JavaInfo, LogLine, PlayEvent, ProgressInfo, VersionSummary } from '../shared/types'
+import { ensureJava } from './java'
+
+interface Rule {
+  action: 'allow' | 'disallow'
+  os?: { name?: string; arch?: string; version?: string }
+  features?: Record<string, boolean>
+}
+
+interface LibraryDownload {
+  path: string
+  sha1: string
+  size: number
+  url: string
+}
+
+interface Library {
+  name: string
+  rules?: Rule[]
+  natives?: Record<string, string>
+  extract?: { exclude?: string[] }
+  downloads?: {
+    artifact?: LibraryDownload
+    classifiers?: Record<string, LibraryDownload>
+  }
+  url?: string
+}
+
+export interface VersionJson {
+  id: string
+  type: string
+  inheritsFrom?: string
+  mainClass: string
+  assets: string
+  assetIndex?: { id: string; sha1: string; size: number; url: string; totalSize?: number }
+  downloads?: { client: LibraryDownload; server?: LibraryDownload }
+  libraries: Library[]
+  arguments?: { game: (string | { rules?: Rule[]; value: string | string[] })[]; jvm: (string | { rules?: Rule[]; value: string | string[] })[] }
+  minecraftArguments?: string
+  javaVersion?: { component: string; majorVersion: number }
+  logging?: { client?: { argument: string; file: { id: string; sha1: string; size: number; url: string } } }
+  releaseTime?: string
+  time?: string
+}
+
+interface ManifestEntry {
+  id: string
+  type: string
+  url: string
+  time: string
+  releaseTime: string
+}
+
+interface Manifest {
+  latest: { release: string; snapshot: string }
+  versions: ManifestEntry[]
+}
+
+const MANIFEST_URL = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'
+const RESOURCES_URL = 'https://resources.download.minecraft.net'
+const MANIFEST_TTL = 30 * 60 * 1000
+
+let manifestCache: Manifest | null = null
+
+export async function getManifest(force = false): Promise<Manifest> {
+  if (!force && manifestCache) return manifestCache
+  const cacheFile = path.join(cacheDir(), 'version_manifest_v2.json')
+  if (!force && fs.existsSync(cacheFile)) {
+    try {
+      const stat = fs.statSync(cacheFile)
+      if (Date.now() - stat.mtimeMs < MANIFEST_TTL) {
+        manifestCache = JSON.parse(fs.readFileSync(cacheFile, 'utf-8')) as Manifest
+        return manifestCache
+      }
+    } catch {
+      // ignore corrupt cache
+    }
+  }
+  try {
+    const manifest = await fetchJson<Manifest>(MANIFEST_URL)
+    ensureDir(cacheDir())
+    fs.writeFileSync(cacheFile, JSON.stringify(manifest))
+    manifestCache = manifest
+    return manifest
+  } catch (error) {
+    if (fs.existsSync(cacheFile)) {
+      manifestCache = JSON.parse(fs.readFileSync(cacheFile, 'utf-8')) as Manifest
+      return manifestCache
+    }
+    throw error
+  }
+}
+
+export async function listVersions(type: 'release' | 'snapshot' | 'all' = 'all'): Promise<VersionSummary[]> {
+  const manifest = await getManifest()
+  return manifest.versions
+    .filter((version) => (type === 'all' ? true : version.type === type))
+    .map((version) => ({ id: version.id, type: version.type as VersionSummary['type'], releaseTime: version.releaseTime }))
+}
+
+export async function fetchVersionJson(id: string): Promise<VersionJson> {
+  const manifest = await getManifest()
+  const entry = manifest.versions.find((version) => version.id === id)
+  if (!entry) throw new Error(`Minecraft version ${id} not found`)
+  const json = await fetchJson<VersionJson>(entry.url)
+  const dir = ensureDir(path.join(VERSIONS_DIR, id))
+  fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(json, null, 2))
+  return json
+}
+
+export async function getVersionJson(id: string): Promise<VersionJson> {
+  const local = path.join(VERSIONS_DIR, id, `${id}.json`)
+  if (fs.existsSync(local)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(local, 'utf-8')) as VersionJson
+      if (parsed.id === id) return parsed
+    } catch {
+      // fall through to refetch
+    }
+  }
+  return fetchVersionJson(id)
+}
+
+function ruleMatches(rule: Rule): boolean {
+  if (rule.os) {
+    if (rule.os.name && rule.os.name !== 'windows') return false
+    if (rule.os.arch && rule.os.arch !== 'x86' && process.arch === 'x64') return false
+  }
+  if (rule.features) {
+    for (const [feature, expected] of Object.entries(rule.features)) {
+      const actual = feature === 'has_custom_resolution' || feature === 'is_demo_user' ? false : false
+      if (actual !== expected) return false
+    }
+  }
+  return true
+}
+
+export function isAllowed(rules?: Rule[], features: Record<string, boolean> = {}): boolean {
+  if (!rules || rules.length === 0) return true
+  let allowed = false
+  for (const rule of rules) {
+    let matches = true
+    if (rule.os?.name && rule.os.name !== 'windows') matches = false
+    if (rule.os?.arch) {
+      const arch = rule.os.arch
+      if (arch === 'x86' && process.arch !== 'ia32') matches = false
+      if (arch === 'x86_64' && process.arch !== 'x64') matches = false
+      if (arch === 'arm64' && process.arch !== 'arm64') matches = false
+    }
+    if (rule.features) {
+      for (const [key, value] of Object.entries(rule.features)) {
+        if ((features[key] ?? false) !== value) matches = false
+      }
+    }
+    if (matches) allowed = rule.action === 'allow'
+  }
+  return allowed
+}
+
+function libraryRelativePath(name: string): string {
+  const [group, artifact, version, classifier] = name.split(':')
+  const groupPath = group.replace(/\./g, '/')
+  const suffix = classifier ? `-${classifier}` : ''
+  return `${groupPath}/${artifact}/${version}/${artifact}-${version}${suffix}.jar`
+}
+
+export function libraryPath(library: Library): string {
+  return path.join(LIBRARIES_DIR, library.downloads?.artifact?.path ?? libraryRelativePath(library.name))
+}
+
+async function downloadLibraries(json: VersionJson, onProgress?: (info: ProgressInfo) => void): Promise<string[]> {
+  const nativesFiles: string[] = []
+  const libraries = (json.libraries ?? []).filter((library) => isAllowed(library.rules))
+  let completed = 0
+  let lastReport = 0
+  await pool(libraries, 12, async (library) => {
+    try {
+      const artifact = library.downloads?.artifact
+      if (artifact) {
+        const dest = path.join(LIBRARIES_DIR, artifact.path)
+        await downloadToFile(artifact.url, dest, { sha1: artifact.sha1, size: artifact.size })
+      } else if (library.name.includes(':')) {
+        const rel = libraryRelativePath(library.name)
+        const dest = path.join(LIBRARIES_DIR, rel)
+        if (!fs.existsSync(dest)) {
+          const base = library.url ?? 'https://libraries.minecraft.net/'
+          await downloadToFile(`${base}${rel}`, dest, { sha1: undefined })
+        }
+      }
+
+      if (library.natives) {
+        const classifierKey = library.natives['windows']?.replace('${arch}', process.arch === 'x64' ? '64' : '32')
+        const classifier = classifierKey ? library.downloads?.classifiers?.[classifierKey] : undefined
+        if (classifier) {
+          const archive = path.join(LIBRARIES_DIR, classifier.path)
+          await downloadToFile(classifier.url, archive, { sha1: classifier.sha1, size: classifier.size })
+          nativesFiles.push(archive)
+        }
+      }
+    } finally {
+      completed++
+      if (onProgress && Date.now() - lastReport > 250) {
+        lastReport = Date.now()
+        onProgress({ stage: 'libraries', current: completed, total: libraries.length })
+      }
+    }
+  })
+  onProgress?.({ stage: 'libraries', current: libraries.length, total: libraries.length })
+  return nativesFiles
+}
+
+async function downloadClient(json: VersionJson, onProgress?: (info: ProgressInfo) => void): Promise<string> {
+  if (!json.downloads?.client) throw new Error('Version has no client download')
+  const dir = ensureDir(path.join(VERSIONS_DIR, json.id))
+  const jar = path.join(dir, `${json.id}.jar`)
+  await downloadToFile(json.downloads.client.url, jar, {
+    sha1: json.downloads.client.sha1,
+    size: json.downloads.client.size,
+    label: `Minecraft ${json.id}`,
+    onProgress: (received, total) => onProgress?.({ stage: 'client', current: received, total })
+  })
+  return jar
+}
+
+async function downloadAssets(json: VersionJson, onProgress?: (info: ProgressInfo) => void): Promise<void> {
+  if (!json.assetIndex) return
+  const indexDir = ensureDir(path.join(ASSETS_DIR, 'indexes'))
+  const indexPath = path.join(indexDir, `${json.assetIndex.id}.json`)
+  await downloadToFile(json.assetIndex.url, indexPath, { sha1: json.assetIndex.sha1, size: json.assetIndex.size })
+  const index = JSON.parse(fs.readFileSync(indexPath, 'utf-8')) as { objects: Record<string, { hash: string; size: number }> }
+  const entries = Object.values(index.objects)
+  let done = 0
+  let lastReport = 0
+  await pool(entries, 24, async (entry) => {
+    const prefix = entry.hash.slice(0, 2)
+    const dest = path.join(ASSETS_DIR, 'objects', prefix, entry.hash)
+    if (fs.existsSync(dest)) {
+      const stat = fs.statSync(dest)
+      if (stat.size === entry.size) {
+        done++
+        return
+      }
+    }
+    await downloadToFile(`${RESOURCES_URL}/${prefix}/${entry.hash}`, dest, { size: entry.size })
+    done++
+    if (onProgress && Date.now() - lastReport > 300) {
+      lastReport = Date.now()
+      onProgress({ stage: 'assets', current: done, total: entries.length })
+    }
+  })
+  onProgress?.({ stage: 'assets', current: entries.length, total: entries.length })
+}
+
+async function downloadLogging(json: VersionJson): Promise<void> {
+  const config = json.logging?.client?.file
+  if (!config) return
+  const dir = ensureDir(path.join(ASSETS_DIR, 'log_configs'))
+  await downloadToFile(config.url, path.join(dir, config.id), { sha1: config.sha1, size: config.size })
+}
+
+export interface InstalledVersion {
+  json: VersionJson
+  clientJar: string
+  nativesDir: string
+  classpath: string[]
+}
+
+export async function ensureVersionInstalled(
+  versionId: string,
+  onProgress?: (info: ProgressInfo) => void
+): Promise<InstalledVersion> {
+  const json = await resolveVersion(versionId)
+  onProgress?.({ stage: 'client', current: 0, total: 1, detail: `Preparing ${versionId}` })
+  const clientJar = await downloadClient(json, onProgress)
+  const nativesArchives = await downloadLibraries(json, onProgress)
+  await downloadAssets(json, onProgress)
+  await downloadLogging(json)
+
+  const nativesDir = ensureDir(path.join(VERSIONS_DIR, versionId, 'natives'))
+  for (const archive of nativesArchives) {
+    try {
+      const zip = new AdmZip(archive)
+      for (const entry of zip.getEntries()) {
+        if (entry.isDirectory) continue
+        if (entry.entryName.startsWith('META-INF/')) continue
+        const target = path.join(nativesDir, path.basename(entry.entryName))
+        fs.writeFileSync(target, entry.getData())
+      }
+    } catch (error) {
+      mainLog.warn(`Failed to extract natives from ${archive}`, error)
+    }
+  }
+
+  const classpath = (json.libraries ?? [])
+    .filter((library) => isAllowed(library.rules) && library.downloads?.artifact)
+    .map((library) => path.join(LIBRARIES_DIR, library.downloads!.artifact!.path))
+  classpath.push(clientJar)
+
+  return { json, clientJar, nativesDir, classpath }
+}
+
+export async function resolveVersion(id: string, depth = 0): Promise<VersionJson> {
+  if (depth > 3) throw new Error('Version inheritance is too deep')
+  const json = await getVersionJson(id)
+  if (!json.inheritsFrom) return json
+  const parent = await resolveVersion(json.inheritsFrom, depth + 1)
+  return mergeVersions(parent, json)
+}
+
+function mergeVersions(parent: VersionJson, child: VersionJson): VersionJson {
+  const libraries = [...parent.libraries]
+  for (const library of child.libraries) {
+    const existingIndex = libraries.findIndex((entry) => entry.name === library.name)
+    if (existingIndex >= 0) libraries[existingIndex] = library
+    else libraries.push(library)
+  }
+  return {
+    ...parent,
+    ...child,
+    id: child.id,
+    inheritsFrom: undefined,
+    libraries,
+    mainClass: child.mainClass || parent.mainClass,
+    assetIndex: child.assetIndex ?? parent.assetIndex,
+    assets: child.assets || parent.assets,
+    downloads: child.downloads ?? parent.downloads,
+    javaVersion: child.javaVersion ?? parent.javaVersion,
+    arguments: {
+      game: [...(parent.arguments?.game ?? []), ...(child.arguments?.game ?? [])],
+      jvm: [...(parent.arguments?.jvm ?? []), ...(child.arguments?.jvm ?? [])]
+    },
+    minecraftArguments: child.minecraftArguments ?? parent.minecraftArguments
+  }
+}
+
+export function requiredJavaMajor(json: VersionJson): number {
+  if (json.javaVersion?.majorVersion) return json.javaVersion.majorVersion
+  const versionId = json.inheritsFrom ?? json.id
+  if (versionId.startsWith('1.20.5') || versionId.startsWith('1.21')) return 21
+  if (versionId.startsWith('1.18') || versionId.startsWith('1.19') || versionId.startsWith('1.20')) return 17
+  return 8
+}
+
+function splitLegacyArguments(input: string): string[] {
+  const args: string[] = []
+  let current = ''
+  let quote: '"' | "'" | null = null
+  for (const char of input) {
+    if (quote) {
+      if (char === quote) quote = null
+      else current += char
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (/\s/.test(char)) {
+      if (current) {
+        args.push(current)
+        current = ''
+      }
+    } else {
+      current += char
+    }
+  }
+  if (current) args.push(current)
+  return args
+}
+
+function substitute(value: string, vars: Record<string, string>): string {
+  return value.replace(/\$\{([^}]+)\}/g, (_, key: string) => vars[key] ?? `\${${key}}`)
+}
+
+function expandArguments(
+  args: (string | { rules?: Rule[]; value: string | string[] })[],
+  vars: Record<string, string>,
+  features: Record<string, boolean>
+): string[] {
+  const output: string[] = []
+  for (const arg of args) {
+    if (typeof arg === 'string') {
+      output.push(substitute(arg, vars))
+      continue
+    }
+    if (!isAllowed(arg.rules, features)) continue
+    const values = Array.isArray(arg.value) ? arg.value : [arg.value]
+    for (const value of values) output.push(substitute(value, vars))
+  }
+  return output
+}
+
+export interface LaunchResult {
+  process: ChildProcess
+  createdAt: number
+}
+
+export const runningProcesses = new Map<string, ChildProcess>()
+
+export interface LaunchOptions {
+  instance: Instance
+  account: Account
+  java: JavaInfo
+  onLog?: (line: LogLine) => void
+  logPath: string
+  minRamMb: number
+  maxRamMb: number
+  jvmArgs?: string
+  resolution: { width: number; height: number }
+  fullscreen: boolean
+  autoJoin?: string
+  gameDir: string
+}
+
+export async function buildLaunchCommand(opts: LaunchOptions): Promise<{ command: string; args: string[]; cwd: string }> {
+  const versionId = opts.instance.loaderVersion
+    ? `${opts.instance.mcVersion}-${opts.instance.loader}-${opts.instance.loaderVersion}`
+    : opts.instance.mcVersion
+  const installed = await ensureVersionInstalled(versionId)
+  const json = installed.json
+
+  const assetsIndex = json.assetIndex?.id ?? json.assets ?? 'legacy'
+  const versionName = versionId
+  const uuid = opts.account.uuid.replace(/-/g, '')
+  const accessToken = opts.account.accessToken || '0'
+
+  const vars: Record<string, string> = {
+    auth_player_name: opts.account.username,
+    version_name: versionName,
+    game_directory: opts.gameDir,
+    assets_root: ASSETS_DIR,
+    assets_index_name: assetsIndex,
+    auth_uuid: uuid,
+    auth_access_token: accessToken,
+    auth_session: accessToken,
+    clientid: 'unknowlauncher',
+    auth_xuid: opts.account.xuid ?? '',
+    user_type: opts.account.type === 'microsoft' ? 'msa' : 'legacy',
+    version_type: json.type,
+    user_properties: '{}',
+    natives_directory: installed.nativesDir,
+    launcher_name: 'UnknowLauncher',
+    launcher_version: '0.1.0',
+    classpath: installed.classpath.join(';'),
+    classpath_separator: ';',
+    library_directory: LIBRARIES_DIR,
+    resolution_width: String(opts.resolution.width),
+    resolution_height: String(opts.resolution.height),
+    launcher_assets: '0'
+  }
+
+  const features = { has_custom_resolution: true, is_demo_user: false, has_quick_plays_support: false }
+
+  const jvmArgs: string[] = [
+    `-Xms${opts.minRamMb}M`,
+    `-Xmx${opts.maxRamMb}M`,
+    `-Djava.library.path=${installed.nativesDir}`,
+    '-Dminecraft.launcher.brand=unknow-launcher',
+    '-Dminecraft.launcher.version=0.1.0'
+  ]
+
+  if (opts.jvmArgs?.trim()) {
+    jvmArgs.push(...opts.jvmArgs.trim().split(/\s+/))
+  }
+
+  if (json.arguments?.jvm) {
+    jvmArgs.push(...expandArguments(json.arguments.jvm, vars, features))
+  } else {
+    jvmArgs.push('-cp', vars.classpath)
+  }
+
+  if (json.logging?.client) {
+    const logConfig = path.join(ASSETS_DIR, 'log_configs', json.logging.client.file.id)
+    jvmArgs.push(substitute(json.logging.client.argument, { path: logConfig }))
+  }
+
+  const gameArgs: string[] = []
+  if (json.arguments?.game) {
+    gameArgs.push(...expandArguments(json.arguments.game, vars, features))
+  } else   if (json.minecraftArguments) {
+    gameArgs.push(...splitLegacyArguments(substitute(json.minecraftArguments, vars)))
+  }
+
+  if (opts.fullscreen) gameArgs.push('--fullscreen')
+  if (opts.autoJoin) {
+    const [host, port] = opts.autoJoin.split(':')
+    gameArgs.push('--server', host)
+    gameArgs.push('--port', port || '25565')
+  }
+
+  const classpathIndex = jvmArgs.findIndex((arg) => arg === '-cp' || arg === '-classpath')
+  if (classpathIndex >= 0) {
+    jvmArgs[classpathIndex + 1] = installed.classpath.join(';')
+  }
+
+  return {
+    command: opts.java.path,
+    args: [...jvmArgs, json.mainClass, ...gameArgs],
+    cwd: opts.gameDir
+  }
+}
+
+export function offlineUuid(name: string): string {
+  const hash = crypto.createHash('md5').update(`OfflinePlayer:${name}`).digest()
+  hash[6] = (hash[6] & 0x0f) | 0x30
+  hash[8] = (hash[8] & 0x3f) | 0x80
+  const hex = hash.toString('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+export async function launchInstance(
+  opts: LaunchOptions,
+  emit: (event: PlayEvent) => void
+): Promise<void> {
+  const { command, args, cwd } = await buildLaunchCommand(opts)
+  ensureDir(LOGS_DIR)
+  const logStream = fs.createWriteStream(opts.logPath, { flags: 'a' })
+  logStream.write(`\n=== Launch ${new Date().toISOString()} ===\n`)
+  logStream.write(`> ${command} ${args.join(' ')}\n\n`)
+
+  emit({ instanceId: opts.instance.id, status: 'launching', message: 'Starting Minecraft...' })
+
+  const child = spawn(command, args, {
+    cwd,
+    env: { ...process.env, ...opts.instance.settings.env },
+    windowsHide: false
+  })
+  runningProcesses.set(opts.instance.id, child)
+
+  const forward = (chunk: Buffer, stream: 'stdout' | 'stderr'): void => {
+    const text = chunk.toString('utf-8')
+    logStream.write(text)
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue
+      opts.onLog?.({ stream, line, time: Date.now() })
+    }
+  }
+
+  child.stdout?.on('data', (chunk: Buffer) => forward(chunk, 'stdout'))
+  child.stderr?.on('data', (chunk: Buffer) => forward(chunk, 'stderr'))
+  child.on('spawn', () => emit({ instanceId: opts.instance.id, status: 'running' }))
+  child.on('error', (error) => {
+    logStream.write(`\n[launcher] ${error.message}\n`)
+    opts.onLog?.({ stream: 'system', line: error.message, time: Date.now() })
+    emit({ instanceId: opts.instance.id, status: 'crashed', message: error.message })
+    logStream.end()
+    runningProcesses.delete(opts.instance.id)
+  })
+  child.on('exit', (code) => {
+    logStream.write(`\n[launcher] Process exited with code ${code}\n`)
+    runningProcesses.delete(opts.instance.id)
+    emit({
+      instanceId: opts.instance.id,
+      status: code === 0 ? 'exited' : 'crashed',
+      message: code === 0 ? 'Game closed' : `Game exited with code ${code}`
+    })
+    logStream.end()
+  })
+  mainLog.info(`Launched ${opts.instance.name} (${command})`)
+}
+
+export async function verifyInstanceFiles(instance: Instance): Promise<{ checked: number; removed: number }> {
+  const versionId = instance.loaderVersion
+    ? `${instance.mcVersion}-${instance.loader}-${instance.loaderVersion}`
+    : instance.mcVersion
+  let removed = 0
+  const json = await resolveVersion(versionId)
+  for (const library of json.libraries ?? []) {
+    const artifact = library.downloads?.artifact
+    if (!artifact) continue
+    const file = path.join(LIBRARIES_DIR, artifact.path)
+    if (fs.existsSync(file)) {
+      const ok = await verifySha1(file, artifact.sha1)
+      if (!ok) {
+        fs.rmSync(file, { force: true })
+        removed++
+      }
+    }
+  }
+  return { checked: json.libraries?.length ?? 0, removed }
+}
+
+export { sha1File }

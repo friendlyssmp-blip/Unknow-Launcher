@@ -1,0 +1,31 @@
+import type { AppSettings } from './types'
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  accent: '#f16436',
+  theme: 'dark',
+  compact: false,
+  animations: true,
+  afterLaunch: 'keep',
+  startWithWindows: false,
+  closeToTray: true,
+  javaPath: null,
+  autoDetectJava: true,
+  defaultJvmArgs: '-XX:+UseG1GC -XX:+UnlockExperimentalVMOptions',
+  ramMinMb: 1024,
+  ramMaxMb: 4096,
+  resolutionWidth: 1280,
+  resolutionHeight: 720,
+  fullscreen: false,
+  parallelDownloads: 8,
+  cacheDir: null,
+  instancesDir: null,
+  proxy: '',
+  privacyOptIn: false,
+  debugLogging: false,
+  discordRpc: true,
+  autoBackup: true,
+  maxBackups: 5,
+  autoUpdate: true,
+  sidebarPinned: true,
+  window: { width: 1440, height: 900, maximized: false }
+}

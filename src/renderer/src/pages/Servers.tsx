@@ -1,0 +1,246 @@
+import { useEffect, useState } from 'react'
+import { Activity, Globe2, Plus, RefreshCw, Server, Trash2, Users, Wifi, WifiOff } from 'lucide-react'
+import { useApp } from '../store'
+import { Badge, Button, EmptyState, Field, IconButton, Modal, Select, Skeleton, TextInput } from '../components/ui'
+import { cn } from '../lib/utils'
+import type { FeaturedServer, ServerInfo } from '@shared/types'
+
+type PingState = { online?: boolean; players?: { online: number; max: number }; motd?: string; ping?: number; version?: string; icon?: string }
+
+export function ServersPage(): React.JSX.Element {
+  const { instances, toast, refreshInstances } = useApp()
+  const [servers, setServers] = useState<ServerInfo[]>([])
+  const [featured, setFeatured] = useState<FeaturedServer[]>([])
+  const [pings, setPings] = useState<Record<string, PingState>>({})
+  const [loading, setLoading] = useState(true)
+  const [addOpen, setAddOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [address, setAddress] = useState('')
+  const [instanceId, setInstanceId] = useState<string>('')
+  const [joinTarget, setJoinTarget] = useState<{ name: string; address: string } | null>(null)
+  const [joinInstance, setJoinInstance] = useState<string>('')
+  const [joining, setJoining] = useState(false)
+
+  const load = async (): Promise<void> => {
+    setLoading(true)
+    const [saved, featuredList] = await Promise.all([window.api.servers.list(), window.api.servers.featured()])
+    setServers(saved)
+    setFeatured(featuredList)
+    setLoading(false)
+    void pingAll(saved, featuredList)
+  }
+
+  const pingAll = async (saved = servers, featuredList = featured): Promise<void> => {
+    const addresses = [...new Set([...saved.map((server) => server.address), ...featuredList.map((server) => server.address)])]
+    await Promise.all(
+      addresses.map(async (addr) => {
+        const result = await window.api.servers.ping(addr)
+        setPings((current) => ({ ...current, [addr]: result as PingState }))
+      })
+    )
+  }
+
+  useEffect(() => {
+    void load()
+    window.api.servers.featured().then((list) => setFeatured(list)).catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    setJoinInstance(instances[0]?.id ?? '')
+  }, [instances, joinTarget])
+
+  const addServer = async (): Promise<void> => {
+    if (!name.trim() || !address.trim()) {
+      toast('error', 'Enter a name and address')
+      return
+    }
+    const server = await window.api.servers.add({ name: name.trim(), address: address.trim(), instanceId: instanceId || undefined })
+    setServers((current) => [...current, server])
+    setAddOpen(false)
+    setName('')
+    setAddress('')
+    setInstanceId('')
+    toast('success', 'Server saved')
+    const result = await window.api.servers.ping(server.address)
+    setPings((current) => ({ ...current, [server.address]: result as PingState }))
+  }
+
+  const remove = async (id: string): Promise<void> => {
+    await window.api.servers.remove(id)
+    setServers((current) => current.filter((server) => server.id !== id))
+  }
+
+  const join = async (): Promise<void> => {
+    if (!joinTarget) return
+    const target = instances.find((entry) => entry.id === joinInstance)
+    if (!target) {
+      toast('error', 'Create an instance first.')
+      return
+    }
+    setJoining(true)
+    try {
+      await window.api.instances.update(target.id, { settings: { autoJoin: joinTarget.address } })
+      await window.api.instances.play(target.id)
+      await refreshInstances()
+      toast('success', `Launching ${target.name} and joining ${joinTarget.name}`)
+      setJoinTarget(null)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not launch the game')
+    } finally {
+      setJoining(false)
+    }
+  }
+
+  const renderCard = (server: { id: string; name: string; address: string }, saved: boolean, instanceName?: string): React.JSX.Element => {
+    const ping = pings[server.address]
+    const online = ping?.online
+    return (
+      <div key={server.id} className="flex items-center gap-3 rounded-xl border border-white/5 bg-ink-800 p-3">
+        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-ink-750">
+          {ping?.icon ? (
+            <img src={ping.icon} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <Server size={18} className="m-auto mt-3.5 text-neutral-600" />
+          )}
+          <span className={cn('absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full border border-ink-800', online ? 'bg-emerald-500' : 'bg-red-500')} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <p className="truncate text-[12.5px] font-semibold text-neutral-100">{server.name}</p>
+            {instanceName && <Badge color="blue">{instanceName}</Badge>}
+            {ping?.ping !== undefined && <Badge color={ping.ping < 80 ? 'green' : ping.ping < 180 ? 'yellow' : 'red'}>{ping.ping}ms</Badge>}
+          </div>
+          <p className="truncate text-[10.5px] text-neutral-500">{server.address}</p>
+          <p className="truncate text-[10px] text-neutral-600">
+            {online ? ping?.motd || 'Online' : 'Offline or unreachable'}
+          </p>
+        </div>
+        <div className="hidden items-center gap-3 text-[10px] text-neutral-500 sm:flex">
+          {ping?.players && (
+            <span className="flex items-center gap-1"><Users size={10} /> {ping.players.online}/{ping.players.max}</span>
+          )}
+          {ping?.version && <span className="max-w-[100px] truncate">{ping.version}</span>}
+        </div>
+        <Button size="xs" variant="primary" onClick={() => setJoinTarget(server)}><Wifi size={11} /> Join</Button>
+        {saved && (
+          <IconButton onClick={() => void remove(server.id)} className="hover:text-red-400" title="Remove server">
+            <Trash2 size={13} />
+          </IconButton>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="px-6 py-5">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-white">
+            <Server size={19} className="text-accent" /> Servers
+          </h1>
+          <p className="mt-0.5 text-xs text-neutral-500">Save servers per instance and launch straight into them.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" size="sm" onClick={() => void pingAll()}><RefreshCw size={12} /> Refresh status</Button>
+          <Button variant="primary" size="sm" onClick={() => setAddOpen(true)}><Plus size={13} /> Add server</Button>
+        </div>
+      </div>
+
+      <section className="mb-7">
+        <h2 className="mb-3 text-[13px] font-semibold text-neutral-200">Your servers</h2>
+        {loading ? (
+          <div className="space-y-2">{Array.from({ length: 3 }).map((_, index) => <Skeleton key={index} className="h-[76px]" />)}</div>
+        ) : servers.length === 0 ? (
+          <EmptyState
+            icon={<Globe2 size={24} />}
+            title="No saved servers"
+            description="Add the servers you play on to see live status and join with one click."
+            action={<Button variant="primary" size="sm" onClick={() => setAddOpen(true)}><Plus size={12} /> Add your first server</Button>}
+          />
+        ) : (
+          <div className="space-y-2">
+            {servers.map((server) =>
+              renderCard(server, true, instances.find((instance) => instance.id === server.instanceId)?.name)
+            )}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-[13px] font-semibold text-neutral-200">
+            <Activity size={13} className="text-accent" /> Featured servers
+          </h2>
+          <button onClick={() => void window.api.servers.featured().then(() => pingAll())} className="text-[10.5px] text-neutral-500 hover:text-accent">
+            Update status
+          </button>
+        </div>
+        <div className="grid gap-2 md:grid-cols-2">
+          {featured.map((server) => (
+            <div key={server.id} className="rounded-xl border border-white/5 bg-ink-800 p-3">
+              <div className="flex items-start gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-accent/20 to-white/5 text-accent">
+                  <Server size={16} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-[12px] font-semibold text-neutral-100">{server.name}</p>
+                    {pings[server.address]?.online ? <Wifi size={11} className="text-emerald-400" /> : <WifiOff size={11} className="text-neutral-600" />}
+                  </div>
+                  <p className="text-[10px] text-neutral-600">{server.address}</p>
+                  <p className="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-neutral-500">{server.description}</p>
+                </div>
+                <Button size="xs" variant="secondary" onClick={() => setJoinTarget(server)}>Join</Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add server" size="sm">
+        <div className="space-y-3">
+          <Field label="Server name">
+            <TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="My SMP" autoFocus />
+          </Field>
+          <Field label="Address" hint="hostname or hostname:port">
+            <TextInput value={address} onChange={(event) => setAddress(event.target.value)} placeholder="play.example.net" />
+          </Field>
+          <Field label="Link to instance (optional)">
+            <Select value={instanceId} onChange={(event) => setInstanceId(event.target.value)}>
+              <option value="">All instances</option>
+              {instances.map((instance) => <option key={instance.id} value={instance.id}>{instance.name}</option>)}
+            </Select>
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setAddOpen(false)}>Cancel</Button>
+            <Button variant="primary" onClick={() => void addServer()}>Save server</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(joinTarget)} onClose={() => setJoinTarget(null)} title={`Join ${joinTarget?.name ?? ''}`} size="sm">
+        <div className="space-y-4">
+          <p className="text-xs text-neutral-400">
+            Choose the instance to launch. The server is configured as an auto-join target for this launch.
+          </p>
+          <Field label="Instance">
+            <Select value={joinInstance} onChange={(event) => setJoinInstance(event.target.value)}>
+              {instances.length === 0 && <option value="">No instances</option>}
+              {instances.map((instance) => (
+                <option key={instance.id} value={instance.id}>
+                  {instance.name} · {instance.mcVersion} {instance.loader}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setJoinTarget(null)}>Cancel</Button>
+            <Button variant="primary" onClick={() => void join()} disabled={joining || !joinInstance}>
+              {joining ? <RefreshCw size={13} className="animate-spin" /> : <Wifi size={13} />} Launch & join
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  )
+}

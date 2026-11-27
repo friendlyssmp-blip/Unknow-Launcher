@@ -1,0 +1,370 @@
+import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { DATA_DIR, LOGS_DIR, RUNTIMES_DIR, cacheDir, instanceDir, instancesDir, setCacheDir, setInstancesDir } from './paths'
+import {
+  accountsStore,
+  contentStore,
+  settingsStore,
+  skinsStore,
+  serversStore,
+  getActiveAccount,
+  newsCacheStore
+} from './store'
+import { addOfflineAccount, getSkinProfile, refreshAccount, removeAccount, setActiveAccount, setActiveCape, signInMicrosoft, uploadSkin } from './auth'
+import { detectJava, downloadJava, listRuntimes } from './java'
+import { listVersions } from './minecraft'
+import { listLoaderVersions } from './loaders'
+import {
+  backupWorld,
+  checkContentUpdates,
+  clearLogs,
+  createBackup,
+  createInstance,
+  deleteContentEntry,
+  deleteInstance,
+  deleteScreenshot,
+  deleteWorld,
+  duplicateInstance,
+  exportModpack,
+  getInstance,
+  importFromPath,
+  installContent,
+  installModpackFromProvider,
+  instanceFolder,
+  killInstance,
+  listBackups,
+  listContent,
+  listInstances,
+  listScreenshots,
+  listWorlds,
+  playInstance,
+  readLogs,
+  repairInstance,
+  restoreBackup,
+  saveInstanceIcon,
+  setInstanceGroup,
+  suggestedRam,
+  toggleContent,
+  updateContent,
+  updateInstance
+} from './instances'
+import {
+  featuredContent,
+  getContentFiles,
+  getProject,
+  listCategories,
+  searchContent
+} from './providers'
+import { addServer, featuredServers, listServers, pingServer, removeServer } from './servers'
+import { downloads } from './net'
+import { checkForUpdates, downloadUpdate, getUpdateState, installUpdate } from './updater'
+import { discordRpc } from './rpc'
+import { mainLog } from './logger'
+import type { AppSettings, ContentType, InstanceCreateInput, InstancePatch, SearchQuery, SkinLibraryEntry } from '../shared/types'
+
+let win: BrowserWindow | null = null
+
+function send(channel: string, payload: unknown): void {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+}
+
+function requireInstance(id: string): NonNullable<ReturnType<typeof getInstance>> {
+  const instance = getInstance(id)
+  if (!instance) throw new Error('Instance not found')
+  return instance
+}
+
+export function getMainWindow(): BrowserWindow | null {
+  return win
+}
+
+function openDataPath(kind: string, target?: string): Promise<string> {
+  const map: Record<string, string> = {
+    data: DATA_DIR,
+    instances: instancesDir(),
+    runtimes: RUNTIMES_DIR,
+    logs: LOGS_DIR,
+    cache: cacheDir(),
+    instance: target ? instanceFolder(target) : instancesDir(),
+    folder: target ?? DATA_DIR
+  }
+  const resolved = map[kind] ?? DATA_DIR
+  return shell.openPath(resolved)
+}
+
+async function fetchNews(): Promise<{ title: string; link: string; date: string; summary: string }[]> {
+  const cached = newsCacheStore.get()
+  if (cached.fetchedAt && Date.now() - cached.fetchedAt < 60 * 60 * 1000 && cached.items.length) return cached.items
+  try {
+    const response = await fetch('https://launchercontent.mojang.com/v2/news.json', {
+      headers: { 'User-Agent': 'UnknowLauncher/0.1.0' }
+    })
+    if (!response.ok) throw new Error(`News request failed (${response.status})`)
+    const data = (await response.json()) as {
+      entries?: { title?: string; readMoreLink?: string; date?: string; text?: string }[]
+    }
+    const items = (data.entries ?? []).slice(0, 12).map((entry) => ({
+      title: entry.title ?? 'Minecraft news',
+      link: entry.readMoreLink ?? 'https://www.minecraft.net',
+      date: entry.date ?? '',
+      summary: (entry.text ?? '').replace(/\s+/g, ' ').slice(0, 240)
+    }))
+    newsCacheStore.set({ fetchedAt: Date.now(), items })
+    return items
+  } catch (error) {
+    mainLog.warn('Could not load news', error)
+    return cached.items
+  }
+}
+
+export function registerIpc(mainWindow: BrowserWindow): void {
+  win = mainWindow
+
+  ipcMain.on('window:minimize', () => win?.minimize())
+  ipcMain.on('window:toggle-maximize', () => {
+    if (!win) return
+    if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+    send('window:maximize-changed', win.isMaximized())
+  })
+  ipcMain.on('window:close', () => win?.close())
+  ipcMain.handle('window:is-maximized', () => win?.isMaximized() ?? false)
+
+  ipcMain.handle('app:info', () => ({
+    version: app.getVersion(),
+    platform: `${process.platform} ${os.release()}`,
+    paths: {
+      data: DATA_DIR,
+      instances: instancesDir(),
+      runtimes: RUNTIMES_DIR,
+      logs: LOGS_DIR,
+      cache: cacheDir()
+    },
+    system: {
+      totalMemMb: Math.round(os.totalmem() / 1024 / 1024),
+      cpu: os.cpus()[0]?.model ?? 'Unknown CPU',
+      arch: process.arch
+    }
+  }))
+
+  ipcMain.handle('app:open-path', (_event, kind: string, target?: string) => openDataPath(kind, target))
+  ipcMain.handle('app:open-external', async (_event, url: string) => {
+    if (!/^https?:\/\//i.test(url)) return
+    await shell.openExternal(url)
+  })
+  ipcMain.handle('app:show-item', (_event, filePath: string) => shell.showItemInFolder(filePath))
+  ipcMain.handle('app:pick-file', async (_event, filters?: { name: string; extensions: string[] }[]) => {
+    if (!win) return null
+    const result = await dialog.showOpenDialog(win, { properties: ['openFile'], filters })
+    return result.canceled ? null : result.filePaths[0]
+  })
+  ipcMain.handle('app:pick-directory', async () => {
+    if (!win) return null
+    const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
+    return result.canceled ? null : result.filePaths[0]
+  })
+  ipcMain.handle('app:pick-image', async () => {
+    if (!win) return null
+    const result = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+    })
+    return result.canceled ? null : result.filePaths[0]
+  })
+  ipcMain.handle('app:relaunch', () => {
+    app.relaunch()
+    app.exit(0)
+  })
+  ipcMain.handle('app:clear-cache', () => {
+    fs.rmSync(cacheDir(), { recursive: true, force: true })
+    fs.mkdirSync(cacheDir(), { recursive: true })
+  })
+
+  ipcMain.handle('app:reset', async () => {
+    settingsStore.set({ ...settingsStore.get(), ...(await import('../shared/defaults')).DEFAULT_SETTINGS })
+    settingsStore.flush()
+    fs.rmSync(cacheDir(), { recursive: true, force: true })
+    fs.mkdirSync(cacheDir(), { recursive: true })
+    app.relaunch()
+    app.exit(0)
+  })
+
+  ipcMain.handle('settings:get', () => settingsStore.get())
+  ipcMain.handle('settings:update', (_event, patch: Partial<AppSettings>) => {
+    const merged = { ...settingsStore.get(), ...patch }
+    settingsStore.set(merged)
+    try {
+      app.setLoginItemSettings({ openAtLogin: merged.startWithWindows, path: process.execPath })
+    } catch {
+      // login items may be unavailable in portable mode
+    }
+    setInstancesDir(merged.instancesDir)
+    setCacheDir(merged.cacheDir)
+    return merged
+  })
+
+  ipcMain.handle('accounts:list', () => accountsStore.get().accounts)
+  ipcMain.handle('accounts:active', () => getActiveAccount())
+  ipcMain.handle('accounts:signin-microsoft', async () => {
+    return signInMicrosoft((info) => send('accounts:device-code', info))
+  })
+  ipcMain.handle('accounts:add-offline', (_event, username: string) => addOfflineAccount(username))
+  ipcMain.handle('accounts:set-active', (_event, id: string) => setActiveAccount(id))
+  ipcMain.handle('accounts:remove', (_event, id: string) => removeAccount(id))
+
+  ipcMain.handle('versions:list', (_event, type: 'release' | 'snapshot' | 'all' = 'all') => listVersions(type))
+  ipcMain.handle('versions:loaders', (_event, loader: string, mcVersion: string) =>
+    listLoaderVersions(loader as never, mcVersion)
+  )
+
+  ipcMain.handle('java:detect', () => detectJava())
+  ipcMain.handle('java:list-runtimes', () => listRuntimes())
+  ipcMain.handle('java:download', async (_event, major: number) =>
+    downloadJava(major, (info) => send('java:progress', info))
+  )
+
+  ipcMain.handle('instances:list', () => listInstances())
+  ipcMain.handle('instances:get', (_event, id: string) => getInstance(id))
+  ipcMain.handle('instances:create', async (_event, input: InstanceCreateInput) => {
+    const instance = await createInstance(input)
+    if (input.icon && fs.existsSync(input.icon)) {
+      try {
+        return saveInstanceIcon(instance.id, input.icon)
+      } catch {
+        return instance
+      }
+    }
+    return instance
+  })
+  ipcMain.handle('instances:update', (_event, id: string, patch: InstancePatch) => updateInstance(id, patch))
+  ipcMain.handle('instances:remove', (_event, id: string) => deleteInstance(id))
+  ipcMain.handle('instances:duplicate', (_event, id: string) => duplicateInstance(id))
+  ipcMain.handle('instances:play', async (_event, id: string) => {
+    await playInstance(id)
+  })
+  ipcMain.handle('instances:kill', (_event, id: string) => killInstance(id))
+  ipcMain.handle('instances:repair', (_event, id: string) => repairInstance(id))
+  ipcMain.handle('instances:open-folder', (_event, id: string) => shell.openPath(instanceFolder(id)))
+  ipcMain.handle('instances:export', (_event, id: string, format: 'mrpack' | 'curseforge') =>
+    exportModpack(id, format)
+  )
+  ipcMain.handle('instances:import-file', async () => {
+    if (!win) throw new Error('Window unavailable')
+    const result = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: 'Modpacks', extensions: ['zip', 'mrpack'] }]
+    })
+    if (result.canceled) return { instances: [], message: 'Import cancelled' }
+    return importFromPath(result.filePaths[0])
+  })
+  ipcMain.handle('instances:import-path', (_event, sourcePath: string) => importFromPath(sourcePath))
+  ipcMain.handle('instances:backup', (_event, id: string) => createBackup(id))
+  ipcMain.handle('instances:backups', (_event, id: string) => listBackups(id))
+  ipcMain.handle('instances:restore', (_event, id: string, backupPath: string) => restoreBackup(id, backupPath))
+  ipcMain.handle('instances:set-group', (_event, id: string, group: string | null) => setInstanceGroup(id, group))
+  ipcMain.handle('instances:set-icon', async (_event, id: string) => {
+    if (!win) throw new Error('Window unavailable')
+    const result = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+    })
+    if (result.canceled) throw new Error('No image selected')
+    return saveInstanceIcon(id, result.filePaths[0])
+  })
+  ipcMain.handle('instances:suggested-ram', (_event, id: string) => suggestedRam(id))
+  ipcMain.handle('instances:content', (_event, id: string, type: ContentType) => listContent(id, type))
+  ipcMain.handle('instances:toggle-content', (_event, id: string, key: string, enabled: boolean) => toggleContent(id, key, enabled))
+  ipcMain.handle('instances:delete-content', (_event, id: string, key: string) => deleteContentEntry(id, key))
+  ipcMain.handle('instances:check-updates', (_event, id: string) => checkContentUpdates(id))
+  ipcMain.handle('instances:update-content', (_event, id: string, keys: string[]) => updateContent(id, keys))
+  ipcMain.handle('instances:logs', (_event, id: string) => readLogs(id))
+  ipcMain.handle('instances:clear-logs', (_event, id: string) => clearLogs(id))
+  ipcMain.handle('instances:screenshots', (_event, id: string) => listScreenshots(id))
+  ipcMain.handle('instances:delete-screenshot', (_event, id: string, screenshotPath: string) =>
+    deleteScreenshot(id, screenshotPath)
+  )
+  ipcMain.handle('instances:worlds', (_event, id: string) => listWorlds(id))
+  ipcMain.handle('instances:delete-world', (_event, id: string, folder: string) => deleteWorld(id, folder))
+  ipcMain.handle('instances:backup-world', (_event, id: string, folder: string) => backupWorld(id, folder))
+
+  ipcMain.handle('content:search', (_event, query: SearchQuery) => searchContent(query))
+  ipcMain.handle('content:project', (_event, provider: 'curseforge' | 'modrinth', id: string) =>
+    getProject(provider, id)
+  )
+  ipcMain.handle(
+    'content:files',
+    (_event, provider: 'curseforge' | 'modrinth', id: string, mcVersion?: string, loader?: never) =>
+      getContentFiles(provider, id, mcVersion, loader)
+  )
+  ipcMain.handle(
+    'content:install',
+    (_event, instanceId: string, provider: 'curseforge' | 'modrinth', type: ContentType, projectId: string, fileId?: string) =>
+      installContent(instanceId, provider, type, projectId, fileId)
+  )
+  ipcMain.handle('content:featured', (_event, type: ContentType, limit = 12) => featuredContent(type, limit))
+  ipcMain.handle('content:categories', (_event, provider: 'curseforge' | 'modrinth', type: ContentType) =>
+    listCategories(provider, type)
+  )
+  ipcMain.handle(
+    'content:install-modpack',
+    (_event, provider: 'curseforge' | 'modrinth', projectId: string, fileId?: string) =>
+      installModpackFromProvider(provider, projectId, fileId)
+  )
+
+  ipcMain.handle('downloads:list', () => downloads.list())
+  ipcMain.handle('downloads:clear', () => downloads.clear())
+  ipcMain.handle('downloads:cancel', (_event, id: string) => downloads.cancel(id))
+
+  ipcMain.handle('servers:list', (_event, instanceId?: string) => listServers(instanceId))
+  ipcMain.handle('servers:add', (_event, input: { name: string; address: string; instanceId?: string }) =>
+    addServer(input)
+  )
+  ipcMain.handle('servers:remove', (_event, id: string) => removeServer(id))
+  ipcMain.handle('servers:ping', (_event, address: string) => pingServer(address))
+  ipcMain.handle('servers:featured', () => featuredServers())
+
+  ipcMain.handle('skins:profile', () => getSkinProfile())
+  ipcMain.handle('skins:upload', (_event, dataUrl: string, model: 'classic' | 'slim') => uploadSkin(dataUrl, model))
+  ipcMain.handle('skins:set-cape', (_event, capeId: string) => setActiveCape(capeId))
+  ipcMain.handle('skins:library', () => skinsStore.get())
+  ipcMain.handle('skins:save', (_event, entry: Omit<SkinLibraryEntry, 'id' | 'createdAt'>) => {
+    const item: SkinLibraryEntry = { ...entry, id: `${Date.now()}`, createdAt: Date.now() }
+    skinsStore.set([item, ...skinsStore.get()].slice(0, 30))
+    return skinsStore.get()
+  })
+  ipcMain.handle('skins:remove', (_event, id: string) => {
+    skinsStore.set(skinsStore.get().filter((entry) => entry.id !== id))
+    return skinsStore.get()
+  })
+
+  ipcMain.handle('updater:state', () => getUpdateState())
+  ipcMain.handle('updater:check', () => checkForUpdates())
+  ipcMain.handle('updater:download', () => downloadUpdate())
+  ipcMain.handle('updater:install', () => installUpdate())
+  ipcMain.handle('news:list', () => fetchNews())
+
+  ipcMain.handle('rpc:set-activity', (_event, activity: { details?: string; state?: string; startTimestamp?: number } | null) => {
+    if (!settingsStore.get().discordRpc) {
+      discordRpc.setActivity(null)
+      return
+    }
+    discordRpc.setActivity(activity)
+  })
+  ipcMain.handle('shell:notify', (_event, title: string, body: string) => {
+    if (Notification.isSupported()) new Notification({ title, body }).show()
+  })
+
+  // Ensure the renderer can always recover from a stale account token.
+  ipcMain.handle('accounts:refresh', async () => {
+    const account = getActiveAccount()
+    return account ? refreshAccount(account) : null
+  })
+}
+
+export function broadcastDownloads(): void {
+  send('downloads:update', downloads.list())
+}
+
+export { send }

@@ -1,0 +1,103 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { DATA_DIR, ensureDir } from './paths'
+import { DEFAULT_SETTINGS } from '../shared/defaults'
+import type { Account, AppSettings, Instance, InstalledContent, ServerInfo, SkinLibraryEntry } from '../shared/types'
+
+export class JsonStore<T> {
+  private value: T
+  private writeTimer: NodeJS.Timeout | null = null
+
+  constructor(
+    private readonly file: string,
+    private readonly fallback: () => T
+  ) {
+    this.value = this.read()
+  }
+
+  private read(): T {
+    try {
+      if (!fs.existsSync(this.file)) return this.fallback()
+      const raw = fs.readFileSync(this.file, 'utf-8')
+      if (!raw.trim()) return this.fallback()
+      return JSON.parse(raw) as T
+    } catch {
+      return this.fallback()
+    }
+  }
+
+  get(): T {
+    return this.value
+  }
+
+  set(value: T): T {
+    this.value = value
+    this.scheduleWrite()
+    return this.value
+  }
+
+  private scheduleWrite(): void {
+    if (this.writeTimer) clearTimeout(this.writeTimer)
+    this.writeTimer = setTimeout(() => this.flush(), 120)
+  }
+
+  flush(): void {
+    if (this.writeTimer) {
+      clearTimeout(this.writeTimer)
+      this.writeTimer = null
+    }
+    try {
+      ensureDir(path.dirname(this.file))
+      const tmp = `${this.file}.tmp`
+      fs.writeFileSync(tmp, JSON.stringify(this.value, null, 2), 'utf-8')
+      fs.renameSync(tmp, this.file)
+    } catch {
+      // Disk errors are non-fatal; the next write retries.
+    }
+  }
+}
+
+export const settingsStore = new JsonStore<AppSettings>(path.join(DATA_DIR, 'settings.json'), () => ({
+  ...DEFAULT_SETTINGS
+}))
+
+interface AccountsFile {
+  accounts: Account[]
+  activeId: string | null
+}
+
+export const accountsStore = new JsonStore<AccountsFile>(path.join(DATA_DIR, 'accounts.json'), () => ({
+  accounts: [],
+  activeId: null
+}))
+
+export const instancesStore = new JsonStore<Instance[]>(path.join(DATA_DIR, 'instances.json'), () => [])
+
+export const serversStore = new JsonStore<ServerInfo[]>(path.join(DATA_DIR, 'servers.json'), () => [])
+
+export const skinsStore = new JsonStore<SkinLibraryEntry[]>(path.join(DATA_DIR, 'skins.json'), () => [])
+
+export const contentStore = new JsonStore<Record<string, InstalledContent[]>>(
+  path.join(DATA_DIR, 'content.json'),
+  () => ({})
+)
+
+export const newsCacheStore = new JsonStore<{ fetchedAt: number; items: { title: string; link: string; date: string; summary: string }[] }>(
+  path.join(DATA_DIR, 'news-cache.json'),
+  () => ({ fetchedAt: 0, items: [] })
+)
+
+export function getActiveAccount(): Account | null {
+  const file = accountsStore.get()
+  return file.accounts.find((account) => account.id === file.activeId) ?? null
+}
+
+export function flushAll(): void {
+  settingsStore.flush()
+  accountsStore.flush()
+  instancesStore.flush()
+  serversStore.flush()
+  skinsStore.flush()
+  contentStore.flush()
+  newsCacheStore.flush()
+}

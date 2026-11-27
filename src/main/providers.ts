@@ -1,0 +1,585 @@
+import type {
+  ContentDependency,
+  ContentFile,
+  ContentType,
+  Loader,
+  ProjectDetail,
+  Provider,
+  ProviderFilter,
+  SearchHit,
+  SearchQuery,
+  SearchResults
+} from '../shared/types'
+import { fetchJson, fetchWithRetry } from './net'
+import { mainLog } from './logger'
+
+const CF_PROXY = 'https://reimagined-cf-proxy.onrender.com'
+const CF_DIRECT = 'https://api.curseforge.com'
+const MODRINTH = 'https://api.modrinth.com/v2'
+const USER_AGENT = 'UnknowLauncher/0.1.0 (github.com/friendlyssmp-blip/Unknow-Launcher)'
+
+const CF_CLASS: Record<ContentType, number> = {
+  mod: 6,
+  modpack: 4471,
+  resourcepack: 12,
+  world: 17,
+  shader: 6552,
+  datapack: 6945
+}
+
+const CF_LOADER: Partial<Record<Loader, number>> = {
+  forge: 1,
+  fabric: 4,
+  quilt: 5,
+  neoforge: 6
+}
+
+const MR_TYPE: Record<ContentType, string> = {
+  mod: 'mod',
+  modpack: 'modpack',
+  resourcepack: 'resourcepack',
+  shader: 'shader',
+  datapack: 'datapack',
+  world: 'world'
+}
+
+interface CfMod {
+  id: number
+  gameId: number
+  name: string
+  slug: string
+  links?: { websiteUrl?: string }
+  summary: string
+  status: number
+  downloadCount: number
+  dateModified: string
+  dateCreated: string
+  dateReleased: string
+  authors: { name: string; url?: string }[]
+  categories: { id: number; name: string; slug: string }[]
+  logo?: { url: string; thumbnailUrl: string }
+  screenshots?: { url: string; thumbnailUrl: string; title?: string }[]
+  latestFiles?: CfFile[]
+  latestFilesIndexes?: {
+    gameVersion: string
+    fileId: number
+    filename: string
+    releaseType: number
+    modLoader?: number
+  }[]
+  classId?: number
+  downloadUrl?: string
+}
+
+interface CfFile {
+  id: number
+  modId: number
+  displayName: string
+  fileName: string
+  releaseType: number
+  fileDate: string
+  fileLength: number
+  downloadCount: number
+  downloadUrl: string | null
+  gameVersions: string[]
+  dependencies?: { modId: number; relationType: number }[]
+  hashes?: { value: string; algo: number }[]
+}
+
+interface CfProject extends CfMod {
+  description: string
+  links?: { websiteUrl?: string; sourceUrl?: string; wikiUrl?: string; issuesUrl?: string }
+  allowModDistribution?: boolean
+}
+
+interface MrHit {
+  project_id: string
+  project_type: string
+  slug: string
+  author: string
+  title: string
+  description: string
+  categories: string[]
+  display_categories?: string[]
+  versions: string[]
+  downloads: number
+  follows: number
+  icon_url: string | null
+  date_modified: string
+  latest_version?: string
+  license?: string
+  gallery?: string[]
+}
+
+interface MrProject {
+  id: string
+  slug: string
+  project_type?: string
+  title: string
+  description: string
+  body: string
+  categories: string[]
+  client_side: string
+  server_side: string
+  downloads: number
+  followers: number
+  icon_url: string | null
+  date_modified: string
+  updated: string
+  game_versions: string[]
+  loaders: string[]
+  gallery: { url: string; featured: boolean; title?: string }[]
+  source_url?: string
+  issues_url?: string
+  wiki_url?: string
+  discord_url?: string
+  license?: { id: string; name: string }
+}
+
+interface MrVersion {
+  id: string
+  project_id: string
+  name: string
+  version_number: string
+  changelog: string
+  date_published: string
+  downloads: number
+  version_type: string
+  files: { url: string; filename: string; size: number; hashes: { sha1: string; sha512: string } }[]
+  game_versions: string[]
+  loaders: string[]
+  dependencies: { version_id: string | null; project_id: string; dependency_type: string }[]
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out`)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      }
+    )
+  })
+}
+
+function cfHeaders(): Record<string, string> {
+  const key = process.env.CF_API_KEY?.trim()
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (key) headers['x-api-key'] = key
+  return headers
+}
+
+async function cfRequest<T>(pathname: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+  const url = new URL(`${CF_PROXY}${pathname}`)
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') url.searchParams.set(key, String(value))
+  }
+  const bases = [url.toString()]
+  if (process.env.CF_API_KEY) {
+    const direct = new URL(`${CF_DIRECT}${pathname}`)
+    direct.search = url.search
+    bases.push(direct.toString())
+  }
+  let lastError: unknown
+  for (const candidate of bases) {
+    try {
+      const response = await fetchWithRetry(candidate, { headers: cfHeaders() }, 1, 8000)
+      if (!response.ok) throw new Error(`CurseForge request failed (${response.status})`)
+      return (await response.json()) as T
+    } catch (error) {
+      lastError = error
+    }
+  }
+  mainLog.warn('CurseForge request failed', lastError)
+  throw lastError instanceof Error ? lastError : new Error('CurseForge is unavailable right now.')
+}
+
+function cfFileUrl(file: CfFile): string {
+  if (file.downloadUrl) return file.downloadUrl
+  if (file.id) {
+    return `https://edge.forgecdn.net/files/${Math.floor(file.id / 1000)}/${String(file.id % 1000).padStart(3, '0')}/${encodeURIComponent(file.fileName)}`
+  }
+  return ''
+}
+
+function cfClassToType(classId?: number): ContentType {
+  const entry = Object.entries(CF_CLASS).find(([, value]) => value === classId)
+  return (entry?.[0] as ContentType) ?? 'mod'
+}
+
+function loaderFromCfName(name: string): string {
+  const lower = name.toLowerCase()
+  if (lower.includes('neoforge')) return 'neoforge'
+  if (lower.includes('fabric')) return 'fabric'
+  if (lower.includes('quilt')) return 'quilt'
+  if (lower.includes('forge')) return 'forge'
+  return lower
+}
+
+function cfHit(mod: CfMod, type: ContentType): SearchHit {
+  return {
+    id: String(mod.id),
+    provider: 'curseforge',
+    type,
+    name: mod.name,
+    slug: mod.slug,
+    author: mod.authors?.map((author) => author.name).join(', ') || 'Unknown',
+    summary: mod.summary,
+    iconUrl: mod.logo?.thumbnailUrl || mod.logo?.url,
+    downloads: mod.downloadCount,
+    updated: mod.dateModified,
+    categories: (mod.categories ?? []).map((category) => category.name),
+    versions: [...new Set((mod.latestFilesIndexes ?? []).map((entry) => entry.gameVersion))].slice(0, 12),
+    loaders: [...new Set((mod.latestFilesIndexes ?? []).map((entry) => loaderFromCfName(entry.gameVersion)).filter((entry) => entry !== 'release' && entry !== 'beta'))].filter(
+      (entry) => ['forge', 'fabric', 'quilt', 'neoforge'].includes(entry)
+    ),
+    url: mod.links?.websiteUrl
+  }
+}
+
+function cfDependencies(file: CfFile): ContentDependency[] {
+  return (file.dependencies ?? []).map((dep) => ({
+    projectId: String(dep.modId),
+    type: dep.relationType === 3 ? 'required' : dep.relationType === 2 ? 'optional' : dep.relationType === 1 ? 'embedded' : 'incompatible'
+  }))
+}
+
+function cfContentFile(file: CfFile): ContentFile {
+  return {
+    id: String(file.id),
+    name: file.displayName,
+    fileName: file.fileName,
+    url: cfFileUrl(file),
+    size: file.fileLength,
+    sha1: file.hashes?.find((hash) => hash.algo === 1)?.value,
+    releaseType: file.releaseType === 1 ? 'release' : file.releaseType === 2 ? 'beta' : 'alpha',
+    gameVersions: (file.gameVersions ?? []).filter((version) => /^\d+\.\d+/.test(version)),
+    loaders: (file.gameVersions ?? [])
+      .filter((version) => ['Forge', 'Fabric', 'Quilt', 'NeoForge'].includes(version))
+      .map(loaderFromCfName),
+    changelog: undefined,
+    dependencies: cfDependencies(file),
+    downloads: file.downloadCount,
+    date: file.fileDate
+  }
+}
+
+function filterCfFiles(files: CfFile[], mcVersion?: string, loader?: Loader): CfFile[] {
+  return files.filter((file) => {
+    const versions = file.gameVersions ?? []
+    if (mcVersion && !versions.includes(mcVersion)) return false
+    if (loader && loader !== 'vanilla') {
+      const wanted = loader === 'neoforge' ? 'NeoForge' : loader[0].toUpperCase() + loader.slice(1)
+      if (versions.some((version) => ['Forge', 'Fabric', 'Quilt', 'NeoForge'].includes(version)) && !versions.includes(wanted)) {
+        return false
+      }
+    }
+    return true
+  })
+}
+
+async function cfSearch(query: SearchQuery, limit: number, offset: number): Promise<SearchResults> {
+  if (query.type === 'world' && query.loader) {
+    // CurseForge worlds do not have loader filters.
+  }
+  const sortField =
+    query.sort === 'downloads'
+      ? 6
+      : query.sort === 'updated'
+        ? 3
+        : query.sort === 'name'
+          ? 4
+          : query.sort === 'featured'
+            ? 1
+            : 2
+  const data = await cfRequest<{ data: CfMod[]; pagination: { totalCount: number } }>('/v1/mods/search', {
+    gameId: 432,
+    classId: CF_CLASS[query.type],
+    searchFilter: query.query || undefined,
+    gameVersion: query.mcVersion || undefined,
+    modLoaderType: query.loader && query.type !== 'resourcepack' ? CF_LOADER[query.loader] : undefined,
+    categoryId: query.category || undefined,
+    sortField,
+    sortOrder: 'desc',
+    index: offset,
+    pageSize: limit
+  })
+  return {
+    hits: (data.data ?? []).map((mod) => cfHit(mod, query.type)),
+    total: data.pagination?.totalCount ?? data.data?.length ?? 0,
+    offset,
+    limit
+  }
+}
+
+async function cfProject(id: string): Promise<ProjectDetail> {
+  const [projectResponse, filesResponse] = await Promise.all([
+    cfRequest<{ data: CfProject }>(`/v1/mods/${id}`),
+    cfRequest<{ data: CfFile[] }>(`/v1/mods/${id}/files`, { pageSize: 50 })
+  ])
+  const project = projectResponse.data
+  const files = filesResponse.data ?? []
+  const links: { label: string; url: string }[] = []
+  if (project.links?.websiteUrl) links.push({ label: 'Website', url: project.links.websiteUrl })
+  if (project.links?.sourceUrl) links.push({ label: 'Source', url: project.links.sourceUrl })
+  if (project.links?.issuesUrl) links.push({ label: 'Issues', url: project.links.issuesUrl })
+  if (project.links?.wikiUrl) links.push({ label: 'Wiki', url: project.links.wikiUrl })
+  const base = cfHit(project, cfClassToType(project.classId))
+  return {
+    ...base,
+    body: project.description ?? project.summary,
+    gallery: (project.screenshots ?? []).map((shot) => shot.url),
+    links,
+    files: files.map(cfContentFile),
+    license: undefined
+  }
+}
+
+async function cfFiles(id: string, mcVersion?: string, loader?: Loader): Promise<ContentFile[]> {
+  const response = await cfRequest<{ data: CfFile[] }>(`/v1/mods/${id}/files`, {
+    gameVersion: mcVersion,
+    modLoaderType: loader && loader !== 'vanilla' ? CF_LOADER[loader] : undefined,
+    pageSize: 50
+  })
+  return (response.data ?? []).map(cfContentFile)
+}
+
+async function cfFile(projectId: string, fileId: string): Promise<ContentFile> {
+  const response = await cfRequest<{ data: CfFile }>(`/v1/mods/${projectId}/files/${fileId}`)
+  return cfContentFile(response.data)
+}
+
+function mrHit(hit: MrHit): SearchHit {
+  return {
+    id: hit.project_id,
+    provider: 'modrinth',
+    type: (hit.project_type as ContentType) ?? 'mod',
+    name: hit.title,
+    slug: hit.slug,
+    author: hit.author || 'Unknown',
+    summary: hit.description,
+    iconUrl: hit.icon_url ?? undefined,
+    downloads: hit.downloads,
+    updated: hit.date_modified,
+    categories: hit.display_categories ?? hit.categories ?? [],
+    versions: hit.versions ?? [],
+    loaders: [],
+    url: `https://modrinth.com/${hit.project_type}/${hit.slug}`
+  }
+}
+
+function mrFile(version: MrVersion, versionName?: string): ContentFile {
+  const primary = version.files.find((file) => file.filename.endsWith('.jar')) ?? version.files[0]
+  return {
+    id: version.id,
+    name: versionName ?? version.name,
+    fileName: primary?.filename ?? `${version.id}.jar`,
+    url: primary?.url ?? '',
+    size: primary?.size ?? 0,
+    sha1: primary?.hashes.sha1,
+    releaseType: version.version_type,
+    gameVersions: version.game_versions,
+    loaders: version.loaders,
+    changelog: version.changelog,
+    dependencies: (version.dependencies ?? []).map((dep) => ({
+      projectId: dep.project_id,
+      versionId: dep.version_id ?? undefined,
+      type:
+        dep.dependency_type === 'required'
+          ? 'required'
+          : dep.dependency_type === 'optional'
+            ? 'optional'
+            : dep.dependency_type === 'incompatible'
+              ? 'incompatible'
+              : 'embedded'
+    })),
+    downloads: version.downloads,
+    date: version.date_published
+  }
+}
+
+function mrFacets(query: SearchQuery): string {
+  const facets: string[][] = [[`project_type:${MR_TYPE[query.type]}`]]
+  if (query.mcVersion) facets.push([`versions:${query.mcVersion}`])
+  if (query.loader && query.loader !== 'vanilla' && !['resourcepack', 'shader', 'world'].includes(query.type)) {
+    facets.push([`categories:${query.loader}`])
+  }
+  if (query.category) facets.push([`categories:${query.category}`])
+  return JSON.stringify(facets)
+}
+
+async function mrSearch(query: SearchQuery, limit: number, offset: number): Promise<SearchResults> {
+  if (query.type === 'world') return { hits: [], total: 0, offset, limit }
+  const index = query.sort === 'downloads' ? 'downloads' : query.sort === 'updated' ? 'updated' : query.sort === 'newest' ? 'newest' : 'relevance'
+  const url = new URL(`${MODRINTH}/search`)
+  url.searchParams.set('query', query.query || '')
+  url.searchParams.set('facets', mrFacets(query))
+  url.searchParams.set('index', index)
+  url.searchParams.set('offset', String(offset))
+  url.searchParams.set('limit', String(limit))
+  const data = await fetchJson<{ hits: MrHit[]; total_hits: number }>(url.toString(), {
+    headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' }
+  })
+  const hits = (data.hits ?? []).map(mrHit)
+  return { hits, total: data.total_hits ?? hits.length, offset, limit }
+}
+
+async function mrProject(id: string): Promise<ProjectDetail> {
+  const [project, versions] = await Promise.all([
+    fetchJson<MrProject>(`${MODRINTH}/project/${id}`, { headers: { 'User-Agent': USER_AGENT } }),
+    fetchJson<MrVersion[]>(`${MODRINTH}/project/${id}/version`, { headers: { 'User-Agent': USER_AGENT } })
+  ])
+  const links: { label: string; url: string }[] = []
+  if (project.source_url) links.push({ label: 'Source', url: project.source_url })
+  if (project.issues_url) links.push({ label: 'Issues', url: project.issues_url })
+  if (project.wiki_url) links.push({ label: 'Wiki', url: project.wiki_url })
+  if (project.discord_url) links.push({ label: 'Discord', url: project.discord_url })
+  return {
+    id: project.id,
+    provider: 'modrinth',
+    type: (project.project_type as ProjectDetail['type']) ?? 'mod',
+    name: project.title,
+    slug: project.slug,
+    author: project.slug,
+    summary: project.description,
+    iconUrl: project.icon_url ?? undefined,
+    downloads: project.downloads,
+    updated: project.updated,
+    categories: project.categories,
+    versions: project.game_versions,
+    loaders: project.loaders,
+    url: `https://modrinth.com/project/${project.slug}`,
+    body: project.body,
+    gallery: (project.gallery ?? []).map((entry) => entry.url),
+    links,
+    files: versions.map((version) => mrFile(version)),
+    license: project.license?.name
+  }
+}
+
+async function mrFiles(id: string, mcVersion?: string, loader?: Loader): Promise<ContentFile[]> {
+  const url = new URL(`${MODRINTH}/project/${id}/version`)
+  if (mcVersion) url.searchParams.set('game_versions', JSON.stringify([mcVersion]))
+  if (loader && loader !== 'vanilla') url.searchParams.set('loaders', JSON.stringify([loader]))
+  const versions = await fetchJson<MrVersion[]>(url.toString(), { headers: { 'User-Agent': USER_AGENT } })
+  return versions.map((version) => mrFile(version))
+}
+
+async function mrVersion(fileId: string): Promise<ContentFile> {
+  const version = await fetchJson<MrVersion>(`${MODRINTH}/version/${fileId}`, {
+    headers: { 'User-Agent': USER_AGENT }
+  })
+  return mrFile(version)
+}
+
+export async function searchContent(query: SearchQuery): Promise<SearchResults> {
+  const limit = Math.min(query.limit || 20, 50)
+  const offset = query.offset || 0
+  const tasks: Promise<SearchResults>[] = []
+  if (query.provider === 'curseforge' || query.provider === 'both') tasks.push(cfSearch(query, limit, offset))
+  if (query.provider === 'modrinth' || query.provider === 'both') tasks.push(mrSearch(query, limit, offset))
+  const budget = query.provider === 'both' ? 5000 : 15000
+  const settled = await Promise.allSettled(
+    tasks.map((task, index) =>
+      withTimeout(task, budget, index === 0 && query.provider === 'both' ? 'CurseForge' : 'Content search')
+    )
+  )
+  const results = settled.filter((entry) => entry.status === 'fulfilled').map((entry) => (entry as PromiseFulfilledResult<SearchResults>).value)
+  if (!results.length) {
+    const reason = settled[0]?.status === 'rejected' ? String((settled[0] as PromiseRejectedResult).reason) : 'No providers available'
+    throw new Error(reason)
+  }
+  if (results.length === 1) return results[0]
+  const merged: SearchHit[] = []
+  const length = Math.max(results[0].hits.length, results[1].hits.length)
+  for (let index = 0; index < length; index++) {
+    if (results[0].hits[index]) merged.push(results[0].hits[index])
+    if (results[1].hits[index]) merged.push(results[1].hits[index])
+  }
+  return {
+    hits: merged,
+    total: results.reduce((sum, entry) => sum + entry.total, 0),
+    offset,
+    limit
+  }
+}
+
+export async function getProject(provider: Provider, id: string): Promise<ProjectDetail> {
+  if (provider === 'curseforge') return cfProject(id)
+  return mrProject(id)
+}
+
+export async function getContentFiles(
+  provider: Provider,
+  id: string,
+  mcVersion?: string,
+  loader?: Loader
+): Promise<ContentFile[]> {
+  if (provider === 'curseforge') return cfFiles(id, mcVersion, loader)
+  return mrFiles(id, mcVersion, loader)
+}
+
+export async function getContentFile(provider: Provider, projectId: string, fileId: string): Promise<ContentFile> {
+  if (provider === 'curseforge') return cfFile(projectId, fileId)
+  return mrVersion(fileId)
+}
+
+export async function findCompatibleFile(
+  provider: Provider,
+  projectId: string,
+  mcVersion: string,
+  loader: Loader
+): Promise<ContentFile | null> {
+  const files = await getContentFiles(provider, projectId, mcVersion, loader)
+  const compatible = files.filter((file) => {
+    if (file.gameVersions.length && !file.gameVersions.includes(mcVersion)) return false
+    if (loader !== 'vanilla' && file.loaders.length && !file.loaders.includes(loader)) return false
+    return true
+  })
+  return compatible[0] ?? files[0] ?? null
+}
+
+export async function featuredContent(type: ContentType, limit = 12): Promise<SearchResults> {
+  const query: SearchQuery = {
+    provider: 'both',
+    type,
+    query: '',
+    sort: 'downloads',
+    offset: 0,
+    limit
+  }
+  return searchContent(query)
+}
+
+export async function listCategories(
+  provider: Provider,
+  type: ContentType
+): Promise<{ name: string; slug: string }[]> {
+  if (provider === 'curseforge') {
+    const response = await cfRequest<{ data: { name: string; slug: string; classId?: number }[] }>('/v1/categories', {
+      gameId: 432,
+      classId: CF_CLASS[type]
+    })
+    return (response.data ?? []).map((category) => ({ name: category.name, slug: category.slug }))
+  }
+  const categories = await fetchJson<{ name: string; slug: string; project_type: string }[]>(
+    `${MODRINTH}/tag/category`,
+    { headers: { 'User-Agent': USER_AGENT } }
+  )
+  return categories
+    .filter((category) => category.project_type === (MR_TYPE[type] === 'world' ? 'mod' : MR_TYPE[type]))
+    .map((category) => ({ name: category.name, slug: category.slug }))
+}
+
+export async function fetchModpackFiles(provider: Provider, projectId: string): Promise<ContentFile[]> {
+  return getContentFiles(provider, projectId)
+}
+
+export function cfClassId(type: ContentType): number {
+  return CF_CLASS[type]
+}

@@ -1,0 +1,186 @@
+import { create } from 'zustand'
+import type {
+  Account,
+  AppSettings,
+  DownloadTask,
+  Instance,
+  PlayEvent,
+  ProgressInfo,
+  ToastEvent,
+  UpdateState
+} from '@shared/types'
+
+export type Page = 'home' | 'instances' | 'instance' | 'discover' | 'browse' | 'servers' | 'skins' | 'settings'
+
+export interface Route {
+  page: Page
+  instanceId?: string
+  query?: string
+  section?: string
+}
+
+export interface Toast {
+  id: string
+  kind: 'info' | 'success' | 'error'
+  message: string
+}
+
+interface AppState {
+  ready: boolean
+  settings: AppSettings | null
+  accounts: Account[]
+  activeAccount: Account | null
+  instances: Instance[]
+  route: Route
+  history: Route[]
+  historyIndex: number
+  downloads: DownloadTask[]
+  downloadsOpen: boolean
+  paletteOpen: boolean
+  toasts: Toast[]
+  update: UpdateState
+  progress: (ProgressInfo & { instanceId?: string }) | null
+  init: () => Promise<void>
+  refreshInstances: () => Promise<void>
+  refreshAccounts: () => Promise<void>
+  navigate: (route: Route) => void
+  back: () => void
+  forward: () => void
+  setSettings: (patch: Partial<AppSettings>) => Promise<void>
+  toast: (kind: Toast['kind'], message: string) => void
+  dismissToast: (id: string) => void
+  toggleDownloads: (open?: boolean) => void
+  togglePalette: (open?: boolean) => void
+}
+
+function applyAppearance(settings: AppSettings): void {
+  const hex = settings.accent.replace('#', '')
+  const value = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex
+  const r = parseInt(value.slice(0, 2), 16)
+  const g = parseInt(value.slice(2, 4), 16)
+  const b = parseInt(value.slice(4, 6), 16)
+  if ([r, g, b].every(Number.isFinite)) {
+    document.documentElement.style.setProperty('--accent', `${r} ${g} ${b}`)
+  }
+  document.documentElement.dataset.animations = String(settings.animations)
+  document.documentElement.dataset.compact = String(settings.compact)
+  document.documentElement.dataset.theme = settings.theme
+}
+
+let listenersBound = false
+
+export const useApp = create<AppState>((set, get) => ({
+  ready: false,
+  settings: null,
+  accounts: [],
+  activeAccount: null,
+  instances: [],
+  route: { page: 'home' },
+  history: [{ page: 'home' }],
+  historyIndex: 0,
+  downloads: [],
+  downloadsOpen: false,
+  paletteOpen: false,
+  toasts: [],
+  update: { status: 'idle' },
+  progress: null,
+
+  init: async () => {
+    try {
+      const [settings, accounts, active, instances, downloads, update] = await Promise.all([
+        window.api.settings.get(),
+        window.api.accounts.list(),
+        window.api.accounts.active(),
+        window.api.instances.list(),
+        window.api.downloads.list(),
+        window.api.updater.state()
+      ])
+      set({ settings, accounts, activeAccount: active, instances, downloads, update })
+      applyAppearance(settings)
+    } catch (error) {
+      get().toast('error', error instanceof Error ? error.message : 'Could not load launcher data')
+    } finally {
+      set({ ready: true })
+    }
+
+    if (listenersBound) return
+    listenersBound = true
+
+    window.api.downloads.onUpdate((tasks) => set({ downloads: tasks }))
+    window.api.updater.onState((state) => set({ update: state }))
+    window.api.content.onProgress((progress) => {
+      set({ progress })
+      if (progress.current >= progress.total) {
+        setTimeout(() => {
+          if (get().progress === progress || get().progress?.detail === progress.detail) set({ progress: null })
+        }, 1500)
+      }
+    })
+    window.api.instances.onPlayEvent((event: PlayEvent) => {
+      set({
+        instances: get().instances.map((instance) =>
+          instance.id === event.instanceId
+            ? {
+                ...instance,
+                status: event.status,
+                lastPlayed: event.status === 'running' ? Date.now() : instance.lastPlayed
+              }
+            : instance
+        )
+      })
+      if (event.status === 'crashed') {
+        get().toast('error', event.message ?? 'Minecraft crashed. Check the Logs tab for details.')
+      } else if (event.status === 'exited') {
+        get().toast('success', 'Minecraft closed')
+        void get().refreshInstances()
+      }
+    })
+    window.api.accounts.onDeviceCode(() => undefined)
+  },
+
+  refreshInstances: async () => {
+    const instances = await window.api.instances.list()
+    set({ instances })
+  },
+
+  refreshAccounts: async () => {
+    const [accounts, activeAccount] = await Promise.all([window.api.accounts.list(), window.api.accounts.active()])
+    set({ accounts, activeAccount })
+  },
+
+  navigate: (route) => {
+    const { history, historyIndex } = get()
+    const next = [...history.slice(0, historyIndex + 1), route].slice(-40)
+    set({ route, history: next, historyIndex: next.length - 1, paletteOpen: false })
+  },
+
+  back: () => {
+    const { history, historyIndex } = get()
+    if (historyIndex <= 0) return
+    set({ historyIndex: historyIndex - 1, route: history[historyIndex - 1] })
+  },
+
+  forward: () => {
+    const { history, historyIndex } = get()
+    if (historyIndex >= history.length - 1) return
+    set({ historyIndex: historyIndex + 1, route: history[historyIndex + 1] })
+  },
+
+  setSettings: async (patch) => {
+    const settings = await window.api.settings.update(patch)
+    set({ settings })
+    applyAppearance(settings)
+  },
+
+  toast: (kind, message) => {
+    const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    set({ toasts: [...get().toasts.slice(-3), { id, kind, message }] })
+    setTimeout(() => get().dismissToast(id), kind === 'error' ? 6000 : 4000)
+  },
+
+  dismissToast: (id) => set({ toasts: get().toasts.filter((toast) => toast.id !== id) }),
+  toggleDownloads: (open) => set({ downloadsOpen: open ?? !get().downloadsOpen }),
+  togglePalette: (open) => set({ paletteOpen: open ?? !get().paletteOpen })
+}))
+
+export type { ToastEvent }

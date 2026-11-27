@@ -1,0 +1,141 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { AppApi } from '../shared/api'
+import type { AppSettings, ContentType, InstanceCreateInput, InstancePatch, Loader, SearchQuery } from '../shared/types'
+
+function on<T>(channel: string, cb: (payload: T) => void): () => void {
+  const listener = (_: Electron.IpcRendererEvent, payload: T): void => cb(payload)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
+
+const api: AppApi = {
+  window: {
+    minimize: () => ipcRenderer.send('window:minimize'),
+    toggleMaximize: () => ipcRenderer.send('window:toggle-maximize'),
+    close: () => ipcRenderer.send('window:close'),
+    isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+    onMaximizeChange: (cb) => on('window:maximize-changed', cb)
+  },
+  app: {
+    info: () => ipcRenderer.invoke('app:info'),
+    openPath: (kind, target) => ipcRenderer.invoke('app:open-path', kind, target),
+    openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
+    pickFile: (filters) => ipcRenderer.invoke('app:pick-file', filters),
+    pickDirectory: () => ipcRenderer.invoke('app:pick-directory'),
+    pickImage: () => ipcRenderer.invoke('app:pick-image'),
+    showItemInFolder: (path) => ipcRenderer.invoke('app:show-item', path),
+    relaunch: () => ipcRenderer.invoke('app:relaunch'),
+    resetLauncher: () => ipcRenderer.invoke('app:reset'),
+    clearCache: () => ipcRenderer.invoke('app:clear-cache')
+  },
+  settings: {
+    get: () => ipcRenderer.invoke('settings:get'),
+    update: (patch: Partial<AppSettings>) => ipcRenderer.invoke('settings:update', patch)
+  },
+  accounts: {
+    list: () => ipcRenderer.invoke('accounts:list'),
+    active: () => ipcRenderer.invoke('accounts:active'),
+    signInMicrosoft: () => ipcRenderer.invoke('accounts:signin-microsoft'),
+    addOffline: (username) => ipcRenderer.invoke('accounts:add-offline', username),
+    setActive: (id) => ipcRenderer.invoke('accounts:set-active', id),
+    remove: (id) => ipcRenderer.invoke('accounts:remove', id),
+    onDeviceCode: (cb) => on('accounts:device-code', cb)
+  },
+  versions: {
+    list: (type) => ipcRenderer.invoke('versions:list', type),
+    loaders: (loader: Loader, mcVersion: string) => ipcRenderer.invoke('versions:loaders', loader, mcVersion)
+  },
+  java: {
+    detect: () => ipcRenderer.invoke('java:detect'),
+    listRuntimes: () => ipcRenderer.invoke('java:list-runtimes'),
+    download: (major) => ipcRenderer.invoke('java:download', major),
+    onProgress: (cb) => on('java:progress', cb)
+  },
+  instances: {
+    list: () => ipcRenderer.invoke('instances:list'),
+    get: (id) => ipcRenderer.invoke('instances:get', id),
+    create: (input: InstanceCreateInput) => ipcRenderer.invoke('instances:create', input),
+    update: (id, patch: InstancePatch) => ipcRenderer.invoke('instances:update', id, patch),
+    remove: (id) => ipcRenderer.invoke('instances:remove', id),
+    duplicate: (id) => ipcRenderer.invoke('instances:duplicate', id),
+    play: (id) => ipcRenderer.invoke('instances:play', id),
+    kill: (id) => ipcRenderer.invoke('instances:kill', id),
+    repair: (id) => ipcRenderer.invoke('instances:repair', id),
+    openFolder: (id) => ipcRenderer.invoke('instances:open-folder', id),
+    exportModpack: (id, format) => ipcRenderer.invoke('instances:export', id, format),
+    importFromFile: () => ipcRenderer.invoke('instances:import-file'),
+    importPath: (path) => ipcRenderer.invoke('instances:import-path', path),
+    backup: (id) => ipcRenderer.invoke('instances:backup', id),
+    backups: (id) => ipcRenderer.invoke('instances:backups', id),
+    restore: (id, path) => ipcRenderer.invoke('instances:restore', id, path),
+    setGroup: (id, group) => ipcRenderer.invoke('instances:set-group', id, group),
+    setIcon: (id) => ipcRenderer.invoke('instances:set-icon', id),
+    suggestedRam: (id) => ipcRenderer.invoke('instances:suggested-ram', id),
+    content: (id, type: ContentType) => ipcRenderer.invoke('instances:content', id, type),
+    toggleContent: (id, key, enabled) => ipcRenderer.invoke('instances:toggle-content', id, key, enabled),
+    deleteContent: (id, key) => ipcRenderer.invoke('instances:delete-content', id, key),
+    checkContentUpdates: (id) => ipcRenderer.invoke('instances:check-updates', id),
+    updateContent: (id, keys) => ipcRenderer.invoke('instances:update-content', id, keys),
+    logs: (id) => ipcRenderer.invoke('instances:logs', id),
+    clearLogs: (id) => ipcRenderer.invoke('instances:clear-logs', id),
+    screenshots: (id) => ipcRenderer.invoke('instances:screenshots', id),
+    deleteScreenshot: (id, path) => ipcRenderer.invoke('instances:delete-screenshot', id, path),
+    worlds: (id) => ipcRenderer.invoke('instances:worlds', id),
+    deleteWorld: (id, folder) => ipcRenderer.invoke('instances:delete-world', id, folder),
+    backupWorld: (id, folder) => ipcRenderer.invoke('instances:backup-world', id, folder),
+    onLog: (cb) => on('instances:log', cb),
+    onPlayEvent: (cb) => on('instances:play-event', cb),
+    onTrayPlay: (cb) => on('tray:play', cb)
+  },
+  content: {
+    search: (query: SearchQuery) => ipcRenderer.invoke('content:search', query),
+    project: (provider, id) => ipcRenderer.invoke('content:project', provider, id),
+    files: (provider, id, mcVersion, loader) => ipcRenderer.invoke('content:files', provider, id, mcVersion, loader),
+    install: (instanceId, provider, type, projectId, fileId) =>
+      ipcRenderer.invoke('content:install', instanceId, provider, type, projectId, fileId),
+    featured: (type, limit) => ipcRenderer.invoke('content:featured', type, limit),
+    categories: (provider, type) => ipcRenderer.invoke('content:categories', provider, type),
+    installModpack: (provider, projectId, fileId) =>
+      ipcRenderer.invoke('content:install-modpack', provider, projectId, fileId),
+    onProgress: (cb) => on('content:progress', cb)
+  },
+  downloads: {
+    list: () => ipcRenderer.invoke('downloads:list'),
+    clear: () => ipcRenderer.invoke('downloads:clear'),
+    cancel: (id) => ipcRenderer.invoke('downloads:cancel', id),
+    onUpdate: (cb) => on('downloads:update', cb)
+  },
+  servers: {
+    list: (instanceId) => ipcRenderer.invoke('servers:list', instanceId),
+    add: (input) => ipcRenderer.invoke('servers:add', input),
+    remove: (id) => ipcRenderer.invoke('servers:remove', id),
+    ping: (address) => ipcRenderer.invoke('servers:ping', address),
+    featured: () => ipcRenderer.invoke('servers:featured')
+  },
+  skins: {
+    profile: () => ipcRenderer.invoke('skins:profile'),
+    upload: (dataUrl, model) => ipcRenderer.invoke('skins:upload', dataUrl, model),
+    setCape: (capeId) => ipcRenderer.invoke('skins:set-cape', capeId),
+    library: () => ipcRenderer.invoke('skins:library'),
+    save: (entry) => ipcRenderer.invoke('skins:save', entry),
+    remove: (id) => ipcRenderer.invoke('skins:remove', id)
+  },
+  updater: {
+    state: () => ipcRenderer.invoke('updater:state'),
+    check: () => ipcRenderer.invoke('updater:check'),
+    download: () => ipcRenderer.invoke('updater:download'),
+    install: () => ipcRenderer.invoke('updater:install'),
+    onState: (cb) => on('updater:state', cb)
+  },
+  news: {
+    list: () => ipcRenderer.invoke('news:list')
+  },
+  rpc: {
+    setActivity: (activity) => ipcRenderer.invoke('rpc:set-activity', activity)
+  },
+  shell: {
+    showNotification: (title, body) => ipcRenderer.invoke('shell:notify', title, body)
+  }
+}
+
+contextBridge.exposeInMainWorld('api', api)

@@ -1,0 +1,327 @@
+import { app, BrowserWindow, net, Notification, protocol, session, shell } from 'electron'
+import path from 'node:path'
+import fs from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { DATA_DIR, RUNTIMES_DIR, cacheDir, ensureBaseDirs, instancesDir, setCacheDir, setInstancesDir } from './paths'
+import { accountsStore, flushAll, getActiveAccount, settingsStore } from './store'
+import { registerIpc, send, broadcastDownloads } from './ipc'
+import { setDownloadSink } from './net'
+import { detectJava } from './java'
+import { setInstanceEvents, getInstance } from './instances'
+import { refreshAccount } from './auth'
+import { createTray, destroyTray } from './tray'
+import { initUpdater, setUpdaterSink } from './updater'
+import { discordRpc } from './rpc'
+import { logger, mainLog } from './logger'
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'unknow',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
+  }
+])
+
+function loadEnvFile(): void {
+  const candidates = [path.join(process.cwd(), '.env'), path.join(app.getAppPath(), '.env')]
+  for (const file of candidates) {
+    if (!fs.existsSync(file)) continue
+    try {
+      const content = fs.readFileSync(file, 'utf-8')
+      for (const rawLine of content.split(/\r?\n/)) {
+        const line = rawLine.trim()
+        if (!line || line.startsWith('#')) continue
+        const separator = line.indexOf('=')
+        if (separator < 0) continue
+        const key = line.slice(0, separator).trim()
+        let value = line.slice(separator + 1).trim()
+        if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+          value = value.slice(1, -1)
+        }
+        if (key && process.env[key] === undefined) process.env[key] = value
+      }
+    } catch {
+      // malformed .env files are ignored
+    }
+  }
+}
+
+loadEnvFile()
+
+let mainWindow: BrowserWindow | null = null
+let isQuitting = false
+let windowSaveTimer: NodeJS.Timeout | null = null
+let trayHintShown = false
+
+const gotLock = app.requestSingleInstanceLock()
+if (!gotLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+  })
+}
+
+function resolveIcon(): string | undefined {
+  const candidates = app.isPackaged
+    ? [path.join(process.resourcesPath, 'icon.png')]
+    : [path.join(app.getAppPath(), 'build', 'icon.png')]
+  return candidates.find((candidate) => fs.existsSync(candidate))
+}
+
+function saveWindowState(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  const settings = settingsStore.get()
+  const maximized = mainWindow.isMaximized()
+  const bounds = maximized ? settings.window : mainWindow.getBounds()
+  settingsStore.set({
+    ...settings,
+    window: {
+      width: bounds.width,
+      height: bounds.height,
+      x: maximized ? settings.window.x : bounds.x,
+      y: maximized ? settings.window.y : bounds.y,
+      maximized
+    }
+  })
+}
+
+function scheduleWindowSave(): void {
+  if (windowSaveTimer) clearTimeout(windowSaveTimer)
+  windowSaveTimer = setTimeout(saveWindowState, 400)
+}
+
+function createWindow(): void {
+  const settings = settingsStore.get()
+  const { width, height, x, y, maximized } = settings.window
+
+  mainWindow = new BrowserWindow({
+    width: width || 1440,
+    height: height || 900,
+    x,
+    y,
+    minWidth: 980,
+    minHeight: 640,
+    show: false,
+    frame: false,
+    titleBarStyle: 'hidden',
+    backgroundColor: '#0b0b0b',
+    title: 'Unknow Launcher',
+    icon: resolveIcon(),
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false,
+      webviewTag: false
+    }
+  })
+
+  if (maximized) mainWindow.maximize()
+
+  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('maximize', () => send('window:maximize-changed', true))
+  mainWindow.on('unmaximize', () => send('window:maximize-changed', false))
+  mainWindow.on('resize', scheduleWindowSave)
+  mainWindow.on('move', scheduleWindowSave)
+
+  mainWindow.on('close', (event) => {
+    saveWindowState()
+    if (!isQuitting && settingsStore.get().closeToTray) {
+      event.preventDefault()
+      mainWindow?.hide()
+      if (!trayHintShown) {
+        trayHintShown = true
+        if (Notification.isSupported()) {
+          new Notification({
+            title: 'Unknow Launcher is still running',
+            body: 'The launcher keeps running in the tray so your downloads can finish.'
+          }).show()
+        }
+      }
+    }
+  })
+
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+
+  mainWindow.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    if (level >= 2) mainLog.warn(`[renderer] ${message} (${sourceId}:${line})`)
+  })
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    mainLog.error(`Renderer process gone: ${details.reason}`)
+  })
+  mainWindow.webContents.on('did-fail-load', (_event, code, description, url) => {
+    mainLog.error(`Renderer failed to load ${url}: ${description} (${code})`)
+  })
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const devUrl = process.env.ELECTRON_RENDERER_URL
+    if (devUrl && url.startsWith(devUrl)) return
+    if (url.startsWith('file://')) return
+    event.preventDefault()
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+  })
+
+  registerIpc(mainWindow)
+
+  const devUrl = process.env.ELECTRON_RENDERER_URL
+  if (devUrl) {
+    void mainWindow.loadURL(devUrl)
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
+  }
+
+  const tray = (): void => {
+    if (!mainWindow) return
+    createTray(mainWindow, () => {
+      isQuitting = true
+      app.quit()
+    })
+  }
+  tray()
+}
+
+function registerMediaProtocol(): void {
+  protocol.handle('unknow', async (request) => {
+    try {
+      const url = new URL(request.url)
+      if (url.host !== 'media') return new Response('Not found', { status: 404 })
+      const decoded = decodeURIComponent(url.pathname.replace(/^\//, ''))
+      const resolved = path.resolve(decoded)
+      const allowed = [DATA_DIR, instancesDir(), cacheDir(), RUNTIMES_DIR].some((root) => {
+        const normalized = path.resolve(root).toLowerCase()
+        const target = resolved.toLowerCase()
+        return target === normalized || target.startsWith(`${normalized}${path.sep}`)
+      })
+      if (!allowed) return new Response('Forbidden', { status: 403 })
+      return await net.fetch(pathToFileURL(resolved).toString())
+    } catch {
+      return new Response('Not found', { status: 404 })
+    }
+  })
+}
+
+function wireEvents(): void {
+  setDownloadSink(() => broadcastDownloads())
+  setUpdaterSink((state) => send('updater:state', state))
+
+  setInstanceEvents({
+    play: (event) => {
+      send('instances:play-event', event)
+      if (event.status === 'running') {
+        const instance = getInstance(event.instanceId)
+        const settings = settingsStore.get()
+        if (settings.discordRpc && instance) {
+          discordRpc.setActivity({
+            details: instance.name.slice(0, 100),
+            state: `Minecraft ${instance.mcVersion}`,
+            startTimestamp: Date.now()
+          })
+        }
+        if (settings.afterLaunch === 'minimize') mainWindow?.minimize()
+        if (settings.afterLaunch === 'close') {
+          if (settings.closeToTray) mainWindow?.hide()
+          else mainWindow?.close()
+        }
+      }
+      if (event.status === 'exited' || event.status === 'crashed') {
+        discordRpc.setActivity(
+          settingsStore.get().discordRpc ? { details: 'In the launcher', startTimestamp: Date.now() } : null
+        )
+      }
+    },
+    log: (event) => send('instances:log', event),
+    progress: (info) => send('content:progress', info)
+  })
+}
+
+async function bootstrap(): Promise<void> {
+  ensureBaseDirs()
+  const settings = settingsStore.get()
+  setInstancesDir(settings.instancesDir)
+  setCacheDir(settings.cacheDir)
+  ensureBaseDirs()
+  registerMediaProtocol()
+
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
+
+  app.setAppUserModelId('com.unknow.launcher')
+  try {
+    app.setLoginItemSettings({ openAtLogin: settings.startWithWindows, path: process.execPath })
+  } catch {
+    // not supported on this system
+  }
+
+  wireEvents()
+  initUpdater()
+  createWindow()
+
+  mainLog.info(`Unknow Launcher ${app.getVersion()} starting on ${process.platform}`)
+
+  setTimeout(async () => {
+    try {
+      const found = await detectJava()
+      mainLog.info(`Startup Java detection: ${found.length} runtimes`)
+      const account = getActiveAccount()
+      if (account?.type === 'microsoft' && account.expiresAt && account.expiresAt < Date.now() + 60_000) {
+        await refreshAccount(account).catch((error) => mainLog.warn('Token refresh failed', error))
+      }
+      const current = accountsStore.get()
+      if (!current.activeId && current.accounts.length) {
+        accountsStore.set({ accounts: current.accounts, activeId: current.accounts[0].id })
+      }
+    } catch (error) {
+      mainLog.warn('Startup tasks failed', error)
+    }
+  }, 2500)
+
+  if (settings.discordRpc) {
+    discordRpc.setActivity({ details: 'In the launcher', state: 'Idle', startTimestamp: Date.now() })
+  }
+}
+
+app.whenReady().then(async () => {
+  try {
+    await bootstrap()
+  } catch (error) {
+    mainLog.error('Failed to start', error)
+  }
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    else mainWindow?.show()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform === 'darwin') return
+  isQuitting = true
+  app.quit()
+})
+
+app.on('before-quit', () => {
+  isQuitting = true
+  saveWindowState()
+  flushAll()
+  destroyTray()
+  discordRpc.shutdown()
+})
+
+process.on('uncaughtException', (error) => {
+  logger.error('Uncaught exception', error)
+})
+process.on('unhandledRejection', (reason) => {
+  logger.error('Unhandled rejection', reason)
+})
+
+export { instancesDir }

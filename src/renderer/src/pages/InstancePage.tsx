@@ -1,0 +1,645 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArchiveRestore,
+  ArrowLeft,
+  Boxes,
+  ChevronDown,
+  Clock,
+  Copy,
+  Download,
+  ExternalLink,
+  Folder,
+  FolderOpen,
+  Globe2,
+  Image as ImageIcon,
+  Loader2,
+  Play,
+  Plus,
+  Power,
+  RefreshCw,
+  RotateCcw,
+  Settings2,
+  Square,
+  Trash2,
+  UploadCloud,
+  Wrench
+} from 'lucide-react'
+import { useApp } from '../store'
+import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, Select, Skeleton, Spinner, Toggle } from '../components/ui'
+import { ContentTable } from '../components/ContentTable'
+import { BrowseModal } from '../components/BrowseModal'
+import { InstanceSettingsModal } from '../components/InstanceSettingsModal'
+import { cn, formatBytes, formatDate, formatPlaytime, instanceIcon, mediaUrl, timeAgo } from '../lib/utils'
+import type { ContentType, InstalledContent, Instance, LogLine, ScreenshotInfo, WorldInfo } from '@shared/types'
+
+const CONTENT_TABS: { type: ContentType | 'worlds'; label: string }[] = [
+  { type: 'mod', label: 'Mods' },
+  { type: 'datapack', label: 'Data Packs' },
+  { type: 'resourcepack', label: 'Resource Packs' },
+  { type: 'shader', label: 'Shaders' },
+  { type: 'worlds', label: 'Worlds' }
+]
+
+export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.Element {
+  const { instances, refreshInstances, navigate, toast, progress } = useApp()
+  const [instance, setInstance] = useState<Instance | null>(instances.find((entry) => entry.id === instanceId) ?? null)
+  const [tab, setTab] = useState<'content' | 'logs' | 'screenshots'>('content')
+  const [contentTab, setContentTab] = useState<ContentType | 'worlds'>('mod')
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [browseOpen, setBrowseOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportFormat, setExportFormat] = useState<'mrpack' | 'curseforge'>('mrpack')
+  const [exporting, setExporting] = useState(false)
+  const [backupsOpen, setBackupsOpen] = useState(false)
+  const [backups, setBackups] = useState<{ name: string; path: string; size: number; createdAt: number }[]>([])
+  const [repairing, setRepairing] = useState(false)
+  const [logs, setLogs] = useState<LogLine[]>([])
+  const [logFilter, setLogFilter] = useState<'all' | 'errors'>('all')
+  const [worlds, setWorlds] = useState<WorldInfo[]>([])
+  const [screenshots, setScreenshots] = useState<ScreenshotInfo[]>([])
+  const [preview, setPreview] = useState<ScreenshotInfo | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const logRef = useRef<HTMLDivElement>(null)
+
+  const running = instance ? ['running', 'launching', 'downloading', 'preparing'].includes(instance.status) : false
+
+  useEffect(() => {
+    window.api.instances
+      .get(instanceId)
+      .then((value) => setInstance(value))
+      .catch(() => setInstance(null))
+  }, [instanceId, refreshKey])
+
+  useEffect(() => {
+    const fromStore = instances.find((entry) => entry.id === instanceId)
+    if (fromStore) setInstance(fromStore)
+  }, [instances, instanceId])
+
+  const loadCounts = (): void => {
+    Promise.allSettled([
+      window.api.instances.content(instanceId, 'mod'),
+      window.api.instances.content(instanceId, 'datapack'),
+      window.api.instances.content(instanceId, 'resourcepack'),
+      window.api.instances.content(instanceId, 'shader'),
+      window.api.instances.worlds(instanceId)
+    ]).then((results) => {
+      const next: Record<string, number> = {}
+      const keys = ['mod', 'datapack', 'resourcepack', 'shader']
+      results.forEach((result, index) => {
+        if (result.status !== 'fulfilled') return
+        if (index < 4) next[keys[index]] = (result.value as InstalledContent[]).length
+        else next.worlds = (result.value as WorldInfo[]).length
+      })
+      setCounts(next)
+      if (results[4]?.status === 'fulfilled') setWorlds(results[4].value as WorldInfo[])
+    })
+  }
+
+  useEffect(() => {
+    loadCounts()
+  }, [instanceId, refreshKey])
+
+  useEffect(() => {
+    if (tab !== 'logs') return
+    let active = true
+    window.api.instances.logs(instanceId).then((history) => {
+      if (active) setLogs(history)
+    })
+    const unsubscribe = window.api.instances.onLog((event) => {
+      if (event.instanceId !== instanceId) return
+      setLogs((current) => [...current.slice(-1200), event.line])
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [tab, instanceId])
+
+  useEffect(() => {
+    if (tab === 'logs' && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
+  }, [logs, tab])
+
+  useEffect(() => {
+    if (tab !== 'screenshots') return
+    window.api.instances.screenshots(instanceId).then(setScreenshots)
+  }, [tab, instanceId, refreshKey])
+
+  const play = async (): Promise<void> => {
+    if (!instance) return
+    setPlaying(true)
+    try {
+      await window.api.instances.play(instance.id)
+      setRefreshKey((value) => value + 1)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not launch the game')
+    } finally {
+      setPlaying(false)
+      void refreshInstances()
+    }
+  }
+
+  const kill = async (): Promise<void> => {
+    await window.api.instances.kill(instanceId)
+    toast('info', 'Game process terminated')
+  }
+
+  const repair = async (): Promise<void> => {
+    setRepairing(true)
+    setMenuOpen(false)
+    try {
+      await window.api.instances.repair(instanceId)
+      toast('success', 'Instance repaired and backup created')
+      setRefreshKey((value) => value + 1)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Repair failed')
+    } finally {
+      setRepairing(false)
+    }
+  }
+
+  const duplicate = async (): Promise<void> => {
+    setMenuOpen(false)
+    try {
+      const copy = await window.api.instances.duplicate(instanceId)
+      await refreshInstances()
+      toast('success', 'Instance duplicated')
+      navigate({ page: 'instance', instanceId: copy.id })
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Duplicate failed')
+    }
+  }
+
+  const remove = async (): Promise<void> => {
+    await window.api.instances.remove(instanceId)
+    await refreshInstances()
+    toast('success', 'Instance deleted')
+    setDeleteOpen(false)
+    navigate({ page: 'instances' })
+  }
+
+  const backupNow = async (): Promise<void> => {
+    setMenuOpen(false)
+    try {
+      const path = await window.api.instances.backup(instanceId)
+      toast('success', `Backup created: ${path.split(/[\\/]/).pop()}`)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Backup failed')
+    }
+  }
+
+  const openBackups = async (): Promise<void> => {
+    setMenuOpen(false)
+    setBackups(await window.api.instances.backups(instanceId))
+    setBackupsOpen(true)
+  }
+
+  const doExport = async (): Promise<void> => {
+    setExporting(true)
+    try {
+      const output = await window.api.instances.exportModpack(instanceId, exportFormat)
+      toast('success', `Exported to ${output}`)
+      setExportOpen(false)
+      await window.api.app.showItemInFolder(output)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Export failed')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const deleteWorld = async (world: WorldInfo): Promise<void> => {
+    await window.api.instances.deleteWorld(instanceId, world.folder)
+    setWorlds((current) => current.filter((entry) => entry.folder !== world.folder))
+    setCounts((current) => ({ ...current, worlds: Math.max(0, (current.worlds ?? 1) - 1) }))
+    toast('success', 'World deleted')
+  }
+
+  const backupWorld = async (world: WorldInfo): Promise<void> => {
+    const path = await window.api.instances.backupWorld(instanceId, world.folder)
+    toast('success', `World backed up to ${path.split(/[\\/]/).pop()}`)
+  }
+
+  const filteredLogs = useMemo(
+    () => (logFilter === 'errors' ? logs.filter((line) => line.stream === 'stderr') : logs),
+    [logs, logFilter]
+  )
+
+  const copyLogs = async (): Promise<void> => {
+    await navigator.clipboard.writeText(filteredLogs.map((line) => line.line).join('\n'))
+    toast('success', 'Logs copied to clipboard')
+  }
+
+  if (!instance) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center">
+        <Boxes size={30} className="text-neutral-700" />
+        <p className="mt-3 text-sm text-neutral-400">Instance not found</p>
+        <Button variant="secondary" className="mt-4" onClick={() => navigate({ page: 'instances' })}>
+          <ArrowLeft size={13} /> Back to instances
+        </Button>
+      </div>
+    )
+  }
+
+  const icon = instanceIcon(instance)
+
+  return (
+    <div className="pb-8">
+      <div className="relative overflow-hidden border-b border-white/5 bg-gradient-to-br from-ink-750 via-ink-850 to-ink-900">
+        {icon && <img src={icon} alt="" className="absolute inset-0 h-full w-full object-cover opacity-[0.09] blur-2xl" />}
+        <div className="relative px-6 py-5">
+          <button onClick={() => navigate({ page: 'instances' })} className="mb-3 flex items-center gap-1 text-[10.5px] text-neutral-500 hover:text-white">
+            <ArrowLeft size={11} /> My Instances <span className="text-neutral-700">/</span> <span className="text-neutral-400">{instance.name}</span>
+          </button>
+
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="h-[74px] w-[74px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-accent/25 to-ink-700 shadow-xl">
+              {icon ? <img src={icon} alt="" className="h-full w-full object-cover" /> : <Boxes size={26} className="m-auto mt-6 text-neutral-500" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-semibold tracking-tight text-white">{instance.name}</h1>
+                <Badge color="neutral">Minecraft {instance.mcVersion}</Badge>
+                <Badge color={instance.loader === 'fabric' ? 'yellow' : instance.loader === 'forge' ? 'red' : instance.loader === 'neoforge' ? 'accent' : 'purple'} className="capitalize">
+                  {instance.loader} {instance.loaderVersion}
+                </Badge>
+                {instance.group && <Badge color="blue">{instance.group}</Badge>}
+                {instance.modpack && <Badge color="green">Modpack</Badge>}
+              </div>
+              <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-neutral-500">
+                {instance.description || 'No description yet. Edit this instance to add one.'}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-4 text-[10.5px] text-neutral-500">
+                <span className="flex items-center gap-1"><Clock size={10} /> Last played {timeAgo(instance.lastPlayed)}</span>
+                <span className="flex items-center gap-1"><RefreshCw size={10} /> {formatPlaytime(instance.playtimeMs)} played</span>
+                <span className="flex items-center gap-1"><Boxes size={10} /> {instance.settings.maxRamMb} MB RAM</span>
+                <span className="flex items-center gap-1"><Folder size={10} /> {instance.settings.javaPath ? 'Custom Java' : 'Automatic Java'}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <IconButton onClick={() => setSettingsOpen(true)} title="Instance settings">
+                <Settings2 size={16} />
+              </IconButton>
+              <div className="flex items-stretch">
+                <Button
+                  variant={running ? 'danger' : 'primary'}
+                  className="h-11 rounded-r-none px-5 text-[13px] font-semibold"
+                  onClick={() => void (running ? kill() : play())}
+                  disabled={playing || instance.status === 'preparing' || instance.status === 'launching'}
+                >
+                  {running ? <Square size={14} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
+                  {running ? 'Kill game' : instance.status === 'preparing' || instance.status === 'launching' ? 'Starting...' : 'Play'}
+                </Button>
+                <div className="relative">
+                  <button
+                    onClick={() => setMenuOpen((value) => !value)}
+                    className="flex h-11 items-center justify-center rounded-r-lg border-l border-black/20 bg-accent px-2 text-white hover:brightness-110"
+                    aria-label="Instance actions"
+                  >
+                    <ChevronDown size={15} />
+                  </button>
+                  {menuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                      <div className="absolute right-0 top-12 z-50 w-60 rounded-xl border border-white/10 bg-ink-800 p-1 shadow-2xl animate-slide-up">
+                        <MenuItem icon={<Play size={13} />} label="Play" onClick={() => { setMenuOpen(false); void play() }} />
+                        <MenuItem icon={<Settings2 size={13} />} label="Launch options" onClick={() => { setMenuOpen(false); setSettingsOpen(true) }} />
+                        <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { setMenuOpen(false); void window.api.instances.openFolder(instanceId) }} />
+                        <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
+                        <MenuItem icon={<Download size={13} />} label="Export modpack" onClick={() => { setMenuOpen(false); setExportOpen(true) }} />
+                        <div className="my-1 border-t border-white/5" />
+                        <MenuItem icon={<RefreshCw size={13} />} label={repairing ? 'Repairing...' : 'Repair files'} onClick={() => void repair()} />
+                        <MenuItem icon={<ArchiveRestore size={13} />} label="Backup now" onClick={() => void backupNow()} />
+                        <MenuItem icon={<RotateCcw size={13} />} label="Backups" onClick={() => void openBackups()} />
+                        <div className="my-1 border-t border-white/5" />
+                        <MenuItem icon={<Trash2 size={13} />} label="Delete instance" danger onClick={() => { setMenuOpen(false); setDeleteOpen(true) }} />
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {progress && progress.instanceId === instanceId && (
+            <div className="mt-3 flex items-center gap-3 rounded-lg border border-accent/15 bg-accent/[0.04] px-3 py-2">
+              <Spinner size={12} className="text-accent" />
+              <span className="text-[10.5px] text-neutral-300">{progress.detail ?? progress.stage}</span>
+              <ProgressBar className="max-w-xs" value={progress.current} max={progress.total} />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 border-b border-white/5 px-5">
+        {[
+          { value: 'content' as const, label: 'Content', icon: <Boxes size={13} /> },
+          { value: 'logs' as const, label: 'Logs', icon: <ArchiveRestore size={13} /> },
+          { value: 'screenshots' as const, label: 'Screenshots', icon: <ImageIcon size={13} /> }
+        ].map((entry) => (
+          <button
+            key={entry.value}
+            onClick={() => setTab(entry.value)}
+            className={cn(
+              'relative flex items-center gap-1.5 px-3 py-3 text-[12px] font-medium transition-colors',
+              tab === entry.value ? 'text-white' : 'text-neutral-500 hover:text-neutral-300'
+            )}
+          >
+            {entry.icon}
+            {entry.label}
+            {tab === entry.value && <span className="absolute inset-x-2 bottom-0 h-[2px] bg-accent" />}
+          </button>
+        ))}
+        <div className="flex-1" />
+        {tab === 'content' && (
+          <Button variant="primary" size="sm" onClick={() => setBrowseOpen(true)}>
+            <Plus size={13} /> Add Content
+          </Button>
+        )}
+      </div>
+
+      {tab === 'content' && (
+        <div>
+          <div className="flex flex-wrap items-center gap-1 border-b border-white/5 px-5 py-2">
+            {CONTENT_TABS.map((entry) => (
+              <button
+                key={entry.type}
+                onClick={() => setContentTab(entry.type)}
+                className={cn(
+                  'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium transition-colors',
+                  contentTab === entry.type ? 'bg-white/[0.07] text-white' : 'text-neutral-500 hover:text-neutral-200'
+                )}
+              >
+                {entry.label}
+                <span className={cn('rounded px-1 text-[9.5px]', contentTab === entry.type ? 'bg-black/30 text-neutral-300' : 'bg-white/5 text-neutral-600')}>
+                  {counts[entry.type] ?? 0}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {contentTab === 'worlds' ? (
+            <div>
+              {worlds.length === 0 ? (
+                <EmptyState
+                  icon={<Globe2 size={26} />}
+                  title="No worlds yet"
+                  description="Worlds appear here after you create or download one. You can back them up before risky updates."
+                />
+              ) : (
+                <div className="divide-y divide-white/[0.03]">
+                  {worlds.map((world) => (
+                    <div key={world.folder} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-white/[0.02]">
+                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-white/10 bg-ink-800">
+                        {world.iconUrl ? <img src={mediaUrl(world.iconUrl)} alt="" className="h-full w-full object-cover" /> : <Globe2 size={16} className="m-auto mt-2.5 text-neutral-600" />}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[12px] font-medium text-neutral-200">{world.name}</p>
+                        <p className="text-[10px] text-neutral-600">{formatBytes(world.size)} · {timeAgo(world.lastPlayed)}</p>
+                      </div>
+                      <IconButton onClick={() => void backupWorld(world)} title="Backup world"><ArchiveRestore size={14} /></IconButton>
+                      <IconButton onClick={() => void window.api.app.openPath('folder', world.path)} title="Open folder"><FolderOpen size={14} /></IconButton>
+                      <IconButton onClick={() => void deleteWorld(world)} title="Delete world" className="hover:text-red-400"><Trash2 size={14} /></IconButton>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <ContentTable
+              key={`${contentTab}-${refreshKey}`}
+              instanceId={instanceId}
+              type={contentTab}
+              onCountChange={(count) => setCounts((current) => ({ ...current, [contentTab]: count }))}
+            />
+          )}
+        </div>
+      )}
+
+      {tab === 'logs' && (
+        <div>
+          {instance.status === 'crashed' && (
+            <div className="mx-5 mt-3 rounded-xl border border-red-500/20 bg-red-500/[0.04] p-3">
+              <p className="flex items-center gap-2 text-[12px] font-medium text-red-300"><Wrench size={13} /> Minecraft exited unexpectedly</p>
+              <p className="mt-1 text-[10.5px] leading-relaxed text-neutral-400">
+                Common fixes: allocate more RAM, remove the mod named in the last stack trace, verify your Java version,
+                or run Repair files. The newest crash report is in the instance folder under crash-reports.
+              </p>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2 border-b border-white/5 px-5 py-2">
+            <Select value={logFilter} onChange={(event) => setLogFilter(event.target.value as typeof logFilter)} className="h-8 w-[130px] text-[11px]">
+              <option value="all">All output</option>
+              <option value="errors">Errors only</option>
+            </Select>
+            <span className="text-[10px] text-neutral-600">{logs.length} lines</span>
+            <div className="flex-1" />
+            <Button size="sm" variant="secondary" onClick={() => void copyLogs()}><Copy size={12} /> Copy</Button>
+            <Button size="sm" variant="secondary" onClick={() => { void refreshInstances(); setRefreshKey((value) => value + 1) }}><RefreshCw size={12} /> Refresh</Button>
+            <Button size="sm" variant="secondary" onClick={() => void window.api.instances.openFolder(instanceId)}><FolderOpen size={12} /> Instance folder</Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                void window.api.app.openExternal(
+                  `https://github.com/friendlyssmp-blip/Unknow-Launcher/issues/new?body=${encodeURIComponent(
+                    `**Instance:** ${instance.name}\n**Minecraft:** ${instance.mcVersion}\n**Loader:** ${instance.loader} ${instance.loaderVersion ?? ''}\n\n\`\`\`\n${logs.slice(-60).map((line) => line.line).join('\n')}\n\`\`\``
+                  )}`
+                )
+              }
+            >
+              <UploadCloud size={12} /> Report
+            </Button>
+            {running && <Button size="sm" variant="danger" onClick={() => void kill()}><Square size={11} fill="currentColor" /> Kill game</Button>}
+          </div>
+          <div ref={logRef} className="h-[calc(100vh-340px)] min-h-[280px] overflow-y-auto bg-[#080808] px-4 py-3">
+            {filteredLogs.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center text-center">
+                <ArchiveRestore size={24} className="text-neutral-700" />
+                <p className="mt-2 text-[11.5px] text-neutral-500">Launch the game to see live logs here.</p>
+              </div>
+            ) : (
+              filteredLogs.map((line, index) => (
+                <div
+                  key={`${line.time}-${index}`}
+                  className={cn(
+                    'log-line',
+                    line.stream === 'stderr' ? 'text-red-400' : /WARN/i.test(line.line) ? 'text-amber-400' : /INFO/i.test(line.line) ? 'text-neutral-400' : 'text-neutral-500'
+                  )}
+                >
+                  {line.line}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'screenshots' && (
+        <div className="p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-xs text-neutral-500">{screenshots.length} screenshots</p>
+            <Button size="sm" variant="secondary" onClick={() => void window.api.instances.openFolder(instanceId)}>
+              <FolderOpen size={12} /> Open folder
+            </Button>
+          </div>
+          {screenshots.length === 0 ? (
+            <EmptyState icon={<ImageIcon size={26} />} title="No screenshots" description="Press F2 in game to capture a screenshot. Your best shots will show up here." />
+          ) : (
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+              {screenshots.map((shot) => (
+                <div key={shot.path} className="group relative overflow-hidden rounded-xl border border-white/5 bg-ink-800">
+                  <button onClick={() => setPreview(shot)} className="block aspect-video w-full">
+                    <img src={shot.url} alt={shot.name} className="h-full w-full object-cover" loading="lazy" />
+                  </button>
+                  <div className="flex items-center justify-between gap-1 px-2 py-1.5">
+                    <span className="truncate text-[10px] text-neutral-500">{formatDate(shot.modified)}</span>
+                    <span className="flex items-center">
+                      <IconButton className="h-6 w-6" onClick={() => void window.api.app.showItemInFolder(shot.path)} title="Show in folder"><ExternalLink size={11} /></IconButton>
+                      <IconButton
+                        className="h-6 w-6 hover:text-red-400"
+                        onClick={() => void window.api.instances.deleteScreenshot(instanceId, shot.path).then(() => setScreenshots((current) => current.filter((entry) => entry.path !== shot.path)))}
+                        title="Delete"
+                      >
+                        <Trash2 size={11} />
+                      </IconButton>
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <BrowseModal
+        open={browseOpen}
+        onClose={() => setBrowseOpen(false)}
+        instance={instance}
+        initialType={contentTab === 'worlds' ? 'mod' : contentTab}
+        onInstalled={() => {
+          setRefreshKey((value) => value + 1)
+          void loadCounts()
+        }}
+      />
+
+      <InstanceSettingsModal
+        instance={instance}
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={() => setRefreshKey((value) => value + 1)}
+      />
+
+      <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete instance" size="sm">
+        <div className="space-y-3">
+          <p className="text-xs leading-relaxed text-neutral-400">
+            Are you sure you want to delete <strong className="text-white">{instance.name}</strong>? This removes the
+            instance folder, including worlds, mods and screenshots. This cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>Cancel</Button>
+            <Button variant="danger" onClick={() => void remove()}><Trash2 size={13} /> Delete forever</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={exportOpen} onClose={() => setExportOpen(false)} title="Export instance" size="sm">
+        <div className="space-y-4">
+          <p className="text-xs text-neutral-400">Export this instance so it can be shared or imported later.</p>
+          <div className="grid gap-2">
+            {[
+              { value: 'mrpack' as const, title: '.mrpack', description: 'Modrinth format with download links for all installed content.' },
+              { value: 'curseforge' as const, title: 'CurseForge zip', description: 'Manifest with CurseForge project and file IDs plus config overrides.' }
+            ].map((option) => (
+              <button
+                key={option.value}
+                onClick={() => setExportFormat(option.value)}
+                className={cn(
+                  'rounded-xl border p-3 text-left transition-colors',
+                  exportFormat === option.value ? 'border-accent/40 bg-accent/[0.05]' : 'border-white/5 bg-ink-800 hover:border-white/10'
+                )}
+              >
+                <p className="text-[12px] font-medium text-neutral-200">{option.title}</p>
+                <p className="mt-0.5 text-[10.5px] text-neutral-500">{option.description}</p>
+              </button>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setExportOpen(false)}>Cancel</Button>
+            <Button variant="primary" onClick={() => void doExport()} disabled={exporting}>
+              {exporting ? <Spinner size={13} /> : <Download size={13} />} Export
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={backupsOpen} onClose={() => setBackupsOpen(false)} title="Instance backups" subtitle="Restore a snapshot of this instance folder.">
+        {backups.length === 0 ? (
+          <EmptyState icon={<ArchiveRestore size={24} />} title="No backups" description="Use Backup now from the instance menu to create one." />
+        ) : (
+          <div className="space-y-2">
+            {backups.map((backup) => (
+              <div key={backup.path} className="flex items-center gap-3 rounded-lg border border-white/5 bg-ink-800 p-3">
+                <ArchiveRestore size={16} className="text-neutral-500" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[11.5px] text-neutral-200">{backup.name}</p>
+                  <p className="text-[10px] text-neutral-600">{formatBytes(backup.size)} · {formatDate(backup.createdAt)}</p>
+                </div>
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  onClick={() =>
+                    void window.api.instances.restore(instanceId, backup.path).then(() => {
+                      toast('success', 'Backup restored')
+                      setBackupsOpen(false)
+                      setRefreshKey((value) => value + 1)
+                    })
+                  }
+                >
+                  <RotateCcw size={10} /> Restore
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name ?? 'Screenshot'} fullScreen>
+        {preview && (
+          <div className="flex h-full items-center justify-center bg-black/40 p-4">
+            <img src={preview.url} alt={preview.name} className="max-h-full max-w-full rounded-lg object-contain" />
+          </div>
+        )}
+      </Modal>
+    </div>
+  )
+}
+
+function MenuItem({
+  icon,
+  label,
+  onClick,
+  danger
+}: {
+  icon: React.ReactNode
+  label: string
+  onClick: () => void
+  danger?: boolean
+}): React.JSX.Element {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[11.5px] transition-colors',
+        danger ? 'text-red-400 hover:bg-red-500/5' : 'text-neutral-300 hover:bg-white/5'
+      )}
+    >
+      {icon} {label}
+    </button>
+  )
+}

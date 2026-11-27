@@ -1,0 +1,277 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import type { DownloadTask } from '../shared/types'
+import { ensureDir } from './paths'
+import { mainLog } from './logger'
+
+let sink: ((tasks: DownloadTask[]) => void) | null = null
+export function setDownloadSink(fn: (tasks: DownloadTask[]) => void): void {
+  sink = fn
+}
+
+class DownloadManager {
+  private tasks = new Map<string, DownloadTask>()
+  private controllers = new Map<string, AbortController>()
+
+  list(): DownloadTask[] {
+    return [...this.tasks.values()].sort((a, b) => b.createdAt - a.createdAt)
+  }
+
+  create(label: string, detail?: string): string {
+    const id = crypto.randomUUID()
+    this.tasks.set(id, {
+      id,
+      label,
+      detail,
+      state: 'queued',
+      total: 0,
+      received: 0,
+      speed: 0,
+      createdAt: Date.now()
+    })
+    if (this.tasks.size > 100) {
+      const oldest = this.list().slice(80)
+      oldest.forEach((task) => this.tasks.delete(task.id))
+    }
+    this.emit()
+    return id
+  }
+
+  get(id: string): DownloadTask | undefined {
+    return this.tasks.get(id)
+  }
+
+  update(id: string, patch: Partial<DownloadTask>): void {
+    const task = this.tasks.get(id)
+    if (!task) return
+    Object.assign(task, patch)
+    this.emit()
+  }
+
+  controller(id: string): AbortController {
+    let controller = this.controllers.get(id)
+    if (!controller) {
+      controller = new AbortController()
+      this.controllers.set(id, controller)
+    }
+    return controller
+  }
+
+  cancel(id: string): void {
+    this.controllers.get(id)?.abort()
+    this.update(id, { state: 'cancelled' })
+    this.controllers.delete(id)
+  }
+
+  complete(id: string): void {
+    this.update(id, { state: 'done', received: this.tasks.get(id)?.total ?? 0, speed: 0 })
+    this.controllers.delete(id)
+  }
+
+  fail(id: string, error: string): void {
+    this.update(id, { state: 'error', error, speed: 0 })
+    this.controllers.delete(id)
+  }
+
+  clear(): void {
+    for (const task of this.list()) {
+      if (task.state === 'downloading' || task.state === 'queued') this.cancel(task.id)
+    }
+    this.tasks.clear()
+    this.emit()
+  }
+
+  private emit(): void {
+    sink?.(this.list())
+  }
+}
+
+export const downloads = new DownloadManager()
+
+const DEFAULT_HEADERS: Record<string, string> = {
+  'User-Agent': 'UnknowLauncher/0.1 (Minecraft launcher; +https://github.com/friendlyssmp-blip/Unknow-Launcher)'
+}
+
+export async function fetchWithRetry(
+  url: string,
+  init: RequestInit = {},
+  retries = 3,
+  timeoutMs = 30000
+): Promise<Response> {
+  let lastError: unknown
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      const response = await fetch(url, {
+        ...init,
+        headers: { ...DEFAULT_HEADERS, ...(init.headers as Record<string, string> | undefined) },
+        signal: init.signal ?? controller.signal
+      })
+      if (response.status >= 500 && attempt < retries) {
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)))
+        continue
+      }
+      return response
+    } catch (error) {
+      lastError = error
+      if (attempt < retries) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)))
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Network request failed')
+}
+
+export async function fetchJson<T>(url: string, init: RequestInit = {}, retries = 3): Promise<T> {
+  const response = await fetchWithRetry(url, init, retries)
+  if (!response.ok) {
+    throw new Error(`Request failed (${response.status}) for ${url}`)
+  }
+  return (await response.json()) as T
+}
+
+export async function verifySha1(file: string, expected: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const hash = crypto.createHash('sha1')
+    const stream = fs.createReadStream(file)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('error', () => resolve(false))
+    stream.on('end', () => resolve(hash.digest('hex').toLowerCase() === expected.toLowerCase()))
+  })
+}
+
+export async function sha1File(file: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha1')
+    const stream = fs.createReadStream(file)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('error', reject)
+    stream.on('end', () => resolve(hash.digest('hex')))
+  })
+}
+
+export interface DownloadOptions {
+  sha1?: string
+  size?: number
+  label?: string
+  taskId?: string
+  signal?: AbortSignal
+  onProgress?: (received: number, total: number) => void
+  headers?: Record<string, string>
+}
+
+export async function downloadToFile(url: string, dest: string, options: DownloadOptions = {}): Promise<void> {
+  ensureDir(path.dirname(dest))
+  if (options.sha1 && fs.existsSync(dest) && (await verifySha1(dest, options.sha1))) {
+    options.onProgress?.(options.size ?? fs.statSync(dest).size, options.size ?? fs.statSync(dest).size)
+    return
+  }
+
+  const taskId = options.taskId ?? downloads.create(options.label ?? path.basename(dest), url)
+  downloads.update(taskId, { state: 'downloading', total: options.size ?? 0 })
+
+  const controller = downloads.controller(taskId)
+  if (options.signal) {
+    if (options.signal.aborted) controller.abort()
+    else options.signal.addEventListener('abort', () => controller.abort(), { once: true })
+  }
+
+  const tmp = `${dest}.part`
+  let received = 0
+  let resumeFrom = 0
+  if (fs.existsSync(tmp)) resumeFrom = fs.statSync(tmp).size
+
+  const headers: Record<string, string> = { ...(options.headers ?? {}) }
+  if (resumeFrom > 0) headers.Range = `bytes=${resumeFrom}-`
+
+  let response: Response
+  try {
+    response = await fetchWithRetry(url, { headers, signal: controller.signal }, 2, 60000)
+  } catch (error) {
+    downloads.fail(taskId, error instanceof Error ? error.message : 'Download failed')
+    throw error
+  }
+
+  if (!response.ok && response.status !== 206) {
+    downloads.fail(taskId, `HTTP ${response.status}`)
+    throw new Error(`Download failed (HTTP ${response.status}) for ${url}`)
+  }
+
+  const isPartial = response.status === 206
+  if (!isPartial) resumeFrom = 0
+  received = resumeFrom
+  const contentLength = Number(response.headers.get('content-length') ?? 0)
+  const total = options.size || resumeFrom + contentLength
+  downloads.update(taskId, { total, received })
+
+  const writeStream = fs.createWriteStream(tmp, { flags: resumeFrom > 0 ? 'a' : 'w' })
+  const reader = response.body?.getReader()
+  if (!reader) {
+    downloads.fail(taskId, 'Empty response body')
+    throw new Error('Empty response body')
+  }
+
+  let lastEmit = Date.now()
+  let lastReceived = received
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value) {
+        writeStream.write(Buffer.from(value))
+        received += value.byteLength
+        if (Date.now() - lastEmit > 200) {
+          const speed = ((received - lastReceived) * 1000) / Math.max(1, Date.now() - lastEmit)
+          downloads.update(taskId, { received, speed })
+          options.onProgress?.(received, total)
+          lastEmit = Date.now()
+          lastReceived = received
+        }
+      }
+    }
+    await new Promise<void>((resolve, reject) => {
+      writeStream.end((err?: Error | null) => (err ? reject(err) : resolve()))
+    })
+  } catch (error) {
+    writeStream.destroy()
+    if (controller.signal.aborted) {
+      downloads.update(taskId, { state: 'cancelled' })
+      throw new Error('Download cancelled')
+    }
+    downloads.fail(taskId, error instanceof Error ? error.message : 'Download interrupted')
+    throw error
+  }
+
+  if (options.sha1) {
+    const ok = await verifySha1(tmp, options.sha1)
+    if (!ok) {
+      fs.rmSync(tmp, { force: true })
+      downloads.fail(taskId, 'SHA1 verification failed')
+      throw new Error(`SHA1 mismatch for ${path.basename(dest)}`)
+    }
+  }
+
+  fs.renameSync(tmp, dest)
+  downloads.complete(taskId)
+  mainLog.info(`Downloaded ${path.basename(dest)}`)
+}
+
+export async function downloadToBuffer(url: string, init: RequestInit = {}): Promise<Buffer> {
+  const response = await fetchWithRetry(url, init)
+  if (!response.ok) throw new Error(`Request failed (${response.status})`)
+  return Buffer.from(await response.arrayBuffer())
+}
+
+export async function pool<T>(items: T[], limit: number, worker: (item: T, index: number) => Promise<void>): Promise<void> {
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (;;) {
+      const index = cursor++
+      if (index >= items.length) return
+      await worker(items[index], index)
+    }
+  })
+  await Promise.all(workers)
+}

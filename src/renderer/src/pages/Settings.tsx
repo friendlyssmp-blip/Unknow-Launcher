@@ -1,0 +1,616 @@
+import { useEffect, useState } from 'react'
+import {
+  Boxes,
+  Cpu,
+  Download,
+  ExternalLink,
+  Gauge,
+  Globe,
+  Info,
+  Lock,
+  Monitor,
+  Palette,
+  RefreshCw,
+  Server,
+  Settings as SettingsIcon,
+  Shield,
+  Sliders,
+  Sparkles,
+  Trash2,
+  User,
+  Wrench
+} from 'lucide-react'
+import { useApp } from '../store'
+import { Badge, Button, Field, Modal, ProgressBar, Select, Spinner, TextInput, Toggle } from '../components/ui'
+import { cn, formatBytes, simpleMarkdown } from '../lib/utils'
+import type { AppInfo, DeviceCodeInfo, JavaInfo } from '@shared/types'
+
+type Section =
+  | 'general'
+  | 'appearance'
+  | 'java'
+  | 'game'
+  | 'downloads'
+  | 'instances'
+  | 'accounts'
+  | 'network'
+  | 'privacy'
+  | 'advanced'
+  | 'updates'
+  | 'about'
+
+const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
+  { id: 'general', label: 'General', icon: <SettingsIcon size={14} /> },
+  { id: 'appearance', label: 'Appearance', icon: <Palette size={14} /> },
+  { id: 'java', label: 'Java', icon: <Cpu size={14} /> },
+  { id: 'game', label: 'Game defaults', icon: <Gauge size={14} /> },
+  { id: 'downloads', label: 'Downloads', icon: <Download size={14} /> },
+  { id: 'instances', label: 'Instances', icon: <Boxes size={14} /> },
+  { id: 'accounts', label: 'Accounts', icon: <User size={14} /> },
+  { id: 'network', label: 'Network', icon: <Globe size={14} /> },
+  { id: 'privacy', label: 'Privacy', icon: <Shield size={14} /> },
+  { id: 'advanced', label: 'Advanced', icon: <Wrench size={14} /> },
+  { id: 'updates', label: 'Updates', icon: <RefreshCw size={14} /> },
+  { id: 'about', label: 'About', icon: <Info size={14} /> }
+]
+
+function Row({
+  title,
+  description,
+  children
+}: {
+  title: string
+  description?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.04] py-3 last:border-0">
+      <div className="min-w-[180px] flex-1">
+        <p className="text-[12px] font-medium text-neutral-200">{title}</p>
+        {description && <p className="mt-0.5 text-[10.5px] leading-relaxed text-neutral-500">{description}</p>}
+      </div>
+      <div className="flex items-center gap-2">{children}</div>
+    </div>
+  )
+}
+
+function Panel({ title, children }: { title: string; children: React.ReactNode }): React.JSX.Element {
+  return (
+    <section className="mb-4 rounded-xl border border-white/5 bg-ink-800/70 p-4">
+      <h3 className="mb-1 text-[12px] font-semibold uppercase tracking-wider text-neutral-400">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+export function SettingsPage(): React.JSX.Element {
+  const { settings, setSettings, route, accounts, activeAccount, refreshAccounts, toast, update } = useApp()
+  const [section, setSection] = useState<Section>((route.section as Section) || 'general')
+  const [javaList, setJavaList] = useState<JavaInfo[]>([])
+  const [detecting, setDetecting] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+  const [info, setInfo] = useState<AppInfo | null>(null)
+  const [offlineName, setOfflineName] = useState('')
+  const [offlineOpen, setOfflineOpen] = useState(false)
+  const [signingIn, setSigningIn] = useState(false)
+  const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null)
+  const [resetOpen, setResetOpen] = useState(false)
+
+  useEffect(() => {
+    if (route.section) setSection(route.section as Section)
+  }, [route.section])
+
+  useEffect(() => {
+    window.api.app.info().then(setInfo)
+    const unsubscribe = window.api.accounts.onDeviceCode(setDeviceCode)
+    return unsubscribe
+  }, [])
+
+  useEffect(() => {
+    if (section === 'java' && javaList.length === 0) void detectJava()
+  }, [section])
+
+  if (!settings) {
+    return <div className="p-6 text-xs text-neutral-500">Loading settings...</div>
+  }
+
+  const patch = (value: Partial<typeof settings>): void => {
+    void setSettings(value)
+  }
+
+  const detectJava = async (): Promise<void> => {
+    setDetecting(true)
+    try {
+      setJavaList(await window.api.java.detect())
+    } finally {
+      setDetecting(false)
+    }
+  }
+
+  const downloadJava = async (major: number): Promise<void> => {
+    setDownloading(true)
+    try {
+      const java = await window.api.java.download(major)
+      setJavaList((current) => [java, ...current])
+      patch({ javaPath: java.path })
+      toast('success', `Java ${java.version} downloaded`)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Java download failed')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  const pickFolder = async (key: 'instancesDir' | 'cacheDir'): Promise<void> => {
+    const dir = await window.api.app.pickDirectory()
+    if (!dir) return
+    patch({ [key]: dir } as never)
+    toast('info', 'Restart the launcher to apply the new location.')
+  }
+
+  const addMicrosoft = async (): Promise<void> => {
+    setDeviceCode(null)
+    setSigningIn(true)
+    try {
+      await window.api.accounts.signInMicrosoft()
+      await refreshAccounts()
+      toast('success', 'Signed in')
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Sign-in failed')
+    } finally {
+      setSigningIn(false)
+      setDeviceCode(null)
+    }
+  }
+
+  const addOffline = async (): Promise<void> => {
+    try {
+      await window.api.accounts.addOffline(offlineName)
+      await refreshAccounts()
+      setOfflineOpen(false)
+      setOfflineName('')
+      toast('success', 'Offline account added')
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not add account')
+    }
+  }
+
+  return (
+    <div className="flex min-h-full">
+      <aside className="w-[196px] shrink-0 border-r border-white/5 px-2 py-5">
+        <h1 className="mb-3 px-2 text-[15px] font-semibold text-white">Settings</h1>
+        <nav className="space-y-0.5">
+          {SECTIONS.map((entry) => (
+            <button
+              key={entry.id}
+              onClick={() => setSection(entry.id)}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] transition-colors',
+                section === entry.id ? 'bg-white/[0.06] text-white' : 'text-neutral-500 hover:bg-white/[0.03] hover:text-neutral-200'
+              )}
+            >
+              <span className={section === entry.id ? 'text-accent' : ''}>{entry.icon}</span>
+              {entry.label}
+              {entry.id === 'updates' && (update.status === 'available' || update.status === 'downloaded') && (
+                <span className="ml-auto h-1.5 w-1.5 rounded-full bg-accent" />
+              )}
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="min-w-0 flex-1 px-6 py-5">
+        {section === 'general' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">General</h2>
+            <p className="mb-4 text-xs text-neutral-500">Launcher behavior and startup options.</p>
+            <Panel title="Launcher">
+              <Row title="Language" description="English is the only supported language.">
+                <Badge>English</Badge>
+              </Row>
+              <Row title="After launching the game" description="What should the launcher do once Minecraft starts?">
+                <Select value={settings.afterLaunch} onChange={(event) => patch({ afterLaunch: event.target.value as typeof settings.afterLaunch })} className="h-8 w-[150px] text-[11px]">
+                  <option value="keep">Keep open</option>
+                  <option value="minimize">Minimize</option>
+                  <option value="close">Close to tray</option>
+                </Select>
+              </Row>
+              <Row title="Start with Windows" description="Open the launcher when you sign in.">
+                <Toggle checked={settings.startWithWindows} onChange={(value) => patch({ startWithWindows: value })} />
+              </Row>
+              <Row title="Close to tray" description="Keep downloads running when the window closes.">
+                <Toggle checked={settings.closeToTray} onChange={(value) => patch({ closeToTray: value })} />
+              </Row>
+            </Panel>
+            <Panel title="Appearance defaults">
+              <Row title="Compact mode" description="Reduce spacing and font sizes.">
+                <Toggle checked={settings.compact} onChange={(value) => patch({ compact: value })} />
+              </Row>
+              <Row title="Animations" description="Enable smooth transitions and hover effects.">
+                <Toggle checked={settings.animations} onChange={(value) => patch({ animations: value })} />
+              </Row>
+            </Panel>
+          </>
+        )}
+
+        {section === 'appearance' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Appearance</h2>
+            <p className="mb-4 text-xs text-neutral-500">Make the launcher yours.</p>
+            <Panel title="Accent color">
+              <div className="flex flex-wrap gap-2 py-2">
+                {['#f16436', '#ef4444', '#f59e0b', '#22c55e', '#0ea5e9', '#8b5cf6', '#ec4899'].map((color) => (
+                  <button
+                    key={color}
+                    onClick={() => patch({ accent: color })}
+                    className={cn('h-8 w-8 rounded-lg border-2 transition-transform hover:scale-105', settings.accent === color ? 'border-white' : 'border-transparent')}
+                    style={{ background: color }}
+                    aria-label={color}
+                  />
+                ))}
+                <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 px-2 text-[10px] text-neutral-400">
+                  Custom
+                  <input
+                    type="color"
+                    value={settings.accent}
+                    onChange={(event) => patch({ accent: event.target.value })}
+                    className="h-5 w-5 cursor-pointer border-0 bg-transparent p-0"
+                  />
+                </label>
+              </div>
+            </Panel>
+            <Panel title="Theme">
+              <Row title="Theme variant" description="Dark is the default CurseForge-inspired palette.">
+                <Select value={settings.theme} onChange={(event) => patch({ theme: event.target.value as typeof settings.theme })} className="h-8 w-[140px] text-[11px]">
+                  <option value="dark">Dark</option>
+                  <option value="midnight">Midnight</option>
+                  <option value="graphite">Graphite</option>
+                </Select>
+              </Row>
+              <Row title="Compact mode" description="Use smaller cards and denser tables.">
+                <Toggle checked={settings.compact} onChange={(value) => patch({ compact: value })} />
+              </Row>
+              <Row title="Animations" description="Hover and page transitions.">
+                <Toggle checked={settings.animations} onChange={(value) => patch({ animations: value })} />
+              </Row>
+            </Panel>
+          </>
+        )}
+
+        {section === 'java' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Java</h2>
+            <p className="mb-4 text-xs text-neutral-500">
+              The launcher chooses the Java version required by each Minecraft version, and installs Temurin automatically when needed.
+            </p>
+            <Panel title="Default runtime">
+              <Row title="Automatic detection" description="Scan JAVA_HOME, PATH, the registry and common install folders.">
+                <Toggle checked={settings.autoDetectJava} onChange={(value) => patch({ autoDetectJava: value })} />
+              </Row>
+              <div className="flex flex-wrap items-center gap-2 py-3">
+                <Button variant="secondary" size="sm" onClick={() => void detectJava()} disabled={detecting}>
+                  {detecting ? <Spinner size={12} /> : <RefreshCw size={12} />} Detect Java
+                </Button>
+                {[8, 17, 21].map((major) => (
+                  <Button key={major} variant="secondary" size="sm" onClick={() => void downloadJava(major)} disabled={downloading}>
+                    {downloading ? <Spinner size={11} /> : <Download size={11} />} Java {major}
+                  </Button>
+                ))}
+              </div>
+              <div className="max-h-60 space-y-1 overflow-y-auto">
+                {javaList.map((java) => (
+                  <button
+                    key={java.path}
+                    onClick={() => patch({ javaPath: java.path })}
+                    className={cn(
+                      'flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left',
+                      settings.javaPath === java.path ? 'border-accent/40 bg-accent/[0.05]' : 'border-white/5 hover:bg-white/5'
+                    )}
+                  >
+                    <Badge color="accent">Java {java.major}</Badge>
+                    <span className="min-w-0 flex-1 truncate text-[10.5px] text-neutral-400">{java.path}</span>
+                    <span className="text-[9px] uppercase text-neutral-600">{java.vendor?.slice(0, 26)}</span>
+                  </button>
+                ))}
+                {!javaList.length && <p className="py-3 text-[11px] text-neutral-500">No Java runtimes detected yet.</p>}
+              </div>
+              <Row title="Custom Java path" description="Overrides detection for every instance without its own path.">
+                <button
+                  onClick={async () => {
+                    const file = await window.api.app.pickFile([{ name: 'Java executable', extensions: ['exe'] }])
+                    if (file) patch({ javaPath: file })
+                  }}
+                  className="max-w-[240px] truncate rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-[10.5px] text-neutral-400 hover:text-white"
+                >
+                  {settings.javaPath ?? 'Automatic'}
+                </button>
+                {settings.javaPath && (
+                  <Button variant="ghost" size="xs" onClick={() => patch({ javaPath: null })}>Clear</Button>
+                )}
+              </Row>
+              <Row title="Default JVM arguments" description="Applied to instances that use the default arguments.">
+                <TextInput value={settings.defaultJvmArgs} onChange={(event) => patch({ defaultJvmArgs: event.target.value })} className="h-8 w-[280px] text-[11px]" />
+              </Row>
+            </Panel>
+          </>
+        )}
+
+        {section === 'game' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Game defaults</h2>
+            <p className="mb-4 text-xs text-neutral-500">Applied to new instances. Existing instances keep their own settings.</p>
+            <Panel title="Memory">
+              <Row title="Minimum RAM" description={`${settings.ramMinMb} MB`}>
+                <input type="range" min={512} max={8192} step={512} value={settings.ramMinMb} onChange={(event) => patch({ ramMinMb: Number(event.target.value) })} className="w-56 accent-[rgb(var(--accent))]" />
+              </Row>
+              <Row title="Maximum RAM" description={`${settings.ramMaxMb} MB`}>
+                <input type="range" min={1024} max={32768} step={512} value={settings.ramMaxMb} onChange={(event) => patch({ ramMaxMb: Number(event.target.value) })} className="w-56 accent-[rgb(var(--accent))]" />
+              </Row>
+            </Panel>
+            <Panel title="Window">
+              <div className="grid gap-3 py-3 sm:grid-cols-2">
+                <Field label="Width"><TextInput type="number" value={settings.resolutionWidth} onChange={(event) => patch({ resolutionWidth: Number(event.target.value) || 854 })} /></Field>
+                <Field label="Height"><TextInput type="number" value={settings.resolutionHeight} onChange={(event) => patch({ resolutionHeight: Number(event.target.value) || 480 })} /></Field>
+              </div>
+              <Row title="Fullscreen by default" description="Launch new instances in fullscreen.">
+                <Toggle checked={settings.fullscreen} onChange={(value) => patch({ fullscreen: value })} />
+              </Row>
+            </Panel>
+          </>
+        )}
+
+        {section === 'downloads' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Downloads</h2>
+            <p className="mb-4 text-xs text-neutral-500">Tune transfer concurrency and manage the cache.</p>
+            <Panel title="Transfers">
+              <Row title="Parallel connections" description="Higher values finish large installs faster but use more bandwidth.">
+                <input type="range" min={1} max={16} value={settings.parallelDownloads} onChange={(event) => patch({ parallelDownloads: Number(event.target.value) })} className="w-48 accent-[rgb(var(--accent))]" />
+                <Badge>{settings.parallelDownloads}</Badge>
+              </Row>
+              <Row title="Cache location" description="API responses, version manifests and temporary files.">
+                <button onClick={() => void pickFolder('cacheDir')} className="max-w-[260px] truncate rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-[10.5px] text-neutral-400 hover:text-white">
+                  {settings.cacheDir ?? 'Default (AppData)'}
+                </button>
+              </Row>
+              <Row title="Clear cache" description="Remove cached manifests, news and temporary downloads.">
+                <Button variant="secondary" size="sm" onClick={() => void window.api.app.clearCache().then(() => toast('success', 'Cache cleared'))}>
+                  <Trash2 size={12} /> Clear cache
+                </Button>
+              </Row>
+            </Panel>
+          </>
+        )}
+
+        {section === 'instances' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Instances</h2>
+            <p className="mb-4 text-xs text-neutral-500">Where instance folders live on disk.</p>
+            <Panel title="Storage">
+              <Row title="Instances folder" description="New instances are created here. Existing folders are not moved.">
+                <button onClick={() => void pickFolder('instancesDir')} className="max-w-[280px] truncate rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-[10.5px] text-neutral-400 hover:text-white">
+                  {settings.instancesDir ?? 'Default (AppData)'}
+                </button>
+                {settings.instancesDir && <Button variant="ghost" size="xs" onClick={() => patch({ instancesDir: null })}>Reset</Button>}
+              </Row>
+              <Row title="Open instance folder" description="Reveal the current instance directory.">
+                <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('instances')}>Open</Button>
+              </Row>
+            </Panel>
+            {info && (
+              <Panel title="Disk paths">
+                <div className="space-y-1.5 py-2 text-[10.5px] text-neutral-500">
+                  {Object.entries(info.paths).map(([key, value]) => (
+                    <div key={key} className="flex items-center gap-2">
+                      <span className="w-20 capitalize text-neutral-600">{key}</span>
+                      <span className="truncate text-neutral-400">{value}</span>
+                    </div>
+                  ))}
+                </div>
+              </Panel>
+            )}
+          </>
+        )}
+
+        {section === 'accounts' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Accounts</h2>
+            <p className="mb-4 text-xs text-neutral-500">Microsoft accounts unlock online play and skins. Offline accounts work on LAN and offline servers.</p>
+            <Panel title="Signed in">
+              <div className="space-y-1.5 py-2">
+                {accounts.length === 0 && <p className="text-[11px] text-neutral-500">No accounts yet.</p>}
+                {accounts.map((account) => (
+                  <div key={account.id} className="flex items-center gap-2 rounded-lg border border-white/5 bg-ink-750 px-3 py-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded bg-ink-700 text-[10px] font-bold text-neutral-300">
+                      {account.username.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[11.5px] text-neutral-200">{account.username}</p>
+                      <p className="text-[9.5px] text-neutral-600">{account.type === 'microsoft' ? 'Microsoft' : 'Offline'}</p>
+                    </div>
+                    {activeAccount?.id === account.id ? <Badge color="accent">Active</Badge> : (
+                      <Button variant="ghost" size="xs" onClick={() => void window.api.accounts.setActive(account.id).then(() => refreshAccounts())}>Use</Button>
+                    )}
+                    <Button variant="ghost" size="xs" onClick={() => void window.api.accounts.remove(account.id).then(() => refreshAccounts())} className="text-red-400">
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button variant="primary" size="sm" onClick={() => void addMicrosoft()}><User size={12} /> Add Microsoft account</Button>
+                <Button variant="secondary" size="sm" onClick={() => setOfflineOpen(true)}>Add offline account</Button>
+              </div>
+            </Panel>
+            <Panel title="How sign-in works">
+              <p className="py-1 text-[10.5px] leading-relaxed text-neutral-500">
+                Sign-in uses Microsoft's device code flow. Your password never reaches the launcher; only the resulting
+                tokens are stored locally in accounts.json. Set MS_CLIENT_ID in the .env file to use your own Azure app.
+              </p>
+            </Panel>
+          </>
+        )}
+
+        {section === 'network' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Network</h2>
+            <p className="mb-4 text-xs text-neutral-500">Proxy and connectivity options.</p>
+            <Panel title="Proxy">
+              <Field label="HTTP proxy" hint="Format: http://host:port. Leave empty for a direct connection.">
+                <TextInput value={settings.proxy} onChange={(event) => patch({ proxy: event.target.value })} placeholder="Direct connection" />
+              </Field>
+              <p className="mt-2 flex items-center gap-1.5 text-[10.5px] text-neutral-600">
+                <Server size={11} /> CurseForge runs through a community proxy; an optional CF_API_KEY in .env adds a direct fallback.
+              </p>
+            </Panel>
+          </>
+        )}
+
+        {section === 'privacy' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Privacy</h2>
+            <p className="mb-4 text-xs text-neutral-500">The launcher has no ads, analytics or third-party trackers.</p>
+            <Panel title="Data">
+              <Row title="Anonymous crash reports" description="Not implemented — nothing is uploaded automatically.">
+                <Toggle checked={settings.privacyOptIn} onChange={(value) => patch({ privacyOptIn: value })} />
+              </Row>
+              <Row title="Stored data" description="Accounts, instances metadata, logs and caches stay on this PC.">
+                <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('data')}><Lock size={12} /> Open data folder</Button>
+              </Row>
+            </Panel>
+          </>
+        )}
+
+        {section === 'advanced' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Advanced</h2>
+            <p className="mb-4 text-xs text-neutral-500">Debugging and maintenance.</p>
+            <Panel title="Diagnostics">
+              <Row title="Debug logging" description="Writes verbose logs to launcher.log.">
+                <Toggle checked={settings.debugLogging} onChange={(value) => patch({ debugLogging: value })} />
+              </Row>
+              <Row title="Open logs" description="Main process log file.">
+                <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('logs')}>Open logs</Button>
+              </Row>
+              <Row title="Open data folder" description="Settings, accounts, instances and caches.">
+                <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('data')}>Open folder</Button>
+              </Row>
+            </Panel>
+            <Panel title="Reset">
+              <Row title="Reset launcher" description="Restores default settings and clears caches. Instances and worlds are kept.">
+                <Button variant="danger" size="sm" onClick={() => setResetOpen(true)}><Trash2 size={12} /> Reset and restart</Button>
+              </Row>
+            </Panel>
+          </>
+        )}
+
+        {section === 'updates' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Updates</h2>
+            <p className="mb-4 text-xs text-neutral-500">The launcher checks for updates on startup and every four hours.</p>
+            <Panel title="Launcher update">
+              <div className="space-y-3 py-2">
+                <div className="flex items-center gap-2">
+                  {update.status === 'checking' && <Spinner size={13} className="text-accent" />}
+                  <Badge color={update.status === 'error' ? 'red' : update.status === 'available' || update.status === 'downloaded' ? 'accent' : 'neutral'}>
+                    {update.status.replace('-', ' ')}
+                  </Badge>
+                  {update.version && <span className="text-[11px] text-neutral-400">v{update.version}</span>}
+                </div>
+                {update.message && <p className="text-[10.5px] text-neutral-500">{update.message}</p>}
+                {update.status === 'downloading' && <ProgressBar value={update.percent ?? 0} />}
+                {update.notes && (
+                  <div className="markdown-body max-h-56 overflow-y-auto rounded-lg border border-white/5 bg-ink-900/70 p-3" dangerouslySetInnerHTML={{ __html: simpleMarkdown(update.notes) }} />
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => void window.api.updater.check().then((state) => toast('info', state.message ?? `Updates: ${state.status}`))}>
+                    <RefreshCw size={12} /> Check for updates
+                  </Button>
+                  {update.status === 'available' && <Button variant="primary" size="sm" onClick={() => void window.api.updater.download()}>Download update</Button>}
+                  {update.status === 'downloaded' && <Button variant="primary" size="sm" onClick={() => void window.api.updater.install()}>Restart & install</Button>}
+                </div>
+              </div>
+            </Panel>
+            <Panel title="Release channel">
+              <p className="py-1 text-[10.5px] text-neutral-500">Stable builds from GitHub Releases (friendlyssmp-blip/Unknow-Launcher).</p>
+            </Panel>
+          </>
+        )}
+
+        {section === 'about' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">About</h2>
+            <p className="mb-4 text-xs text-neutral-500">Version and system information.</p>
+            <Panel title="Unknow Launcher">
+              <div className="flex items-center gap-3 py-2">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-accent text-xl font-black text-white">U</div>
+                <div>
+                  <p className="text-base font-semibold text-white">Unknow Launcher</p>
+                  <p className="text-[10.5px] text-neutral-500">Version {info?.version ?? '0.1.0'} · MIT License</p>
+                  <p className="text-[10px] text-neutral-600">{info?.platform} · {info?.system.arch}</p>
+                </div>
+              </div>
+              <div className="mt-2 grid gap-1 text-[10.5px] text-neutral-500">
+                <span>CPU: {info?.system.cpu}</span>
+                <span>Memory: {info ? formatBytes(info.system.totalMemMb * 1024 * 1024) : '—'}</span>
+              </div>
+              <div className="mt-3 flex gap-2">
+                <Button variant="secondary" size="sm" onClick={() => void window.api.app.openExternal('https://github.com/friendlyssmp-blip/Unknow-Launcher')}>
+                  GitHub <ExternalLink size={11} />
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => void window.api.app.openExternal('https://github.com/friendlyssmp-blip/Unknow-Launcher/releases')}>
+                  Releases
+                </Button>
+              </div>
+            </Panel>
+            <Panel title="Credits">
+              <p className="py-1 text-[10.5px] leading-relaxed text-neutral-500">
+                Data from Mojang, CurseForge (via community proxy) and Modrinth. Built with Electron, React, Vite,
+                TailwindCSS and electron-updater.
+              </p>
+            </Panel>
+          </>
+        )}
+      </div>
+
+      <Modal open={offlineOpen} onClose={() => setOfflineOpen(false)} title="Add offline account" size="sm">
+        <div className="space-y-3">
+          <Field label="Username" hint="3-16 characters.">
+            <TextInput value={offlineName} onChange={(event) => setOfflineName(event.target.value)} placeholder="Steve" autoFocus />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setOfflineOpen(false)}>Cancel</Button>
+            <Button variant="primary" onClick={() => void addOffline()} disabled={offlineName.trim().length < 3}>Add</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={signingIn} onClose={() => !deviceCode && setSigningIn(false)} title="Sign in with Microsoft" size="sm">
+        {deviceCode ? (
+          <div className="space-y-3 text-center">
+            <p className="text-xs text-neutral-400">Enter this code at microsoft.com/link</p>
+            <p className="font-mono text-2xl font-bold tracking-widest text-white">{deviceCode.userCode}</p>
+            <Button variant="secondary" className="w-full" onClick={() => void window.api.app.openExternal(deviceCode.verificationUri)}>
+              Open sign-in page
+            </Button>
+            <p className="flex items-center justify-center gap-2 text-[11px] text-neutral-500"><Spinner size={12} /> Waiting...</p>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center py-6"><Spinner size={20} className="text-accent" /><p className="mt-2 text-[11px] text-neutral-500">Requesting code...</p></div>
+        )}
+      </Modal>
+
+      <Modal open={resetOpen} onClose={() => setResetOpen(false)} title="Reset launcher" size="sm">
+        <div className="space-y-3">
+          <p className="text-xs leading-relaxed text-neutral-400">
+            This resets settings and clears caches, then restarts. Instances, worlds and accounts are kept.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setResetOpen(false)}>Cancel</Button>
+            <Button variant="danger" onClick={() => void window.api.app.resetLauncher()}>Reset and restart</Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  )
+}
