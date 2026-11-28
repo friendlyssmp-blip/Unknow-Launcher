@@ -41,6 +41,7 @@ import { closeAgentSession, liveCapabilities, liveLoadMod, openAgentSession, rel
 import { analyzeContentFile } from './modAnalysis'
 import {
   focusContentWatch,
+  isContentWatchActive,
   queueContentWatches,
   rescanContentWatch,
   setBackupScanSeconds,
@@ -75,6 +76,7 @@ import type {
 import { DEFAULT_SETTINGS } from '../shared/defaults'
 import { compareMcVersions } from '../shared/mcVersion'
 import { contentLabel, requiresRestart, restartSensitiveKeys } from '../shared/contentTypes'
+import { removedRowKeys } from '../shared/contentDiff'
 
 type EventSink = (event: PlayEvent) => void
 type LogSink = (event: { instanceId: string; line: LogLine }) => void
@@ -352,6 +354,71 @@ function pruneMissingContent(instance: Instance, type: ContentType, names: strin
 }
 
 /**
+ * A rename on disk (including `.jar` ↔ `.jar.disabled`) keeps the row it
+ * already had: matching by the old file name prevents the folder scan from
+ * adding a second placeholder next to the real entry.
+ */
+function renameContentRows(
+  instance: Instance,
+  type: ContentType,
+  pairs: { from: string; to: string }[]
+): void {
+  const folder = CONTENT_FOLDERS[type]
+  if (!folder || !pairs.length) return
+  const items = [...contentFor(instance.id)]
+  const root = instanceRoot(instance.id)
+  let changed = false
+  for (const pair of pairs) {
+    const index = items.findIndex((entry) => entry.type === type && entry.fileName === pair.from)
+    if (index < 0) continue
+    let sizeBytes: number | undefined
+    let modifiedAt: number | undefined
+    try {
+      const stat = fs.statSync(path.join(root, folder, pair.to))
+      sizeBytes = stat.size
+      modifiedAt = stat.mtimeMs
+    } catch {
+      // The new name is reported again if it really vanished.
+    }
+    items[index] = {
+      ...items[index],
+      fileName: pair.to,
+      relPath: path.join(folder, pair.to),
+      enabled: !pair.to.toLowerCase().endsWith('.disabled'),
+      sizeBytes,
+      modifiedAt
+    }
+    changed = true
+    mainLog.info(`${instance.name}: ${pair.from} → ${pair.to} renamed in the content list`)
+  }
+  if (changed) saveContent(instance.id, items)
+}
+
+/** Refreshes size and date of rows whose file changed on disk, in place. */
+function refreshContentRows(instance: Instance, type: ContentType, names: string[]): InstalledContent[] {
+  const folder = CONTENT_FOLDERS[type]
+  if (!folder || !names.length) return []
+  const items = [...contentFor(instance.id)]
+  const root = instanceRoot(instance.id)
+  const refreshed: InstalledContent[] = []
+  let changed = false
+  for (const name of names) {
+    const index = items.findIndex((entry) => entry.type === type && entry.fileName === name)
+    if (index < 0) continue
+    try {
+      const stat = fs.statSync(path.join(root, folder, name))
+      items[index] = { ...items[index], sizeBytes: stat.size, modifiedAt: stat.mtimeMs }
+      refreshed.push(items[index])
+      changed = true
+    } catch {
+      // Gone between the diff and this read: pruneMissingContent handles it.
+    }
+  }
+  if (changed) saveContent(instance.id, items)
+  return refreshed
+}
+
+/**
  * Turns a folder diff into list rows for the renderer and keeps the pending
  * restart flags honest. Only files the launcher did not write count as
  * "external", so installing from the launcher never shows a duplicate notice.
@@ -360,21 +427,28 @@ function applyDiskDiff(event: DiskDiffEvent): void {
   const instance = getInstance(event.instanceId)
   if (!instance) return
   const folder = CONTENT_FOLDERS[event.type]
+  // Snapshot the rows before pruning: the vanished files leave the index here,
+  // and the list still needs their keys to drop the rows on screen.
+  const before = contentFor(event.instanceId)
   const removedNames = [...event.removed, ...event.renamed.map((pair) => pair.from)]
-  const addedNames = [...event.added, ...event.renamed.map((pair) => pair.to)]
 
   if (folder) {
+    renameContentRows(instance, event.type, event.renamed)
     reconcileContentFolder(instance, event.type)
-    pruneMissingContent(instance, event.type, removedNames)
+    pruneMissingContent(instance, event.type, event.removed)
   }
 
   const items = contentFor(event.instanceId)
   const byFile = new Map(items.map((entry) => [entry.fileName, entry]))
-  const rows = addedNames
+  const addedNames = [...event.added, ...event.renamed.map((pair) => pair.to)]
+  const added = addedNames
     .map((name) => byFile.get(name))
     .filter((entry): entry is InstalledContent => Boolean(entry))
-  const external = rows.some((entry) => entry.projectId.startsWith('local:'))
-  const message = external ? describeDiskChange(event.type, rows.length) : undefined
+  // Modified files keep their row; only size and date are refreshed.
+  const touched = refreshContentRows(instance, event.type, event.modified)
+  const rows = [...added, ...touched]
+  const external = added.some((entry) => entry.projectId.startsWith('local:'))
+  const message = external ? describeDiskChange(event.type, added.length) : undefined
 
   contentDiffSink({
     instanceId: event.instanceId,
@@ -384,12 +458,8 @@ function applyDiskDiff(event: DiskDiffEvent): void {
     modified: event.modified,
     renamed: event.renamed,
     items: rows,
-    removedKeys: items
-      .filter((entry) => entry.type === event.type && removedNames.includes(entry.fileName))
-      .map((entry) => entry.key),
-    modifiedKeys: items
-      .filter((entry) => entry.type === event.type && event.modified.includes(entry.fileName))
-      .map((entry) => entry.key),
+    removedKeys: removedRowKeys(before, items, event.type, removedNames),
+    modifiedKeys: touched.map((entry) => entry.key),
     external,
     message,
     at: Date.now()
@@ -441,8 +511,23 @@ export function focusInstanceContent(id: string | null): void {
 
 /** Forced full rescan behind the Refresh button (ignores the debounce). */
 export function rescanInstanceContent(id: string): number {
-  startContentWatcher(id)
-  return rescanContentWatch(id)
+  const instance = getInstance(id)
+  if (!instance) return 0
+  focusInstanceContent(id)
+  if (isContentWatchActive(id)) return rescanContentWatch(id)
+  // "Detect file changes automatically" is off: Refresh still has to rescan,
+  // otherwise a file deleted by hand would stay in the list forever.
+  const countOf = (type: ContentType): number => contentFor(id).filter((entry) => entry.type === type).length
+  let changes = 0
+  for (const type of ['mod', 'resourcepack', 'shader', 'datapack'] as ContentType[]) {
+    const before = countOf(type)
+    reconcileContentFolder(instance, type)
+    pruneMissingContent(instance, type, [])
+    changes += Math.abs(countOf(type) - before)
+  }
+  mainLog.info(`Refresh in ${instance.name} (watcher off): ${changes} change(s) reconciled`)
+  contentSink({ instanceId: id, pending: pendingRestartCount(id) })
+  return changes
 }
 
 /** Applies the "Detect file changes automatically" setting right away. */

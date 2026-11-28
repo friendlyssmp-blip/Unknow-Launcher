@@ -56,10 +56,10 @@ const FOLDERS: FolderSpec[] = [
 ]
 
 /** Copies are bursty: 30 files must produce one list update, not thirty. */
-const DEBOUNCE_MS = 500
+const DEBOUNCE_MS = 350
 /** A file written this recently may still be growing, so it waits. */
 const SETTLE_MS = 800
-const SETTLE_RETRY_MS = 350
+const SETTLE_RETRY_MS = 250
 const MAX_SETTLE_RETRIES = 20
 const START_STAGGER_MS = 600
 

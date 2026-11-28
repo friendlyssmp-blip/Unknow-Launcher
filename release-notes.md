@@ -1,3 +1,20 @@
+<!-- 0.3.9 -->
+Unknow Launcher 0.3.9 fixes the edges of the automatic file detection added in 0.3.8: deleted and renamed files now leave the list, a `.jar` ↔ `.jar.disabled` rename keeps its row instead of duplicating it, edited files refresh their size and date, Refresh works with detection turned off, and the "Detected N new mods" notice is actually shown.
+
+## Fixed
+
+- **Deleted files leave the list.** The keys of vanished rows were read from the index *after* those rows had been pruned, so the renderer received an empty list and kept showing a file that no longer existed. They are now collected from the rows the table had before the change (`removedRowKeys` in `src/shared/contentDiff.ts`), and the removal animates out as intended.
+- **Renaming a jar keeps one row.** Renaming `x.jar` to `x.jar.disabled` from the explorer (or back) used to leave the tracked row plus a second placeholder built from the folder scan. The rename is now applied to the existing row first — file name, path, enabled flag, size and date — so the list shows one file and the toggle matches disk. Every rename is written to `launcher.log`.
+- **Modified files update.** A jar replaced or re-signed in place keeps its row but now refreshes its size and modified date, which the file details dialog shows.
+- **Refresh no longer depends on the watcher.** With "Detect file changes automatically" off, the Refresh button used to do nothing in the main process. It now reconciles and prunes every content folder anyway, so deleted files disappear and new ones appear even with detection disabled.
+- **The external-change notice appears.** `Detected 3 new mods` was calculated but no screen listened for it. The instance page now shows it as one quiet line for five seconds, and it disappears on its own without a modal or a reload.
+- **Detection is faster.** The debounce dropped to 350 ms and the settle retry to 250 ms: a jar copied from the explorer reached the list in **942 ms** in the test suite, measured on a real folder, while a file written in two steps is still not reported until it stops growing.
+
+## Tests
+
+- `npm test` now runs 62 checks. The new ones cover the deletion that arrives after the index was pruned (the reported keys drop the row from the list), a renamed row keeping its key instead of being dropped, and rows of another content type never being removed. The watcher test also measures the copy latency and fails if a copied jar takes more than two seconds to appear.
+
+---
 <!-- 0.3.8 -->
 Unknow Launcher 0.3.8 makes the content list follow the folder on its own: a jar copied from the explorer, a pack installed in game or a file deleted by hand appears (or disappears) in the list without pressing Refresh. Clicking a mod, resource pack, shader or data pack now opens its page.
 

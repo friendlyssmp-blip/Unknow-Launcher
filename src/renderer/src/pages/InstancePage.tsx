@@ -77,6 +77,9 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const [pending, setPending] = useState(0)
   // A change arrived while another tab was open: mark Content with a dot.
   const [contentDirty, setContentDirty] = useState(false)
+  // One-line notice for files that changed outside the launcher; hides itself.
+  const [notice, setNotice] = useState<string | null>(null)
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [restarting, setRestarting] = useState(false)
   const [bannerHidden, setBannerHidden] = useState(false)
   const [modTools, setModTools] = useState<'clean' | 'update' | null>(null)
@@ -190,6 +193,22 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   useEffect(() => {
     if (tab === 'content') setContentDirty(false)
   }, [tab])
+
+  // A jar copied from the explorer or a pack deleted by hand: one short line
+  // for five seconds, without a modal or a reload.
+  useEffect(() => {
+    const unsubscribe = window.api.instances.onContentDiff((event) => {
+      if (event.instanceId !== instanceId || !event.message) return
+      setNotice(event.message)
+      if (noticeTimer.current) clearTimeout(noticeTimer.current)
+      noticeTimer.current = setTimeout(() => setNotice(null), 5000)
+    })
+    return () => {
+      unsubscribe()
+      if (noticeTimer.current) clearTimeout(noticeTimer.current)
+      setNotice(null)
+    }
+  }, [instanceId])
 
   // The watcher gives the open instance its extra backup scan and is released
   // when the user leaves, so no folder handles outlive the view.
@@ -548,6 +567,13 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
           </Button>
         )}
       </div>
+
+      {notice && (
+        <div className="mx-5 mt-3 flex items-center gap-2 rounded-lg border border-white/10 bg-ink-800 px-3 py-2 text-[11px] text-neutral-300">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+          <span className="truncate">{notice}</span>
+        </div>
+      )}
 
       {tab === 'content' && (
         <div>

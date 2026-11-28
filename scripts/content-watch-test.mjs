@@ -196,6 +196,27 @@ describe('mergeContentRows', () => {
     assert.equal(after.length, 1 === before.length - 1 ? 1 : 2)
   })
 
+  test('a deletion reported after the index was pruned still drops the row', () => {
+    const before = [row('mod:a', 'a.jar'), row('mod:b', 'b.jar')]
+    const after = [row('mod:b', 'b.jar')]
+    const keys = lib.removedRowKeys(before, after, 'mod', ['a.jar'])
+    assert.deepEqual(keys, ['mod:a'])
+    const merged = lib.mergeContentRows(before, event({ removed: ['a.jar'], removedKeys: keys }))
+    assert.deepEqual(merged.map((entry) => entry.fileName), ['b.jar'])
+  })
+
+  test('a renamed row keeps its key, so it is not dropped', () => {
+    const before = [row('curseforge:1', 'jei.jar')]
+    const after = [row('curseforge:1', 'jei.jar.disabled')]
+    assert.deepEqual(lib.removedRowKeys(before, after, 'mod', ['jei.jar']), [])
+  })
+
+  test('removedRowKeys never touches another content type', () => {
+    const pack = { ...row('rp:1', 'a.zip'), type: 'resourcepack' }
+    const before = [row('mod:a', 'a.jar'), pack]
+    assert.deepEqual(lib.removedRowKeys(before, [pack], 'mod', ['a.jar']), ['mod:a'])
+  })
+
   test('a modified file keeps its position and metadata', () => {
     const before = [row('mod:a', 'a.jar'), row('mod:b', 'b.jar')]
     const after = lib.mergeContentRows(before, event({ modified: ['b.jar'], modifiedKeys: ['mod:b'] }))
@@ -245,12 +266,17 @@ describe('content watcher', () => {
     assert.equal(lib.watchedContentCount(), 1)
 
     // A jar dropped into mods/ (the launcher is not involved at all).
+    const copiedAt = Date.now()
     fs.writeFileSync(path.join(root, 'mods', 'sodium.jar'), Buffer.alloc(2048, 1))
     await waitFor(
       () => events.some((entry) => entry.type === 'mod' && entry.added.includes('sodium.jar')),
       8000,
       'sodium.jar'
     )
+    // "Appears by itself in under a second" has to be measured, not assumed.
+    const latency = Date.now() - copiedAt
+    assert.ok(latency < 2000, `a copied jar reached the list after ${latency} ms`)
+    console.log(`  a copied jar reached the list after ${latency} ms`)
 
     // A batch: 30 files copied together must arrive in one event.
     const before = events.filter((entry) => entry.type === 'mod').length

@@ -1,4 +1,4 @@
-import type { ContentDiffEvent, InstalledContent } from './types'
+import type { ContentDiffEvent, ContentType, InstalledContent } from './types'
 
 /**
  * Pure file-diff logic shared by the watcher (main process), the tables
@@ -139,6 +139,29 @@ export function mergeContentRows(items: InstalledContent[], event: ContentDiffEv
   }
 
   return result
+}
+
+/**
+ * Keys the list must drop after a folder diff.
+ *
+ * The keys come from the rows the table had *before* the change, because
+ * pruning the index removes the vanished files from the new list: reading them
+ * afterwards returned an empty array and left deleted rows on screen. A row
+ * that was renamed keeps its key (only its file name changed), so it is kept.
+ */
+export function removedRowKeys(
+  before: InstalledContent[],
+  after: InstalledContent[],
+  type: ContentType,
+  names: string[]
+): string[] {
+  const alive = new Set(after.map((row) => row.key))
+  const wanted = new Set(names)
+  return before
+    .filter((row) => row.type === type)
+    .filter((row) => !wanted.size || wanted.has(row.fileName))
+    .filter((row) => !alive.has(row.key))
+    .map((row) => row.key)
 }
 
 /** Rows the table still has to analyse (no provider metadata yet). */
