@@ -15,7 +15,7 @@ import { mainLog } from './logger'
 
 // The community proxy exposes CurseForge under /api/cf and maps the paths
 // without the upstream /v1 prefix (e.g. /api/cf/mods/search).
-const CF_PROXY = 'https://reimagined-cf-proxy.onrender.com/api/cf'
+export const CF_PROXY = 'https://reimagined-cf-proxy.onrender.com/api/cf'
 const MODRINTH = 'https://api.modrinth.com/v2'
 const USER_AGENT = 'UnknowLauncher/0.1.0 (github.com/friendlyssmp-blip/Unknow-Launcher)'
 

@@ -77,6 +77,9 @@ export interface Instance {
     projectId: string
     versionId: string
     name?: string
+    /** Version of the pack itself, used by Update modpack (mode A). */
+    packVersion?: string
+    importedAt?: number
   }
 }
 
@@ -125,6 +128,18 @@ export interface AppSettings {
   autoInstallUpdates: boolean
   /** Last version whose release notes were already shown after an upgrade. */
   lastSeenChangelogVersion: string | null
+  /** Preferred release channel when looking for mod updates. */
+  modtoolsChannel: 'release' | 'beta' | 'alpha'
+  /** Snapshot the mods folder before every mod tools operation. */
+  modtoolsSnapshots: boolean
+  /** How many mod snapshots to keep per instance. */
+  modtoolsSnapshotCount: number
+  /** Install missing dependencies and swap conflicting builds automatically. */
+  modtoolsAutoResolve: boolean
+  /** Check for newer builds while cleaning. */
+  modtoolsCheckUpdates: boolean
+  /** Show the review step before applying a plan (dry-run). */
+  modtoolsPreview: boolean
   sidebarPinned: boolean
   window: { width: number; height: number; x?: number; y?: number; maximized?: boolean }
 }
@@ -388,6 +403,8 @@ export interface InstanceCreateInput {
 }
 
 export interface InstancePatch {
+  /** Pack identity, written by Update modpack (mode A). */
+  modpack?: Instance['modpack']
   name?: string
   description?: string
   icon?: string
@@ -453,3 +470,243 @@ export interface ProgressInfo {
 }
 
 export type JavaProgress = ProgressInfo
+
+/* -------------------------------- mod tools -------------------------------- */
+
+export type ModToolAction = 'clean' | 'update-pack' | 'migrate'
+export type ModSourceConfidence = 'hash' | 'id' | 'name' | 'none'
+
+export interface ModDependency {
+  modId: string
+  /** Version range declared by the mod (Fabric or Maven syntax). */
+  range?: string
+  type: 'required' | 'optional' | 'incompatible' | 'embedded'
+}
+
+/** One normalized view of fabric/quilt/forge/neoforge metadata. */
+export interface ModMetadata {
+  modId?: string
+  name?: string
+  version?: string
+  /** The version came from the file name, not from the manifest. */
+  versionFromFile?: boolean
+  loaders: string[]
+  /** Concrete Minecraft versions extracted from the declared range. */
+  mcVersions: string[]
+  mcRange?: string
+  provides: string[]
+  depends: ModDependency[]
+  breaks: ModDependency[]
+  iconInZip?: string
+  environment?: string
+}
+
+export interface ModSource {
+  provider: Provider
+  projectId: string
+  versionId?: string
+  name?: string
+  confidence: ModSourceConfidence
+  note?: string
+}
+
+export interface ModLatest {
+  provider: Provider
+  projectId: string
+  versionId: string
+  versionName: string
+  fileName: string
+  releaseType: string
+  date: string
+}
+
+export type ModFlag =
+  | 'unique'
+  | 'duplicate'
+  | 'outdated'
+  | 'up-to-date'
+  | 'incompatible'
+  | 'broken'
+  | 'local'
+  | 'pinned'
+  | 'conflict'
+
+export interface ModFileInfo {
+  relPath: string
+  fileName: string
+  enabled: boolean
+  sizeBytes: number
+  modified: number
+  meta: ModMetadata
+  iconUrl?: string
+  broken?: string
+  hashes?: { sha1: string; sha512: string; murmur2: number }
+  source?: ModSource
+  latest?: ModLatest
+  pinned: boolean
+  /** File name of the copy that is kept instead of this one. */
+  duplicateOf?: string
+  copyCount: number
+  incompatible?: string
+  missing: ModDependency[]
+  conflicts: { modId: string; reason: string }[]
+  flags: ModFlag[]
+}
+
+export interface ModScanSummary {
+  total: number
+  duplicates: number
+  outdated: number
+  incompatible: number
+  broken: number
+  missing: number
+  conflicts: number
+  local: number
+  pinned: number
+  /** 0-100, higher means a healthier mod set. */
+  health: number
+}
+
+export interface ModpackOrigin {
+  provider: Provider
+  projectId: string
+  versionId: string
+  packVersion?: string
+  name?: string
+  importedAt?: number
+}
+
+export interface ModScanResult {
+  instanceId: string
+  mcVersion: string
+  loader: Loader
+  files: ModFileInfo[]
+  summary: ModScanSummary
+  warnings: string[]
+  origin: ModpackOrigin | null
+  scannedAt: number
+}
+
+export type ModChangeKind = 'remove' | 'replace' | 'add' | 'keep'
+export type ModChangeCategory =
+  | 'duplicate'
+  | 'outdated'
+  | 'incompatible'
+  | 'broken'
+  | 'dependency'
+  | 'conflict'
+  | 'pack'
+  | 'override'
+
+export interface ModChange {
+  id: string
+  kind: ModChangeKind
+  action: ModToolAction
+  category: ModChangeCategory
+  name: string
+  fileName?: string
+  relPath?: string
+  iconUrl?: string
+  fromVersion?: string
+  toVersion?: string
+  provider?: Provider
+  projectId?: string
+  versionId?: string
+  downloadUrl?: string
+  sha1?: string
+  size?: number
+  reason: string
+  /** Name of the mod that needs this dependency. */
+  dependsOn?: string
+  checked: boolean
+  /** Cannot be applied automatically; shown greyed out with the reason. */
+  blocked?: string
+}
+
+export interface ModPlanTarget {
+  mcVersion?: string
+  loader?: Loader
+  loaderVersion?: string
+  packVersionId?: string
+  packVersionName?: string
+  packVersion?: string
+  mode?: 'copy' | 'in-place'
+  copyWorlds?: boolean
+  copyConfig?: boolean
+  copyResourcepacks?: boolean
+  copyShaders?: boolean
+  overwriteOverrides?: boolean
+  /** Cached pack archive used to read override files during apply. */
+  archivePath?: string
+}
+
+export interface ModPlan {
+  id: string
+  /** Cancellation token for the task that produced the plan. */
+  taskId: string
+  instanceId: string
+  action: ModToolAction
+  createdAt: number
+  mcVersion: string
+  loader: Loader
+  target?: ModPlanTarget
+  changes: ModChange[]
+  unresolved: string[]
+  warnings: string[]
+  summary: { remove: number; replace: number; add: number; keep: number }
+  scan: ModScanResult
+  changelog?: string
+  packs?: { id: string; name: string; version: string; date: string; changelog?: string }[]
+}
+
+export interface ModReportItem {
+  fileName: string
+  name?: string
+  detail?: string
+}
+
+export interface ModToolReport {
+  id: string
+  planId: string
+  instanceId: string
+  action: ModToolAction
+  appliedAt: number
+  targetInstanceId?: string
+  snapshotPath?: string
+  trashPath?: string
+  removed: ModReportItem[]
+  updated: ModReportItem[]
+  added: ModReportItem[]
+  replaced: ModReportItem[]
+  skipped: ModReportItem[]
+  failed: ModReportItem[]
+  unresolved: string[]
+  canUndo: boolean
+  cancelled?: boolean
+}
+
+export interface ModToolStatus {
+  instanceId: string
+  available: boolean
+  running: boolean
+  vanilla: boolean
+  reason?: string
+  origin: ModpackOrigin | null
+}
+
+export interface ModToolProgress extends ProgressInfo {
+  taskId: string
+  instanceId: string
+  operation: ModToolAction | 'scan' | 'identify' | 'apply' | 'undo'
+  percent?: number
+  etaSeconds?: number
+  canCancel?: boolean
+}
+
+export interface ModToolHistoryEntry {
+  id: string
+  action: ModToolAction
+  at: number
+  summary: string
+  canUndo: boolean
+}

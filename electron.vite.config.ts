@@ -7,7 +7,13 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     resolve: { alias: { '@shared': resolve(__dirname, 'src/shared') } },
     build: {
-      rollupOptions: { input: resolve(__dirname, 'src/main/index.ts') }
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/main/index.ts'),
+          // The hash worker runs in a thread; it needs its own entry.
+          'modtools/hashWorker': resolve(__dirname, 'src/main/modtools/hashWorker.ts')
+        }
+      }
     }
   },
   preload: {
