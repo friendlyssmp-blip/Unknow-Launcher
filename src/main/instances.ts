@@ -656,17 +656,46 @@ export function starterModsFor(loader: Loader, mcVersion: string): string[] {
     : ['fabric-api', 'modmenu']
 }
 
+/**
+ * Installs the recommended mods for the loader era. Every step is logged (the
+ * project asked for, the file chosen, the destination and the outcome) because
+ * a silently skipped download used to look like mods that never appeared in
+ * the mods folder.
+ */
 async function installStarterMods(instance: Instance): Promise<string[]> {
   const slugs = starterModsFor(instance.loader, instance.mcVersion)
   const skipped: string[] = []
+  if (!slugs.length) return skipped
+  const modsDir = ensureDir(path.join(instanceRoot(instance.id), CONTENT_FOLDERS.mod))
+  mainLog.info(
+    `Starter mods for ${instance.name} (${instance.loader} ${instance.mcVersion}, shown as Fabric): ${slugs.join(', ')} → ${modsDir}`
+  )
   for (const slug of slugs) {
     try {
       const project = await getProject('modrinth', slug)
-      await installContent(instance.id, 'modrinth', 'mod', project.id)
+      mainLog.info(`Starter mod ${slug}: project ${project.id} (${project.name})`)
+      // Resolve the file first so a legacy-tagged build can be picked explicitly.
+      const file =
+        (await findCompatibleFile('modrinth', project.id, instance.mcVersion, instance.loader)) ??
+        (await getContentFiles('modrinth', project.id, instance.mcVersion).then(
+          (files) => files.find((entry) => entry.gameVersions.includes(instance.mcVersion)) ?? null
+        ))
+      if (!file) {
+        mainLog.warn(`Starter mod ${slug}: no build lists Minecraft ${instance.mcVersion}`)
+        skipped.push(`${project.name} has no build for Minecraft ${instance.mcVersion}`)
+        continue
+      }
+      mainLog.info(
+        `Starter mod ${slug}: using ${file.fileName} (${file.id}, ${file.loaders.join('/') || 'no loader tag'}) from ${file.url}`
+      )
+      await installContent(instance.id, 'modrinth', 'mod', project.id, file.id)
+      const dest = path.join(modsDir, sanitizeFileName(file.fileName))
+      mainLog.info(`Starter mod ${slug}: installed to ${dest} (${fs.existsSync(dest) ? 'file present' : 'file missing'})`)
+      if (!fs.existsSync(dest)) skipped.push(`${project.name} did not reach the mods folder`)
     } catch (error) {
       // One missing recommendation must never block instance creation.
       mainLog.warn(`Starter mod ${slug} could not be installed`, error)
-      skipped.push(`${slug} was skipped`)
+      skipped.push(`${slug} was skipped: ${error instanceof Error ? error.message : 'install failed'}`)
     }
   }
   return skipped
@@ -1245,9 +1274,12 @@ async function downloadContentFile(
   type: ContentType
 ): Promise<void> {
   if (!file.url) throw new Error(`No download URL for ${file.fileName}`)
+  // The folder is created for this instance only; nothing is downloaded to a
+  // shared cache folder where the game would never see it.
   const folder = ensureDir(path.join(instanceRoot(instance.id), contentFolder(type)))
   const fileName = sanitizeFileName(file.fileName)
   const dest = path.join(folder, fileName)
+  mainLog.info(`Installing ${entry.name} (${file.fileName}) → ${dest}`)
   notifyContentProgress({
     stage: 'content',
     current: 0,
@@ -1275,6 +1307,7 @@ async function downloadContentFile(
   entry.relPath = path.relative(instanceRoot(instance.id), dest)
   entry.sha1 = file.sha1
   entry.url = file.url
+  mainLog.info(`Installed ${file.fileName} (${fs.existsSync(dest) ? `${fs.statSync(dest).size} bytes` : 'missing on disk'})`)
 }
 
 /**
@@ -1397,10 +1430,57 @@ export async function installContent(
   return items.filter((item) => item.type === type)
 }
 
+const CONTENT_PATTERN: Partial<Record<ContentType, RegExp>> = {
+  mod: /\.jar(\.disabled)?$/i,
+  resourcepack: /\.zip(\.disabled)?$/i,
+  shader: /\.zip(\.disabled)?$/i,
+  datapack: /\.zip(\.disabled)?$/i
+}
+
+/**
+ * Adds files that exist in the folder but are not tracked yet, so the Mods tab
+ * always mirrors the real folder. Nothing is ever removed from disk here.
+ */
+function reconcileContentFolder(instance: Instance, type: ContentType): void {
+  const pattern = CONTENT_PATTERN[type]
+  if (!pattern) return
+  const folder = contentFolder(type)
+  let names: string[]
+  try {
+    names = fs.readdirSync(path.join(instanceRoot(instance.id), folder)).filter((name) => pattern.test(name))
+  } catch {
+    return
+  }
+  const items = [...contentFor(instance.id)]
+  const known = new Set(items.map((entry) => entry.fileName))
+  const added: InstalledContent[] = []
+  for (const name of names) {
+    if (known.has(name)) continue
+    added.push({
+      key: `local:${folder}:${name}`,
+      provider: 'curseforge',
+      projectId: `local:${name}`,
+      name: name.replace(/\.disabled$/i, '').replace(/\.(jar|zip)$/i, ''),
+      fileName: name,
+      relPath: path.join(folder, name),
+      type,
+      versionId: '',
+      versionName: 'Local file',
+      author: 'Local file',
+      enabled: !name.endsWith('.disabled'),
+      installedAt: Date.now()
+    })
+  }
+  if (!added.length) return
+  saveContent(instance.id, [...items, ...added])
+  mainLog.info(`${instance.name}: ${added.length} untracked ${folder} file(s) added to the content list`)
+}
+
 export async function listContent(instanceId: string, type: ContentType): Promise<InstalledContent[]> {
   const instance = getInstance(instanceId)
   if (!instance) return []
   if (type === 'world') return []
+  reconcileContentFolder(instance, type)
   const items = contentFor(instanceId)
   const running = isGameRunning(instanceId)
   const pending = new Set(readPendingRestart(instanceId).keys)

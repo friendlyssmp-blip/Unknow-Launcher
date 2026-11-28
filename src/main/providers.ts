@@ -473,7 +473,15 @@ async function mrFiles(id: string, mcVersion?: string, loader?: Loader): Promise
   if (mcVersion) url.searchParams.set('game_versions', JSON.stringify([mcVersion]))
   if (loader && loader !== 'vanilla') url.searchParams.set('loaders', JSON.stringify([providerLoader(loader)]))
   const versions = await fetchJson<MrVersion[]>(url.toString(), { headers: { 'User-Agent': USER_AGENT } })
-  return versions.map((version) => mrFile(version))
+  if (versions.length || !loader || loader === 'vanilla' || !mcVersion) return versions.map((version) => mrFile(version))
+  // Legacy builds are tagged inconsistently (legacy-fabric, ornithe, fabric).
+  // Retry without the loader filter so the version match still wins over an
+  // empty result; findCompatibleFile prefers an exact loader tag anyway.
+  const relaxed = new URL(`${MODRINTH}/project/${id}/version`)
+  relaxed.searchParams.set('game_versions', JSON.stringify([mcVersion]))
+  mainLog.info(`Modrinth returned no ${providerLoader(loader)} build for ${mcVersion}; retrying ${id} without a loader filter`)
+  const fallback = await fetchJson<MrVersion[]>(relaxed.toString(), { headers: { 'User-Agent': USER_AGENT } })
+  return fallback.map((version) => mrFile(version))
 }
 
 async function mrVersion(fileId: string): Promise<ContentFile> {
