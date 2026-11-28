@@ -216,7 +216,8 @@ export async function identifyFiles(
   entries: IdentifyInput[],
   mcVersion: string,
   loader: Loader,
-  onProgress?: (done: number, total: number) => void
+  onProgress?: (done: number, total: number) => void,
+  signal?: AbortSignal
 ): Promise<Map<string, ModSource>> {
   const sources = new Map<string, ModSource>()
   if (!entries.length) return sources
@@ -247,6 +248,8 @@ export async function identifyFiles(
 
   const pending = entries.filter((entry) => !sources.has(entry.relPath))
   await pool(pending, 3, async (entry) => {
+    // Cancelled: stop asking, the caller aborts as soon as the batch returns.
+    if (signal?.aborted) return
     const source = await byName(entry, mcVersion, loader)
     if (source) sources.set(entry.relPath, source)
     done += 1

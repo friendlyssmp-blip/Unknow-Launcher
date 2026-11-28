@@ -98,6 +98,8 @@ export { updateRowsFor } from ${imports('src/main/modtools/updates.ts')}
 export { DEFAULT_SETTINGS } from ${imports('src/shared/defaults.ts')}
 export { restoreMoved } from ${imports('src/main/modtools/fsio.ts')}
 export { cfLoaderOk, cfVersionOk } from ${imports('src/main/providers.ts')}
+export { restoreContentRows } from ${imports('src/main/instances.ts')}
+export { contentStore } from ${imports('src/main/store.ts')}
 `
 )
 
@@ -783,6 +785,31 @@ describe('journal safety', () => {
     // A path outside the instance is refused instead of deleting anything.
     assert.equal(mods.restoreMoved(root, { from: '../escape.jar', to: '.unknow-trash/op-1/mods/x.jar' }), false)
   })
+
+  test('undo puts the Content row of the replaced jar back', () => {
+    const id = 'content-restore'
+    const row = {
+      key: 'modrinth:sodium',
+      provider: 'modrinth',
+      projectId: 'sodium',
+      type: 'mod',
+      fileName: 'sodium-1.0.jar',
+      relPath: 'mods/sodium-1.0.jar',
+      versionId: 'v1',
+      versionName: '1.0',
+      enabled: true,
+      installedAt: 1
+    }
+    // The update rewrote the row to the new build, then Undo reverted the jar.
+    mods.contentStore.set({ [id]: [{ ...row, fileName: 'sodium-2.0.jar', relPath: 'mods/sodium-2.0.jar', versionId: 'v2', versionName: '2.0' }] })
+    mods.restoreContentRows(id, [row])
+    const rows = mods.contentStore.get()[id]
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].fileName, 'sodium-1.0.jar')
+    assert.equal(rows[0].relPath, 'mods/sodium-1.0.jar')
+    assert.equal(rows[0].versionId, 'v1')
+    assert.equal(rows[0].versionName, '1.0')
+  })
 })
 
 /* ------------------------- live update results ------------------------- */
@@ -821,6 +848,64 @@ describe('streamed update rows', () => {
     assert.ok(phases.length >= 1)
     assert.equal(phases[0].phase, 'local')
     assert.equal(phases[0].files.length, 4)
+    assert.equal(result.files.length, 4)
+  })
+
+  test('an approximate project match is marked and left for the review', async () => {
+    const root = goldenFolder('approximate-match')
+    const result = await mods.scanInstanceMods(makeInstance(), root, { ...settings })
+    const latest = {
+      provider: 'modrinth',
+      projectId: 'sodium',
+      versionId: 'v2',
+      versionName: '2.0.0',
+      fileName: 'sodium-2.0.0.jar',
+      releaseType: 'release',
+      date: new Date().toISOString(),
+      sha1: 'abc'
+    }
+    const files = result.files.map((file) => ({
+      ...file,
+      source: { provider: 'modrinth', projectId: 'sodium', versionId: 'v1', name: 'Sodium', confidence: 'name' },
+      latest
+    }))
+    const checked = files.map((file) => file.relPath)
+    const approximate = mods.updateRowsFor(files, checked)
+    assert.equal(approximate[0].status, 'update')
+    assert.match(approximate[0].detail, /approximate match/)
+
+    const exact = mods.updateRowsFor(
+      files.map((file) => ({ ...file, source: { ...file.source, confidence: 'hash' } })),
+      checked
+    )
+    assert.doesNotMatch(exact[0].detail, /approximate match/)
+  })
+})
+
+/* ------------------------------ cancellation ------------------------------ */
+
+describe('cancelling a scan', () => {
+  test('a cancelled scan stops instead of finishing the work', async () => {
+    const root = goldenFolder('cancelled-scan')
+    const controller = new AbortController()
+    controller.abort()
+    await assert.rejects(
+      () => mods.scanInstanceMods(makeInstance(), root, { ...settings }, undefined, undefined, controller.signal),
+      /Cancelled/
+    )
+  })
+
+  test('a scan with a live signal still returns every mod', async () => {
+    const root = goldenFolder('live-signal')
+    const controller = new AbortController()
+    const result = await mods.scanInstanceMods(
+      makeInstance(),
+      root,
+      { ...settings },
+      undefined,
+      undefined,
+      controller.signal
+    )
     assert.equal(result.files.length, 4)
   })
 })

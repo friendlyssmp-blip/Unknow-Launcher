@@ -90,7 +90,8 @@ function workerFile(): string | null {
  */
 export async function hashFiles(
   files: string[],
-  onProgress?: (done: number, total: number) => void
+  onProgress?: (done: number, total: number) => void,
+  signal?: AbortSignal
 ): Promise<Map<string, FileHashes>> {
   const output = new Map<string, FileHashes>()
   let done = 0
@@ -104,6 +105,7 @@ export async function hashFiles(
     try {
       worker = new Worker(workerPath)
       for (const file of files) {
+        if (signal?.aborted) throw new Error('Cancelled')
         const hashes = await new Promise<FileHashes>((resolve, reject) => {
           const onMessage = (message: { ok: boolean; hashes?: FileHashes; error?: string }): void => {
             worker?.off('message', onMessage)
@@ -125,6 +127,8 @@ export async function hashFiles(
       }
       return output
     } catch (error) {
+      // A cancelled scan must not be swallowed as a worker failure.
+      if (signal?.aborted) throw new Error('Cancelled')
       mainLog.warn('Hashing worker failed; falling back to the main thread', error)
     } finally {
       await worker?.terminate().catch(() => undefined)
@@ -132,6 +136,7 @@ export async function hashFiles(
   }
 
   for (const file of files) {
+    if (signal?.aborted) throw new Error('Cancelled')
     if (output.has(file)) continue
     try {
       output.set(file, computeHashes(file))

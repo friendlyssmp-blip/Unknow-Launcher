@@ -170,6 +170,11 @@ export function ModToolsDialog({
         if (!result.changes.length) toast('info', result.warnings[0] ?? 'Nothing to change.')
       } catch (failure) {
         const message = failure instanceof Error ? failure.message : 'The check failed'
+        // The user pressed Cancel: a choice, not a failure to show in red.
+        if (message === 'Cancelled') {
+          setPhase(nextMode === 'migrate' ? 'setup' : 'choose')
+          return
+        }
         setError(message)
         setPhase(nextMode === 'migrate' ? 'setup' : 'choose')
       }

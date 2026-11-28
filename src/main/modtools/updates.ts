@@ -72,13 +72,16 @@ function rowFor(file: ModScanResult['files'][number]): ModUpdateRow {
     }
   }
   if (file.latest && isOutdated(file)) {
+    const approximate = file.source?.confidence === 'name'
     return {
       ...base,
       status: 'update',
       latestVersion: file.latest.versionName,
       releaseType: file.latest.releaseType,
       date: file.latest.date,
-      detail: `${file.meta.version ?? 'installed'} → ${file.latest.versionName}`
+      detail: approximate
+        ? `${file.meta.version ?? 'installed'} → ${file.latest.versionName} · approximate match, confirm it before updating`
+        : `${file.meta.version ?? 'installed'} → ${file.latest.versionName}`
     }
   }
   if (file.latest) {
@@ -244,6 +247,14 @@ export async function planModUpdates(ctx: PlanContext): Promise<ModPlan> {
       unresolved.push(`${file.meta.name ?? file.fileName} is disabled; enable it before updating.`)
       continue
     }
+    // The project was matched by name, not by a hash or an id: the build may
+    // belong to a different mod, so it is planned but left unselected until the
+    // user confirms it in the review.
+    if (file.source?.confidence === 'name') {
+      unresolved.push(
+        `${file.meta.name ?? file.fileName} was matched approximately${file.source.name ? ` to ${file.source.name}` : ''}; confirm it in the review before installing the update.`
+      )
+    }
     ready.push({ file, latest: file.latest })
   }
 
@@ -278,8 +289,11 @@ export async function planModUpdates(ctx: PlanContext): Promise<ModPlan> {
       downloadFileName: build.fileName,
       sha1: build.sha1,
       size: build.size,
-      reason: `Newer build on ${latest.provider === 'modrinth' ? 'Modrinth' : 'CurseForge'} (${latest.releaseType}).`,
-      checked: true
+      reason:
+        file.source?.confidence === 'name'
+          ? `Approximate match${file.source.name ? ` to ${file.source.name}` : ''}. Confirm this is the same project before installing it.`
+          : `Newer build on ${latest.provider === 'modrinth' ? 'Modrinth' : 'CurseForge'} (${latest.releaseType}).`,
+      checked: file.source?.confidence !== 'name'
     })
   }
 

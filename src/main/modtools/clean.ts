@@ -68,9 +68,16 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
   for (const file of scan.files) {
     if (file.compatibility !== 'incompatible' || handled.has(file.relPath)) continue
     // A mod the launcher installed and that is up to date is never removed on
-    // a compatibility guess.
-    if (file.pinned || file.flags.includes('up-to-date')) {
+    // a compatibility guess. The two reasons are different and the message used
+    // to say "pinned" for both of them.
+    if (file.pinned) {
       unresolved.push(`${file.fileName} is incompatible but pinned, so it was left alone.`)
+      continue
+    }
+    if (file.flags.includes('up-to-date')) {
+      unresolved.push(
+        `${file.fileName} is incompatible, but the launcher installed this build and it is up to date, so it was left alone.`
+      )
       continue
     }
     changes.push({

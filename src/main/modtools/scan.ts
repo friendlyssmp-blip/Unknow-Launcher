@@ -48,6 +48,15 @@ export interface ScanPartial {
 /** How many provider file listings are allowed to run at the same time. */
 const UPDATE_CONCURRENCY = 6
 
+/**
+ * The dialog shows a Cancel button that aborts a task, but the scan never read
+ * that signal: the work ran to the end and the click did nothing. Every phase
+ * checks it now, so cancelling stops hashing and the provider calls.
+ */
+function abortIfCancelled(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new Error('Cancelled')
+}
+
 const MOD_PATTERN = /\.jar(\.disabled)?$/i
 
 export async function scanInstanceMods(
@@ -55,7 +64,8 @@ export async function scanInstanceMods(
   root: string,
   settings: AppSettings,
   onProgress?: (info: ScanProgress) => void,
-  onFiles?: (partial: ScanPartial) => void
+  onFiles?: (partial: ScanPartial) => void,
+  signal?: AbortSignal
 ): Promise<ModScanResult> {
   const modsDir = path.join(root, 'mods')
   const warnings: string[] = []
@@ -68,6 +78,7 @@ export async function scanInstanceMods(
     warnings.push('This instance has no mods folder yet.')
   }
   names.sort((a, b) => a.localeCompare(b))
+  abortIfCancelled(signal)
 
   onProgress?.({ stage: 'scan', current: 0, total: Math.max(1, names.length), detail: 'Reading mod files...' })
 
@@ -135,7 +146,8 @@ export async function scanInstanceMods(
         current: done,
         total: Math.max(1, total),
         detail: `Hashing mod files (${done}/${total})...`
-      })
+      }),
+      signal
     )
     for (const file of files) {
       const full = path.join(root, file.relPath)
@@ -146,6 +158,8 @@ export async function scanInstanceMods(
       }
     }
   }
+
+  abortIfCancelled(signal)
 
   // Online identity: hashes first, then id/name with an explicit confidence.
   const unknown = files.filter((file) => !manifests.mods[file.relPath]?.source?.provider)
@@ -170,18 +184,22 @@ export async function scanInstanceMods(
             current: done,
             total: Math.max(1, total),
             detail: `Looking mods up online (${done}/${total})...`
-          })
+          }),
+        signal
       )
       for (const file of files) {
         const source = sources.get(file.relPath)
         if (source) file.source = source
       }
     } catch (error) {
+      // A cancelled scan is not a lookup failure: it must reach the caller.
+      abortIfCancelled(signal)
       warnings.push(
         `Online lookup failed: ${error instanceof Error ? error.message : 'unknown error'}. Local data only.`
       )
     }
   }
+  abortIfCancelled(signal)
   for (const file of files) {
     if (!file.source) file.source = manifests.mods[file.relPath]?.source
   }
@@ -201,6 +219,10 @@ export async function scanInstanceMods(
       emitPartial('updates', checked.size, identifiable.length, [...checked])
     }
     await pool(identifiable, UPDATE_CONCURRENCY, async (file) => {
+      // Returning instead of throwing: the other workers in the batch would
+      // leave an unhandled rejection behind, and the check after the pool stops
+      // the scan anyway.
+      if (signal?.aborted) return
       const source = file.source as ModSource
       try {
         file.latest = await latestBuild(source, instance.mcVersion, instance.loader, settings.modtoolsChannel)
@@ -218,6 +240,7 @@ export async function scanInstanceMods(
     })
     flush()
   }
+  abortIfCancelled(signal)
 
   markDuplicates(files)
   markCompatibility(files, instance)

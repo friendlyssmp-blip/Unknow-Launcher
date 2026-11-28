@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
+import type { InstalledContent } from '../../shared/types'
 import { BACKUPS_DIR, ensureDir } from '../paths'
 import { mainLog } from '../logger'
 
@@ -94,6 +95,12 @@ export interface JournalEntry {
   created: string[]
   /** Files moved to the trash, relative to the instance root. */
   moved: JournalMove[]
+  /**
+   * Content rows as they were before the operation. Undo restored the jars but
+   * left the index describing the build that was just reverted, so the Content
+   * tab kept the new version (or lost the row a removal deleted).
+   */
+  content?: InstalledContent[]
   /** Origin state so Undo can put the pack metadata back. */
   originBefore?: unknown
   targetInstanceId?: string

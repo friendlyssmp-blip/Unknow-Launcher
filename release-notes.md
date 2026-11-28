@@ -1,3 +1,19 @@
+<!-- unreleased -->
+Undo now restores the Content tab too, Cancel actually stops a scan, and an update built on an approximate project match asks for confirmation before it replaces a jar.
+
+## Fixed
+
+- **Undo restores the Content rows, not only the jars.** The journal kept the files and the trash, but the index describing them was rewritten during the operation and never put back: a reverted update kept the new version and project in the Content tab (and a reverted removal had lost its row). `restoreContentRows` in `src/main/instances.ts` puts the rows captured in `applyChange` back.
+- **Cancel stops the scan.** The dialog offered a Cancel button that aborted a task whose signal the scanner never read, so the click did nothing while hashing and the provider lookups ran to the end. `scanInstanceMods` takes an `AbortSignal` and checks it at every phase boundary, including the hashing worker and the update batch.
+- **An approximate project match is no longer installed by one click.** The name lookup marks its result `confidence: 'name'` with "confirm it before updating", but nothing asked: the row button and "Update all" replaced the jar with a build of a project that only *looks* like the mod. Those changes are planned unchecked with the reason in the review, and the row now says "approximate match".
+- **The clean review stops saying "pinned" for mods that are not.** An incompatible mod the launcher installed and that is up to date was reported as "incompatible but pinned"; the two reasons now have their own sentence.
+
+## Tests
+
+- `npm test` runs 71 checks. The new ones verify that undo restores the Content row of a replaced jar, that a cancelled scan rejects with "Cancelled" while a live signal still reads every mod, and that an approximate match is marked in the row and not preselected.
+
+---
+
 <!-- 0.4.1 -->
 Unknow Launcher 0.4.1 fixes the mod tools found after 0.4.0: a CurseForge download now finds a build for the instance instead of answering "no file", the check covers the mods it identifies on the same pass, a failed update can no longer lose the installed jar, and the review that prepares "Update all" no longer waits a provider round trip per mod.
 

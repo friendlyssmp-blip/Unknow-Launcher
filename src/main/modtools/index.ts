@@ -19,6 +19,7 @@ import {
   listContent,
   listInstances,
   recordContentUpdate,
+  restoreContentRows,
   toggleContent,
   updateInstance
 } from '../instances'
@@ -172,8 +173,13 @@ export async function modToolScan(instanceId: string): Promise<ModScanResult> {
   const controller = new AbortController()
   tasks.set(taskId, controller)
   try {
-    return await scanInstanceMods(instance, instanceRoot(instanceId), currentSettings(), (info) =>
-      progress(taskId, instanceId, 'scan', info)
+    return await scanInstanceMods(
+      instance,
+      instanceRoot(instanceId),
+      currentSettings(),
+      (info) => progress(taskId, instanceId, 'scan', info),
+      undefined,
+      controller.signal
     )
   } finally {
     tasks.delete(taskId)
@@ -188,9 +194,14 @@ export async function modToolDiagnose(instanceId: string): Promise<ModDiagnosis>
   const controller = new AbortController()
   tasks.set(taskId, controller)
   try {
-    const scan = await scanInstanceMods(instance, instanceRoot(instanceId), currentSettings(), (info) => {
-      if (!controller.signal.aborted) progress(taskId, instanceId, 'scan', info)
-    })
+    const scan = await scanInstanceMods(
+      instance,
+      instanceRoot(instanceId),
+      currentSettings(),
+      (info) => progress(taskId, instanceId, 'scan', info),
+      undefined,
+      controller.signal
+    )
     return diagnoseScan(scan)
   } finally {
     tasks.delete(taskId)
@@ -230,6 +241,13 @@ export async function updateOneMod(instanceId: string, relPath: string): Promise
     (entry) => entry.relPath === relPath && entry.kind === 'replace' && !entry.blocked
   )
   if (!change) throw new Error('This mod has no newer compatible build to install.')
+  // A project matched by name only is a guess: the review is where the user
+  // confirms it, so a single click on the row must not replace the jar.
+  if (!change.checked) {
+    throw new Error(
+      'The project for this mod was matched approximately. Review the update and confirm it before installing.'
+    )
+  }
   return applyModPlan(instanceId, plan.id, [change.id])
 }
 
@@ -261,10 +279,17 @@ export async function planModTools(
 
   try {
     progress(taskId, instanceId, action, { stage: 'scan', current: 0, total: 1, detail: 'Reading mods...' })
-    const scan = await scanInstanceMods(instance, root, settings, (info) => {
-      if (controller.signal.aborted) return
-      progress(taskId, instanceId, action, info)
-    })
+    const scan = await scanInstanceMods(
+      instance,
+      root,
+      settings,
+      (info) => {
+        if (controller.signal.aborted) return
+        progress(taskId, instanceId, action, info)
+      },
+      undefined,
+      controller.signal
+    )
     if (controller.signal.aborted) throw new Error('Cancelled')
 
     const ctx: PlanContext = { instance, scan, settings, taskId, signal: controller.signal }
@@ -344,7 +369,8 @@ export async function applyModPlan(
     action: plan.action,
     at: Date.now(),
     created: [],
-    moved: []
+    moved: [],
+    content: []
   }
   const controller = new AbortController()
   const taskId = plan.taskId
@@ -501,7 +527,11 @@ async function applyChange(
     if (moved) journal.moved.push({ from: change.relPath, to: path.relative(targetRoot, moved).replace(/\\/g, '/') })
     const items = await listContent(instanceId, 'mod')
     const entry = items.find((item) => item.relPath === change.relPath || item.fileName === change.fileName)
-    if (entry) deleteContentEntry(instanceId, entry.key)
+    if (entry) {
+      // Remember the row before deleting it: Undo restores the jar and the row.
+      journal.content?.push({ ...entry })
+      deleteContentEntry(instanceId, entry.key)
+    }
     report.removed.push({ fileName: change.fileName ?? change.name, name: change.name, detail: change.reason })
     return
   }
@@ -509,13 +539,14 @@ async function applyChange(
   if (change.kind === 'replace' && inPlace && change.relPath) {
     const moved = moveToTrash(targetRoot, journal.id, change.relPath)
     if (moved) journal.moved.push({ from: change.relPath, to: path.relative(targetRoot, moved).replace(/\\/g, '/') })
+    // The row as it was, before this operation rewrites or deletes it: Undo has
+    // to put the old version back in the Content tab, not the replaced one.
+    const items = await listContent(instanceId, 'mod')
+    const entry = items.find((item) => item.relPath === change.relPath)
+    if (entry) journal.content?.push({ ...entry })
     // A provider update keeps its content row and rewrites it after the
     // download, so the Content tab keeps the project, icon and new version.
-    if (!change.projectId) {
-      const items = await listContent(instanceId, 'mod')
-      const entry = items.find((item) => item.relPath === change.relPath)
-      if (entry) deleteContentEntry(instanceId, entry.key)
-    }
+    if (!change.projectId && entry) deleteContentEntry(instanceId, entry.key)
   }
 
   if (change.category === 'override') {
@@ -667,6 +698,9 @@ export async function undoModTools(instanceId: string, reportId: string): Promis
       if (created) await deleteInstance(entry.targetInstanceId)
     }
     const result = undoJournal(root, entry)
+    // The jars are back; the index has to follow or the tab keeps the build
+    // that was just reverted.
+    if (entry.content?.length) restoreContentRows(instanceId, entry.content)
     removeTrash(root, reportId)
     invalidateUpdateCheck(instanceId)
     const manifest = readManifest(root, instanceId)

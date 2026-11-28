@@ -1953,6 +1953,23 @@ export function recordContentUpdate(
   saveContent(instanceId, items)
 }
 
+/**
+ * Puts the Content rows an operation touched back where they were. Undo
+ * restored the files on disk but never the index: a reverted update kept the
+ * new version and project, and a reverted removal had lost its row entirely.
+ */
+export function restoreContentRows(instanceId: string, rows: InstalledContent[]): void {
+  if (!rows.length) return
+  const items = [...contentFor(instanceId)]
+  for (const row of rows) {
+    const index = items.findIndex((item) => item.key === row.key)
+    if (index >= 0) items[index] = { ...items[index], ...row }
+    else items.push({ ...row })
+  }
+  saveContent(instanceId, items)
+  mainLog.info(`Restored ${rows.length} content row(s) for ${instanceId}`)
+}
+
 export async function updateContent(instanceId: string, keys: string[]): Promise<number> {
   const instance = getInstance(instanceId)
   if (!instance) return 0
