@@ -1,3 +1,19 @@
+<!-- 0.3.7 -->
+Unknow Launcher 0.3.7 makes updates install over an existing copy again, and limits "Pending restart" to mods: resource packs, shaders, data packs and worlds are now installed normally while the game is open.
+
+## Fixed
+
+- **The setup no longer fails with "Failed to uninstall old application files ...: 2".** When electron-builder replaces an installed copy it first runs the previous uninstaller, which aborts with code 2 if it cannot rename the install folder — a launcher left running (even in the tray), a locked `.exe`/`.asar`, antivirus or OneDrive. The installer now closes the launcher and the standalone updater before touching files, and if the old uninstaller still fails it removes the previous install folder itself and continues instead of stopping. `appId` and the NSIS `guid` are pinned so an installed build is always recognised. User data is untouched: instances, accounts, backups and settings live in `%APPDATA%\Unknow Launcher`, outside the install folder.
+- **A clean shutdown before updating.** The updater now cancels active downloads, releases the file watchers, closes live-agent sessions and removes the tray icon before `quitAndInstall`, so the app no longer holds its own files open.
+- **"Pending restart" only applies to mods.** Installing a resource pack, shader, data pack or world with the game open used to show "Pending restart" for content the game loads on its own. A single table (`src/shared/contentTypes.ts`) now defines each type; only mods set `requiresRestart`. The banner counts mods only, the label is decided per file (a new pack never inherits a pending mod's state), and the flag clears when the game closes.
+
+## Added
+
+- **A short hint after installing a pack while the game runs**: F3+T for resource packs, the shader screen for shaders, `/reload` for data packs.
+- **Installer log** at `%TEMP%\unknow-launcher-setup.log`, written by `build/installer.nsh`, listing the launcher processes closed and whether the previous uninstaller returned an error.
+
+---
+
 Unknow Launcher 0.3.6 fixes the health score that reported 75 % on a folder with no problems, turns the Tasks panel into one card per operation, and lets several mods, packs and shaders install at the same time without blocking each other.
 
 ## Fixed

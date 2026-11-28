@@ -90,6 +90,7 @@ fs.writeFileSync(
   `
 export { scanInstanceMods, diagnoseScan, isOutdated, availableIds, classifyMod, summarizeMods, HEALTH_ORDER } from ${imports('src/main/modtools/scan.ts')}
 export { tasks } from ${imports('src/main/tasks.ts')}
+export { requiresRestart, restartSensitiveKeys, reloadHint } from ${imports('src/shared/contentTypes.ts')}
 export { rangeVerdict, satisfiesRange, mcCompatibility, loaderAccepts, mcTargetMatches } from ${imports('src/main/modtools/versions.ts')}
 export { parseModFile } from ${imports('src/main/modtools/metadata.ts')}
 export { planClean } from ${imports('src/main/modtools/clean.ts')}
@@ -699,6 +700,27 @@ describe('task service', () => {
     const cards = mods.tasks.list().filter((task) => task.instanceId === 'phase-1')
     assert.equal(cards.length, 1, 'one operation must stay one card')
     assert.equal(cards[0].state, 'running')
+  })
+
+  test('only mods require a restart', () => {
+    assert.equal(mods.requiresRestart('mod'), true)
+    for (const type of ['resourcepack', 'shader', 'datapack', 'world', 'modpack']) {
+      assert.equal(mods.requiresRestart(type), false, `${type} must not ask for a restart`)
+    }
+    assert.ok(mods.reloadHint('resourcepack'))
+    assert.equal(mods.reloadHint('world'), undefined)
+  })
+
+  test('a pending mod does not make a new resource pack pending too', () => {
+    const items = [
+      { key: 'mod:a', type: 'mod' },
+      { key: 'rp:b', type: 'resourcepack' },
+      { key: 'shader:c', type: 'shader' },
+      { key: 'world:d', type: 'world' }
+    ]
+    assert.deepEqual(mods.restartSensitiveKeys(items, ['mod:a', 'rp:b', 'shader:c', 'world:d']), ['mod:a'])
+    // Unknown keys never inherit the label from an earlier mod install.
+    assert.deepEqual(mods.restartSensitiveKeys(items, ['gone:now']), [])
   })
 
   test('a task that stops reporting is marked as failed by the watchdog', () => {

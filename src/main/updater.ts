@@ -43,6 +43,35 @@ let intervalTimer: NodeJS.Timeout | null = null
 let firstCheckTimer: NodeJS.Timeout | null = null
 let releasesCache: { at: number; releases: GithubRelease[] } | null = null
 const noteCache = new Map<string, string | undefined>()
+let beforeQuit: (() => Promise<void> | void) | null = null
+
+/**
+ * Cleanup the launcher runs just before the installer replaces its files:
+ * downloads are cancelled and file handles released, so the previous
+ * uninstaller cannot fail because of a locked .exe/.asar.
+ */
+export function setBeforeQuitHook(fn: () => Promise<void> | void): void {
+  beforeQuit = fn
+}
+
+async function quitAndInstallSafely(): Promise<void> {
+  try {
+    await beforeQuit?.()
+  } catch (error) {
+    logger.warn('Pre-update cleanup failed', error)
+  }
+  try {
+    // Silent install, then start the launcher again.
+    autoUpdater.quitAndInstall(true, true)
+  } catch (error) {
+    logger.error('quitAndInstall failed', error)
+    publish({
+      status: 'error',
+      message: 'The update could not be installed automatically. Download the installer from the release page.'
+    })
+    if (releaseUrl) void shell.openExternal(releaseUrl)
+  }
+}
 
 export function setUpdaterSink(fn: (value: UpdateState) => void): void {
   sink = fn
@@ -188,6 +217,7 @@ export function initUpdater(): void {
   autoUpdater.logger = logger
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
+  autoUpdater.autoRunAppAfterInstall = true
 
   autoUpdater.on('checking-for-update', () => publish({ status: 'checking' }))
   autoUpdater.on('update-available', (info) => {
@@ -221,8 +251,9 @@ export function initUpdater(): void {
       message: 'Update ready — the launcher restarts, Minecraft keeps running if it is open.'
     })
     // Install silently and reopen the app: the NSIS one-click installer never
-    // shows a wizard page for an existing per-user install.
-    setTimeout(() => autoUpdater.quitAndInstall(true, true), 1500)
+    // shows a wizard page for an existing per-user install. The cleanup hook
+    // runs first so no file is locked while it replaces the install folder.
+    setTimeout(() => void quitAndInstallSafely(), 1500)
   })
   autoUpdater.on('error', (error) => {
     logger.warn('Updater error', error)
@@ -286,7 +317,7 @@ export async function downloadUpdate(): Promise<void> {
 export function installUpdate(): void {
   if (app.isPackaged && state.status === 'downloaded') {
     // Never stop tracked games on this path: Minecraft owns its own process.
-    setImmediate(() => autoUpdater.quitAndInstall(true, true))
+    setImmediate(() => void quitAndInstallSafely())
     return
   }
   if (releaseUrl) void shell.openExternal(releaseUrl)

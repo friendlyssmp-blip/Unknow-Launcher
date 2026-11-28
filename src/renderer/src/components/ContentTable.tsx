@@ -291,7 +291,7 @@ export function ContentTable({
                         </span>
                       )}
                       {item.pendingRestart && (
-                        <span className="mt-1 inline-flex">
+                        <span className="mt-1 inline-flex" title="Restart Minecraft to load this mod.">
                           <Badge color="yellow">Pending restart</Badge>
                         </span>
                       )}

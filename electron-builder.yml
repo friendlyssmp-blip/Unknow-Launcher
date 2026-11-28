@@ -40,6 +40,12 @@ linux:
 nsis:
   oneClick: true
   perMachine: false
+  # Same value electron-builder derives from appId by default. Pinned here so
+  # the uninstaller key can never drift and orphan an existing install.
+  guid: com.unknow.launcher
+  # Tolerant upgrade hooks: close the launcher and finish the install even if
+  # the previous uninstaller aborts (see build/installer.nsh).
+  include: build/installer.nsh
   allowElevation: true
   deleteAppDataOnUninstall: false
   createDesktopShortcut: true

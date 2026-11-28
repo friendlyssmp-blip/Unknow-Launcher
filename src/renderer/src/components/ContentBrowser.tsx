@@ -18,6 +18,7 @@ import { ProjectDetailModal } from './ProjectDetailModal'
 import { CurseForgeIcon, ModrinthIcon, ProviderBadge } from './ProviderIcon'
 import { cn, formatDate, formatNumber, loaderLabel, mediaUrl } from '../lib/utils'
 import { installToast } from '../lib/live'
+import { reloadHint } from '@shared/contentTypes'
 import type { ContentType, Instance, InstalledContent, Provider, ProviderFilter, SearchHit } from '@shared/types'
 
 const TYPES: { value: ContentType; label: string }[] = [
@@ -202,6 +203,9 @@ export function ContentBrowser({
       const primary = installedNow.find((entry) => entry.projectId === hit.id)
       const result = installToast(hit.name, primary?.live)
       toast(result.kind, result.message)
+      // Packs need no restart; a short hint tells the player how to load them.
+      const hint = reloadHint(hit.type)
+      if (hint && dest.status === 'running') toast('info', `${hit.name}: ${hint}`)
       onInstalled?.()
     } catch (reason) {
       toast('error', reason instanceof Error ? reason.message : 'Install failed')

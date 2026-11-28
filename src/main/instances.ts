@@ -62,6 +62,7 @@ import type {
 } from '../shared/types'
 import { DEFAULT_SETTINGS } from '../shared/defaults'
 import { compareMcVersions } from '../shared/mcVersion'
+import { requiresRestart, restartSensitiveKeys } from '../shared/contentTypes'
 
 type EventSink = (event: PlayEvent) => void
 type LogSink = (event: { instanceId: string; line: LogLine }) => void
@@ -130,6 +131,8 @@ function finishRun(id: string, instance: Instance, status: 'idle' | 'exited'): v
   startTimes.delete(id)
   launchingInstances.delete(id)
   runningProcesses.delete(id)
+  // The next launch reads every mod again, so nothing is pending any more.
+  clearPendingRestart(id)
   stopContentWatcher(id)
   closeAgentSession(id)
   forgetRunningGame(id)
@@ -218,14 +221,29 @@ function isGameRunning(id: string): boolean {
 
 /** Content files changed since the current game process started. */
 export function pendingRestartCount(id: string): number {
-  return readPendingRestart(id).keys.length
+  const state = readPendingRestart(id)
+  const items = contentFor(id)
+  // Only mods need a restart. Old manifests may still list packs from earlier
+  // builds, so they are dropped here instead of counting towards the banner.
+  const allowed = restartSensitiveKeys(items, state.keys)
+  if (allowed.length !== state.keys.length) {
+    writePendingRestart(id, { since: allowed.length ? state.since : 0, keys: allowed })
+    mainLog.info(`Cleared ${state.keys.length - allowed.length} non-mod pending restart flag(s) in instance ${id}`)
+  }
+  return allowed.length
 }
 
 function markPendingRestart(id: string, keys: string[], message?: string): void {
   // With the game closed there is nothing to reload: the next Play picks the files up.
   if (!keys.length || !isGameRunning(id)) return
+  // Resource packs, shaders, data packs and worlds load without restarting.
+  const modKeys = restartSensitiveKeys(contentFor(id), keys)
+  if (!modKeys.length) {
+    mainLog.info(`No restart needed for ${keys.length} installed file(s) in instance ${id}`)
+    return
+  }
   const state = readPendingRestart(id)
-  const merged = new Set([...state.keys, ...keys])
+  const merged = new Set([...state.keys, ...modKeys])
   writePendingRestart(id, { since: state.since || Date.now(), keys: [...merged] })
   contentSink({ instanceId: id, pending: merged.size, message })
 }
@@ -1100,6 +1118,8 @@ export async function playInstance(id: string): Promise<void> {
         if (event.status === 'exited' || event.status === 'crashed') {
           launchingInstances.delete(id)
           runningProcesses.delete(id)
+          // The game is closed: the files installed meanwhile load next time.
+          clearPendingRestart(id)
           closeAgentSession(id)
           const started = startTimes.get(id)
           startTimes.delete(id)
@@ -1352,6 +1372,12 @@ async function applyLive(instance: Instance, entries: InstalledContent[]): Promi
         const reload = await reloadResourcesLive(instance.id)
         if (reload.state !== 'live') result = { state: 'restart', reason: reload.reason }
       }
+    }
+    // Packs, worlds and data packs never wait for a restart: the game reads
+    // them when the player opens the matching screen. Only mods are marked.
+    if (!requiresRestart(entry.type)) {
+      entry.live = undefined
+      continue
     }
     entry.live = result
     if (result.state === 'live') liveKeys.push(entry.key)
@@ -1647,7 +1673,7 @@ export async function listContent(instanceId: string, type: ContentType): Promis
     .filter((entry) => entry.type === type)
     .map((entry) => ({
       ...entry,
-      pendingRestart: running && pending.has(entry.key),
+      pendingRestart: running && requiresRestart(entry.type) && pending.has(entry.key),
       liveApplied: running && live.has(entry.key)
     }))
 }

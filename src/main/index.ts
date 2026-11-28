@@ -5,21 +5,24 @@ import { pathToFileURL } from 'node:url'
 import { DATA_DIR, LOGS_DIR, RUNTIMES_DIR, cacheDir, ensureBaseDirs, instancesDir, setCacheDir, setInstancesDir } from './paths'
 import { accountsStore, flushAll, getActiveAccount, settingsStore } from './store'
 import { registerIpc, send, broadcastDownloads, approvedMedia } from './ipc'
-import { setDownloadSink } from './net'
+import { downloads, setDownloadSink } from './net'
 import { detectJava } from './java'
 import { tasks } from './tasks'
 import {
   setInstanceEvents,
   getInstance,
   clearOrphanLaunchStates,
+  listInstances,
   migrateInstanceFolders,
   reconcileRunningGames,
-  startRunningMonitor
+  startRunningMonitor,
+  stopContentWatcher
 } from './instances'
+import { closeAgentSession } from './agent'
 import { refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
 import { migrateGroups } from './groups'
 import { createTray, destroyTray } from './tray'
-import { initUpdater, setUpdaterSink } from './updater'
+import { initUpdater, setBeforeQuitHook, setUpdaterSink } from './updater'
 import { discordRpc } from './rpc'
 import { logger, mainLog } from './logger'
 
@@ -296,6 +299,27 @@ function wireEvents(): void {
     send('accounts:session-expired', { id: account.id, username: account.username })
   )
   setUpdaterSink((state) => send('updater:state', state))
+  // Before the installer replaces the app files: stop transfers, drop the
+  // file watchers and shortcuts so nothing keeps the .exe or asar open.
+  setBeforeQuitHook(async () => {
+    mainLog.info('Preparing the install folder before updating')
+    try {
+      downloads.clear()
+    } catch (error) {
+      mainLog.warn('Could not cancel the active downloads before updating', error)
+    }
+    for (const instance of listInstances()) {
+      try {
+        stopContentWatcher(instance.id)
+        closeAgentSession(instance.id)
+      } catch (error) {
+        mainLog.warn(`Could not release ${instance.name} before updating`, error)
+      }
+    }
+    destroyTray()
+    // Give the aborted streams a moment to close their handles.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  })
 
   setInstanceEvents({
     content: (event) => send('instances:content-changed', event),
