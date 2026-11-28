@@ -5,7 +5,7 @@ import AdmZip from 'adm-zip'
 import { DEFAULT_SETTINGS } from '../../shared/defaults'
 import { settingsStore } from '../store'
 import { ensureDir } from '../paths'
-import { downloadToFile } from '../net'
+import { downloadToFile, pool } from '../net'
 import { mainLog } from '../logger'
 import {
   beginExclusiveOperation,
@@ -18,6 +18,7 @@ import {
   instanceRoot,
   listContent,
   listInstances,
+  recordContentUpdate,
   toggleContent,
   updateInstance
 } from '../instances'
@@ -34,6 +35,7 @@ import type {
   ModToolProgress,
   ModToolReport,
   ModToolStatus,
+  ModUpdateProgress,
   ModUpdateReport
 } from '../../shared/types'
 import { diagnoseScan, scanInstanceMods, type ScanProgress } from './scan'
@@ -48,6 +50,7 @@ import {
   readJournal,
   removeTrash,
   safeRel,
+  sanitizeFileName,
   snapshotMods,
   undoJournal,
   writeJournal,
@@ -61,11 +64,17 @@ import {
  */
 
 let sink: ((info: ModToolProgress) => void) | null = null
+let updateSink: ((event: ModUpdateProgress) => void) | null = null
 const tasks = new Map<string, AbortController>()
 const plans = new Map<string, ModPlan>()
 
 export function setModToolEvents(listener: (info: ModToolProgress) => void): void {
   sink = listener
+}
+
+/** Rows streamed while the Mods tab check is still running. */
+export function setModUpdateEvents(listener: (event: ModUpdateProgress) => void): void {
+  updateSink = listener
 }
 
 function emit(info: ModToolProgress): void {
@@ -198,9 +207,29 @@ export async function modToolUpdatesCheck(instanceId: string, force = false): Pr
   return modToolUpdates(
     instance,
     settings,
-    async () => scanInstanceMods(instance, instanceRoot(instanceId), settings),
-    force
+    (onProgress, onFiles) => scanInstanceMods(instance, instanceRoot(instanceId), settings, onProgress, onFiles),
+    force,
+    (partial) => {
+      if (!updateSink) return
+      updateSink({
+        instanceId,
+        rows: partial.rows,
+        checked: partial.checked,
+        total: partial.total,
+        at: Date.now()
+      })
+    }
   )
+}
+
+/** "Update" next to one row: plans the same review and applies only that mod. */
+export async function updateOneMod(instanceId: string, relPath: string): Promise<ModToolReport> {
+  const plan = await planModTools(instanceId, 'update')
+  const change = plan.changes.find(
+    (entry) => entry.relPath === relPath && entry.kind === 'replace' && !entry.blocked
+  )
+  if (!change) throw new Error('This mod has no newer compatible build to install.')
+  return applyModPlan(instanceId, plan.id, [change.id])
 }
 
 export interface PlanOptions extends Partial<ModPlanTarget> {
@@ -382,10 +411,14 @@ export async function applyModPlan(
 
     const total = Math.max(1, chosen.length)
     let done = 0
-    for (const change of chosen) {
+    // Replacements are independent downloads, so three at a time turns a long
+    // queue into one batch. A migration copies folders and rewrites the
+    // instance, so it stays sequential.
+    const parallel = plan.action === 'update' ? 3 : 1
+    await pool(chosen, parallel, async (change) => {
       if (controller.signal.aborted) {
         report.cancelled = true
-        break
+        return
       }
       done += 1
       progress(taskId, instanceId, 'apply', {
@@ -401,7 +434,7 @@ export async function applyModPlan(
         mainLog.warn(`Mod tools: ${change.name} failed`, error)
         report.failed.push({ fileName: change.fileName ?? change.name, name: change.name, detail: message })
       }
-    }
+    })
 
     // Files the user left unchecked are reported, not silently dropped.
     for (const change of plan.changes) {
@@ -472,9 +505,13 @@ async function applyChange(
   if (change.kind === 'replace' && inPlace && change.relPath) {
     const moved = moveToTrash(targetRoot, journal.id, change.relPath)
     if (moved) journal.moved.push({ from: change.relPath, to: path.relative(targetRoot, moved).replace(/\\/g, '/') })
-    const items = await listContent(instanceId, 'mod')
-    const entry = items.find((item) => item.relPath === change.relPath)
-    if (entry) deleteContentEntry(instanceId, entry.key)
+    // A provider update keeps its content row and rewrites it after the
+    // download, so the Content tab keeps the project, icon and new version.
+    if (!change.projectId) {
+      const items = await listContent(instanceId, 'mod')
+      const entry = items.find((item) => item.relPath === change.relPath)
+      if (entry) deleteContentEntry(instanceId, entry.key)
+    }
   }
 
   if (change.category === 'override') {
@@ -484,22 +521,37 @@ async function applyChange(
     return
   }
 
-  if (change.projectId && change.versionId) {
-    await installContent(targetInstanceId, change.provider ?? 'modrinth', 'mod', change.projectId, change.versionId)
-  } else if (change.downloadUrl) {
-    const relPath =
-      change.relPath && inPlace === false
-        ? path.join('mods', change.fileName ?? path.basename(change.downloadUrl))
-        : (change.relPath ?? path.join('mods', change.fileName ?? path.basename(change.downloadUrl)))
-    const dest = safeRel(targetRoot, relPath)
-    await downloadToFile(change.downloadUrl, dest, {
+  if (change.downloadUrl) {
+    // The plan already resolved the URL, SHA-1 and size: downloading it here
+    // avoids asking the provider for the project and the file again.
+    const folder =
+      change.relPath && path.posix.dirname(change.relPath) !== '.' ? path.posix.dirname(change.relPath) : 'mods'
+    const fileName = sanitizeFileName(
+      change.downloadFileName ?? change.fileName ?? fileNameFromUrl(change.downloadUrl)
+    )
+    const relPath = path.posix.join(folder, fileName)
+    await downloadToFile(change.downloadUrl, safeRel(targetRoot, relPath), {
       sha1: change.sha1,
       size: change.size,
       label: change.name,
       detail: change.toVersion,
       kind: 'mod'
     })
-    journal.created.push(relPath.replace(/\\/g, '/'))
+    journal.created.push(relPath)
+    if (inPlace && change.projectId) {
+      recordContentUpdate(instanceId, {
+        relPath,
+        fileName,
+        previousRelPath: change.relPath,
+        previousFileName: change.fileName,
+        versionId: change.versionId,
+        versionName: change.toVersion,
+        provider: change.provider,
+        projectId: change.projectId
+      })
+    }
+  } else if (change.projectId && change.versionId) {
+    await installContent(targetInstanceId, change.provider ?? 'modrinth', 'mod', change.projectId, change.versionId)
   } else {
     throw new Error('No download is available for this change.')
   }
@@ -513,6 +565,16 @@ async function applyChange(
     })
   } else {
     report.added.push({ fileName: change.fileName ?? change.name, name: change.name, detail: change.toVersion })
+  }
+}
+
+/** Best-effort file name for a change that only carries a URL. */
+function fileNameFromUrl(url: string): string {
+  try {
+    const last = new URL(url).pathname.split('/').filter(Boolean).pop()
+    return last ? decodeURIComponent(last) : 'mod.jar'
+  } catch {
+    return 'mod.jar'
   }
 }
 

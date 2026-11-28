@@ -19,7 +19,7 @@ import {
   startRunningMonitor,
   wireContentWatch
 } from './instances'
-import { stopAllContentWatches } from './contentWatch'
+import { setScreenshotWatchSink, stopAllContentWatches } from './contentWatch'
 import { closeAgentSession } from './agent'
 import { refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
 import { migrateGroups } from './groups'
@@ -406,6 +406,8 @@ async function bootstrap(): Promise<void> {
   // The content list follows the disk from now on: one watcher service for
   // every instance, starting with the one the window is showing.
   wireContentWatch()
+  // Screenshots keep their own event so the tab can follow the folder too.
+  setScreenshotWatchSink((event) => send('instances:screenshots-changed', event))
   startAllContentWatchers()
   // Folders from older builds still use the raw id; rename them once, after
   // adoption, so a live game's folder is never moved.

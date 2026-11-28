@@ -50,6 +50,7 @@ export {
   focusContentWatch,
   rescanContentWatch,
   setContentWatchSink,
+  setScreenshotWatchSink,
   watchedContentCount,
   setBackupScanSeconds
 } from ${imports('src/main/contentWatch.ts')}
@@ -306,6 +307,28 @@ describe('content watcher', () => {
       () => events.some((entry) => entry.type === 'world' && entry.added.includes('My World')),
       10000,
       'new world folder'
+    )
+
+    // Screenshots have their own event, so their tab follows the folder too.
+    const screens = []
+    lib.setScreenshotWatchSink((entry) => screens.push(entry))
+    fs.mkdirSync(path.join(root, 'screenshots'), { recursive: true })
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    fs.writeFileSync(path.join(root, 'screenshots', 'shot.png'), Buffer.alloc(2048, 7))
+    fs.writeFileSync(path.join(root, 'screenshots', 'notes.txt'), Buffer.alloc(64, 8))
+    await waitFor(
+      () => screens.some((entry) => entry.added.includes('shot.png')),
+      10000,
+      'new screenshot'
+    )
+    // Only images belong to the Screenshots tab.
+    assert.equal(screens.some((entry) => entry.added.includes('notes.txt')), false)
+
+    fs.rmSync(path.join(root, 'screenshots', 'shot.png'))
+    await waitFor(
+      () => screens.some((entry) => entry.removed.includes('shot.png')),
+      8000,
+      'deleted screenshot'
     )
 
     // Deleting closes the loop.

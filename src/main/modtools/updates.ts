@@ -10,7 +10,7 @@ import type {
   ModUpdateState
 } from '../../shared/types'
 import { mainLog } from '../logger'
-import { resolveBuild, isOutdated } from './scan'
+import { resolveBuild, isOutdated, type ScanPartial, type ScanProgress } from './scan'
 import type { PlanContext } from './clean'
 
 /**
@@ -98,15 +98,41 @@ function rowFor(file: ModScanResult['files'][number]): ModUpdateRow {
 }
 
 /**
+ * One row per mod. Rows whose newest build is not resolved yet are reported as
+ * `checking` instead of `unknown`, so the table never lies while it waits.
+ */
+export function updateRowsFor(
+  files: ModScanResult['files'],
+  checked: Set<string> | string[]
+): ModUpdateRow[] {
+  const done = checked instanceof Set ? checked : new Set(checked)
+  return files.map((file) => {
+    const row = rowFor(file)
+    const unresolved = file.source && file.source.confidence !== 'none' && !done.has(file.relPath)
+    if (row.status === 'unknown' && unresolved) {
+      return { ...row, status: 'checking', detail: 'Checking for a newer build…' }
+    }
+    return row
+  })
+}
+
+export type ScanRunner = (
+  progress?: (info: ScanProgress) => void,
+  onFiles?: (partial: ScanPartial) => void
+) => Promise<ModScanResult>
+
+/**
  * Reads the instance through the mod tools scanner and returns one status per
  * mod: up to date, update, local, pinned, unknown or error. Results are cached
- * per Minecraft version + loader, and `force` skips the cache.
+ * per Minecraft version + loader, and `force` skips the cache. `onPartial`
+ * streams rows while the check runs so the tab is usable immediately.
  */
 export async function modToolUpdates(
   instance: Instance,
   settings: AppSettings,
-  scan: (progress?: (detail: string) => void) => Promise<ModScanResult>,
-  force = false
+  scan: ScanRunner,
+  force = false,
+  onPartial?: (event: { rows: ModUpdateRow[]; checked: number; total: number }) => void
 ): Promise<ModUpdateReport> {
   const key = checkKey(instance)
   const cached = checks.get(instance.id)
@@ -116,7 +142,22 @@ export async function modToolUpdates(
   }
 
   try {
-    const result = await scan((detail) => mainLog.info(`Mod updates ${instance.name}: ${detail}`))
+    const result = await scan(
+      (info) => mainLog.info(`Mod updates ${instance.name}: ${info.detail ?? info.stage}`),
+      onPartial
+        ? (partial) => {
+            try {
+              onPartial({
+                rows: updateRowsFor(partial.files, partial.checked),
+                checked: partial.done,
+                total: partial.total
+              })
+            } catch (error) {
+              mainLog.warn('Could not stream the mod update rows', error)
+            }
+          }
+        : undefined
+    )
     const rows = result.files.map(rowFor)
     const report: ModUpdateReport = {
       instanceId: instance.id,
@@ -220,6 +261,7 @@ export async function planModUpdates(ctx: PlanContext): Promise<ModPlan> {
       projectId: file.latest.projectId,
       versionId: file.latest.versionId,
       downloadUrl: build.url,
+      downloadFileName: build.fileName,
       sha1: build.sha1,
       size: build.size,
       reason: `Newer build on ${file.latest.provider === 'modrinth' ? 'Modrinth' : 'CurseForge'} (${file.latest.releaseType}).`,

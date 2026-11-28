@@ -94,6 +94,7 @@ export { requiresRestart, restartSensitiveKeys, reloadHint } from ${imports('src
 export { rangeVerdict, satisfiesRange, mcCompatibility, loaderAccepts, mcTargetMatches } from ${imports('src/main/modtools/versions.ts')}
 export { parseModFile } from ${imports('src/main/modtools/metadata.ts')}
 export { planClean } from ${imports('src/main/modtools/clean.ts')}
+export { updateRowsFor } from ${imports('src/main/modtools/updates.ts')}
 export { DEFAULT_SETTINGS } from ${imports('src/shared/defaults.ts')}
 `
 )
@@ -729,5 +730,45 @@ describe('task service', () => {
     const task = mods.tasks.get(id)
     assert.equal(task.state, 'error')
     assert.match(task.error, /No progress/)
+  })
+})
+
+/* ------------------------- live update results ------------------------- */
+
+describe('streamed update rows', () => {
+  test('a known mod shows as checking until its newest build is resolved', async () => {
+    const root = goldenFolder('streamed-rows')
+    const result = await mods.scanInstanceMods(makeInstance(), root, { ...settings })
+    const files = result.files.map((file) => ({
+      ...file,
+      source: { provider: 'modrinth', projectId: 'sodium', versionId: 'v1', confidence: 'hash' }
+    }))
+
+    const pending = mods.updateRowsFor(files, [])
+    assert.equal(pending.length, files.length)
+    assert.equal(pending.filter((row) => row.status === 'checking').length, files.length)
+    assert.match(pending[0].detail, /Checking/)
+
+    const resolved = mods.updateRowsFor(files, files.map((file) => file.relPath))
+    assert.equal(resolved.some((row) => row.status === 'checking'), false)
+    // A local jar keeps saying it is local, never "checking".
+    const local = mods.updateRowsFor(files.map((file) => ({ ...file, source: undefined })), [])
+    assert.equal(local.every((row) => row.status === 'local'), true)
+  })
+
+  test('the folder is listed before hashing or the network', async () => {
+    const root = goldenFolder('streamed-phases')
+    const phases = []
+    const result = await mods.scanInstanceMods(
+      makeInstance(),
+      root,
+      { ...settings },
+      undefined,
+      (partial) => phases.push(partial)
+    )
+    assert.ok(phases.length >= 1)
+    assert.equal(phases[0].phase, 'local')
+    assert.equal(phases[0].files.length, 4)
+    assert.equal(result.files.length, 4)
   })
 })

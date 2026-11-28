@@ -19,6 +19,10 @@ export const CF_PROXY = 'https://reimagined-cf-proxy.onrender.com/api/cf'
 const MODRINTH = 'https://api.modrinth.com/v2'
 const USER_AGENT = 'UnknowLauncher/0.1.0 (github.com/friendlyssmp-blip/Unknow-Launcher)'
 
+/** How long CurseForge stays in cooldown after a real network failure. */
+const CF_COOLDOWN_MS = 60 * 1000
+let cfDownUntil = 0
+
 const CF_CLASS: Record<ContentType, number> = {
   mod: 6,
   modpack: 4471,
@@ -175,6 +179,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 async function cfRequest<T>(pathname: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+  // A hundred mods asking a proxy that is down must not mean a hundred
+  // timeouts: after one real failure every call fails fast for a minute.
+  if (Date.now() < cfDownUntil) {
+    throw new Error('CurseForge is temporarily unavailable. Try Modrinth or retry in a moment.')
+  }
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== '') query.set(key, String(value))
@@ -187,6 +196,7 @@ async function cfRequest<T>(pathname: string, params: Record<string, string | nu
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     return (await response.json()) as T
   } catch (error) {
+    cfDownUntil = Date.now() + CF_COOLDOWN_MS
     mainLog.warn(`CurseForge request failed (${pathname})`, error)
     throw new Error('CurseForge is temporarily unavailable. Try Modrinth or retry in a moment.')
   }

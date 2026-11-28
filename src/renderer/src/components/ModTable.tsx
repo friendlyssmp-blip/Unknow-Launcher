@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleHelp,
+  Download,
   FileWarning,
   Lock,
   Package,
@@ -68,9 +69,16 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   const [info, setInfo] = useState<ModUpdateRow | null>(null)
   // Jars that changed since the current game started (restart pending).
   const [pendingFiles, setPendingFiles] = useState<Set<string>>(new Set())
+  // How many builds the running check already resolved.
+  const [progress, setProgress] = useState<{ checked: number; total: number } | null>(null)
+  // Row whose own "Update" button is downloading.
+  const [updatingRow, setUpdatingRow] = useState<string | null>(null)
+  // Checks in flight: partial rows are only accepted while one is running.
+  const activeLoads = useRef(0)
 
   const load = useCallback(
     async (force = false): Promise<void> => {
+      activeLoads.current += 1
       if (force) setChecking(true)
       try {
         const result = await window.api.modtools.updates(instance.id, force)
@@ -87,6 +95,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
       } catch (error) {
         toast('error', error instanceof Error ? error.message : 'Could not check mod updates')
       } finally {
+        activeLoads.current = Math.max(0, activeLoads.current - 1)
         setLoading(false)
         setChecking(false)
       }
@@ -101,6 +110,30 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   useEffect(() => {
     setLoading(true)
     void load(false)
+  }, [instance.id, instance.mcVersion, instance.loader])
+
+  // The scan streams rows: local metadata first, then one per provider answer.
+  // Without this the table sat on skeletons for the whole network check.
+  const countRef = useRef(onCountChange)
+  countRef.current = onCountChange
+  useEffect(() => {
+    const unsubscribe = window.api.modtools.onUpdatesProgress((event) => {
+      if (event.instanceId !== instance.id || activeLoads.current === 0) return
+      setProgress({ checked: event.checked, total: event.total })
+      setReport((current) => ({
+        instanceId: event.instanceId,
+        mcVersion: instance.mcVersion,
+        loader: instance.loader,
+        checkedAt: event.at,
+        cacheTtlMs: current?.cacheTtlMs ?? 10 * 60 * 1000,
+        rows: event.rows,
+        updates: event.rows.filter((row) => row.status === 'update').length,
+        warnings: current?.warnings ?? []
+      }))
+      setLoading(false)
+      countRef.current?.(event.rows.length)
+    })
+    return unsubscribe
   }, [instance.id, instance.mcVersion, instance.loader])
 
   // A finished install changes the folder: reload instead of blanking the
@@ -204,6 +237,33 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
       toast('error', error instanceof Error ? error.message : 'The update failed')
     } finally {
       setApplying(false)
+    }
+  }
+
+  const updateSingle = async (row: ModUpdateRow): Promise<void> => {
+    setUpdatingRow(row.relPath)
+    try {
+      const result = await window.api.modtools.updateOne(instance.id, row.relPath)
+      setReportResult(result)
+      await load(true)
+      toast(
+        result.failed.length ? 'error' : 'success',
+        result.failed.length ? `${row.name} could not be updated` : `${row.name} updated`,
+        result.canUndo
+          ? {
+              label: 'Undo',
+              run: () =>
+                void window.api.modtools
+                  .undo(instance.id, result.id)
+                  .then(() => load(true))
+                  .catch(() => undefined)
+            }
+          : undefined
+      )
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not update this mod')
+    } finally {
+      setUpdatingRow(null)
     }
   }
 
@@ -359,12 +419,28 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                   </td>
                   <td className="px-2 py-2">
                     {row.status === 'update' ? (
-                      <button
-                        onClick={() => void openPreview()}
-                        className="flex items-center gap-1 text-[10.5px] font-medium text-amber-300 hover:underline"
-                      >
-                        <RefreshCw size={10} /> {row.currentVersion ?? 'installed'} → {row.latestVersion}
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => void openPreview()}
+                          className="flex items-center gap-1 text-[10.5px] font-medium text-amber-300 hover:underline"
+                          title="Review every update before downloading"
+                        >
+                          <RefreshCw size={10} /> {row.currentVersion ?? 'installed'} → {row.latestVersion}
+                        </button>
+                        <button
+                          onClick={() => void updateSingle(row)}
+                          disabled={updatingRow === row.relPath}
+                          className="rounded p-1 text-emerald-300 transition-colors hover:bg-white/5 disabled:opacity-40"
+                          title={`Update ${row.name} now`}
+                          aria-label={`Update ${row.name}`}
+                        >
+                          {updatingRow === row.relPath ? (
+                            <RefreshCw size={11} className="animate-spin" />
+                          ) : (
+                            <Download size={11} />
+                          )}
+                        </button>
+                      </div>
                     ) : (
                       <span className={cn('flex items-center gap-1 text-[10.5px]', style.tone)} title={row.detail}>
                         {style.icon} {style.label}
@@ -403,6 +479,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
       <div className="flex items-center justify-between border-t border-white/5 px-4 py-2 text-[10px] text-neutral-600">
         <span>
           {rows.length} mods · {updateRows.length} updates · checked {report ? formatDate(report.checkedAt) : '—'}
+          {progress && (checking || loading) ? ` · checking ${progress.checked}/${progress.total}` : ''}
         </span>
         <span className="flex items-center gap-1">
           <Lock size={10} /> Pinned mods are never updated or removed

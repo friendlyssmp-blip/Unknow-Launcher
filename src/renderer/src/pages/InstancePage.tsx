@@ -244,6 +244,15 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
     window.api.instances.screenshots(instanceId).then(setScreenshots)
   }, [tab, instanceId, refreshKey])
 
+  // F2 in game or a shot copied from Explorer: the tab follows the folder.
+  useEffect(() => {
+    const unsubscribe = window.api.instances.onScreenshotsChanged((event) => {
+      if (event.instanceId !== instanceId || tab !== 'screenshots') return
+      window.api.instances.screenshots(instanceId).then(setScreenshots).catch(() => undefined)
+    })
+    return unsubscribe
+  }, [instanceId, tab])
+
   const play = async (): Promise<void> => {
     if (!instance) return
     setPlaying(true)

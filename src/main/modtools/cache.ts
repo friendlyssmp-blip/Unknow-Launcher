@@ -27,6 +27,9 @@ export const apiCache = new JsonStore<Record<string, ApiCacheEntry>>(
 
 const DEFAULT_TTL = 6 * 60 * 60 * 1000
 
+/** Requests already on the wire, so parallel callers share one answer. */
+const inflight = new Map<string, Promise<unknown>>()
+
 export function hashKey(file: string, size: number, mtimeMs: number): string {
   return `${file}:${size}:${Math.round(mtimeMs)}`
 }
@@ -44,9 +47,36 @@ export async function cachedApi<T>(key: string, load: () => Promise<T>, ttl = DE
   const all = apiCache.get()
   const hit = all[key]
   if (hit && Date.now() - hit.at < ttl) return hit.value as T
-  const value = await load()
-  apiCache.set({ ...apiCache.get(), [key]: { at: Date.now(), value } })
-  return value
+  // Two mods can ask for the same project at the same time (a mod and its
+  // dependency). One request is enough, so the second call joins the first.
+  const running = inflight.get(key)
+  if (running) return running as Promise<T>
+  const request = (async () => {
+    try {
+      const value = await load()
+      const current = apiCache.get()
+      current[key] = { at: Date.now(), value }
+      pruneApiCache(current)
+      apiCache.set(current)
+      return value
+    } finally {
+      inflight.delete(key)
+    }
+  })()
+  inflight.set(key, request)
+  return request
+}
+
+/** Keeps the on-disk cache from growing forever after months of use. */
+const MAX_API_ENTRIES = 6000
+
+function pruneApiCache(all: Record<string, ApiCacheEntry>): void {
+  const keys = Object.keys(all)
+  if (keys.length <= MAX_API_ENTRIES) return
+  keys
+    .sort((a, b) => all[a].at - all[b].at)
+    .slice(0, keys.length - MAX_API_ENTRIES)
+    .forEach((key) => delete all[key])
 }
 
 export function clearModToolCaches(): void {

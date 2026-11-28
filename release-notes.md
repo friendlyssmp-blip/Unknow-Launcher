@@ -1,3 +1,30 @@
+<!-- 0.4.0 -->
+Unknow Launcher 0.4.0 makes the Mods tab usable the moment it opens and the updates themselves much faster: the list is painted from disk while the check runs, every status fills in as its provider answers, each mod can be updated on its own, and the download batch no longer asks the provider twice per file. The Screenshots tab now follows its folder too.
+
+## Added
+
+- **Live update results.** `modtools:updates-progress` streams partial rows: the folder (names, versions, pins, compatibility) appears immediately and each row switches from *Checking…* to *Up to date* or *Update* as its answer arrives. The footer shows `checking 12/87`, and pressing Refresh or opening another tab no longer blanks the table you were reading.
+- **Update one mod.** Each row with an update has its own download button next to the version, so a single mod no longer needs the full *Update all* dialog. It uses the same review, snapshot and Undo as the batch.
+- **Screenshots follow the folder.** F2 in game or an image copied from the explorer refreshes the Screenshots tab on its own (`instances:screenshots-changed`), with the same debounce and ignore list as the content watcher.
+
+## Changed
+
+- **Batched, bounded checks.** The newest-build lookup ran one request per mod without any limit; a 200-mod folder opened 200 sockets at once and the proxy answered slower for every one of them. It now runs 6 at a time (`pool` in `src/main/modtools/scan.ts`) and streams results every 250 ms.
+- **"Update all" downloads three at a time** instead of one after another. A 30-mod update is now a batch, not a queue.
+- **No repeated provider calls per update.** The plan already resolved the URL, SHA-1 and size of every new build, yet applying it asked the provider again for the project and the file. The replacement is now downloaded straight from the planned URL, and the content row is rewritten with the new file name, version and project (`recordContentUpdate` in `src/main/instances.ts`), so the Content tab keeps the icon and provider instead of degrading to *local file*.
+
+## Fixed
+
+- **CurseForge being down no longer means waiting for every mod.** After one real failure the provider is skipped for a minute and the check finishes with Modrinth data and a clear warning, instead of each of 200 mods timing out on its own.
+- **Duplicate requests are shared.** Two mods asking for the same project (a mod and its dependency) now join the single request in flight; the on-disk API cache is also trimmed so it cannot grow forever.
+- **Release channel is part of the cache key.** Switching between release/beta/alpha could reuse the previous channel's answer.
+
+## Tests
+
+- `npm test` runs 64 checks. The new ones verify that a known mod reports *checking* until its build is resolved, that a local jar never shows *checking*, and that the folder is streamed before hashing or the network.
+
+---
+
 <!-- 0.3.9 -->
 Unknow Launcher 0.3.9 fixes the edges of the automatic file detection added in 0.3.8: deleted and renamed files now leave the list, a `.jar` ↔ `.jar.disabled` rename keeps its row instead of duplicating it, edited files refresh their size and date, Refresh works with detection turned off, and the "Detected N new mods" notice is actually shown.
 

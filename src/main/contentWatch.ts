@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { diffSnapshots, isDiffEmpty, isIgnoredName } from '../shared/contentDiff'
 import type { FileSnapshot } from '../shared/contentDiff'
-import type { ContentType } from '../shared/types'
+import type { ContentType, ScreenshotDiffEvent } from '../shared/types'
 import { mainLog } from './logger'
 
 /**
@@ -35,13 +35,21 @@ type Sink = (event: DiskDiffEvent) => void
 
 let sink: Sink = () => undefined
 
+/** Screenshots are not content: their tab listens to its own event. */
+let screenshotSink: (event: ScreenshotDiffEvent) => void = () => undefined
+
 export function setContentWatchSink(next: Sink): void {
   sink = next
 }
 
+export function setScreenshotWatchSink(next: (event: ScreenshotDiffEvent) => void): void {
+  screenshotSink = next
+}
+
 interface FolderSpec {
   folder: string
-  type: ContentType
+  /** Absent for folders that are not content, such as screenshots. */
+  type?: ContentType
   pattern: RegExp
   /** Worlds only track top-level folders, never the files inside them. */
   dirsOnly?: boolean
@@ -54,6 +62,10 @@ const FOLDERS: FolderSpec[] = [
   { folder: 'datapacks', type: 'datapack', pattern: /\.zip(\.disabled)?$/i },
   { folder: 'saves', type: 'world', pattern: /^.+$/, dirsOnly: true }
 ]
+
+/** The Screenshots tab follows the folder too, without a Refresh. */
+const SCREENSHOTS: FolderSpec = { folder: 'screenshots', pattern: /\.(png|jpe?g)$/i }
+const ALL_FOLDERS: FolderSpec[] = [...FOLDERS, SCREENSHOTS]
 
 /** Copies are bursty: 30 files must produce one list update, not thirty. */
 const DEBOUNCE_MS = 350
@@ -153,7 +165,7 @@ function watchFolder(state: WatchState, dir: string): void {
 function attachFolders(state: WatchState): void {
   if (state.closed) return
   if (fs.existsSync(state.root)) watchFolder(state, state.root)
-  for (const spec of FOLDERS) {
+  for (const spec of ALL_FOLDERS) {
     const dir = path.join(state.root, spec.folder)
     if (fs.existsSync(dir)) watchFolder(state, dir)
   }
@@ -180,7 +192,7 @@ function scan(state: WatchState, source: DiffSource): number {
   const pending: { spec: FolderSpec; next: FileSnapshot; diff: ReturnType<typeof diffSnapshots> }[] = []
   let settling = false
 
-  for (const spec of FOLDERS) {
+  for (const spec of ALL_FOLDERS) {
     const dir = path.join(state.root, spec.folder)
     const next = snapshotFolder(dir, spec)
     const previous = state.snapshots.get(spec.folder) ?? {}
@@ -211,17 +223,27 @@ function scan(state: WatchState, source: DiffSource): number {
       `Content ${source} in ${label} (${state.instanceId}): +${entry.diff.added.length} -${entry.diff.removed.length} ~${entry.diff.modified.length} →${entry.diff.renamed.length}`
     )
     try {
-      sink({
-        instanceId: state.instanceId,
-        type: entry.spec.type,
-        added: entry.diff.added,
-        removed: entry.diff.removed,
-        modified: entry.diff.modified,
-        renamed: entry.diff.renamed,
-        source
-      })
+      if (entry.spec.type) {
+        sink({
+          instanceId: state.instanceId,
+          type: entry.spec.type,
+          added: entry.diff.added,
+          removed: entry.diff.removed,
+          modified: entry.diff.modified,
+          renamed: entry.diff.renamed,
+          source
+        })
+      } else {
+        screenshotSink({
+          instanceId: state.instanceId,
+          added: entry.diff.added,
+          removed: entry.diff.removed,
+          modified: entry.diff.modified,
+          at: Date.now()
+        })
+      }
     } catch (error) {
-      mainLog.warn(`Could not report a content change in ${label}`, error)
+      mainLog.warn(`Could not report a change in ${label}`, error)
     }
   }
   return changes
@@ -258,7 +280,7 @@ export function startContentWatch(instanceId: string, root: string): void {
   }
   // The first snapshot is what the folder looked like before we started, so
   // only later changes are reported.
-  for (const spec of FOLDERS) {
+  for (const spec of ALL_FOLDERS) {
     state.snapshots.set(spec.folder, snapshotFolder(path.join(root, spec.folder), spec))
   }
   watches.set(instanceId, state)

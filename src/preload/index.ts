@@ -100,6 +100,7 @@ const api: AppApi = {
     onPlayEvent: (cb) => on('instances:play-event', cb),
     onContentChange: (cb) => on('instances:content-changed', cb),
     onContentDiff: (cb) => on('instances:content-diff', cb),
+    onScreenshotsChanged: (cb) => on('instances:screenshots-changed', cb),
     onTrayPlay: (cb) => on('tray:play', cb)
   },
   modtools: {
@@ -114,6 +115,8 @@ const api: AppApi = {
     toggle: (instanceId, relPath, enabled) =>
       ipcRenderer.invoke('modtools:toggle', instanceId, relPath, enabled),
     updates: (instanceId, force) => ipcRenderer.invoke('modtools:updates', instanceId, force),
+    updateOne: (instanceId, relPath) => ipcRenderer.invoke('modtools:update-one', instanceId, relPath),
+    onUpdatesProgress: (cb) => on('modtools:updates-progress', cb),
     diagnose: (instanceId) => ipcRenderer.invoke('modtools:diagnose', instanceId),
     clearCaches: () => ipcRenderer.invoke('modtools:clear-caches'),
     onProgress: (cb) => on('modtools:progress', cb)

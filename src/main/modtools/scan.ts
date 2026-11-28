@@ -13,6 +13,7 @@ import type {
 } from '../../shared/types'
 import { mainLog } from '../logger'
 import { getContentFile, getContentFiles, findCompatibleFile } from '../providers'
+import { pool } from '../net'
 import { hashFiles } from './hash'
 import { getCachedHash, hashKey, setCachedHash, cachedApi } from './cache'
 import { identifyFiles } from './identify'
@@ -34,13 +35,27 @@ export interface ScanProgress {
   detail?: string
 }
 
+/** Rows the Mods tab can paint before the whole check finishes. */
+export interface ScanPartial {
+  phase: 'local' | 'updates'
+  files: ModFileInfo[]
+  done: number
+  total: number
+  /** relPaths whose newest build is already resolved. */
+  checked: string[]
+}
+
+/** How many provider file listings are allowed to run at the same time. */
+const UPDATE_CONCURRENCY = 6
+
 const MOD_PATTERN = /\.jar(\.disabled)?$/i
 
 export async function scanInstanceMods(
   instance: Instance,
   root: string,
   settings: AppSettings,
-  onProgress?: (info: ScanProgress) => void
+  onProgress?: (info: ScanProgress) => void,
+  onFiles?: (partial: ScanPartial) => void
 ): Promise<ModScanResult> {
   const modsDir = path.join(root, 'mods')
   const warnings: string[] = []
@@ -90,6 +105,22 @@ export async function scanInstanceMods(
     else toHash.push(full)
     files.push(entry)
   }
+
+  // Sources already in the manifest are instant; hashing and the network are
+  // not. Emit what the disk says right now so the table never waits on them.
+  for (const file of files) {
+    if (!file.source) file.source = manifests.mods[file.relPath]?.source
+  }
+  const emitPartial = (phase: ScanPartial['phase'], done: number, total: number, checked: string[]): void => {
+    if (!onFiles) return
+    try {
+      onFiles({ phase, done, total, checked, files: files.map((file) => ({ ...file })) })
+    } catch (error) {
+      mainLog.warn('Could not stream the mod scan', error)
+    }
+  }
+  const identifiable = files.filter((file) => file.source?.provider && file.source.projectId)
+  emitPartial('local', 0, identifiable.length, [])
 
   if (toHash.length) {
     const hashed = await hashFiles(toHash, (done, total) =>
@@ -148,26 +179,36 @@ export async function scanInstanceMods(
   for (const file of files) {
     if (!file.source) file.source = manifests.mods[file.relPath]?.source
   }
+  // Identification may have found more sources, so the first paint is repeated
+  // with the real list of mods that have somewhere to check.
+  emitPartial('local', 0, identifiable.length, [])
 
-  // Newer builds, respecting the release channel.
-  if (settings.modtoolsCheckUpdates) {
-    const identifiable = files.filter((file) => file.source?.provider && file.source.projectId)
-    await Promise.all(
-      identifiable.map(async (file, index) => {
-        const source = file.source as ModSource
-        try {
-          file.latest = await latestBuild(source, instance.mcVersion, instance.loader, settings.modtoolsChannel)
-        } catch (error) {
-          mainLog.warn(`Could not check updates for ${file.fileName}`, error)
-        }
-        onProgress?.({
-          stage: 'updates',
-          current: index + 1,
-          total: Math.max(1, identifiable.length),
-          detail: `Checking builds (${index + 1}/${identifiable.length})...`
-        })
+  // Newer builds, respecting the release channel. Bounded concurrency keeps a
+  // 200-mod folder from opening 200 sockets, and every answer is streamed.
+  if (settings.modtoolsCheckUpdates && identifiable.length) {
+    const checked = new Set<string>()
+    let lastEmit = 0
+    const flush = (): void => {
+      lastEmit = Date.now()
+      emitPartial('updates', checked.size, identifiable.length, [...checked])
+    }
+    await pool(identifiable, UPDATE_CONCURRENCY, async (file) => {
+      const source = file.source as ModSource
+      try {
+        file.latest = await latestBuild(source, instance.mcVersion, instance.loader, settings.modtoolsChannel)
+      } catch (error) {
+        mainLog.warn(`Could not check updates for ${file.fileName}`, error)
+      }
+      checked.add(file.relPath)
+      onProgress?.({
+        stage: 'updates',
+        current: checked.size,
+        total: Math.max(1, identifiable.length),
+        detail: `Checking builds (${checked.size}/${identifiable.length})...`
       })
-    )
+      if (Date.now() - lastEmit > 250) flush()
+    })
+    flush()
   }
 
   markDuplicates(files)
@@ -268,7 +309,7 @@ async function latestBuild(
   loader: Instance['loader'],
   channel: AppSettings['modtoolsChannel']
 ): Promise<ModFileInfo['latest']> {
-  const key = `mod-files:${source.provider}:${source.projectId}:${mcVersion}:${loader}`
+  const key = `mod-files:${source.provider}:${source.projectId}:${mcVersion}:${loader}:${channel}`
   const files = await cachedApi(key, () => getContentFiles(source.provider, source.projectId, mcVersion, loader))
   const compatible = files
     .filter((file) => fileMatchesTarget(file.gameVersions, file.loaders, mcVersion, loader))

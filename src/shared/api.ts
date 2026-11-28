@@ -23,6 +23,7 @@ import type {
   PlayEvent,
   ProgressInfo,
   ProjectDetail,
+  ScreenshotDiffEvent,
   ScreenshotInfo,
   SearchQuery,
   SearchResults,
@@ -40,6 +41,7 @@ import type {
   ModPlanTarget,
   ModScanResult,
   ModUpdateReport,
+  ModUpdateProgress,
   ModToolAction,
   ModToolHistoryEntry,
   ModToolProgress,
@@ -151,6 +153,8 @@ export interface AppApi {
     onContentChange(cb: (event: ContentChangeEvent) => void): Unsubscribe
     /** One batched diff per content type whenever the folder changes. */
     onContentDiff(cb: (event: ContentDiffEvent) => void): Unsubscribe
+    /** New or deleted images in screenshots/, for the Screenshots tab. */
+    onScreenshotsChanged(cb: (event: ScreenshotDiffEvent) => void): Unsubscribe
     onTrayPlay(cb: (instanceId: string) => void): Unsubscribe
   }
   modtools: {
@@ -168,6 +172,10 @@ export interface AppApi {
     toggle(instanceId: string, relPath: string, enabled: boolean): Promise<void>
     /** Per-mod status for the Mods tab; cached unless `force` is set. */
     updates(instanceId: string, force?: boolean): Promise<ModUpdateReport>
+    /** Updates a single mod right away, without the review dialog. */
+    updateOne(instanceId: string, relPath: string): Promise<ModToolReport>
+    /** Partial rows that arrive while a check is running. */
+    onUpdatesProgress(cb: (event: ModUpdateProgress) => void): Unsubscribe
     /** "Ver detalle técnico": the evidence behind every verdict. */
     diagnose(instanceId: string): Promise<ModDiagnosis>
     clearCaches(): Promise<void>

@@ -104,7 +104,9 @@ import {
   setModEnabled,
   setModPinned,
   setModToolEvents,
+  setModUpdateEvents,
   undoModTools,
+  updateOneMod,
   type PlanOptions
 } from './modtools'
 import { clampParallel, downloads } from './net'
@@ -464,6 +466,8 @@ export function registerIpc(mainWindow: BrowserWindow): void {
       { ...info, done: info.done, failed: info.failed }
     )
   })
+  // Rows that arrive while a check runs, so the Mods tab paints immediately.
+  setModUpdateEvents((event) => send('modtools:updates-progress', event))
   ipcMain.handle('modtools:status', (_event, id: string) => modToolStatus(id))
   ipcMain.handle('modtools:scan', (_event, id: string) => modToolScan(id))
   ipcMain.handle('modtools:plan', (_event, id: string, action: ModToolAction, options?: PlanOptions) =>
@@ -482,6 +486,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     setModEnabled(id, relPath, enabled)
   )
   ipcMain.handle('modtools:updates', (_event, id: string, force?: boolean) => modToolUpdatesCheck(id, force))
+  ipcMain.handle('modtools:update-one', (_event, id: string, relPath: string) => updateOneMod(id, relPath))
   ipcMain.handle('modtools:diagnose', (_event, id: string) => modToolDiagnose(id))
   ipcMain.handle('modtools:clear-caches', () => clearModToolsCache())
 

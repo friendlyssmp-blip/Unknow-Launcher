@@ -1895,6 +1895,60 @@ export async function checkContentUpdates(instanceId: string): Promise<Installed
   return items
 }
 
+/**
+ * Keeps the content index in sync when a jar is replaced by the mod tools
+ * outside `installContent`: the row keeps its provider, project and new build
+ * instead of degrading to a "local file" on the next reconcile.
+ */
+export function recordContentUpdate(
+  instanceId: string,
+  next: {
+    relPath: string
+    fileName: string
+    previousRelPath?: string
+    previousFileName?: string
+    versionId?: string
+    versionName?: string
+    provider?: 'curseforge' | 'modrinth'
+    projectId?: string
+  }
+): void {
+  const items = [...contentFor(instanceId)]
+  const previousPath = next.previousRelPath ?? next.relPath
+  const previousName = next.previousFileName ?? next.fileName
+  const index = items.findIndex(
+    (item) => item.relPath === previousPath || item.fileName === previousName || item.relPath === next.relPath
+  )
+  if (index < 0) return
+  const entry = items[index]
+  let sizeBytes: number | undefined
+  let modifiedAt: number | undefined
+  try {
+    const stat = fs.statSync(path.join(instanceRoot(instanceId), next.relPath))
+    sizeBytes = stat.size
+    modifiedAt = stat.mtimeMs
+  } catch {
+    // The row still updates; size and date fill in on the next rescan.
+  }
+  items[index] = {
+    ...entry,
+    key: next.provider && next.projectId ? `${next.provider}:${next.projectId}` : entry.key,
+    provider: next.provider ?? entry.provider,
+    projectId: next.projectId ?? entry.projectId,
+    fileName: next.fileName,
+    relPath: next.relPath,
+    versionId: next.versionId ?? entry.versionId,
+    versionName: next.versionName ?? entry.versionName,
+    enabled: true,
+    installedAt: Date.now(),
+    sizeBytes,
+    modifiedAt,
+    updateFileId: undefined,
+    updateVersion: undefined
+  }
+  saveContent(instanceId, items)
+}
+
 export async function updateContent(instanceId: string, keys: string[]): Promise<number> {
   const instance = getInstance(instanceId)
   if (!instance) return 0

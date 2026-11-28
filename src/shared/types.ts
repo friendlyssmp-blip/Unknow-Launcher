@@ -305,6 +305,18 @@ export interface ContentDiffEvent {
   at: number
 }
 
+/**
+ * New, deleted or changed images in one instance's screenshots folder.
+ * Screenshots are not content: they have their own tab and their own event.
+ */
+export interface ScreenshotDiffEvent {
+  instanceId: string
+  added: string[]
+  removed: string[]
+  modified: string[]
+  at: number
+}
+
 /** One long-running operation shown by the global task bar. */
 export type TaskKind = 'launch' | 'java' | 'mods' | 'clean' | 'update' | 'modpack' | 'download' | 'other'
 export type TaskState = 'queued' | 'running' | 'done' | 'error' | 'cancelled'
@@ -774,6 +786,19 @@ export interface ModUpdateReport {
   warnings: string[]
 }
 
+/**
+ * Partial rows sent while a check is still running, so the Mods tab paints the
+ * folder immediately and every status fills in as its provider answers.
+ */
+export interface ModUpdateProgress {
+  instanceId: string
+  rows: ModUpdateRow[]
+  /** Mods whose newest build is already resolved. */
+  checked: number
+  total: number
+  at: number
+}
+
 export interface ModpackOrigin {
   provider: Provider
   projectId: string
@@ -820,6 +845,8 @@ export interface ModChange {
   projectId?: string
   versionId?: string
   downloadUrl?: string
+  /** File name published by the provider for `downloadUrl`. */
+  downloadFileName?: string
   sha1?: string
   size?: number
   reason: string
