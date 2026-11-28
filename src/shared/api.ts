@@ -3,6 +3,7 @@ import type {
   AppInfo,
   AppSettings,
   ContentChangeEvent,
+  ContentDiffEvent,
   ContentFile,
   DeviceCodeInfo,
   DownloadTask,
@@ -129,6 +130,10 @@ export interface AppApi {
     reconcile(): Promise<Instance[]>
     suggestedRam(id: string): Promise<{ recommended: number }>
     content(id: string, type: ContentType): Promise<InstalledContent[]>
+    /** Focuses the folder watcher on the instance being viewed (null releases it). */
+    watchContent(id: string | null): Promise<void>
+    /** Forced full rescan behind Refresh; returns how many changes it found. */
+    rescanContent(id: string): Promise<number>
     toggleContent(id: string, key: string, enabled: boolean): Promise<void>
     deleteContent(id: string, key: string): Promise<void>
     checkContentUpdates(id: string): Promise<InstalledContent[]>
@@ -144,6 +149,8 @@ export interface AppApi {
     onLog(cb: (event: { instanceId: string; line: LogLine }) => void): Unsubscribe
     onPlayEvent(cb: (event: PlayEvent) => void): Unsubscribe
     onContentChange(cb: (event: ContentChangeEvent) => void): Unsubscribe
+    /** One batched diff per content type whenever the folder changes. */
+    onContentDiff(cb: (event: ContentDiffEvent) => void): Unsubscribe
     onTrayPlay(cb: (instanceId: string) => void): Unsubscribe
   }
   modtools: {

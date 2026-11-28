@@ -75,6 +75,8 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const [refreshKey, setRefreshKey] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [pending, setPending] = useState(0)
+  // A change arrived while another tab was open: mark Content with a dot.
+  const [contentDirty, setContentDirty] = useState(false)
   const [restarting, setRestarting] = useState(false)
   const [bannerHidden, setBannerHidden] = useState(false)
   const [modTools, setModTools] = useState<'clean' | 'update' | null>(null)
@@ -179,10 +181,24 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       if (event.instanceId !== instanceId) return
       setPending(event.pending)
       setBannerHidden(false)
+      if (tab !== 'content') setContentDirty(true)
       loadCounts()
     })
     return unsubscribe
-  }, [instanceId, refreshKey])
+  }, [instanceId, refreshKey, tab])
+
+  useEffect(() => {
+    if (tab === 'content') setContentDirty(false)
+  }, [tab])
+
+  // The watcher gives the open instance its extra backup scan and is released
+  // when the user leaves, so no folder handles outlive the view.
+  useEffect(() => {
+    void window.api.instances.watchContent(instanceId).catch(() => undefined)
+    return () => {
+      void window.api.instances.watchContent(null).catch(() => undefined)
+    }
+  }, [instanceId])
 
   useEffect(() => {
     if (tab !== 'logs') return
@@ -516,6 +532,12 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
           >
             {entry.icon}
             {entry.label}
+            {entry.value === 'content' && contentDirty && tab !== 'content' && (
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-accent"
+                title="Files changed on disk — open to see the updated list"
+              />
+            )}
             {tab === entry.value && <span className="absolute inset-x-2 bottom-0 h-[2px] bg-accent" />}
           </button>
         ))}

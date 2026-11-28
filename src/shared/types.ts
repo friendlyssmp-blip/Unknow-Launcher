@@ -121,6 +121,10 @@ export interface AppSettings {
   discordRpc: boolean
   autoBackup: boolean
   maxBackups: number
+  /** Follow the instance folders on disk and update the list without Refresh. */
+  watchContentChanges: boolean
+  /** Extra full folder scan while an instance is open; 0 disables it. */
+  watchBackupSeconds: number
   autoUpdate: boolean
   /** Minutes between background update checks; 0 means manual only. */
   updateIntervalMinutes: number
@@ -254,6 +258,10 @@ export interface InstalledContent {
   sha1?: string
   enabled: boolean
   installedAt: number
+  /** Size on disk, filled by the folder scan and the file watcher. */
+  sizeBytes?: number
+  /** Last write time on disk (ms), used by the "file info" dialog. */
+  modifiedAt?: number
   url?: string
   updateFileId?: string
   updateVersion?: string
@@ -271,6 +279,30 @@ export interface ContentChangeEvent {
   /** Changes waiting for the next game start. */
   pending: number
   message?: string
+}
+
+/**
+ * One folder change batch, emitted per content type after the watcher debounce.
+ * Names are file names inside the folder (worlds: top-level folder names).
+ */
+export interface ContentDiffEvent {
+  instanceId: string
+  type: ContentType
+  added: string[]
+  removed: string[]
+  modified: string[]
+  renamed: { from: string; to: string }[]
+  /** Index rows for the added/renamed files, ready to be merged in place. */
+  items: InstalledContent[]
+  /** Keys the list must drop. */
+  removedKeys: string[]
+  /** Keys whose row changed on disk (size, mtime or enabled flag). */
+  modifiedKeys: string[]
+  /** True when the change came from outside the launcher. */
+  external: boolean
+  /** One short line for the UI ("Detected 3 new mods"). */
+  message?: string
+  at: number
 }
 
 /** One long-running operation shown by the global task bar. */

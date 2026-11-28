@@ -25,6 +25,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   debugLogging: false,
   discordRpc: true,
   autoBackup: true,
+  // The content list follows the disk on its own; the forced Refresh button is
+  // still there, this only controls the background watcher.
+  watchContentChanges: true,
+  watchBackupSeconds: 10,
   maxBackups: 5,
   autoUpdate: true,
   updateIntervalMinutes: 60,

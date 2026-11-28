@@ -15,9 +15,11 @@ import {
   listInstances,
   migrateInstanceFolders,
   reconcileRunningGames,
+  startAllContentWatchers,
   startRunningMonitor,
-  stopContentWatcher
+  wireContentWatch
 } from './instances'
+import { stopAllContentWatches } from './contentWatch'
 import { closeAgentSession } from './agent'
 import { refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
 import { migrateGroups } from './groups'
@@ -308,9 +310,11 @@ function wireEvents(): void {
     } catch (error) {
       mainLog.warn('Could not cancel the active downloads before updating', error)
     }
+    // Closes every fs watcher: an open handle keeps the instance folder locked
+    // and the installer could not replace the app files.
+    stopAllContentWatches()
     for (const instance of listInstances()) {
       try {
-        stopContentWatcher(instance.id)
         closeAgentSession(instance.id)
       } catch (error) {
         mainLog.warn(`Could not release ${instance.name} before updating`, error)
@@ -323,6 +327,7 @@ function wireEvents(): void {
 
   setInstanceEvents({
     content: (event) => send('instances:content-changed', event),
+    diff: (event) => send('instances:content-diff', event),
     play: (event) => {
       send('instances:play-event', event)
       if (event.status === 'running') {
@@ -398,6 +403,10 @@ async function bootstrap(): Promise<void> {
   // A game launched before an update restart is still alive: adopt it and
   // clear any Running badge whose process is gone.
   reconcileRunningGames()
+  // The content list follows the disk from now on: one watcher service for
+  // every instance, starting with the one the window is showing.
+  wireContentWatch()
+  startAllContentWatchers()
   // Folders from older builds still use the raw id; rename them once, after
   // adoption, so a live game's folder is never moved.
   migrateInstanceFolders()
@@ -454,6 +463,8 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   isQuitting = true
+  // Release every folder handle so Windows never blocks a delete or an update.
+  stopAllContentWatches()
   saveWindowState()
   flushAll()
   destroyTray()

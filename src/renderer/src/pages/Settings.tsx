@@ -663,6 +663,34 @@ export function SettingsPage(): React.JSX.Element {
               <Row id="instances-open" title="Open instance folder" description="Reveal the current instance directory.">
                 <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('instances')}>Open</Button>
               </Row>
+              <Row
+                id="instances-watch-content"
+                title="Detect file changes automatically"
+                description="The content list follows the folder when files are added, removed or renamed on disk. Refresh still forces a full rescan."
+              >
+                <Toggle
+                  checked={settings.watchContentChanges ?? true}
+                  onChange={(value) => void patch({ watchContentChanges: value })}
+                />
+              </Row>
+              <Row
+                id="instances-watch-backup"
+                title="Backup scan every"
+                description="Extra folder scan while an instance is open. Helps on OneDrive or network folders, where the watcher can miss events."
+              >
+                <Select
+                  className="h-8 w-[120px] text-[11px]"
+                  value={String(settings.watchBackupSeconds ?? 10)}
+                  onChange={(event) => void patch({ watchBackupSeconds: Number(event.target.value) })}
+                >
+                  <option value="5">5 seconds</option>
+                  <option value="10">10 seconds</option>
+                  <option value="15">15 seconds</option>
+                  <option value="30">30 seconds</option>
+                  <option value="60">1 minute</option>
+                  <option value="0">Off</option>
+                </Select>
+              </Row>
             </Panel>
             {info && (
               <Panel id="instances-paths" title="Disk paths">

@@ -1,0 +1,373 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { diffSnapshots, isDiffEmpty, isIgnoredName } from '../shared/contentDiff'
+import type { FileSnapshot } from '../shared/contentDiff'
+import type { ContentType } from '../shared/types'
+import { mainLog } from './logger'
+
+/**
+ * Central file watcher for every instance folder.
+ *
+ * One service watches the folders of all instances (staggered on startup,
+ * prioritising the instance the user is looking at) and reports one batched
+ * diff per content type. Folders that do not exist yet are watched through
+ * their parent, so `shaderpacks/` starts being detected the moment the game or
+ * the user creates it.
+ *
+ * The service never decides what the list shows: it only reports what changed
+ * and lets the instance module reconcile its index, so the counter, the health
+ * bar and the rows all read the same inventory.
+ */
+
+export type DiffSource = 'watcher' | 'rescan' | 'backup'
+
+export interface DiskDiffEvent {
+  instanceId: string
+  type: ContentType
+  added: string[]
+  removed: string[]
+  modified: string[]
+  renamed: { from: string; to: string }[]
+  source: DiffSource
+}
+
+type Sink = (event: DiskDiffEvent) => void
+
+let sink: Sink = () => undefined
+
+export function setContentWatchSink(next: Sink): void {
+  sink = next
+}
+
+interface FolderSpec {
+  folder: string
+  type: ContentType
+  pattern: RegExp
+  /** Worlds only track top-level folders, never the files inside them. */
+  dirsOnly?: boolean
+}
+
+const FOLDERS: FolderSpec[] = [
+  { folder: 'mods', type: 'mod', pattern: /\.jar(\.disabled)?$/i },
+  { folder: 'resourcepacks', type: 'resourcepack', pattern: /\.zip(\.disabled)?$/i },
+  { folder: 'shaderpacks', type: 'shader', pattern: /\.zip(\.disabled)?$/i },
+  { folder: 'datapacks', type: 'datapack', pattern: /\.zip(\.disabled)?$/i },
+  { folder: 'saves', type: 'world', pattern: /^.+$/, dirsOnly: true }
+]
+
+/** Copies are bursty: 30 files must produce one list update, not thirty. */
+const DEBOUNCE_MS = 500
+/** A file written this recently may still be growing, so it waits. */
+const SETTLE_MS = 800
+const SETTLE_RETRY_MS = 350
+const MAX_SETTLE_RETRIES = 20
+const START_STAGGER_MS = 600
+
+interface WatchState {
+  instanceId: string
+  root: string
+  /** Absolute folder path → its own fs watcher (only for folders that exist). */
+  handles: Map<string, fs.FSWatcher>
+  snapshots: Map<string, FileSnapshot>
+  timer: NodeJS.Timeout | null
+  backup: NodeJS.Timeout | null
+  retries: number
+  closed: boolean
+}
+
+const watches = new Map<string, WatchState>()
+const startQueue: string[] = []
+let focusId: string | null = null
+let backupSeconds = 0
+
+/* ------------------------------- snapshots ------------------------------- */
+
+/**
+ * Reads one folder into a name → stamp snapshot. Hidden files, download
+ * leftovers and the launcher trash are skipped; a missing folder is simply
+ * empty (the parent watcher will notice when it appears).
+ */
+export function snapshotFolder(dir: string, spec: FolderSpec): FileSnapshot {
+  const snapshot: FileSnapshot = {}
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      mainLog.warn(`Could not read ${dir} for the content watcher`, error)
+    }
+    return snapshot
+  }
+  for (const entry of entries) {
+    const name = entry.name
+    if (isIgnoredName(name) || !spec.pattern.test(name)) continue
+    if (spec.dirsOnly) {
+      if (!entry.isDirectory()) continue
+      snapshot[name] = { size: 0, mtimeMs: 0 }
+      continue
+    }
+    if (!entry.isFile()) continue
+    try {
+      const stat = fs.statSync(path.join(dir, name))
+      snapshot[name] = { size: stat.size, mtimeMs: stat.mtimeMs }
+    } catch {
+      // Locked or deleted between readdir and stat: it appears next scan.
+    }
+  }
+  return snapshot
+}
+
+/* -------------------------------- watching -------------------------------- */
+
+function schedule(state: WatchState, delay = DEBOUNCE_MS): void {
+  if (state.closed) return
+  if (state.timer) clearTimeout(state.timer)
+  state.timer = setTimeout(() => {
+    state.timer = null
+    scan(state, 'watcher')
+  }, delay)
+  state.timer.unref?.()
+}
+
+function watchFolder(state: WatchState, dir: string): void {
+  if (state.closed || state.handles.has(dir)) return
+  try {
+    const handle = fs.watch(dir, { persistent: false }, () => schedule(state))
+    handle.on('error', (error) => {
+      mainLog.warn(`Content watcher stopped watching ${dir}`, error)
+      try {
+        handle.close()
+      } catch {
+        // already closed
+      }
+      state.handles.delete(dir)
+    })
+    state.handles.set(dir, handle)
+  } catch (error) {
+    // The folder may vanish between the exists check and fs.watch.
+    mainLog.warn(`Could not watch ${dir} for content changes`, error)
+  }
+}
+
+/** Attaches the watcher to the root and to every folder that exists now. */
+function attachFolders(state: WatchState): void {
+  if (state.closed) return
+  if (fs.existsSync(state.root)) watchFolder(state, state.root)
+  for (const spec of FOLDERS) {
+    const dir = path.join(state.root, spec.folder)
+    if (fs.existsSync(dir)) watchFolder(state, dir)
+  }
+}
+
+/* ---------------------------------- scans --------------------------------- */
+
+function freshWrite(diff: ReturnType<typeof diffSnapshots>, next: FileSnapshot): boolean {
+  const now = Date.now()
+  for (const name of [...diff.added, ...diff.modified]) {
+    const stamp = next[name]
+    if (!stamp || !stamp.size) continue
+    if (now - stamp.mtimeMs < SETTLE_MS) return true
+  }
+  return false
+}
+
+/**
+ * Compares every folder with its last snapshot and emits one event per type.
+ * Called by the debounce, the backup timer and the forced Refresh.
+ */
+function scan(state: WatchState, source: DiffSource): number {
+  if (state.closed) return 0
+  const pending: { spec: FolderSpec; next: FileSnapshot; diff: ReturnType<typeof diffSnapshots> }[] = []
+  let settling = false
+
+  for (const spec of FOLDERS) {
+    const dir = path.join(state.root, spec.folder)
+    const next = snapshotFolder(dir, spec)
+    const previous = state.snapshots.get(spec.folder) ?? {}
+    const diff = diffSnapshots(previous, next)
+    if (freshWrite(diff, next)) settling = true
+    pending.push({ spec, next, diff })
+  }
+
+  // A copy in progress: keep the old snapshot and look again shortly, so a
+  // half-written jar is never read or listed.
+  if (settling && state.retries < MAX_SETTLE_RETRIES) {
+    state.retries += 1
+    schedule(state, SETTLE_RETRY_MS)
+    return 0
+  }
+  state.retries = 0
+
+  // Folders created after the watcher started get their own handle now.
+  attachFolders(state)
+
+  let changes = 0
+  for (const entry of pending) {
+    state.snapshots.set(entry.spec.folder, entry.next)
+    if (isDiffEmpty(entry.diff)) continue
+    changes += entry.diff.added.length + entry.diff.removed.length + entry.diff.modified.length + entry.diff.renamed.length
+    const label = entry.spec.folder
+    mainLog.info(
+      `Content ${source} in ${label} (${state.instanceId}): +${entry.diff.added.length} -${entry.diff.removed.length} ~${entry.diff.modified.length} →${entry.diff.renamed.length}`
+    )
+    try {
+      sink({
+        instanceId: state.instanceId,
+        type: entry.spec.type,
+        added: entry.diff.added,
+        removed: entry.diff.removed,
+        modified: entry.diff.modified,
+        renamed: entry.diff.renamed,
+        source
+      })
+    } catch (error) {
+      mainLog.warn(`Could not report a content change in ${label}`, error)
+    }
+  }
+  return changes
+}
+
+/* ----------------------------------- API ---------------------------------- */
+
+function refreshBackupTimer(state: WatchState): void {
+  if (state.backup) {
+    clearInterval(state.backup)
+    state.backup = null
+  }
+  if (state.instanceId !== focusId || backupSeconds <= 0) return
+  state.backup = setInterval(() => scan(state, 'backup'), backupSeconds * 1000)
+  state.backup.unref?.()
+}
+
+/** Starts (or returns) the watcher for one instance. Safe to call twice. */
+export function startContentWatch(instanceId: string, root: string): void {
+  const existing = watches.get(instanceId)
+  if (existing) {
+    if (existing.root === root) return
+    stopContentWatch(instanceId)
+  }
+  const state: WatchState = {
+    instanceId,
+    root,
+    handles: new Map(),
+    snapshots: new Map(),
+    timer: null,
+    backup: null,
+    retries: 0,
+    closed: false
+  }
+  // The first snapshot is what the folder looked like before we started, so
+  // only later changes are reported.
+  for (const spec of FOLDERS) {
+    state.snapshots.set(spec.folder, snapshotFolder(path.join(root, spec.folder), spec))
+  }
+  watches.set(instanceId, state)
+  attachFolders(state)
+  refreshBackupTimer(state)
+  mainLog.info(`Watching content folders of ${instanceId} (${root})`)
+}
+
+/** Stops the watcher and closes every handle (deleting an instance needs this). */
+export function stopContentWatch(instanceId: string): void {
+  const state = watches.get(instanceId)
+  if (!state) return
+  state.closed = true
+  if (state.timer) clearTimeout(state.timer)
+  if (state.backup) clearInterval(state.backup)
+  for (const handle of state.handles.values()) {
+    try {
+      handle.close()
+    } catch {
+      // already closed
+    }
+  }
+  state.handles.clear()
+  watches.delete(instanceId)
+  mainLog.info(`Stopped watching ${instanceId}`)
+}
+
+export function stopAllContentWatches(): void {
+  for (const id of [...watches.keys()]) stopContentWatch(id)
+  startQueue.length = 0
+}
+
+export function isContentWatchActive(instanceId: string): boolean {
+  return watches.has(instanceId)
+}
+
+/**
+ * The instance the user is looking at gets the extra backup scan; the others
+ * stay watched at low cost so their counters are already right when opened.
+ */
+export function focusContentWatch(instanceId: string | null): void {
+  focusId = instanceId
+  for (const state of watches.values()) refreshBackupTimer(state)
+  if (instanceId && !watches.has(instanceId)) {
+    const entry = queuedRoots.get(instanceId)
+    if (entry) startQueued(instanceId)
+  }
+}
+
+/** 0 disables the backup scan. */
+export function setBackupScanSeconds(seconds: number): void {
+  backupSeconds = Number.isFinite(seconds) ? Math.max(0, Math.min(600, Math.round(seconds))) : 0
+  for (const state of watches.values()) refreshBackupTimer(state)
+}
+
+/**
+ * Starts the remaining instances one by one. Watching 60 instances at once
+ * would open hundreds of handles in the same tick, which Windows does not like.
+ */
+export function queueContentWatches(entries: { instanceId: string; root: string }[]): void {
+  for (const entry of entries) {
+    queuedRoots.set(entry.instanceId, entry.root)
+    if (!watches.has(entry.instanceId) && !startQueue.includes(entry.instanceId)) {
+      startQueue.push(entry.instanceId)
+    }
+  }
+  scheduleQueue(0)
+}
+
+const queuedRoots = new Map<string, string>()
+
+function scheduleQueue(index: number): void {
+  if (index >= startQueue.length) return
+  const timer = setTimeout(() => {
+    const id = startQueue[index]
+    if (id && !watches.has(id)) startQueued(id)
+    scheduleQueue(index + 1)
+  }, index === 0 ? 0 : START_STAGGER_MS)
+  timer.unref?.()
+}
+
+function startQueued(instanceId: string): void {
+  const root = queuedRoots.get(instanceId)
+  if (!root) return
+  try {
+    startContentWatch(instanceId, root)
+  } catch (error) {
+    mainLog.warn(`Could not start the content watcher for ${instanceId}`, error)
+  }
+}
+
+/**
+ * Forced full rescan behind the Refresh button: ignores the debounce and logs
+ * any difference the watcher had missed, which is how watcher failures get
+ * visible in launcher.log.
+ */
+export function rescanContentWatch(instanceId: string): number {
+  const state = watches.get(instanceId)
+  if (!state) return 0
+  const changes = scan(state, 'rescan')
+  if (changes > 0) {
+    mainLog.warn(`Refresh found ${changes} change(s) the watcher had not reported in ${instanceId}`)
+  } else {
+    mainLog.info(`Refresh in ${instanceId}: folders already up to date`)
+  }
+  return changes
+}
+
+/** Test helper: how many instances are being watched right now. */
+export function watchedContentCount(): number {
+  return watches.size
+}

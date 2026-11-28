@@ -1,3 +1,31 @@
+<!-- 0.3.8 -->
+Unknow Launcher 0.3.8 makes the content list follow the folder on its own: a jar copied from the explorer, a pack installed in game or a file deleted by hand appears (or disappears) in the list without pressing Refresh. Clicking a mod, resource pack, shader or data pack now opens its page.
+
+## Added
+
+- **Automatic file detection.** One central watcher (`src/main/contentWatch.ts`) follows `mods/`, `resourcepacks/`, `shaderpacks/`, `datapacks/` and `saves/` for every instance, with the open instance first. It reports added, deleted, renamed and modified files, pairs `.jar` ↔ `.jar.disabled` as a rename, ignores `.tmp`, `.part`, `.crdownload`, `Thumbs.db`, `desktop.ini` and `.unknow-trash/`, and watches the parent folder when a folder does not exist yet, so `shaderpacks/` starts being detected the moment it is created.
+- **Batched updates.** A 500 ms debounce groups a burst (30 files copied at once is one update) and a write is never read until it stops growing, so a half-copied jar is not listed.
+- **Incremental list updates.** The renderer merges the differences in place: no full reload, no lost scroll, filter, search or selection. New rows highlight briefly (disabled with "Reduce animations"), removed rows fade out, and the row appears immediately while its metadata is analysed in the background ("Analyzing…"). Tab counters, Technical detail, the health bar and "Update all" all read the same inventory, so the count always equals the rows.
+- **Click for details.** Clicking the name of an installed file opens its CurseForge/Modrinth page. Files copied by hand, with no provider, open a details dialog with type, folder, size, date and state. In the Mods tab the same click shows file, version, status, compatibility and mod id, with a shortcut to the project page.
+- **Quiet notice and tab marker.** External changes show a one-line notice ("Detected 3 new mods"). If another tab is open (Logs, Screenshots), Content gets a dot and its counters update; opening it shows the finished list.
+- **Settings:** "Detect file changes automatically" (on by default) and "Backup scan every N seconds" (default 10 s, only while an instance is open, for OneDrive or network folders). Both are searchable in Settings.
+
+## Changed
+
+- **Refresh is now a forced full rescan.** It ignores the debounce and logs any difference the watcher did not report, which makes watcher failures visible in `launcher.log`.
+- **Watchers outlive the game view.** They are released when the instance is deleted or the launcher quits, so no open handle can block a delete or the installer again. The cleanup before an update closes every watcher.
+- **Pending restart stays mod-only.** A mod copied into `mods/` with the game open shows "Pending restart" in the Mods tab too; resource packs, shaders, data packs and worlds appear normally.
+- **One row per file.** A provider entry now always replaces the folder placeholder for the same file, so installing from the launcher cannot leave two rows for one jar.
+
+## Fixed
+
+- The list no longer needs Refresh after an install, a copy from the explorer, a delete, a rename or a file created by Minecraft itself.
+
+## Tests
+
+- `npm test` now runs 59 checks. 16 are new: the snapshot diff (addition, 30 files as one batch, deletion, `.jar` ↔ `.jar.disabled` rename, rename by fingerprint, modification, ignored files), the in-place merge (no duplicates when installing, placeholder replaced by the provider row, removed row disappears, order kept), and the real watcher against a temp folder (a jar copied in appears by itself, a 30-file burst is one event, a `shaderpacks/` folder created later is picked up, a new world folder is detected, a deleted jar is reported, closing the view releases every handle, and a jar written in two steps is not reported until it stops growing).
+
+---
 <!-- 0.3.7 -->
 Unknow Launcher 0.3.7 makes updates install over an existing copy again, and limits "Pending restart" to mods: resource packs, shaders, data packs and worlds are now installed normally while the game is open.
 

@@ -39,10 +39,22 @@ import {
 import { mainLog } from './logger'
 import { closeAgentSession, liveCapabilities, liveLoadMod, openAgentSession, reloadResourcesLive } from './agent'
 import { analyzeContentFile } from './modAnalysis'
+import {
+  focusContentWatch,
+  queueContentWatches,
+  rescanContentWatch,
+  setBackupScanSeconds,
+  setContentWatchSink,
+  startContentWatch,
+  stopAllContentWatches,
+  stopContentWatch
+} from './contentWatch'
+import type { DiskDiffEvent } from './contentWatch'
 import { createGroup, listGroups } from './groups'
 import { importImage } from './images'
 import type {
   ContentChangeEvent,
+  ContentDiffEvent,
   ContentFile,
   ContentType,
   ImportResult,
@@ -62,28 +74,32 @@ import type {
 } from '../shared/types'
 import { DEFAULT_SETTINGS } from '../shared/defaults'
 import { compareMcVersions } from '../shared/mcVersion'
-import { requiresRestart, restartSensitiveKeys } from '../shared/contentTypes'
+import { contentLabel, requiresRestart, restartSensitiveKeys } from '../shared/contentTypes'
 
 type EventSink = (event: PlayEvent) => void
 type LogSink = (event: { instanceId: string; line: LogLine }) => void
 type ProgressSink = (info: ProgressInfo & { instanceId?: string }) => void
 type ContentSink = (event: ContentChangeEvent) => void
+type ContentDiffSink = (event: ContentDiffEvent) => void
 
 let playSink: EventSink = () => undefined
 let logSink: LogSink = () => undefined
 let progressSink: ProgressSink = () => undefined
 let contentSink: ContentSink = () => undefined
+let contentDiffSink: ContentDiffSink = () => undefined
 
 export function setInstanceEvents(sinks: {
   play?: EventSink
   log?: LogSink
   progress?: ProgressSink
   content?: ContentSink
+  diff?: ContentDiffSink
 }): void {
   if (sinks.play) playSink = sinks.play
   if (sinks.log) logSink = sinks.log
   if (sinks.progress) progressSink = sinks.progress
   if (sinks.content) contentSink = sinks.content
+  if (sinks.diff) contentDiffSink = sinks.diff
 }
 
 const startTimes = new Map<string, number>()
@@ -133,7 +149,8 @@ function finishRun(id: string, instance: Instance, status: 'idle' | 'exited'): v
   runningProcesses.delete(id)
   // The next launch reads every mod again, so nothing is pending any more.
   clearPendingRestart(id)
-  stopContentWatcher(id)
+  // The watcher stays alive: the content list follows the folder even with the
+  // game closed, it is only released when the instance is deleted or the app quits.
   closeAgentSession(id)
   forgetRunningGame(id)
   const elapsed = started ? Date.now() - started : 0
@@ -156,7 +173,7 @@ export function reconcileRunningGames(): Instance[] {
     const tracked = runningProcesses.get(entry.instanceId)
     if (tracked) {
       if (tracked.alive()) {
-        if (!contentWatchers.has(entry.instanceId)) startContentWatcher(entry.instanceId)
+        startContentWatcher(entry.instanceId)
         continue
       }
       finishRun(entry.instanceId, instance, 'exited')
@@ -293,117 +310,150 @@ function clearLiveLoaded(id: string): void {
   writeLiveLoaded(id, [])
 }
 
-interface ContentWatcher {
-  handles: fs.FSWatcher[]
-  known: Map<string, Set<string>>
-  timers: Map<string, NodeJS.Timeout>
-}
+/* ------------------------------ disk watching ------------------------------ */
 
-const contentWatchers = new Map<string, ContentWatcher>()
-
-const WATCHED_FOLDERS: { name: string; type: ContentType; pattern: RegExp }[] = [
-  { name: 'mods', type: 'mod', pattern: /\.jar(\.disabled)?$/i },
-  { name: 'resourcepacks', type: 'resourcepack', pattern: /\.zip(\.disabled)?$/i }
-]
-
-function folderEntries(dir: string): string[] {
-  try {
-    return fs.readdirSync(dir).filter((name) => !name.startsWith('.'))
-  } catch {
-    return []
-  }
+/** One short line for the UI, e.g. "Detected 3 new mods". */
+function describeDiskChange(type: ContentType, count: number): string | undefined {
+  if (!count) return undefined
+  const label = contentLabel(type)
+  const plural = label.endsWith('s') ? label : `${label}s`
+  return `Detected ${count} new ${count === 1 ? label : plural}`
 }
 
 /**
- * Watches the instance folders while the game runs so jars copied from Explorer
- * appear in the content list and wait for the next start. Never kills the game.
+ * Drops rows whose file no longer exists. The watcher reports the removal, but
+ * the index must also survive a missed event (a rename done while the launcher
+ * was closed), so the existence check is the source of truth.
  */
-export function startContentWatcher(id: string): void {
-  if (contentWatchers.has(id)) return
-  const root = instanceRoot(id)
-  const state: ContentWatcher = { handles: [], known: new Map(), timers: new Map() }
-  contentWatchers.set(id, state)
-
-  const check = (folder: (typeof WATCHED_FOLDERS)[number]): void => {
-    const dir = path.join(root, folder.name)
-    const current = folderEntries(dir)
-    const previous = state.known.get(folder.name) ?? new Set<string>()
-    const added = current.filter(
-      (name) => !previous.has(name) && folder.pattern.test(name) && !name.endsWith('.part')
+function pruneMissingContent(instance: Instance, type: ContentType, names: string[]): void {
+  const folder = CONTENT_FOLDERS[type]
+  if (!folder) return
+  const root = instanceRoot(instance.id)
+  const candidates = new Set(names)
+  const items = contentFor(instance.id)
+  const missing = items.filter((entry) => {
+    if (entry.type !== type) return false
+    if (candidates.size && !candidates.has(entry.fileName)) return false
+    const full = path.join(root, folder, entry.fileName)
+    // An enabled file can live on disk as x.jar or x.jar.disabled.
+    return (
+      !fs.existsSync(full) &&
+      !fs.existsSync(`${full}.disabled`) &&
+      !fs.existsSync(full.replace(/.disabled$/i, ''))
     )
-    state.known.set(folder.name, new Set(current))
-    if (!added.length || !isGameRunning(id)) return
+  })
+  if (!missing.length) return
+  const keys = new Set(missing.map((entry) => entry.key))
+  saveContent(
+    instance.id,
+    items.filter((entry) => !keys.has(entry.key))
+  )
+  mainLog.info(`${instance.name}: removed ${missing.length} vanished ${type} row(s) from the content list`)
+}
 
-    const items = [...contentFor(id)]
-    const keys: string[] = []
-    for (const name of added) {
-      const existing = items.find(
-        (entry) => entry.fileName === name || entry.fileName === name.replace(/\.disabled$/i, '')
-      )
-      if (existing) {
-        keys.push(existing.key)
-        continue
-      }
-      const entry: InstalledContent = {
-        key: `local:${folder.name}:${name}`,
-        provider: 'curseforge',
-        projectId: `local:${name}`,
-        name: name.replace(/\.disabled$/i, '').replace(/\.(jar|zip)$/i, ''),
-        fileName: name,
-        relPath: path.join(folder.name, name),
-        type: folder.type,
-        versionId: '',
-        versionName: 'Local file',
-        author: 'Local file',
-        enabled: !name.endsWith('.disabled'),
-        installedAt: Date.now()
-      }
-      items.push(entry)
-      keys.push(entry.key)
-    }
-    saveContent(id, items)
-    markPendingRestart(
-      id,
-      keys,
-      folder.type === 'mod'
-        ? 'New mod detected — restart the game to load it.'
-        : 'New content detected — restart the game to load it.'
-    )
+/**
+ * Turns a folder diff into list rows for the renderer and keeps the pending
+ * restart flags honest. Only files the launcher did not write count as
+ * "external", so installing from the launcher never shows a duplicate notice.
+ */
+function applyDiskDiff(event: DiskDiffEvent): void {
+  const instance = getInstance(event.instanceId)
+  if (!instance) return
+  const folder = CONTENT_FOLDERS[event.type]
+  const removedNames = [...event.removed, ...event.renamed.map((pair) => pair.from)]
+  const addedNames = [...event.added, ...event.renamed.map((pair) => pair.to)]
+
+  if (folder) {
+    reconcileContentFolder(instance, event.type)
+    pruneMissingContent(instance, event.type, removedNames)
   }
 
-  for (const folder of WATCHED_FOLDERS) {
-    const dir = ensureDir(path.join(root, folder.name))
-    state.known.set(folder.name, new Set(folderEntries(dir)))
-    try {
-      const handle = fs.watch(dir, () => {
-        if (state.timers.has(folder.name)) return
-        const timer = setTimeout(() => {
-          state.timers.delete(folder.name)
-          check(folder)
-        }, 600)
-        timer.unref?.()
-        state.timers.set(folder.name, timer)
-      })
-      handle.on('error', () => undefined)
-      state.handles.push(handle)
-    } catch (error) {
-      mainLog.warn(`Could not watch ${folder.name} for new files`, error)
-    }
+  const items = contentFor(event.instanceId)
+  const byFile = new Map(items.map((entry) => [entry.fileName, entry]))
+  const rows = addedNames
+    .map((name) => byFile.get(name))
+    .filter((entry): entry is InstalledContent => Boolean(entry))
+  const external = rows.some((entry) => entry.projectId.startsWith('local:'))
+  const message = external ? describeDiskChange(event.type, rows.length) : undefined
+
+  contentDiffSink({
+    instanceId: event.instanceId,
+    type: event.type,
+    added: event.added,
+    removed: event.removed,
+    modified: event.modified,
+    renamed: event.renamed,
+    items: rows,
+    removedKeys: items
+      .filter((entry) => entry.type === event.type && removedNames.includes(entry.fileName))
+      .map((entry) => entry.key),
+    modifiedKeys: items
+      .filter((entry) => entry.type === event.type && event.modified.includes(entry.fileName))
+      .map((entry) => entry.key),
+    external,
+    message,
+    at: Date.now()
+  })
+
+  if (folder) markPendingRestart(event.instanceId, rows.map((entry) => entry.key), message)
+  // Counters, the health bar and the Mods tab read the same inventory, so one
+  // event is enough for them to recompute from the updated index.
+  contentSink({ instanceId: event.instanceId, pending: pendingRestartCount(event.instanceId) })
+}
+
+/** Connects the central watcher to the content index (called once at startup). */
+export function wireContentWatch(): void {
+  setContentWatchSink(applyDiskDiff)
+  setBackupScanSeconds(settingsStore.get().watchBackupSeconds ?? 0)
+}
+
+/** Starts (or keeps) the watcher of one instance. Safe to call repeatedly. */
+export function startContentWatcher(id: string): void {
+  if (!getInstance(id)) return
+  if (!settingsStore.get().watchContentChanges) return
+  try {
+    startContentWatch(id, instanceRoot(id))
+  } catch (error) {
+    mainLog.warn(`Could not start the content watcher for instance ${id}`, error)
   }
 }
 
 export function stopContentWatcher(id: string): void {
-  const state = contentWatchers.get(id)
-  if (!state) return
-  for (const timer of state.timers.values()) clearTimeout(timer)
-  for (const handle of state.handles) {
-    try {
-      handle.close()
-    } catch {
-      // already closed
-    }
+  stopContentWatch(id)
+}
+
+/**
+ * Startup: the open instance first, the rest staggered. Disabled by
+ * "Detect file changes automatically" in Settings.
+ */
+export function startAllContentWatchers(): void {
+  if (!settingsStore.get().watchContentChanges) return
+  queueContentWatches(
+    listInstances().map((instance) => ({ instanceId: instance.id, root: instanceRoot(instance.id) }))
+  )
+}
+
+/** The open instance gets the extra backup scan; null releases the focus. */
+export function focusInstanceContent(id: string | null): void {
+  focusContentWatch(id)
+  if (id) startContentWatcher(id)
+}
+
+/** Forced full rescan behind the Refresh button (ignores the debounce). */
+export function rescanInstanceContent(id: string): number {
+  startContentWatcher(id)
+  return rescanContentWatch(id)
+}
+
+/** Applies the "Detect file changes automatically" setting right away. */
+export function refreshContentWatchSettings(): void {
+  const stored = settingsStore.get()
+  if (stored.watchContentChanges) {
+    startAllContentWatchers()
+    setBackupScanSeconds(stored.watchBackupSeconds ?? 0)
+  } else {
+    stopAllContentWatches()
   }
-  contentWatchers.delete(id)
 }
 
 export function getInstance(id: string): Instance | null {
@@ -1218,8 +1268,16 @@ function contentFor(id: string): InstalledContent[] {
 }
 
 function saveContent(id: string, items: InstalledContent[]): void {
+  // A provider row always wins over the placeholder the folder scan created for
+  // the same file, otherwise installing would leave two rows for one jar.
+  const tracked = new Set(
+    items.filter((item) => !item.projectId.startsWith('local:')).map((item) => item.fileName)
+  )
+  const deduped = items.filter(
+    (item) => !item.projectId.startsWith('local:') || !tracked.has(item.fileName)
+  )
   // Live/pending flags describe the current process and must not go to disk.
-  const clean = items.map((item) => {
+  const clean = deduped.map((item) => {
     const copy = { ...item }
     delete copy.live
     delete copy.liveApplied
@@ -1640,6 +1698,16 @@ function reconcileContentFolder(instance: Instance, type: ContentType): void {
   const added: InstalledContent[] = []
   for (const name of names) {
     if (known.has(name)) continue
+    // Size and date feed the "file info" dialog without another disk read.
+    let sizeBytes: number | undefined
+    let modifiedAt: number | undefined
+    try {
+      const stat = fs.statSync(path.join(instanceRoot(instance.id), folder, name))
+      sizeBytes = stat.size
+      modifiedAt = stat.mtimeMs
+    } catch {
+      // A file removed between readdir and stat simply has no size yet.
+    }
     added.push({
       key: `local:${folder}:${name}`,
       provider: 'curseforge',
@@ -1652,7 +1720,9 @@ function reconcileContentFolder(instance: Instance, type: ContentType): void {
       versionName: 'Local file',
       author: 'Local file',
       enabled: !name.endsWith('.disabled'),
-      installedAt: Date.now()
+      installedAt: Date.now(),
+      sizeBytes,
+      modifiedAt
     })
   }
   if (!added.length) return

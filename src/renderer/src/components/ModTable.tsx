@@ -64,6 +64,10 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   const [detailOpen, setDetailOpen] = useState(false)
   const [detailQuery, setDetailQuery] = useState('')
   const [detailLoading, setDetailLoading] = useState(false)
+  // Clicking a mod opens what the scan knows about it (file, version, status).
+  const [info, setInfo] = useState<ModUpdateRow | null>(null)
+  // Jars that changed since the current game started (restart pending).
+  const [pendingFiles, setPendingFiles] = useState<Set<string>>(new Set())
 
   const load = useCallback(
     async (force = false): Promise<void> => {
@@ -73,6 +77,13 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         setReport(result)
         onCountChange?.(result.rows.length)
         if (result.error) toast('error', result.error)
+        // Same inventory as the content column: only mods can be pending.
+        window.api.instances
+          .content(instance.id, 'mod')
+          .then((list) =>
+            setPendingFiles(new Set(list.filter((entry) => entry.pendingRestart).map((entry) => entry.fileName)))
+          )
+          .catch(() => setPendingFiles(new Set()))
       } catch (error) {
         toast('error', error instanceof Error ? error.message : 'Could not check mod updates')
       } finally {
@@ -315,9 +326,16 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                         {row.iconUrl ? <img src={row.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <div className="h-full w-full" />}
                       </div>
                       <div className="min-w-0">
-                        <p className={cn('truncate text-[12px] font-medium', row.enabled ? 'text-neutral-200' : 'text-neutral-500 line-through')}>
+                        <button
+                          onClick={() => setInfo(row)}
+                          title="View mod details"
+                          className={cn(
+                            'max-w-full truncate text-left text-[12px] font-medium hover:text-accent hover:underline',
+                            row.enabled ? 'text-neutral-200' : 'text-neutral-500 line-through'
+                          )}
+                        >
                           {row.name}
-                        </p>
+                        </button>
                         <p className="truncate text-[10px] text-neutral-600">
                           {row.fileName} · {row.version ?? 'no version'}
                         </p>
@@ -329,6 +347,11 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                         {row.compatibility === 'unknown' && (
                           <span className="mt-1 inline-flex" title={row.detail}>
                             <Badge color="neutral">Unverified</Badge>
+                          </span>
+                        )}
+                        {pendingFiles.has(row.fileName) && (
+                          <span className="mt-1 inline-flex" title="Restart Minecraft to load this mod.">
+                            <Badge color="yellow">Pending restart</Badge>
                           </span>
                         )}
                       </div>
@@ -593,6 +616,51 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
           {reportResult.failed.length} mod(s) could not be updated: {reportResult.failed.map((entry) => entry.name ?? entry.fileName).join(', ')}
         </p>
       )}
+
+      {/* Clicking a mod opens its details: the same lines the technical detail uses. */}
+      <Modal
+        open={Boolean(info)}
+        onClose={() => setInfo(null)}
+        title={info?.name ?? 'Mod details'}
+        subtitle={info ? `${info.fileName} · ${instance.name}` : undefined}
+        size="sm"
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setInfo(null)}>
+              Close
+            </Button>
+            {info?.provider && info.projectId && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void window.api.app.openExternal(
+                  info.provider === 'modrinth'
+                    ? `https://modrinth.com/project/${info.projectId}`
+                    : `https://www.curseforge.com/minecraft/mc-mods/${info.projectId}`
+                )}
+              >
+                Open project page
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {info && (
+          <dl className="space-y-1.5 text-[11px] text-neutral-400">
+            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">File</dt><dd className="min-w-0 break-all">{info.fileName}</dd></div>
+            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Version</dt><dd>{info.currentVersion ?? info.version ?? 'Unknown'}</dd></div>
+            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Status</dt><dd>{STATE_STYLE[info.status].label}{info.latestVersion && info.status === 'update' ? ` → ${info.latestVersion}` : ''}</dd></div>
+            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Minecraft</dt><dd>{info.compatibility === 'incompatible' ? 'Incompatible' : info.compatibility === 'unknown' ? 'Unverified' : 'Compatible'}</dd></div>
+            {info.detail && (
+              <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Detail</dt><dd className="min-w-0 break-words">{info.detail}</dd></div>
+            )}
+            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Active</dt><dd>{info.enabled ? 'Yes' : 'No (.jar.disabled)'}{info.pinned ? ' · pinned' : ''}</dd></div>
+            {info.modId && (
+              <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Mod ID</dt><dd className="min-w-0 break-all">{info.modId}</dd></div>
+            )}
+          </dl>
+        )}
+      </Modal>
     </div>
   )
 }

@@ -54,7 +54,10 @@ import {
   duplicateInstance,
   exportLogs,
   exportModpack,
+  focusInstanceContent,
   getInstance,
+  refreshContentWatchSettings,
+  rescanInstanceContent,
   importFromPath,
   installContent,
   installModpackFromProvider,
@@ -293,6 +296,12 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     setInstancesDir(merged.instancesDir)
     setCacheDir(merged.cacheDir)
     applyUpdateInterval()
+    // Starting or stopping the folder watchers takes effect immediately.
+    try {
+      refreshContentWatchSettings()
+    } catch (error) {
+      console.warn('Could not apply the content watcher settings', error)
+    }
     return merged
   })
 
@@ -426,6 +435,10 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   })
   ipcMain.handle('instances:suggested-ram', (_event, id: string) => suggestedRam(id))
   ipcMain.handle('instances:content', (_event, id: string, type: ContentType) => listContent(id, type))
+  // The open instance gets the extra backup scan; null releases it.
+  ipcMain.handle('instances:watch-content', (_event, id: string | null) => focusInstanceContent(id))
+  // Refresh is a forced full rescan: it also logs what the watcher missed.
+  ipcMain.handle('instances:rescan-content', (_event, id: string) => rescanInstanceContent(id))
   ipcMain.handle('instances:toggle-content', (_event, id: string, key: string, enabled: boolean) => toggleContent(id, key, enabled))
   ipcMain.handle('instances:delete-content', (_event, id: string, key: string) => deleteContentEntry(id, key))
   ipcMain.handle('instances:check-updates', (_event, id: string) => checkContentUpdates(id))

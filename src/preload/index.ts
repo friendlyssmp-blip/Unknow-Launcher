@@ -82,6 +82,8 @@ const api: AppApi = {
     reconcile: () => ipcRenderer.invoke('instances:reconcile'),
     suggestedRam: (id) => ipcRenderer.invoke('instances:suggested-ram', id),
     content: (id, type: ContentType) => ipcRenderer.invoke('instances:content', id, type),
+    watchContent: (id: string | null) => ipcRenderer.invoke('instances:watch-content', id),
+    rescanContent: (id) => ipcRenderer.invoke('instances:rescan-content', id),
     toggleContent: (id, key, enabled) => ipcRenderer.invoke('instances:toggle-content', id, key, enabled),
     deleteContent: (id, key) => ipcRenderer.invoke('instances:delete-content', id, key),
     checkContentUpdates: (id) => ipcRenderer.invoke('instances:check-updates', id),
@@ -97,6 +99,7 @@ const api: AppApi = {
     onLog: (cb) => on('instances:log', cb),
     onPlayEvent: (cb) => on('instances:play-event', cb),
     onContentChange: (cb) => on('instances:content-changed', cb),
+    onContentDiff: (cb) => on('instances:content-diff', cb),
     onTrayPlay: (cb) => on('tray:play', cb)
   },
   modtools: {

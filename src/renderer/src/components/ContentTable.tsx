@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Lock } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { FileText, Lock } from 'lucide-react'
 import {
   ArrowUpDown,
   Check,
@@ -16,8 +16,11 @@ import {
 } from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, EmptyState, IconButton, Modal, Select, Skeleton, Toggle } from './ui'
-import { cn, formatDate } from '../lib/utils'
-import type { ContentType, InstalledContent } from '@shared/types'
+import { ProjectDetailModal } from './ProjectDetailModal'
+import { cn, formatBytes, formatDate } from '../lib/utils'
+import { mergeContentRows, needsAnalysis } from '@shared/contentDiff'
+import { contentLabel } from '@shared/contentTypes'
+import type { ContentDiffEvent, ContentType, InstalledContent, Provider } from '@shared/types'
 
 export function ContentTable({
   instanceId,
@@ -28,7 +31,7 @@ export function ContentTable({
   type: ContentType
   onCountChange?: (count: number) => void
 }): React.JSX.Element {
-  const { toast } = useApp()
+  const { toast, settings } = useApp()
   const [items, setItems] = useState<InstalledContent[]>([])
   const [loading, setLoading] = useState(true)
   const [checking, setChecking] = useState(false)
@@ -41,13 +44,26 @@ export function ContentTable({
   const [columnsOpen, setColumnsOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<{ keys: string[]; label: string } | null>(null)
   const [deleting, setDeleting] = useState(false)
+  // Rows that just appeared (highlighted) and rows fading out.
+  const [flash, setFlash] = useState<Set<string>>(new Set())
+  const [removing, setRemoving] = useState<Set<string>>(new Set())
+  const [analyzing, setAnalyzing] = useState<Set<string>>(new Set())
+  // Clicking a row opens its project page (or the file details for local jars).
+  const [detail, setDetail] = useState<{ provider: Provider; id: string } | null>(null)
+  const [info, setInfo] = useState<InstalledContent | null>(null)
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+  const countRef = useRef(onCountChange)
+  countRef.current = onCountChange
 
   // Fabric API is required by the loader itself, so it can never be removed.
   const isProtected = (item: InstalledContent): boolean =>
     /^fabric[-_]?api/i.test(item.fileName) || /^fabric api$/i.test(item.name.trim())
 
-  const load = async (check = false): Promise<void> => {
-    setLoading(!check)
+  // `silent` refreshes in place: the table never falls back to skeletons (and
+  // never loses its scroll position) for a change the watcher reported.
+  const load = async (check = false, silent = false): Promise<void> => {
+    setLoading(!check && !silent)
     try {
       const list = check
         ? await window.api.instances.checkContentUpdates(instanceId)
@@ -69,11 +85,79 @@ export function ContentTable({
     void load(false)
   }, [instanceId, type])
 
-  // Installs, toggles and files dropped in Explorer while the game runs.
+  // The counter always equals the rows on screen: one source of truth.
+  useEffect(() => {
+    countRef.current?.(items.length)
+  }, [items.length])
+
+  /** Merges one watcher batch in place: no full reload, scroll and filters stay. */
+  const applyDiff = (event: ContentDiffEvent): void => {
+    setItems((current) => mergeContentRows(current, event))
+    const fresh = event.items
+    if (!fresh.length) return
+    const missingMetadata = fresh.filter(needsAnalysis).map((entry) => entry.key)
+    if (missingMetadata.length) {
+      setAnalyzing((current) => new Set([...current, ...missingMetadata]))
+      // Background analysis: the row is already visible, metadata fills in.
+      const timer = setTimeout(() => {
+        window.api.instances
+          .content(instanceId, type)
+          .then((list) => {
+            const wanted = new Set(missingMetadata)
+            setItems((current) =>
+              mergeContentRows(current, {
+                ...event,
+                items: list.filter((entry) => wanted.has(entry.key)),
+                removedKeys: [],
+                modifiedKeys: []
+              })
+            )
+            setAnalyzing((current) => new Set([...current].filter((key) => !wanted.has(key))))
+          })
+          .catch((error) => {
+            toast('error', error instanceof Error ? error.message : 'Could not read the new file')
+            setAnalyzing((current) => new Set([...current].filter((key) => !new Set(missingMetadata).has(key))))
+          })
+      }, 900)
+      timers.current.push(timer)
+    }
+    if (settings?.animations !== false) {
+      const keys = fresh.map((entry) => entry.key)
+      setFlash(new Set(keys))
+      if (flashTimer.current) clearTimeout(flashTimer.current)
+      flashTimer.current = setTimeout(() => setFlash(new Set()), 1700)
+    }
+  }
+
+  // Folder changes (Explorer, the game, another tool) arrive as one diff per
+  // type; removals fade out first, then the row is dropped from the list.
+  useEffect(() => {
+    const unsubscribe = window.api.instances.onContentDiff((event) => {
+      if (event.instanceId !== instanceId || event.type !== type) return
+      if (event.removedKeys.length) {
+        setRemoving(new Set(event.removedKeys))
+        const timer = setTimeout(() => {
+          setRemoving(new Set())
+          applyDiff(event)
+        }, 180)
+        timers.current.push(timer)
+        return
+      }
+      applyDiff(event)
+    })
+    return () => {
+      unsubscribe()
+      for (const timer of timers.current) clearTimeout(timer)
+      timers.current = []
+      if (flashTimer.current) clearTimeout(flashTimer.current)
+    }
+  }, [instanceId, type, settings?.animations])
+
+  // Installs, toggles and deletes done by the launcher itself.
   useEffect(() => {
     const unsubscribe = window.api.instances.onContentChange((event) => {
       if (event.instanceId !== instanceId) return
-      void load(false)
+      void load(false, true)
     })
     return unsubscribe
   }, [instanceId, type])
@@ -90,6 +174,15 @@ export function ContentTable({
       sort === 'name' ? a.name.localeCompare(b.name) : (b.installedAt ?? 0) - (a.installedAt ?? 0)
     )
   }, [items, query, filter, sort])
+
+  /** Provider content opens its page; a local file opens its own details. */
+  const openInfo = (item: InstalledContent): void => {
+    if (!item.projectId.startsWith('local:')) {
+      setDetail({ provider: item.provider, id: item.projectId })
+      return
+    }
+    setInfo(item)
+  }
 
   const toggle = async (item: InstalledContent, enabled: boolean): Promise<void> => {
     await window.api.instances.toggleContent(instanceId, item.key, enabled)
@@ -212,7 +305,18 @@ export function ContentTable({
             </>
           )}
         </div>
-        <IconButton onClick={() => { setChecking(true); void load(true) }} title="Check for updates" aria-label="Check for updates">
+        <IconButton
+          onClick={() => {
+            // Forced full rescan (ignores the watcher cache) plus update check.
+            setChecking(true)
+            void window.api.instances
+              .rescanContent(instanceId)
+              .catch((error) => toast('error', error instanceof Error ? error.message : 'Could not rescan the folder'))
+              .finally(() => void load(true))
+          }}
+          title="Rescan the folder and check for updates"
+          aria-label="Rescan the folder and check for updates"
+        >
           <RefreshCw size={14} className={checking ? 'animate-spin' : ''} />
         </IconButton>
         {updateCount > 0 && (
@@ -255,7 +359,14 @@ export function ContentTable({
           </thead>
           <tbody>
             {visible.map((item) => (
-              <tr key={item.key} className="group border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+              <tr
+                key={item.key}
+                className={cn(
+                  'group border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]',
+                  flash.has(item.key) && 'content-row-in',
+                  removing.has(item.key) && 'content-row-out'
+                )}
+              >
                 <td className="px-4 py-2">
                   <input
                     type="checkbox"
@@ -279,12 +390,24 @@ export function ContentTable({
                       {item.iconUrl ? <img src={item.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <div className="h-full w-full" />}
                     </div>
                     <div className="min-w-0">
-                      <p className={cn('truncate text-[12px] font-medium', item.enabled ? 'text-neutral-200' : 'text-neutral-500 line-through')}>
+                      <button
+                        onClick={() => openInfo(item)}
+                        title={item.projectId.startsWith('local:') ? 'View file details' : 'View project page'}
+                        className={cn(
+                          'max-w-full truncate text-left text-[12px] font-medium hover:text-accent hover:underline',
+                          item.enabled ? 'text-neutral-200' : 'text-neutral-500 line-through'
+                        )}
+                      >
                         {item.name}
-                      </p>
+                      </button>
                       <p className="truncate text-[10px] text-neutral-600">
                         {item.fileName} · {item.versionName}
                       </p>
+                      {analyzing.has(item.key) && (
+                        <span className="mt-1 inline-flex">
+                          <Badge color="neutral">Analyzing…</Badge>
+                        </span>
+                      )}
                       {item.liveApplied && (
                         <span className="mt-1 inline-flex">
                           <Badge color="green">Applied live</Badge>
@@ -400,6 +523,52 @@ export function ContentTable({
         <p className="text-xs leading-relaxed text-neutral-400">
           Delete <span className="font-medium text-neutral-200">{pendingDelete?.label}</span>? This cannot be undone.
         </p>
+      </Modal>
+
+      {/* Clicking an installed file opens its project page, so the description,
+          screenshots and newer versions are one click away. */}
+      <ProjectDetailModal
+        open={Boolean(detail)}
+        provider={detail?.provider ?? null}
+        projectId={detail?.id ?? null}
+        instanceId={instanceId}
+        onClose={() => setDetail(null)}
+        onInstalled={() => void load(false)}
+      />
+
+      {/* Files copied by hand have no provider page: show what is on disk. */}
+      <Modal open={Boolean(info)} onClose={() => setInfo(null)} title={info?.name ?? 'File details'} size="sm"
+        footer={
+          <div className="flex justify-end">
+            <Button variant="secondary" size="sm" onClick={() => setInfo(null)}>
+              Close
+            </Button>
+          </div>
+        }
+      >
+        {info && (
+          <dl className="space-y-1.5 text-[11px] text-neutral-400">
+            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Type</dt><dd className="capitalize">{contentLabel(info.type)}</dd></div>
+            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">File</dt><dd className="min-w-0 break-all">{info.fileName}</dd></div>
+            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Folder</dt><dd className="min-w-0 break-all">{info.relPath}</dd></div>
+            {info.sizeBytes !== undefined && (
+              <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Size</dt><dd>{formatBytes(info.sizeBytes)}</dd></div>
+            )}
+            {info.modifiedAt !== undefined && (
+              <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Modified</dt><dd>{formatDate(info.modifiedAt)}</dd></div>
+            )}
+            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Status</dt><dd>{info.enabled ? 'Active' : 'Disabled (.disabled)'}</dd></div>
+            {info.versionName && info.versionName !== 'Local file' && (
+              <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Version</dt><dd className="min-w-0 break-all">{info.versionName}</dd></div>
+            )}
+            {info.author && info.author !== 'Local file' && (
+              <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Author</dt><dd className="min-w-0 break-all">{info.author}</dd></div>
+            )}
+            <p className="flex items-center gap-1.5 pt-1 text-[10px] text-neutral-600">
+              <FileText size={10} /> Local file: installed outside CurseForge or Modrinth, no update source.
+            </p>
+          </dl>
+        )}
       </Modal>
     </div>
   )

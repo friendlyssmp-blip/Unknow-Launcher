@@ -195,6 +195,36 @@ textarea:focus {
   box-shadow: 0 0 0 2px rgb(var(--accent) / 0.5);
 }
 
+/* A row that appeared because a file was copied into the instance folder. */
+@keyframes content-row-in {
+  0% {
+    background-color: rgb(var(--accent) / 0.2);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.content-row-in {
+  animation: content-row-in 1.6s ease-out;
+}
+
+/* A file removed on disk fades out before the row is dropped. */
+.content-row-out {
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+[data-animations='false'] .content-row-in {
+  animation: none;
+  background-color: rgb(var(--accent) / 0.1);
+}
+
+[data-animations='false'] .content-row-out {
+  transition: none;
+}
+
 .markdown-body {
   font-size: 13.5px;
   line-height: 1.65;

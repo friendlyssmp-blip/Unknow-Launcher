@@ -241,6 +241,49 @@ export const SETTINGS_OPTIONS: SettingsOption[] = [
     keywords: ['open', 'folder', 'instances', 'abrir', 'carpeta', 'instancias']
   },
   {
+    id: 'instances-watch-content',
+    section: 'instances',
+    title: 'Detect file changes automatically',
+    description: 'Updates the content list when files change on disk, without pressing Refresh.',
+    keywords: [
+      'watch',
+      'watcher',
+      'auto refresh',
+      'file changes',
+      'detect',
+      'automatico',
+      'detectar',
+      'cambios',
+      'archivos',
+      'automatico',
+      'actualizar solo',
+      'refrescar',
+      'mods copiados',
+      'explorador',
+      'disk'
+    ]
+  },
+  {
+    id: 'instances-watch-backup',
+    section: 'instances',
+    title: 'Backup scan every N seconds',
+    description: 'Extra folder scan while an instance is open, for OneDrive or network folders.',
+    keywords: [
+      'backup scan',
+      'rescan',
+      'interval',
+      'onedrive',
+      'network',
+      'respaldo',
+      'escaneo',
+      'escanear',
+      'intervalo',
+      'red',
+      'segundos',
+      'carpeta'
+    ]
+  },
+  {
     id: 'instances-paths',
     section: 'instances',
     title: 'Disk paths',
