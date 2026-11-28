@@ -34,9 +34,8 @@ software.
 
 ## Screenshots
 
-> The files below are placeholders for the current UI. Replace each one in `docs/screenshots/` with a capture
-> using the same filename; this README does not need to change. The capture checklist lives in
-> [`docs/screenshots/README.md`](docs/screenshots/README.md).
+All captures use a demo profile with sample instances, servers and mods. To refresh them, see the checklist in
+[`docs/screenshots/README.md`](docs/screenshots/README.md).
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="440" alt="Home dashboard" />

@@ -33,9 +33,8 @@ Modrinth. Todo se guarda en tu equipo; no hay cuentas propias, ni analíticas, n
 
 ## Capturas
 
-> Los archivos de abajo son marcadores de posición de la interfaz actual. Reemplaza cada uno en
-> `docs/screenshots/` por una captura con el mismo nombre; este README no necesita cambios. La lista de capturas
-> pendientes está en [`docs/screenshots/README.md`](docs/screenshots/README.md).
+Todas las capturas usan un perfil de demostración con instancias, servidores y mods de ejemplo. Para
+actualizarlas, sigue la guía de [`docs/screenshots/README.md`](docs/screenshots/README.md).
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="440" alt="Inicio" />
