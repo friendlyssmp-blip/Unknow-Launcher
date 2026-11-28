@@ -1,5 +1,5 @@
-<!-- unreleased -->
-Fixes for the mod tools found after 0.4.0: the check now covers the mods it identifies on the same pass, a failed update can no longer lose the installed jar, and the review that prepares "Update all" no longer waits a provider round trip per mod.
+<!-- 0.4.1 -->
+Unknow Launcher 0.4.1 fixes the mod tools found after 0.4.0: a CurseForge download now finds a build for the instance instead of answering "no file", the check covers the mods it identifies on the same pass, a failed update can no longer lose the installed jar, and the review that prepares "Update all" no longer waits a provider round trip per mod.
 
 ## Fixed
 
