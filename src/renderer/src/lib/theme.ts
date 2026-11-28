@@ -251,7 +251,8 @@ export const tokens = {
     text: {
       strong: '#f4f0ff',
       base: '#b8abd9',
-      muted: '#7f7399'
+      // 5.4:1 on the surface and 4.8:1 on the raised panel: AA for small text.
+      muted: '#8e82ab'
     },
     border: {
       base: 'rgba(167, 139, 250, 0.14)',
@@ -299,6 +300,33 @@ function hexToChannels(hex: string): string | null {
   return `${rgb.r} ${rgb.g} ${rgb.b}`
 }
 
+/** WCAG contrast of white text over a solid colour. */
+function whiteContrast(hex: string): number {
+  const rgb = parseHex(hex)
+  if (!rgb) return 21
+  const channel = (value: number): number => {
+    const c = value / 255
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  }
+  const luminance = 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b)
+  return 1.05 / (luminance + 0.05)
+}
+
+/**
+ * Buttons put white labels on the brand gradient, so each stop is darkened
+ * until it reaches AA. The hue stays the same, which keeps the violet to
+ * magenta sweep from the spec while the 12px labels stay readable.
+ */
+function legibleOnWhite(hex: string): string {
+  const rgb = parseHex(hex)
+  if (!rgb) return hex
+  let current = { ...rgb }
+  for (let step = 0; step < 24 && whiteContrast(toHex(current)) < 4.6; step += 1) {
+    current = { r: current.r * 0.94, g: current.g * 0.94, b: current.b * 0.94 }
+  }
+  return toHex(current)
+}
+
 /**
  * Publishes the tokens as CSS custom properties. Called on boot and whenever
  * the theme changes, so CSS transitions between presets without a reload.
@@ -339,7 +367,7 @@ export function applyTheme(settings: Pick<AppSettings, 'accent' | 'theme'>): voi
     root.setProperty('--motion-base', tokens.motion.base)
     root.setProperty(
       '--gradient-brand',
-      `linear-gradient(135deg, ${theme.active} 0%, ${theme.accent} 52%, ${theme.secondary} 100%)`
+      `linear-gradient(135deg, ${legibleOnWhite(theme.active)} 0%, ${legibleOnWhite(theme.accent)} 52%, ${legibleOnWhite(theme.secondary)} 100%)`
     )
     root.setProperty('--shadow-accent', tokens.shadow.accent)
 

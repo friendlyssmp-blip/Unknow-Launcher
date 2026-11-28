@@ -16,6 +16,21 @@ export default {
           600: '#342765',
           500: '#433580'
         },
+        // Secondary text on the night surfaces: every step used for text is
+        // at least 4.5:1 against ink-900 and ink-800.
+        neutral: {
+          50: '#f4f0ff',
+          100: '#e8e1f7',
+          200: '#d5c9ee',
+          300: '#c0b3e0',
+          400: '#b8abd9',
+          500: '#9c90b8',
+          600: '#8a7ea6',
+          700: '#8a7ea6',
+          800: '#5a5073',
+          900: '#3a3150',
+          950: '#241d33'
+        },
         // Violet identity, available directly for static accents.
         violet: {
           50: '#f4f0ff',

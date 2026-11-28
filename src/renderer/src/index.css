@@ -19,12 +19,12 @@
   --surface-500: #433580;
   --text-strong: #f4f0ff;
   --text-base: #b8abd9;
-  --text-muted: #7f7399;
+  --text-muted: #8e82ab;
   --border-base: rgba(167, 139, 250, 0.14);
   --border-strong: rgba(167, 139, 250, 0.28);
   --glow-strength: 0.6;
   --bg-strength: 0.7;
-  --gradient-brand: linear-gradient(135deg, #7c3aed 0%, #8b5cf6 52%, #d946ef 100%);
+  --gradient-brand: linear-gradient(135deg, #7c3aed 0%, #8549f2 52%, #c026d3 100%);
   --panel: 18 13 31;
   --panel-soft: 26 19 48;
   color-scheme: dark;
@@ -310,7 +310,7 @@ textarea:focus {
   border-left: 3px solid rgb(var(--accent) / 0.6);
   margin: 10px 0;
   padding-left: 12px;
-  color: var(--text-muted, #7f7399);
+  color: var(--text-muted, #8e82ab);
 }
 .markdown-body hr {
   border-color: var(--border-base, rgba(167, 139, 250, 0.14));

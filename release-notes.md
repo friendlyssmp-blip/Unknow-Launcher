@@ -1,3 +1,16 @@
+<!-- 0.5.1 -->
+Unknow Launcher 0.5.1 is a contrast pass on the new violet theme. Nothing moves or changes behaviour: the text and the brand gradient now meet WCAG AA on the night surfaces.
+
+## Fixed
+
+- **Muted text was 4.4:1, now 5.4:1.** `--text-muted` moves from `#7F7399` to `#8E82AB`, which clears AA against both the surface (`#120D1F`, 5.4:1) and the raised panel (`#1A1330`, 4.8:1). It is still a single token in `theme.ts` and `index.css`.
+- **White labels on the brand gradient were 3.5:1 at the magenta end.** `applyTheme` now darkens each gradient stop, keeping its hue, until white reaches 4.6:1 — so the violet to magenta sweep survives while the 12px button labels stay readable. The default gradient paints `#7C3AED → #8549F2 → #C026D3`; the decorative `#D946EF` magenta is unchanged everywhere it does not carry text.
+- **The Tailwind neutral scale is now violet-tinted and AA-aware.** Secondary labels across the launcher read `#9C90B8`, `#8A7EA6` and the stronger steps against `ink-900`/`ink-800` (6.4:1, 5.1:1) instead of the grey ramp that sat around 4.1:1 and 2.5:1 on the new background.
+
+## Tests
+
+- `npm run typecheck`, `npm run lint` and `npm run build` pass; `npm test` still runs 82 checks.
+- Contrast was measured with the WCAG relative-luminance formula for the token pairs above. The visual review on a real screen and the background CPU measurement remain pending for the same reason as in 0.5.0: this environment has no browser window.
 <!-- 0.5.0 -->
 Unknow Launcher 0.5.0 is a new identity: a violet and magenta launcher with an animated starfield behind every screen, a wordmark intro that assembles letter by letter, and motion across buttons, cards, lists and dialogs. The orange accent is gone from the entire interface.
 
