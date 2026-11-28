@@ -1,3 +1,22 @@
+<!-- 0.4.3 -->
+Unknow Launcher 0.4.3 makes the self-update trustworthy: the setup is verified before the launcher closes, a failed attempt is explained with its setup log on the next start, and a detached watchdog reopens the launcher when the installer finishes without starting it. It also includes the 0.4.2 mod-tools fixes, so users coming from 0.4.0 get them in the same update.
+
+## Fixed
+
+- **Updating no longer closes the launcher and leaves the old version installed.** The setup closed the launcher with `taskkill /F /T`, which ends its children too, and the setup itself runs as a child of the launcher electron-updater spawned: it killed itself right after writing its first log line, so no file was replaced and `--force-run` never had anything to relaunch. `build/installer.nsh` closes only the launcher image (no `/T`) and now logs the setup version, the end of the install and the missing-uninstaller case — which is what makes a silent failure readable.
+- **The download is verified before anything closes.** `src/main/updateFiles.ts` compares the installer size and sha512 with `latest.yml`; a truncated or corrupt file is deleted and downloaded again instead of being launched, and installers left by another version are removed first.
+- **A failed update explains itself on the next start.** The target version is written to `update-attempt.json` before installing. If the running build is still older, the update card shows the end of the setup log with **Retry** and **Download installer**, and a dialog offers the same plus the previous version's release page.
+- **The launcher comes back even if the setup does not start it.** A detached batch watchdog in user data waits for the launcher to exit and starts it again when neither the launcher nor the setup is running. It never touches Minecraft or a process tree.
+- **Updates wait for Minecraft instead of restarting under it.** With an instance running, a downloaded update is not installed automatically: the update card asks first and the game is never stopped. Auto-install on a normal quit is disabled too, so nothing installs behind the user's back.
+- **The relaunched build is not mistaken for a second instance.** After `--updated`, the single-instance lock is retried for a few seconds, so a previous process still exiting cannot make the new build quit on arrival.
+- **Install progress is visible and failures are not silent.** The download reports to the global task bar, the setup runs with its progress window instead of `/S`, and a refused installer, a bad checksum or a spawn error opens a dialog with the log path.
+
+## Tests
+
+- `npm test` runs 82 checks. The new ones cover the attempt marker, the version comparison that decides whether an update landed, installer size/sha512 verification, the watchdog script (it must never use `taskkill` or touch java) and the setup-log tail.
+
+---
+
 <!-- 0.4.2 -->
 Unknow Launcher 0.4.2 makes updating with a game open safe: the setup no longer closes Minecraft while it replaces the launcher, and the new build adopts the instance that was already running. It also ships the mod-tools fixes — Undo restores the Content tab too, Cancel actually stops a scan, and an update built on an approximate project match asks for confirmation before it replaces a jar.
 
