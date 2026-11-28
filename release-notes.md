@@ -1,3 +1,17 @@
+<!-- 0.5.2 -->
+Unknow Launcher 0.5.2 fixes the update that never installed while Minecraft was open. The download finished and the launcher kept running forever, so the new build was never applied.
+
+## Fixed
+
+- **The update card has a real install button.** With a game open the launcher downloads the update and waits on purpose (it never restarts under a game), but the interface only said "Installing the update and restarting the launcher…" and nothing happened. Settings → Updates now shows **Restart & install**, which closes and reopens the launcher with the new version; the open game keeps running. `updater:install` handles every state: downloaded installs, available downloads first, and a download in progress is never interrupted.
+- **The launcher is guaranteed to close for the update.** After the verified setup starts, the launcher releases its single-instance lock and quits; if a modal, a tray-hidden window or a stuck handle keeps it alive, it now forces the exit after 8 seconds so the setup can replace its files. The same guard sits behind the electron-updater fallback.
+- **Honest labels.** The title bar reads "Update ready — install" instead of "Installing update…", and the home card says "Ready — restart to install", so a waiting update can no longer look like an install that is already running.
+- **The waiting message names the action.** When a game is open the state now says "Update ready — press Restart & install when you want. <game> keeps running."
+
+## Tests
+
+- `npm test` (82 checks), `npm run typecheck`, `npm run lint` and `npm run build` pass.
+- The install path itself (setup UI, relaunch, watchdog) still needs a manual check on a real install; the automated checks cover the download verification, the attempt marker and the relaunch script.
 <!-- 0.5.1 -->
 Unknow Launcher 0.5.1 is a contrast pass on the new violet theme. Nothing moves or changes behaviour: the text and the brand gradient now meet WCAG AA on the night surfaces.
 

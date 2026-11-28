@@ -1085,9 +1085,27 @@ export function SettingsPage(): React.JSX.Element {
                   </div>
                 )}
                 {update.status === 'downloaded' && (
-                  <div className="space-y-1">
-                    <ProgressBar value={100} color="green" />
-                    <p className="text-[10px] text-neutral-500">Installing the update and restarting the launcher…</p>
+                  <div className="space-y-2 rounded-lg border border-accent/25 bg-accent/[0.06] p-3">
+                    <p className="text-[11px] font-medium text-accent">
+                      Update v{update.version ?? ''} is downloaded and ready to install.
+                    </p>
+                    <p className="text-[10.5px] leading-relaxed text-neutral-400">
+                      The launcher closes for a moment and reopens updated. Minecraft keeps running — an update never
+                      closes the game.
+                    </p>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() =>
+                        void window.api.updater
+                          .install()
+                          .catch((error) =>
+                            toast('error', error instanceof Error ? error.message : 'The update could not start')
+                          )
+                      }
+                    >
+                      <RefreshCw size={12} /> Restart &amp; install
+                    </Button>
                   </div>
                 )}
                 {(update.status === 'available' || update.status === 'downloaded') &&
@@ -1122,7 +1140,7 @@ export function SettingsPage(): React.JSX.Element {
                           .catch((error) => toast('error', error instanceof Error ? error.message : 'Update download failed'))
                       }
                     >
-                      <Download size={12} /> Download &amp; install
+                      <Download size={12} /> Download update
                     </Button>
                   )}
                   {update.status === 'error' && (

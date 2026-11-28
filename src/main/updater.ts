@@ -312,12 +312,19 @@ async function quitAndInstallSafely(options: { confirmGames?: boolean } = {}): P
       // start even if this process lingers for a moment.
       app.releaseSingleInstanceLock()
       setTimeout(() => app.quit(), 900)
+      // A modal, a hidden-to-tray window or a stuck handle must never keep the
+      // launcher alive while the setup waits to replace its files.
+      setTimeout(() => {
+        logger.warn('The launcher did not quit for the update; forcing the exit')
+        app.exit(0)
+      }, 8000).unref()
       return
     }
 
     // Fallback: electron-updater knows its own installer path and relaunch flag.
     logger.warn('Falling back to electron-updater quitAndInstall')
     autoUpdater.quitAndInstall(false, true)
+    setTimeout(() => app.exit(0), 8000).unref()
   } catch (error) {
     installing = false
     const message = error instanceof Error ? error.message : 'Unknown error'
@@ -581,8 +588,8 @@ export function initUpdater(): void {
       notes: notesToString(info.releaseNotes),
       percent: 100,
       message: open.length
-        ? `Update ready — ${open.join(', ')} keeps running. Install it when you want to restart the launcher.`
-        : 'Update ready — the launcher restarts, Minecraft keeps running if it is open.'
+        ? `Update ready — press Restart & install when you want. ${open.join(', ')} keeps running.`
+        : 'Update ready — the launcher restarts in a moment to install it.'
     })
     try {
       tasks.trackProgress(updateTaskSeed(), { stage: 'update', detail: 'Update downloaded', current: 1, total: 1, done: true })
@@ -672,11 +679,27 @@ export async function downloadUpdate(): Promise<void> {
   }
 }
 
+/**
+ * Install button. Works in every state the UI can show it in, including a
+ * downloaded update that is waiting because Minecraft is open: the cleanup only
+ * closes the launcher, and the game keeps its own process.
+ */
 export function installUpdate(): void {
-  if (app.isPackaged && (state.status === 'downloaded' || state.status === 'available')) {
-    // Never stop tracked games on this path: Minecraft owns its own process.
-    setImmediate(() => void quitAndInstallSafely({ confirmGames: true }))
+  if (!app.isPackaged) {
+    if (releaseUrl) void shell.openExternal(releaseUrl)
+    publish({ status: 'available', message: 'Opened the release download page in your browser.' })
     return
   }
-  if (releaseUrl) void shell.openExternal(releaseUrl)
+  if (state.status === 'checking' || state.status === 'downloading') {
+    publish({ status: state.status, message: 'The update is still downloading. Install it when the bar reaches 100%.' })
+    return
+  }
+  if (state.status === 'available') {
+    // Nothing downloaded yet on this run: fetch it, then the install button
+    // appears instead of restarting into an installer that is not there.
+    void downloadUpdate()
+    return
+  }
+  // Never stop tracked games on this path: Minecraft owns its own process.
+  setImmediate(() => void quitAndInstallSafely({ confirmGames: true }))
 }

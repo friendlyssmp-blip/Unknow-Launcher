@@ -208,7 +208,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                   {update.status === 'downloading'
                     ? `Downloading ${update.percent ?? 0}%`
                     : update.status === 'downloaded'
-                      ? 'Restarting to install'
+                      ? 'Ready — restart to install'
                       : `Version ${update.currentVersion ?? 'installed'}`}
                 </span>
               </span>
