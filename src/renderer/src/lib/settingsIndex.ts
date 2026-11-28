@@ -1,0 +1,506 @@
+/**
+ * Central index of every Settings option. The search bar, its synonyms and the
+ * jump-to-setting behaviour all read from here, so a new option only has to be
+ * added in one place (plus data-setting-id on the row it points at).
+ *
+ * Keywords carry both English and Spanish words on purpose: the UI is English,
+ * but people search in their own language.
+ */
+
+export type SettingsSectionId =
+  | 'general'
+  | 'appearance'
+  | 'java'
+  | 'game'
+  | 'downloads'
+  | 'instances'
+  | 'accounts'
+  | 'network'
+  | 'privacy'
+  | 'advanced'
+  | 'updates'
+  | 'about'
+  | 'keybinds'
+
+export interface SettingsSection {
+  id: SettingsSectionId
+  label: string
+  /** Extra words that should find the whole category. */
+  keywords: string[]
+}
+
+export interface SettingsOption {
+  id: string
+  section: SettingsSectionId
+  title: string
+  description?: string
+  keywords: string[]
+}
+
+export const SETTINGS_SECTIONS: SettingsSection[] = [
+  { id: 'general', label: 'General', keywords: ['general', 'launcher', 'startup', 'inicio', 'arranque', 'bandeja', 'tray'] },
+  {
+    id: 'appearance',
+    label: 'Appearance',
+    keywords: ['appearance', 'look', 'theme', 'color', 'colour', 'apariencia', 'tema', 'colores', 'aspecto', 'estilo']
+  },
+  {
+    id: 'java',
+    label: 'Java & memory',
+    keywords: ['java', 'memory', 'ram', 'heap', 'runtime', 'memoria', 'jvm', 'rendimiento']
+  },
+  { id: 'game', label: 'Game defaults', keywords: ['game', 'window', 'resolution', 'juego', 'ventana', 'resolucion', 'pantalla'] },
+  { id: 'downloads', label: 'Downloads', keywords: ['downloads', 'transfer', 'cache', 'descargas', 'cola', 'velocidad'] },
+  { id: 'instances', label: 'Instances', keywords: ['instances', 'folder', 'storage', 'instancias', 'carpeta', 'almacenamiento'] },
+  { id: 'accounts', label: 'Accounts', keywords: ['accounts', 'login', 'microsoft', 'offline', 'cuenta', 'cuentas', 'sesion', 'iniciar'] },
+  { id: 'network', label: 'Network', keywords: ['network', 'proxy', 'red', 'conexion'] },
+  { id: 'privacy', label: 'Privacy', keywords: ['privacy', 'telemetry', 'data', 'privacidad', 'datos', 'rastreo'] },
+  { id: 'advanced', label: 'Advanced', keywords: ['advanced', 'debug', 'logs', 'reset', 'avanzado', 'registro', 'reiniciar'] },
+  { id: 'updates', label: 'Updates', keywords: ['updates', 'version', 'actualizaciones', 'actualizar', 'novedades'] },
+  { id: 'about', label: 'About', keywords: ['about', 'credits', 'acerca', 'creditos', 'version'] },
+  { id: 'keybinds', label: 'Keybinds', keywords: ['keybinds', 'shortcuts', 'keys', 'atajos', 'teclas', 'teclado'] }
+]
+
+export const SETTINGS_OPTIONS: SettingsOption[] = [
+  // General
+  {
+    id: 'general-language',
+    section: 'general',
+    title: 'Language',
+    description: 'The launcher language.',
+    keywords: ['language', 'idioma', 'lengua', 'ingles', 'english', 'traducir']
+  },
+  {
+    id: 'general-after-launch',
+    section: 'general',
+    title: 'After launching the game',
+    description: 'What should the launcher do once Minecraft starts?',
+    keywords: ['after launch', 'minimize', 'close', 'tray', 'despues de jugar', 'minimizar', 'cerrar', 'bandeja']
+  },
+  {
+    id: 'general-start-with-windows',
+    section: 'general',
+    title: 'Start with Windows',
+    description: 'Open the launcher when you sign in.',
+    keywords: ['startup', 'windows', 'autostart', 'inicio', 'arranque', 'automatico']
+  },
+  {
+    id: 'general-close-to-tray',
+    section: 'general',
+    title: 'Close to tray',
+    description: 'Keep downloads running when the window closes.',
+    keywords: ['tray', 'close', 'background', 'bandeja', 'segundo plano', 'cerrar']
+  },
+
+  // Appearance
+  {
+    id: 'appearance-accent',
+    section: 'appearance',
+    title: 'Accent color',
+    description: 'Pick the highlight color used across the launcher.',
+    keywords: ['accent', 'color', 'colour', 'theme', 'color de acento', 'tema', 'paleta', 'dorado', 'gold']
+  },
+  {
+    id: 'appearance-theme',
+    section: 'appearance',
+    title: 'Theme variant',
+    description: 'Dark, Midnight or Graphite.',
+    keywords: ['theme', 'dark', 'midnight', 'graphite', 'tema', 'oscuro', 'nocturno', 'grafito']
+  },
+  {
+    id: 'appearance-compact',
+    section: 'appearance',
+    title: 'Compact mode',
+    description: 'Use smaller cards and denser tables.',
+    keywords: ['compact', 'density', 'size', 'compacto', 'densidad', 'tamano']
+  },
+  {
+    id: 'appearance-animations',
+    section: 'appearance',
+    title: 'Animations',
+    description: 'Hover and page transitions.',
+    keywords: ['animations', 'motion', 'reduce', 'animaciones', 'movimiento', 'transiciones', 'reducir']
+  },
+  {
+    id: 'appearance-animation-mode',
+    section: 'appearance',
+    title: 'GIF and WebP banners',
+    description: 'Play, animate on hover, or pause animated banners.',
+    keywords: ['gif', 'webp', 'banner', 'animated', 'banners', 'animados', 'pausar']
+  },
+
+  // Java & memory
+  {
+    id: 'java-recommended-ram',
+    section: 'java',
+    title: 'Use RAM recommended by the launcher',
+    description: 'Picks a safe heap from your system memory and mod count.',
+    keywords: ['ram', 'recommended', 'automatic', 'memory', 'memoria', 'recomendada', 'automatica']
+  },
+  {
+    id: 'java-min-ram',
+    section: 'java',
+    title: 'Minimum RAM',
+    description: 'Lower bound of the Java heap.',
+    keywords: ['ram', 'min', 'minimum', 'memory', 'memoria', 'minima']
+  },
+  {
+    id: 'java-max-ram',
+    section: 'java',
+    title: 'Maximum RAM',
+    description: 'Upper bound of the Java heap.',
+    keywords: ['ram', 'max', 'maximum', 'memory', 'memoria', 'maxima', 'asignar']
+  },
+  {
+    id: 'java-detect',
+    section: 'java',
+    title: 'Detect Java',
+    description: 'Scan this PC for installed Java runtimes.',
+    keywords: ['java', 'detect', 'scan', 'detectar', 'buscar', 'runtime']
+  },
+  {
+    id: 'java-download',
+    section: 'java',
+    title: 'Download Java 8, 17 or 21',
+    description: 'Install a Temurin runtime the launcher manages.',
+    keywords: ['java', 'download', 'temurin', 'install', 'descargar', 'instalar']
+  },
+  {
+    id: 'java-custom-path',
+    section: 'java',
+    title: 'Custom Java path',
+    description: 'Overrides detection for every instance without its own path.',
+    keywords: ['java', 'path', 'custom', 'ruta', 'personalizada', 'ejecutable']
+  },
+  {
+    id: 'java-jvm-args',
+    section: 'java',
+    title: 'Default JVM arguments',
+    description: 'Applied to instances that use the default arguments.',
+    keywords: ['jvm', 'args', 'arguments', 'flags', 'argumentos', 'parametros']
+  },
+
+  // Game defaults
+  {
+    id: 'game-resolution',
+    section: 'game',
+    title: 'Window size',
+    description: 'Default width and height for new instances.',
+    keywords: ['window', 'resolution', 'width', 'height', 'ventana', 'resolucion', 'ancho', 'alto']
+  },
+  {
+    id: 'game-fullscreen',
+    section: 'game',
+    title: 'Fullscreen by default',
+    description: 'Launch new instances in fullscreen.',
+    keywords: ['fullscreen', 'pantalla completa', 'ventana']
+  },
+
+  // Downloads
+  {
+    id: 'downloads-parallel',
+    section: 'downloads',
+    title: 'Parallel downloads',
+    description: 'How many files can download at once.',
+    keywords: ['parallel', 'downloads', 'concurrency', 'speed', 'descargas', 'simultaneas', 'velocidad']
+  },
+  {
+    id: 'downloads-cache',
+    section: 'downloads',
+    title: 'Cache location',
+    description: 'Where manifests and temporary files are stored.',
+    keywords: ['cache', 'folder', 'temp', 'cache', 'carpeta', 'temporal']
+  },
+  {
+    id: 'downloads-clear',
+    section: 'downloads',
+    title: 'Clear cache',
+    description: 'Remove cached manifests, news and temporary downloads.',
+    keywords: ['cache', 'clear', 'delete', 'limpiar', 'borrar', 'vaciado']
+  },
+
+  // Instances
+  {
+    id: 'instances-folder',
+    section: 'instances',
+    title: 'Instances folder',
+    description: 'Where new instances are created.',
+    keywords: ['instances', 'folder', 'path', 'instancias', 'carpeta', 'ruta', 'ubicacion']
+  },
+  {
+    id: 'instances-open',
+    section: 'instances',
+    title: 'Open instance folder',
+    description: 'Reveal the current instance directory.',
+    keywords: ['open', 'folder', 'instances', 'abrir', 'carpeta', 'instancias']
+  },
+  {
+    id: 'instances-paths',
+    section: 'instances',
+    title: 'Disk paths',
+    description: 'Where data, instances, runtimes and logs live.',
+    keywords: ['paths', 'disk', 'logs', 'rutas', 'disco', 'registros', 'datos']
+  },
+
+  // Accounts
+  {
+    id: 'accounts-add-microsoft',
+    section: 'accounts',
+    title: 'Add Microsoft account',
+    description: 'Sign in to play online and use skins.',
+    keywords: ['microsoft', 'account', 'login', 'sign in', 'cuenta', 'iniciar sesion', 'entrar', 'online']
+  },
+  {
+    id: 'accounts-add-offline',
+    section: 'accounts',
+    title: 'Add offline account',
+    description: 'Play without a Microsoft account (online-mode=false).',
+    keywords: ['offline', 'account', 'local', 'cuenta', 'sin conexion', 'local']
+  },
+  {
+    id: 'accounts-list',
+    section: 'accounts',
+    title: 'Signed in accounts',
+    description: 'Switch or remove accounts.',
+    keywords: ['accounts', 'switch', 'remove', 'cuentas', 'cambiar', 'eliminar']
+  },
+
+  // Network
+  {
+    id: 'network-proxy',
+    section: 'network',
+    title: 'HTTP proxy',
+    description: 'Route launcher traffic through a proxy.',
+    keywords: ['proxy', 'network', 'http', 'red', 'conexion', 'servidor']
+  },
+
+  // Privacy
+  {
+    id: 'privacy-telemetry',
+    section: 'privacy',
+    title: 'No telemetry',
+    description: 'No analytics, ads or crash uploads.',
+    keywords: ['telemetry', 'privacy', 'analytics', 'privacidad', 'telemetria', 'rastreo', 'datos']
+  },
+  {
+    id: 'privacy-data',
+    section: 'privacy',
+    title: 'Stored data',
+    description: 'Accounts, instances and logs stay on this PC.',
+    keywords: ['data', 'stored', 'local', 'datos', 'almacenados', 'privado']
+  },
+
+  // Advanced
+  {
+    id: 'advanced-debug',
+    section: 'advanced',
+    title: 'Debug logging',
+    description: 'Writes verbose logs to launcher.log.',
+    keywords: ['debug', 'logging', 'verbose', 'logs', 'depurar', 'registro', 'detallado']
+  },
+  {
+    id: 'advanced-logs',
+    section: 'advanced',
+    title: 'Open logs',
+    description: 'Main process log file.',
+    keywords: ['logs', 'open', 'log', 'registros', 'abrir', 'errores']
+  },
+  {
+    id: 'advanced-reset',
+    section: 'advanced',
+    title: 'Reset launcher',
+    description: 'Restore defaults and clear caches; instances are kept.',
+    keywords: ['reset', 'factory', 'restore', 'reiniciar', 'restablecer', 'fabrica']
+  },
+
+  // Updates
+  {
+    id: 'updates-check',
+    section: 'updates',
+    title: 'Launcher update',
+    description: 'Check now, download and install the newest version.',
+    keywords: ['update', 'version', 'upgrade', 'actualizacion', 'actualizar', 'novedades']
+  },
+  {
+    id: 'updates-interval',
+    section: 'updates',
+    title: 'Check for updates every',
+    description: 'How often background update checks run.',
+    keywords: ['interval', 'check', 'automatic', 'intervalo', 'comprobar', 'automatico']
+  },
+  {
+    id: 'updates-auto-install',
+    section: 'updates',
+    title: 'Automatically download and install updates',
+    description: 'Restarts the launcher as soon as an update is ready.',
+    keywords: ['auto', 'install', 'silent', 'automatico', 'instalar', 'reiniciar']
+  },
+  {
+    id: 'updates-channel',
+    section: 'updates',
+    title: 'Release channel',
+    description: 'Stable builds from GitHub Releases.',
+    keywords: ['channel', 'release', 'github', 'canal', 'estable', 'versiones']
+  },
+
+  // About
+  {
+    id: 'about-version',
+    section: 'about',
+    title: 'Version and system information',
+    description: 'Installed build, CPU and memory.',
+    keywords: ['version', 'about', 'system', 'acerca', 'sistema', 'informacion']
+  },
+  {
+    id: 'about-credits',
+    section: 'about',
+    title: 'Credits',
+    description: 'Who builds the launcher.',
+    keywords: ['credits', 'author', 'creditos', 'autor', 'creador']
+  },
+
+  // Keybinds
+  {
+    id: 'keybinds-palette',
+    section: 'keybinds',
+    title: 'Ctrl + K',
+    description: 'Open the command palette from anywhere.',
+    keywords: ['ctrl k', 'palette', 'search', 'comando', 'buscar', 'paleta', 'tecla']
+  },
+  {
+    id: 'keybinds-settings-search',
+    section: 'keybinds',
+    title: 'Ctrl + F',
+    description: 'Focus the Settings search bar.',
+    keywords: ['ctrl f', 'search settings', 'buscar ajustes', 'tecla', 'atajo']
+  },
+  {
+    id: 'keybinds-navigation',
+    section: 'keybinds',
+    title: 'Alt + Left / Alt + Right',
+    description: 'Go back or forward between pages.',
+    keywords: ['alt', 'back', 'forward', 'atras', 'adelante', 'navegacion']
+  },
+  {
+    id: 'keybinds-refresh',
+    section: 'keybinds',
+    title: 'F5, Esc and arrow keys',
+    description: 'Refresh data, close dialogs and move through lists.',
+    keywords: ['f5', 'esc', 'arrows', 'refrescar', 'cerrar', 'flechas']
+  }
+]
+
+function normalize(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+}
+
+/** Capped Levenshtein distance, enough for one or two typos on short words. */
+function distance(a: string, b: string): number {
+  if (a === b) return 0
+  if (Math.abs(a.length - b.length) > 2) return 3
+  const rows = a.length + 1
+  const cols = b.length + 1
+  let previous = Array.from({ length: cols }, (_, index) => index)
+  for (let row = 1; row < rows; row++) {
+    const current = [row]
+    for (let col = 1; col < cols; col++) {
+      const cost = a[row - 1] === b[col - 1] ? 0 : 1
+      current[col] = Math.min(previous[col] + 1, current[col - 1] + 1, previous[col - 1] + cost)
+    }
+    previous = current
+  }
+  return previous[cols - 1]
+}
+
+function isSubsequence(text: string, term: string): boolean {
+  let index = 0
+  for (const char of text) {
+    if (char === term[index]) index++
+    if (index === term.length) return true
+  }
+  return false
+}
+
+/** Higher is better; 0 means the term is not in this text at all. */
+function scoreText(text: string, term: string): number {
+  const value = normalize(text)
+  if (!value || !term) return 0
+  if (value === term) return 130
+  if (value.startsWith(term)) return 110
+  const index = value.indexOf(term)
+  if (index >= 0) {
+    const boundary = index === 0 || /[\s&·/(),-]/.test(value[index - 1])
+    return boundary ? 95 : 70
+  }
+  let best = 0
+  for (const word of value.split(/[^\p{L}\p{N}+]+/u)) {
+    if (!word) continue
+    if (term.length >= 3 && word.startsWith(term)) best = Math.max(best, 70)
+    if (term.length >= 3 && Math.abs(word.length - term.length) <= 2) {
+      const delta = distance(word, term)
+      if (delta <= (term.length <= 4 ? 1 : 2)) best = Math.max(best, 60 - delta * 10)
+    }
+  }
+  if (term.length >= 3 && isSubsequence(value, term)) best = Math.max(best, 35)
+  return best
+}
+
+export interface SettingsMatch {
+  option: SettingsOption
+  score: number
+  section: SettingsSection
+}
+
+/**
+ * Scored search across titles, descriptions, category labels and keywords.
+ * A match in the title always outranks a match in a synonym.
+ */
+export function searchSettings(query: string): SettingsMatch[] {
+  const raw = query.trim()
+  if (!raw) return []
+  const term = normalize(raw)
+  const words = term.split(/\s+/).filter(Boolean)
+  const sectionById = new Map(SETTINGS_SECTIONS.map((section) => [section.id, section]))
+  const matches: SettingsMatch[] = []
+
+  for (const option of SETTINGS_OPTIONS) {
+    const section = sectionById.get(option.section)
+    if (!section) continue
+    const title = scoreText(option.title, term)
+    const description = scoreText(option.description ?? '', term) * 0.6
+    const keywords = Math.max(0, ...option.keywords.map((keyword) => scoreText(keyword, term))) * 0.75
+    const sectionScore = Math.max(scoreText(section.label, term), Math.max(0, ...section.keywords.map((k) => scoreText(k, term)))) * 0.5
+    let score = Math.max(title, description, keywords, sectionScore)
+    // Multi-word queries ("ram maxima") should still find one option.
+    if (score > 0 && words.length > 1) {
+      const haystack = normalize(
+        [option.title, option.description ?? '', ...option.keywords, section.label, ...section.keywords].join(' ')
+      )
+      const allPresent = words.every((word) => haystack.includes(word) || scoreText(haystack, word) > 40)
+      if (!allPresent) score *= 0.5
+      else score += 15
+    }
+    if (score <= 0) continue
+    matches.push({ option, score, section })
+  }
+
+  return matches.sort((a, b) => b.score - a.score || a.option.title.localeCompare(b.option.title)).slice(0, 24)
+}
+
+/** Results grouped by category, keeping the category order of the sidebar. */
+export function groupSettingsMatches(matches: SettingsMatch[]): { section: SettingsSection; matches: SettingsMatch[] }[] {
+  const bySection = new Map<SettingsSectionId, SettingsMatch[]>()
+  for (const match of matches) {
+    const list = bySection.get(match.option.section) ?? []
+    list.push(match)
+    bySection.set(match.option.section, list)
+  }
+  return SETTINGS_SECTIONS.filter((section) => bySection.has(section.id)).map((section) => ({
+    section,
+    matches: bySection.get(section.id) ?? []
+  }))
+}

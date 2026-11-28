@@ -131,6 +131,32 @@ textarea:focus {
   box-shadow: 0 10px 30px -12px rgb(var(--accent) / 0.65);
 }
 
+/* Jumped-to setting: a short, visible ring so the eye lands on the right row. */
+@keyframes setting-flash {
+  0% {
+    background-color: rgb(var(--accent) / 0.16);
+    box-shadow: 0 0 0 2px rgb(var(--accent) / 0.55);
+  }
+  70% {
+    background-color: rgb(var(--accent) / 0.1);
+    box-shadow: 0 0 0 2px rgb(var(--accent) / 0.4);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 2px rgb(var(--accent) / 0);
+  }
+}
+
+.setting-flash {
+  animation: setting-flash 1.8s ease-out;
+  border-radius: 10px;
+}
+
+[data-animations='false'] .setting-flash {
+  animation: none;
+  box-shadow: 0 0 0 2px rgb(var(--accent) / 0.5);
+}
+
 .markdown-body {
   font-size: 13.5px;
   line-height: 1.65;

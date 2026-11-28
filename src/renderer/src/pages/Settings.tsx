@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Boxes,
   Cpu,
@@ -7,67 +7,78 @@ import {
   Gauge,
   Globe,
   Info,
+  Keyboard,
   Lock,
-  Monitor,
   Palette,
   RefreshCw,
+  Search,
   Server,
   Settings as SettingsIcon,
   Shield,
-  Sliders,
-  Sparkles,
   Trash2,
   User,
-  Wrench
+  Wrench,
+  X
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, Field, Modal, ProgressBar, Segmented, Select, Spinner, TextInput, Toggle } from '../components/ui'
+import { Badge, Button, Field, Kbd, Modal, ProgressBar, Segmented, Select, Spinner, TextInput, Toggle } from '../components/ui'
 import { MicrosoftSignInModal } from '../components/MicrosoftSignInModal'
 import { SkinFace } from '../components/SkinFace'
 import { cn, formatBytes, simpleMarkdown } from '../lib/utils'
+import {
+  SETTINGS_SECTIONS,
+  groupSettingsMatches,
+  searchSettings,
+  type SettingsSectionId
+} from '../lib/settingsIndex'
 import brandIcon from '../assets/brand/icon.png'
 import type { AppInfo, DeviceCodeInfo, JavaInfo } from '@shared/types'
 
-type Section =
-  | 'general'
-  | 'appearance'
-  | 'java'
-  | 'game'
-  | 'downloads'
-  | 'instances'
-  | 'accounts'
-  | 'network'
-  | 'privacy'
-  | 'advanced'
-  | 'updates'
-  | 'about'
+type Section = SettingsSectionId
 
-const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
-  { id: 'general', label: 'General', icon: <SettingsIcon size={14} /> },
-  { id: 'appearance', label: 'Appearance', icon: <Palette size={14} /> },
-  { id: 'java', label: 'Java & memory', icon: <Cpu size={14} /> },
-  { id: 'game', label: 'Game defaults', icon: <Gauge size={14} /> },
-  { id: 'downloads', label: 'Downloads', icon: <Download size={14} /> },
-  { id: 'instances', label: 'Instances', icon: <Boxes size={14} /> },
-  { id: 'accounts', label: 'Accounts', icon: <User size={14} /> },
-  { id: 'network', label: 'Network', icon: <Globe size={14} /> },
-  { id: 'privacy', label: 'Privacy', icon: <Shield size={14} /> },
-  { id: 'advanced', label: 'Advanced', icon: <Wrench size={14} /> },
-  { id: 'updates', label: 'Updates', icon: <RefreshCw size={14} /> },
-  { id: 'about', label: 'About', icon: <Info size={14} /> }
+const SECTION_ICONS: Record<Section, React.ReactNode> = {
+  general: <SettingsIcon size={14} />,
+  appearance: <Palette size={14} />,
+  java: <Cpu size={14} />,
+  game: <Gauge size={14} />,
+  downloads: <Download size={14} />,
+  instances: <Boxes size={14} />,
+  accounts: <User size={14} />,
+  network: <Globe size={14} />,
+  privacy: <Shield size={14} />,
+  advanced: <Wrench size={14} />,
+  updates: <RefreshCw size={14} />,
+  about: <Info size={14} />,
+  keybinds: <Keyboard size={14} />
+}
+
+const SHORTCUTS: { keys: string; label: string; id: string }[] = [
+  { id: 'keybinds-palette', keys: 'Ctrl K', label: 'Open the command palette (instances, projects and actions)' },
+  { id: 'keybinds-settings-search', keys: 'Ctrl F', label: 'Focus this search bar' },
+  { id: 'keybinds-navigation', keys: 'Alt ←', label: 'Go back one page' },
+  { id: 'keybinds-navigation', keys: 'Alt →', label: 'Go forward one page' },
+  { id: 'keybinds-refresh', keys: 'F5', label: 'Refresh instances and page data' },
+  { id: 'keybinds-refresh', keys: 'Esc', label: 'Close the open dialog or menu' },
+  { id: 'keybinds-refresh', keys: '↑ ↓ Enter', label: 'Move through lists and confirm' }
 ]
 
 function Row({
+  id,
   title,
   description,
   children
 }: {
+  /** Ties this row to SETTINGS_OPTIONS so a search result can jump to it. */
+  id?: string
   title: string
   description?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.04] py-3 last:border-0">
+    <div
+      data-setting-id={id}
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-b border-white/[0.04] py-3 last:border-0"
+    >
       <div className="min-w-[180px] flex-1">
         <p className="text-[12px] font-medium text-neutral-200">{title}</p>
         {description && <p className="mt-0.5 text-[10.5px] leading-relaxed text-neutral-500">{description}</p>}
@@ -77,12 +88,27 @@ function Row({
   )
 }
 
-function Panel({ title, children }: { title: string; children: React.ReactNode }): React.JSX.Element {
+function Panel({ id, title, children }: { id?: string; title: string; children: React.ReactNode }): React.JSX.Element {
   return (
-    <section className="mb-4 rounded-xl border border-white/5 bg-ink-800/70 p-4">
+    <section data-setting-id={id} className="mb-4 rounded-xl border border-white/5 bg-ink-800/70 p-4">
       <h3 className="mb-1 text-[12px] font-semibold uppercase tracking-wider text-neutral-400">{title}</h3>
       {children}
     </section>
+  )
+}
+
+/** Highlights the typed term inside a result title or description. */
+function Highlight({ text, query }: { text: string; query: string }): React.JSX.Element {
+  const term = query.trim()
+  if (!term) return <>{text}</>
+  const index = text.toLowerCase().indexOf(term.toLowerCase())
+  if (index < 0) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="rounded bg-accent/20 px-0.5 text-accent">{text.slice(index, index + term.length)}</mark>
+      {text.slice(index + term.length)}
+    </>
   )
 }
 
@@ -101,6 +127,13 @@ export function SettingsPage(): React.JSX.Element {
   const [msConfigured, setMsConfigured] = useState<boolean | null>(null)
   const [msSetupOpen, setMsSetupOpen] = useState(false)
   const [avatarFailed, setAvatarFailed] = useState(false)
+  const [search, setSearch] = useState('')
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  const matches = useMemo(() => searchSettings(search), [search])
+  const resultGroups = useMemo(() => groupSettingsMatches(matches), [matches])
+  const searching = search.trim().length > 0
 
   useEffect(() => {
     if (route.section) setSection(route.section as Section)
@@ -119,6 +152,40 @@ export function SettingsPage(): React.JSX.Element {
   useEffect(() => {
     if (section === 'java' && javaList.length === 0) void detectJava()
   }, [section])
+
+  // Ctrl+F focuses the settings search, the same way Ctrl+K opens the palette.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault()
+        searchRef.current?.focus()
+        searchRef.current?.select()
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
+
+  // Scroll to and briefly highlight the option behind a search result.
+  useEffect(() => {
+    if (!focusId) return
+    const timer = window.setTimeout(() => {
+      const target = document.querySelector<HTMLElement>(`[data-setting-id="${focusId}"]`)
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        target.classList.add('setting-flash')
+        window.setTimeout(() => target.classList.remove('setting-flash'), 1900)
+      }
+      setFocusId(null)
+    }, 90)
+    return () => window.clearTimeout(timer)
+  }, [focusId, section])
+
+  const openOption = (target: Section, id?: string): void => {
+    setSection(target)
+    setSearch('')
+    setFocusId(id ?? null)
+  }
 
   if (!settings) {
     return <div className="p-6 text-xs text-neutral-500">Loading settings...</div>
@@ -201,19 +268,62 @@ export function SettingsPage(): React.JSX.Element {
 
   return (
     <div className="flex min-h-full">
-      <aside className="w-[196px] shrink-0 border-r border-white/5 px-2 py-5">
-        <h1 className="mb-3 px-2 text-[15px] font-semibold text-white">Settings</h1>
+      <aside className="w-[220px] shrink-0 border-r border-white/5 px-2 py-5">
+        <h1 className="mb-2 px-2 text-[15px] font-semibold text-white">Settings</h1>
+        <div className="relative mb-3 px-1">
+          <Search size={12} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
+          <input
+            ref={searchRef}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                setSearch('')
+                searchRef.current?.blur()
+              }
+              if (event.key === 'Enter') {
+                const first = matches[0]
+                if (first) {
+                  event.preventDefault()
+                  openOption(first.option.section, first.option.id)
+                }
+              }
+            }}
+            placeholder="Search settings..."
+            aria-label="Search settings"
+            className="h-8 w-full rounded-lg border border-white/5 bg-ink-800 pl-8 pr-7 text-[11.5px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
+          />
+          {searching ? (
+            <button
+              onClick={() => setSearch('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-white"
+              aria-label="Clear settings search"
+            >
+              <X size={11} />
+            </button>
+          ) : (
+            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[9px] text-neutral-600">
+              Ctrl F
+            </span>
+          )}
+        </div>
         <nav className="space-y-0.5">
-          {SECTIONS.map((entry) => (
+          {SETTINGS_SECTIONS.map((entry) => (
             <button
               key={entry.id}
-              onClick={() => setSection(entry.id)}
+              onClick={() => {
+                setSearch('')
+                setSection(entry.id)
+              }}
               className={cn(
                 'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] transition-colors',
-                section === entry.id ? 'bg-white/[0.06] text-white' : 'text-neutral-500 hover:bg-white/[0.03] hover:text-neutral-200'
+                !searching && section === entry.id
+                  ? 'bg-white/[0.06] text-white'
+                  : 'text-neutral-500 hover:bg-white/[0.03] hover:text-neutral-200'
               )}
             >
-              <span className={section === entry.id ? 'text-accent' : ''}>{entry.icon}</span>
+              <span className={!searching && section === entry.id ? 'text-accent' : ''}>{SECTION_ICONS[entry.id]}</span>
               {entry.label}
               {entry.id === 'updates' && (update.status === 'available' || update.status === 'downloaded') && (
                 <span className="ml-auto h-1.5 w-1.5 rounded-full bg-accent" />
@@ -223,26 +333,104 @@ export function SettingsPage(): React.JSX.Element {
         </nav>
       </aside>
 
-      <div className="min-w-0 flex-1 px-6 py-5">
+      {searching && (
+        <div className="min-w-0 flex-1 px-6 py-5">
+          <div className="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold text-white">Search results</h2>
+              <p className="mt-0.5 text-xs text-neutral-500">
+                {matches.length} option{matches.length === 1 ? '' : 's'} for “{search.trim()}”
+              </p>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setSearch('')}>
+              <X size={12} /> Clear
+            </Button>
+          </div>
+          {matches.length === 0 ? (
+            <div className="rounded-xl border border-white/5 bg-ink-800/70 p-6 text-center">
+              <Search size={22} className="mx-auto text-neutral-700" />
+              <p className="mt-2 text-[12.5px] font-medium text-neutral-300">No settings match “{search.trim()}”</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-neutral-500">
+                Try a simpler word, or jump to a category: RAM lives in Java &amp; memory, colors in Appearance, accounts
+                in Accounts and shortcuts in Keybinds.
+              </p>
+              <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                {([
+                  { label: 'Java & memory', section: 'java' },
+                  { label: 'Appearance', section: 'appearance' },
+                  { label: 'Accounts', section: 'accounts' },
+                  { label: 'Keybinds', section: 'keybinds' }
+                ] as { label: string; section: Section }[]).map((suggestion) => (
+                  <button
+                    key={suggestion.label}
+                    onClick={() => openOption(suggestion.section)}
+                    className="rounded-md border border-white/10 px-2 py-1 text-[10.5px] text-neutral-400 transition-colors hover:border-accent/40 hover:text-accent"
+                  >
+                    {suggestion.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {resultGroups.map((group) => (
+                <section key={group.section.id}>
+                  <p className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">
+                    {SECTION_ICONS[group.section.id]} {group.section.label}
+                    <span className="rounded bg-white/5 px-1 text-[9.5px] text-neutral-600">{group.matches.length}</span>
+                  </p>
+                  <div className="overflow-hidden rounded-xl border border-white/5 bg-ink-800/70">
+                    {group.matches.map((match) => (
+                      <button
+                        key={match.option.id}
+                        onClick={() => openOption(match.option.section, match.option.id)}
+                        className="flex w-full items-start gap-2 border-b border-white/[0.04] px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-white/[0.03]"
+                      >
+                        <Search size={12} className="mt-0.5 shrink-0 text-neutral-600" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[12px] font-medium text-neutral-200">
+                            <Highlight text={match.option.title} query={search} />
+                          </span>
+                          {match.option.description && (
+                            <span className="mt-0.5 block text-[10.5px] leading-relaxed text-neutral-500">
+                              <Highlight text={match.option.description} query={search} />
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className={cn('min-w-0 flex-1 px-6 py-5', searching && 'hidden')}>
         {section === 'general' && (
           <>
             <h2 className="mb-1 text-lg font-semibold text-white">General</h2>
             <p className="mb-4 text-xs text-neutral-500">Launcher behavior and startup options.</p>
             <Panel title="Launcher">
-              <Row title="Language" description="English is the only supported language.">
+              <Row id="general-language" title="Language" description="English is the only supported language.">
                 <Badge>English</Badge>
               </Row>
-              <Row title="After launching the game" description="What should the launcher do once Minecraft starts?">
+              <Row
+                id="general-after-launch"
+                title="After launching the game"
+                description="What should the launcher do once Minecraft starts?"
+              >
                 <Select value={settings.afterLaunch} onChange={(event) => patch({ afterLaunch: event.target.value as typeof settings.afterLaunch })} className="h-8 w-[150px] text-[11px]">
                   <option value="keep">Keep open</option>
                   <option value="minimize">Minimize</option>
                   <option value="close">Close to tray</option>
                 </Select>
               </Row>
-              <Row title="Start with Windows" description="Open the launcher when you sign in.">
+              <Row id="general-start-with-windows" title="Start with Windows" description="Open the launcher when you sign in.">
                 <Toggle checked={settings.startWithWindows} onChange={(value) => patch({ startWithWindows: value })} />
               </Row>
-              <Row title="Close to tray" description="Keep downloads running when the window closes.">
+              <Row id="general-close-to-tray" title="Close to tray" description="Keep downloads running when the window closes.">
                 <Toggle checked={settings.closeToTray} onChange={(value) => patch({ closeToTray: value })} />
               </Row>
             </Panel>
@@ -253,7 +441,7 @@ export function SettingsPage(): React.JSX.Element {
           <>
             <h2 className="mb-1 text-lg font-semibold text-white">Appearance</h2>
             <p className="mb-4 text-xs text-neutral-500">Make the launcher yours.</p>
-            <Panel title="Accent color">
+            <Panel id="appearance-accent" title="Accent color">
               <div className="flex flex-wrap gap-2 py-2">
                 {['#f16436', '#ef4444', '#f59e0b', '#22c55e', '#0ea5e9', '#8b5cf6', '#ec4899'].map((color) => (
                   <button
@@ -276,22 +464,23 @@ export function SettingsPage(): React.JSX.Element {
               </div>
             </Panel>
             <Panel title="Theme">
-              <Row title="Theme variant" description="Dark is the default CurseForge-inspired palette.">
+              <Row id="appearance-theme" title="Theme variant" description="Dark is the default palette, with Midnight and Graphite variants.">
                 <Select value={settings.theme} onChange={(event) => patch({ theme: event.target.value as typeof settings.theme })} className="h-8 w-[140px] text-[11px]">
                   <option value="dark">Dark</option>
                   <option value="midnight">Midnight</option>
                   <option value="graphite">Graphite</option>
                 </Select>
               </Row>
-              <Row title="Compact mode" description="Use smaller cards and denser tables.">
+              <Row id="appearance-compact" title="Compact mode" description="Use smaller cards and denser tables.">
                 <Toggle checked={settings.compact} onChange={(value) => patch({ compact: value })} />
               </Row>
-              <Row title="Animations" description="Hover and page transitions.">
+              <Row id="appearance-animations" title="Animations" description="Hover and page transitions.">
                 <Toggle checked={settings.animations} onChange={(value) => patch({ animations: value })} />
               </Row>
             </Panel>
             <Panel title="Animated banners">
               <Row
+                id="appearance-animation-mode"
                 title="GIF and WebP images"
                 description="Instance and group banners can animate. Paused shows the first frame and saves GPU time."
               >
@@ -323,16 +512,17 @@ export function SettingsPage(): React.JSX.Element {
             </p>
             <Panel title="Memory">
               <Row
+                id="java-recommended-ram"
                 title="Use RAM recommended by the launcher"
                 description="Picks a safe heap from your system memory and this profile's mod count, without starving Windows."
               >
                 <Toggle checked={settings.useRecommendedRam} onChange={(value) => patch({ useRecommendedRam: value })} />
               </Row>
               <div className={settings.useRecommendedRam ? 'pointer-events-none opacity-50' : ''}>
-                <Row title="Minimum RAM" description={`${settings.ramMinMb} MB`}>
+                <Row id="java-min-ram" title="Minimum RAM" description={`${settings.ramMinMb} MB`}>
                   <input type="range" min={512} max={8192} step={512} value={settings.ramMinMb} onChange={(event) => patch({ ramMinMb: Number(event.target.value) })} className="w-56 accent-[rgb(var(--accent))]" />
                 </Row>
-                <Row title="Maximum RAM" description={`${settings.ramMaxMb} MB`}>
+                <Row id="java-max-ram" title="Maximum RAM" description={`${settings.ramMaxMb} MB`}>
                   <input type="range" min={1024} max={32768} step={512} value={settings.ramMaxMb} onChange={(event) => patch({ ramMaxMb: Number(event.target.value) })} className="w-56 accent-[rgb(var(--accent))]" />
                 </Row>
               </div>
@@ -340,7 +530,7 @@ export function SettingsPage(): React.JSX.Element {
                 Per-instance overrides live in Instance settings → Java & memory.
               </p>
             </Panel>
-            <Panel title="Default runtime">
+            <Panel id="java-detect" title="Default runtime">
               <div className="flex flex-wrap items-center gap-2 py-3">
                 <Button variant="secondary" size="sm" onClick={() => void detectJava()} disabled={detecting}>
                   {detecting ? <Spinner size={12} /> : <RefreshCw size={12} />} Detect Java
@@ -368,7 +558,7 @@ export function SettingsPage(): React.JSX.Element {
                 ))}
                 {!javaList.length && <p className="py-3 text-[11px] text-neutral-500">No Java runtimes detected yet.</p>}
               </div>
-              <Row title="Custom Java path" description="Overrides detection for every instance without its own path.">
+              <Row id="java-custom-path" title="Custom Java path" description="Overrides detection for every instance without its own path.">
                 <button
                   onClick={async () => {
                     const file = await window.api.app.pickFile([{ name: 'Java executable', extensions: ['exe'] }])
@@ -382,7 +572,7 @@ export function SettingsPage(): React.JSX.Element {
                   <Button variant="ghost" size="xs" onClick={() => patch({ javaPath: null })}>Clear</Button>
                 )}
               </Row>
-              <Row title="Default JVM arguments" description="Applied to instances that use the default arguments.">
+              <Row id="java-jvm-args" title="Default JVM arguments" description="Applied to instances that use the default arguments.">
                 <TextInput value={settings.defaultJvmArgs} onChange={(event) => patch({ defaultJvmArgs: event.target.value })} className="h-8 w-[280px] text-[11px]" />
               </Row>
             </Panel>
@@ -393,12 +583,12 @@ export function SettingsPage(): React.JSX.Element {
           <>
             <h2 className="mb-1 text-lg font-semibold text-white">Game defaults</h2>
             <p className="mb-4 text-xs text-neutral-500">Applied to new instances. Existing instances keep their own settings.</p>
-            <Panel title="Window">
+            <Panel id="game-resolution" title="Window">
               <div className="grid gap-3 py-3 sm:grid-cols-2">
                 <Field label="Width"><TextInput type="number" value={settings.resolutionWidth} onChange={(event) => patch({ resolutionWidth: Number(event.target.value) || 854 })} /></Field>
                 <Field label="Height"><TextInput type="number" value={settings.resolutionHeight} onChange={(event) => patch({ resolutionHeight: Number(event.target.value) || 480 })} /></Field>
               </div>
-              <Row title="Fullscreen by default" description="Launch new instances in fullscreen.">
+              <Row id="game-fullscreen" title="Fullscreen by default" description="Launch new instances in fullscreen.">
                 <Toggle checked={settings.fullscreen} onChange={(value) => patch({ fullscreen: value })} />
               </Row>
             </Panel>
@@ -411,6 +601,7 @@ export function SettingsPage(): React.JSX.Element {
             <p className="mb-4 text-xs text-neutral-500">Tune transfer concurrency and manage the cache.</p>
             <Panel title="Transfers">
               <Row
+                id="downloads-parallel"
                 title="Parallel downloads"
                 description="How many files can download at once. Higher values use more bandwidth."
               >
@@ -440,12 +631,12 @@ export function SettingsPage(): React.JSX.Element {
                 Mods, resource packs and modpack files share this queue. Game files, libraries and Java runtimes keep
                 their own higher limit so first launches stay fast.
               </p>
-              <Row title="Cache location" description="API responses, version manifests and temporary files.">
+              <Row id="downloads-cache" title="Cache location" description="API responses, version manifests and temporary files.">
                 <button onClick={() => void pickFolder('cacheDir')} className="max-w-[260px] truncate rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-[10.5px] text-neutral-400 hover:text-white">
                   {settings.cacheDir ?? 'Default (AppData)'}
                 </button>
               </Row>
-              <Row title="Clear cache" description="Remove cached manifests, news and temporary downloads.">
+              <Row id="downloads-clear" title="Clear cache" description="Remove cached manifests, news and temporary downloads.">
                 <Button variant="secondary" size="sm" onClick={() => void window.api.app.clearCache().then(() => toast('success', 'Cache cleared'))}>
                   <Trash2 size={12} /> Clear cache
                 </Button>
@@ -459,18 +650,18 @@ export function SettingsPage(): React.JSX.Element {
             <h2 className="mb-1 text-lg font-semibold text-white">Instances</h2>
             <p className="mb-4 text-xs text-neutral-500">Where instance folders live on disk.</p>
             <Panel title="Storage">
-              <Row title="Instances folder" description="New instances are created here. Existing folders are not moved.">
+              <Row id="instances-folder" title="Instances folder" description="New instances are created here. Existing folders are not moved.">
                 <button onClick={() => void pickFolder('instancesDir')} className="max-w-[280px] truncate rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-[10.5px] text-neutral-400 hover:text-white">
                   {settings.instancesDir ?? 'Default (AppData)'}
                 </button>
                 {settings.instancesDir && <Button variant="ghost" size="xs" onClick={() => patch({ instancesDir: null })}>Reset</Button>}
               </Row>
-              <Row title="Open instance folder" description="Reveal the current instance directory.">
+              <Row id="instances-open" title="Open instance folder" description="Reveal the current instance directory.">
                 <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('instances')}>Open</Button>
               </Row>
             </Panel>
             {info && (
-              <Panel title="Disk paths">
+              <Panel id="instances-paths" title="Disk paths">
                 <div className="space-y-1.5 py-2 text-[10.5px] text-neutral-500">
                   {Object.entries(info.paths).map(([key, value]) => (
                     <div key={key} className="flex items-center gap-2">
@@ -509,7 +700,7 @@ export function SettingsPage(): React.JSX.Element {
                 </div>
               </div>
             )}
-            <Panel title="Signed in">
+            <Panel id="accounts-list" title="Signed in">
               <div className="space-y-1.5 py-2">
                 {accounts.length === 0 && <p className="text-[11px] text-neutral-500">No accounts yet.</p>}
                 {accounts.map((account) => (
@@ -547,7 +738,7 @@ export function SettingsPage(): React.JSX.Element {
           <>
             <h2 className="mb-1 text-lg font-semibold text-white">Network</h2>
             <p className="mb-4 text-xs text-neutral-500">Proxy and connectivity options.</p>
-            <Panel title="Proxy">
+            <Panel id="network-proxy" title="Proxy">
               <Field label="HTTP proxy" hint="Format: http://host:port. Leave empty for a direct connection.">
                 <TextInput value={settings.proxy} onChange={(event) => patch({ proxy: event.target.value })} placeholder="Direct connection" />
               </Field>
@@ -563,10 +754,10 @@ export function SettingsPage(): React.JSX.Element {
             <h2 className="mb-1 text-lg font-semibold text-white">Privacy</h2>
             <p className="mb-4 text-xs text-neutral-500">The launcher has no ads, analytics or third-party trackers.</p>
             <Panel title="Data">
-              <Row title="No telemetry" description="The launcher has no analytics, ads or crash uploads.">
+              <Row id="privacy-telemetry" title="No telemetry" description="The launcher has no analytics, ads or crash uploads.">
                 <Badge color="green">Off by design</Badge>
               </Row>
-              <Row title="Stored data" description="Accounts, instances metadata, logs and caches stay on this PC.">
+              <Row id="privacy-data" title="Stored data" description="Accounts, instances metadata, logs and caches stay on this PC.">
                 <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('data')}><Lock size={12} /> Open data folder</Button>
               </Row>
             </Panel>
@@ -578,15 +769,15 @@ export function SettingsPage(): React.JSX.Element {
             <h2 className="mb-1 text-lg font-semibold text-white">Advanced</h2>
             <p className="mb-4 text-xs text-neutral-500">Debugging and maintenance.</p>
             <Panel title="Diagnostics">
-              <Row title="Debug logging" description="Writes verbose logs to launcher.log.">
+              <Row id="advanced-debug" title="Debug logging" description="Writes verbose logs to launcher.log.">
                 <Toggle checked={settings.debugLogging} onChange={(value) => patch({ debugLogging: value })} />
               </Row>
-              <Row title="Open logs" description="Main process log file.">
+              <Row id="advanced-logs" title="Open logs" description="Main process log file.">
                 <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('logs')}>Open logs</Button>
               </Row>
             </Panel>
             <Panel title="Reset">
-              <Row title="Reset launcher" description="Restores default settings and clears caches. Instances and worlds are kept.">
+              <Row id="advanced-reset" title="Reset launcher" description="Restores default settings and clears caches. Instances and worlds are kept.">
                 <Button variant="danger" size="sm" onClick={() => setResetOpen(true)}><Trash2 size={12} /> Reset and restart</Button>
               </Row>
             </Panel>
@@ -599,7 +790,7 @@ export function SettingsPage(): React.JSX.Element {
             <p className="mb-4 text-xs text-neutral-500">
               The launcher looks for updates on startup, on the interval below, and whenever you ask.
             </p>
-            <Panel title="Launcher update">
+            <Panel id="updates-check" title="Launcher update">
               <div className="space-y-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {update.status === 'checking' && <Spinner size={13} className="text-accent" />}
@@ -684,7 +875,7 @@ export function SettingsPage(): React.JSX.Element {
               </div>
             </Panel>
             <Panel title="Automatic updates">
-              <Row title="Check for updates every" description="Background checks stay quiet and only flag a new version.">
+              <Row id="updates-interval" title="Check for updates every" description="Background checks stay quiet and only flag a new version.">
                 <Select
                   value={String(settings.updateIntervalMinutes)}
                   onChange={(event) => patch({ updateIntervalMinutes: Number(event.target.value) })}
@@ -698,6 +889,7 @@ export function SettingsPage(): React.JSX.Element {
                 </Select>
               </Row>
               <Row
+                id="updates-auto-install"
                 title="Automatically download and install updates"
                 description="Skips the prompt and restarts the launcher as soon as an update is ready."
               >
@@ -707,7 +899,7 @@ export function SettingsPage(): React.JSX.Element {
                 />
               </Row>
             </Panel>
-            <Panel title="Release channel">
+            <Panel id="updates-channel" title="Release channel">
               <p className="py-1 text-[10.5px] text-neutral-500">
                 Stable builds from GitHub Releases (friendlyssmp-blip/Unknow-Launcher). Release notes come from each release.
               </p>
@@ -719,7 +911,7 @@ export function SettingsPage(): React.JSX.Element {
           <>
             <h2 className="mb-1 text-lg font-semibold text-white">About</h2>
             <p className="mb-4 text-xs text-neutral-500">Version and system information.</p>
-            <Panel title="Unknow Launcher">
+            <Panel id="about-version" title="Unknow Launcher">
               <div className="flex items-center gap-3 py-2">
                 <img src={brandIcon} alt="Unknow Launcher" className="h-14 w-14 rounded-xl object-cover" draggable={false} />
                 <div>
@@ -741,7 +933,7 @@ export function SettingsPage(): React.JSX.Element {
                 </Button>
               </div>
             </Panel>
-            <Panel title="Credits">
+            <Panel id="about-credits" title="Credits">
               <div className="flex items-center gap-3 py-2">
                 {avatarFailed ? (
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-accent/30 bg-accent/15 text-sm font-bold text-accent">
@@ -775,6 +967,43 @@ export function SettingsPage(): React.JSX.Element {
               <p className="mt-1 border-t border-white/[0.04] pt-2 text-[10.5px] leading-relaxed text-neutral-500">
                 Launcher design and development by Ande (@MoustachePetit). Data from Mojang, CurseForge (via community
                 proxy) and Modrinth. Built with Electron, React, Vite, TailwindCSS and electron-updater.
+              </p>
+            </Panel>
+          </>
+        )}
+
+        {section === 'keybinds' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Keybinds</h2>
+            <p className="mb-4 text-xs text-neutral-500">
+              Every shortcut that works right now. Menus and lists also respond to the keyboard, so the mouse is never
+              required.
+            </p>
+            <Panel id="keybinds-palette" title="Keyboard shortcuts">
+              <div className="grid gap-1.5 py-2 sm:grid-cols-2">
+                {SHORTCUTS.map((shortcut) => (
+                  <div
+                    key={`${shortcut.id}-${shortcut.keys}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-ink-750/60 px-3 py-2"
+                  >
+                    <span className="text-[11.5px] leading-relaxed text-neutral-300">{shortcut.label}</span>
+                    <Kbd>{shortcut.keys}</Kbd>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+            <Panel id="keybinds-settings-search" title="Settings search">
+              <p className="py-1 text-[10.5px] leading-relaxed text-neutral-500">
+                Press <Kbd>Ctrl</Kbd> <Kbd>F</Kbd> to focus the search above the settings list. It matches titles,
+                descriptions and synonyms in English and Spanish, tolerates typos and jumps straight to the option you
+                pick. <Kbd>Enter</Kbd> opens the first result and <Kbd>Esc</Kbd> clears it.
+              </p>
+            </Panel>
+            <Panel id="keybinds-navigation" title="Navigation">
+              <p className="py-1 text-[10.5px] leading-relaxed text-neutral-500">
+                <Kbd>Alt</Kbd> <Kbd>←</Kbd> and <Kbd>Alt</Kbd> <Kbd>→</Kbd> walk the page history, <Kbd>Ctrl</Kbd>{' '}
+                <Kbd>K</Kbd> opens the command palette, and dropping an instance on a group header moves it without the
+                mouse leaving the card. "Move to group" in the instance menu is the keyboard equivalent.
               </p>
             </Panel>
           </>
