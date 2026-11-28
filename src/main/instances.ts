@@ -61,6 +61,7 @@ import type {
   WorldInfo
 } from '../shared/types'
 import { DEFAULT_SETTINGS } from '../shared/defaults'
+import { compareMcVersions } from '../shared/mcVersion'
 
 type EventSink = (event: PlayEvent) => void
 type LogSink = (event: { instanceId: string; line: LogLine }) => void
@@ -599,18 +600,21 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
 }
 
 /**
- * Mod Menu and Fabric API only exist for 1.14+, so older versions get Legacy
- * Fabric API and no menu instead of a download that would always fail.
+ * Fabric API and Mod Menu only exist for 1.14+, so older versions get Legacy
+ * Fabric API and no menu instead of a download that would always fail. Legacy
+ * Fabric API itself stops at 1.12.2, and calendar releases such as 26.3 are
+ * always modern, so versions are compared instead of parsed as "1.<minor>".
  */
-function starterModsFor(loader: Loader, mcVersion: string): string[] {
-  const minor = Number(/^1\.(\d+)/.exec(mcVersion.trim())?.[1] ?? 0)
-  const legacy = loader === 'legacyfabric' || minor < 14
-  if (loader === 'fabric' || loader === 'legacyfabric') {
-    if (legacy) return ['legacy-fabric-api']
-    return minor >= 17 ? ['fabric-api', 'modmenu', 'sodium'] : ['fabric-api', 'modmenu']
-  }
+export function starterModsFor(loader: Loader, mcVersion: string): string[] {
   if (loader === 'quilt') return ['qsl', 'modmenu']
-  return []
+  if (loader !== 'fabric' && loader !== 'legacyfabric') return []
+  if (loader === 'legacyfabric' || compareMcVersions(mcVersion, '1.14') < 0) {
+    // 1.13 has no Fabric API build on either branch, so it gets nothing.
+    return compareMcVersions(mcVersion, '1.13') < 0 ? ['legacy-fabric-api'] : []
+  }
+  return compareMcVersions(mcVersion, '1.17') >= 0
+    ? ['fabric-api', 'modmenu', 'sodium']
+    : ['fabric-api', 'modmenu']
 }
 
 async function installStarterMods(instance: Instance): Promise<void> {
