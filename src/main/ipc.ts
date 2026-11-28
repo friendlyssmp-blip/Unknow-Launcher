@@ -92,16 +92,21 @@ import {
   applyModPlan,
   cancelModTask,
   clearModToolsCache,
+  modToolDiagnose,
   modToolHistory,
   modToolScan,
   modToolStatus,
+  modToolUpdatesCheck,
   planModTools,
+  setModEnabled,
   setModPinned,
   setModToolEvents,
   undoModTools,
   type PlanOptions
 } from './modtools'
 import { clampParallel, downloads } from './net'
+import { tasks } from './tasks'
+import type { TaskSnapshot } from '../shared/types'
 import {
   assignInstances,
   createGroup,
@@ -436,8 +441,16 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('instances:delete-world', (_event, id: string, folder: string) => deleteWorld(id, folder))
   ipcMain.handle('instances:backup-world', (_event, id: string, folder: string) => backupWorld(id, folder))
 
-  // Mod tools: every operation reports through one progress channel.
-  setModToolEvents((info) => send('modtools:progress', info))
+  // Mod tools: every operation reports through one progress channel and is
+  // mirrored into the global task bar, so a scan is visible outside the dialog.
+  setModToolEvents((info) => {
+    send('modtools:progress', info)
+    const key = `mods:${info.taskId}`
+    tasks.trackProgress(
+      { key, title: modTaskTitle(info.operation), kind: modTaskKind(info.operation), instanceId: info.instanceId, total: info.total },
+      { ...info, done: info.done, failed: info.failed }
+    )
+  })
   ipcMain.handle('modtools:status', (_event, id: string) => modToolStatus(id))
   ipcMain.handle('modtools:scan', (_event, id: string) => modToolScan(id))
   ipcMain.handle('modtools:plan', (_event, id: string, action: ModToolAction, options?: PlanOptions) =>
@@ -452,7 +465,22 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('modtools:pin', (_event, id: string, relPath: string, pinned: boolean) =>
     setModPinned(id, relPath, pinned)
   )
+  ipcMain.handle('modtools:toggle', (_event, id: string, relPath: string, enabled: boolean) =>
+    setModEnabled(id, relPath, enabled)
+  )
+  ipcMain.handle('modtools:updates', (_event, id: string, force?: boolean) => modToolUpdatesCheck(id, force))
+  ipcMain.handle('modtools:diagnose', (_event, id: string) => modToolDiagnose(id))
   ipcMain.handle('modtools:clear-caches', () => clearModToolsCache())
+
+  // Tasks: one list for the whole launcher.
+  tasks.setSink((list) => {
+    send('tasks:changed', list)
+    syncTaskbarProgress(list)
+  })
+  ipcMain.handle('tasks:list', () => tasks.list())
+  ipcMain.handle('tasks:log', (_event, id: string) => tasks.log(id))
+  ipcMain.handle('tasks:cancel', (_event, id: string) => tasks.cancel(id))
+  ipcMain.handle('tasks:clear', () => tasks.clear())
 
   ipcMain.handle('content:search', (_event, query: SearchQuery) => searchContent(query))
   ipcMain.handle('content:project', (_event, provider: 'curseforge' | 'modrinth', id: string) =>
@@ -593,7 +621,60 @@ export function registerIpc(mainWindow: BrowserWindow): void {
 }
 
 export function broadcastDownloads(): void {
-  send('downloads:update', downloads.list())
+  const list = downloads.list()
+  send('downloads:update', list)
+  // The download manager keeps ownership of its queue; tasks only show it.
+  tasks.syncDownloads(list)
+}
+
+/** Average progress of the running tasks, drawn on the Windows taskbar icon. */
+function syncTaskbarProgress(list: TaskSnapshot[]): void {
+  if (!win || win.isDestroyed()) return
+  const active = list.filter((task) => task.state === 'running')
+  try {
+    if (!active.length) {
+      win.setProgressBar(-1)
+      return
+    }
+    const known = active.filter((task) => task.percent !== undefined)
+    if (!known.length) {
+      win.setProgressBar(2, { mode: 'indeterminate' })
+      return
+    }
+    const average = known.reduce((total, task) => total + (task.percent ?? 0), 0) / known.length
+    win.setProgressBar(Math.min(1, Math.max(0.01, average / 100)), { mode: 'normal' })
+  } catch {
+    // Taskbar progress is unavailable on some Linux shells.
+  }
+}
+
+function modTaskTitle(operation: string): string {
+  switch (operation) {
+    case 'scan':
+    case 'identify':
+      return 'Scanning mods'
+    case 'clean':
+      return 'Cleaning mods'
+    case 'update':
+      return 'Updating mods'
+    case 'migrate':
+      return 'Migrating instance'
+    case 'update-pack':
+      return 'Updating modpack'
+    case 'apply':
+      return 'Applying mod changes'
+    case 'undo':
+      return 'Restoring mods'
+    default:
+      return 'Mod tools'
+  }
+}
+
+function modTaskKind(operation: string): TaskSnapshot['kind'] {
+  if (operation === 'clean') return 'clean'
+  if (operation === 'update') return 'update'
+  if (operation === 'update-pack' || operation === 'migrate') return 'modpack'
+  return 'mods'
 }
 
 export { send }

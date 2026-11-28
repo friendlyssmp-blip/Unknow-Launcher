@@ -16,12 +16,14 @@ import {
   instanceRoot,
   listContent,
   listInstances,
+  toggleContent,
   updateInstance
 } from '../instances'
 import type {
   AppSettings,
   Instance,
   ModChange,
+  ModDiagnosis,
   ModPlan,
   ModPlanTarget,
   ModScanResult,
@@ -29,10 +31,12 @@ import type {
   ModToolHistoryEntry,
   ModToolProgress,
   ModToolReport,
-  ModToolStatus
+  ModToolStatus,
+  ModUpdateReport
 } from '../../shared/types'
-import { scanInstanceMods, type ScanProgress } from './scan'
+import { diagnoseScan, scanInstanceMods, type ScanProgress } from './scan'
 import { planClean, type PlanContext } from './clean'
+import { invalidateUpdateCheck, modToolUpdates, planModUpdates } from './updates'
 import { planMigration, type MigrateOptions } from './migrate'
 import { planPackUpdate } from './modpackUpdate'
 import { readManifest, recordHistory, writeManifest } from './manifest'
@@ -165,6 +169,38 @@ export async function modToolScan(instanceId: string): Promise<ModScanResult> {
   }
 }
 
+/** "Ver detalle técnico": one entry per mod, with the evidence behind it. */
+export async function modToolDiagnose(instanceId: string): Promise<ModDiagnosis> {
+  const instance = requireInstance(instanceId)
+  const taskId = crypto.randomUUID()
+  const controller = new AbortController()
+  tasks.set(taskId, controller)
+  try {
+    const scan = await scanInstanceMods(instance, instanceRoot(instanceId), currentSettings(), (info) => {
+      if (!controller.signal.aborted) progress(taskId, instanceId, 'scan', info)
+    })
+    return diagnoseScan(scan)
+  } finally {
+    tasks.delete(taskId)
+    finish(taskId, instanceId, 'scan')
+  }
+}
+
+/**
+ * Status for the Mods tab. Automatic checks reuse the cached result until its
+ * TTL expires; the refresh button forces a new one.
+ */
+export async function modToolUpdatesCheck(instanceId: string, force = false): Promise<ModUpdateReport> {
+  const instance = requireInstance(instanceId)
+  const settings = { ...currentSettings(), modtoolsCheckUpdates: true }
+  return modToolUpdates(
+    instance,
+    settings,
+    async () => scanInstanceMods(instance, instanceRoot(instanceId), settings),
+    force
+  )
+}
+
 export interface PlanOptions extends Partial<ModPlanTarget> {
   includeOptional?: boolean
 }
@@ -200,6 +236,8 @@ export async function planModTools(
     let plan: ModPlan
     if (action === 'clean') {
       plan = await planClean(ctx)
+    } else if (action === 'update') {
+      plan = await planModUpdates(ctx)
     } else if (action === 'migrate') {
       const migrate: MigrateOptions = {
         mcVersion: options.mcVersion ?? instance.mcVersion,
@@ -379,6 +417,7 @@ export async function applyModPlan(
 
     const manifest = readManifest(root, instanceId)
     recordHistory(root, manifest, report)
+    invalidateUpdateCheck(instanceId)
     mainLog.info(
       `Mod tools ${plan.action} applied to ${instance.name}: ${report.removed.length} removed, ${report.updated.length} updated, ${report.added.length} added, ${report.failed.length} failed`
     )
@@ -527,6 +566,7 @@ export async function undoModTools(instanceId: string, reportId: string): Promis
     }
     const result = undoJournal(root, entry)
     removeTrash(root, reportId)
+    invalidateUpdateCheck(instanceId)
     const manifest = readManifest(root, instanceId)
     writeManifest(root, {
       ...manifest,
@@ -580,6 +620,39 @@ export function setModPinned(instanceId: string, relPath: string, pinned: boolea
   const entry = manifest.mods[relPath]
   if (!entry) throw new Error('This mod is not in the manifest yet. Scan the instance first.')
   writeManifest(root, { ...manifest, mods: { ...manifest.mods, [relPath]: { ...entry, pinned } } })
+  invalidateUpdateCheck(instanceId)
+}
+
+/** Enables or disables one mod by renaming its jar, like the Mods tab always has. */
+export function setModEnabled(instanceId: string, relPath: string, enabled: boolean): void {
+  const instance = requireInstance(instanceId)
+  if (isRunning(instanceId)) throw new Error('Stop the game before changing mods.')
+  const root = instanceRoot(instanceId)
+  const safe = safeRel(root, relPath)
+  const disabled = `${safe}.disabled`
+  if (enabled) {
+    if (!fs.existsSync(disabled)) throw new Error('This mod is already enabled or its file is missing.')
+    fs.renameSync(disabled, safe)
+  } else {
+    if (!fs.existsSync(safe)) throw new Error('This mod is already disabled or its file is missing.')
+    fs.renameSync(safe, disabled)
+  }
+  legacyToggleContent(instanceId, relPath, enabled)
+  invalidateUpdateCheck(instanceId)
+  mainLog.info(`Mod tools: ${enabled ? 'enabled' : 'disabled'} ${relPath} in ${instance.name}`)
+}
+
+/**
+ * The content index stores the same jar under a different key. Keeping it in
+ * sync avoids showing the file twice in the old views.
+ */
+function legacyToggleContent(instanceId: string, relPath: string, enabled: boolean): void {
+  try {
+    const key = `local:mods:${path.basename(relPath)}`
+    toggleContent(instanceId, key, enabled)
+  } catch (error) {
+    mainLog.warn('Could not update the content index for the toggled mod', error)
+  }
 }
 
 export function clearModToolsCache(): void {

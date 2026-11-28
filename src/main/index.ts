@@ -7,6 +7,7 @@ import { accountsStore, flushAll, getActiveAccount, settingsStore } from './stor
 import { registerIpc, send, broadcastDownloads, approvedMedia } from './ipc'
 import { setDownloadSink } from './net'
 import { detectJava } from './java'
+import { tasks } from './tasks'
 import {
   setInstanceEvents,
   getInstance,
@@ -323,7 +324,25 @@ function wireEvents(): void {
       }
     },
     log: (event) => send('instances:log', event),
-    progress: (info) => send('content:progress', info)
+    progress: (info) => {
+      send('content:progress', info)
+      // One task per instance and pipeline, so the global bar shows launches,
+      // Java runtimes, loader installs and content downloads together.
+      if (info.instanceId) {
+        const instance = getInstance(info.instanceId)
+        tasks.trackProgress(
+          {
+            key: `instance:${info.instanceId}`,
+            title: instance ? `Preparing ${instance.name}` : 'Preparing instance',
+            kind: info.stage === 'java' ? 'java' : info.stage === 'content' ? 'mods' : 'launch',
+            instanceId: info.instanceId
+          },
+          info
+        )
+      } else {
+        tasks.trackProgress({ key: 'content:global', title: 'Installing content', kind: 'modpack' }, info)
+      }
+    }
   })
 }
 
@@ -348,6 +367,8 @@ async function bootstrap(): Promise<void> {
   // A crash or a forced close leaves "preparing"/"launching" behind with no
   // process; drop those before adopting games that really survived.
   clearOrphanLaunchStates()
+  // Tasks left "running" by a crash or a closed window cannot report again.
+  tasks.clearOrphans()
   // A game launched before an update restart is still alive: adopt it and
   // clear any Running badge whose process is gone.
   reconcileRunningGames()

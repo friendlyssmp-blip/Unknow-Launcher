@@ -28,14 +28,17 @@ import type {
   ServerInfo,
   SkinLibraryEntry,
   SkinProfile,
+  TaskSnapshot,
   UpdateState,
   VersionSummary,
   WorldInfo,
   InstalledContent,
   ContentType,
+  ModDiagnosis,
   ModPlan,
   ModPlanTarget,
   ModScanResult,
+  ModUpdateReport,
   ModToolAction,
   ModToolHistoryEntry,
   ModToolProgress,
@@ -154,8 +157,21 @@ export interface AppApi {
     undo(instanceId: string, reportId: string): Promise<ModToolReport>
     history(instanceId: string): Promise<ModToolHistoryEntry[]>
     pin(instanceId: string, relPath: string, pinned: boolean): Promise<void>
+    /** Enables or disables a mod by renaming its jar. */
+    toggle(instanceId: string, relPath: string, enabled: boolean): Promise<void>
+    /** Per-mod status for the Mods tab; cached unless `force` is set. */
+    updates(instanceId: string, force?: boolean): Promise<ModUpdateReport>
+    /** "Ver detalle técnico": the evidence behind every verdict. */
+    diagnose(instanceId: string): Promise<ModDiagnosis>
     clearCaches(): Promise<void>
     onProgress(cb: (info: ModToolProgress) => void): Unsubscribe
+  }
+  tasks: {
+    list(): Promise<TaskSnapshot[]>
+    log(id: string): Promise<string>
+    cancel(id: string): Promise<boolean>
+    clear(): Promise<void>
+    onChange(cb: (tasks: TaskSnapshot[]) => void): Unsubscribe
   }
   content: {
     search(query: SearchQuery): Promise<SearchResults>

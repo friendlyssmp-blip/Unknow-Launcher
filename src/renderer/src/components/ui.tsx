@@ -237,15 +237,25 @@ export function ProgressBar({
   value,
   max = 100,
   className,
-  color = 'accent'
+  color = 'accent',
+  indeterminate = false
 }: {
   value: number
   max?: number
   className?: string
   color?: 'accent' | 'green' | 'blue'
+  /** No known total: a soft moving fill instead of a fake percentage. */
+  indeterminate?: boolean
 }): React.JSX.Element {
   const percent = Math.max(0, Math.min(100, (value / (max || 1)) * 100))
   const colors = { accent: 'bg-accent', green: 'bg-emerald-500', blue: 'bg-sky-500' }
+  if (indeterminate) {
+    return (
+      <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-white/5', className)}>
+        <div className={cn('h-full w-1/2 animate-pulse rounded-full opacity-70', colors[color])} />
+      </div>
+    )
+  }
   return (
     <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-white/5', className)}>
       <div className={cn('h-full rounded-full transition-[width] duration-200', colors[color])} style={{ width: `${percent}%` }} />

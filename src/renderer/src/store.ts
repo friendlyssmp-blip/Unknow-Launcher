@@ -7,11 +7,21 @@ import type {
   Instance,
   PlayEvent,
   ProgressInfo,
+  TaskSnapshot,
   ToastEvent,
   UpdateState
 } from '@shared/types'
 
-export type Page = 'home' | 'instances' | 'instance' | 'discover' | 'browse' | 'servers' | 'skins' | 'settings'
+export type Page =
+  | 'home'
+  | 'instances'
+  | 'instance'
+  | 'discover'
+  | 'browse'
+  | 'servers'
+  | 'skins'
+  | 'downloads'
+  | 'settings'
 
 export interface Route {
   page: Page
@@ -46,6 +56,9 @@ interface AppState {
   historyIndex: number
   downloads: DownloadTask[]
   downloadsOpen: boolean
+  /** Global task bar: game launches, scans, installs and downloads. */
+  tasks: TaskSnapshot[]
+  tasksOpen: boolean
   paletteOpen: boolean
   toasts: Toast[]
   update: UpdateState
@@ -61,6 +74,8 @@ interface AppState {
   toast: (kind: Toast['kind'], message: string, action?: Toast['action']) => void
   dismissToast: (id: string) => void
   toggleDownloads: (open?: boolean) => void
+  toggleTasks: (open?: boolean) => void
+  clearTasks: () => Promise<void>
   togglePalette: (open?: boolean) => void
 }
 
@@ -93,6 +108,8 @@ export const useApp = create<AppState>((set, get) => ({
   historyIndex: 0,
   downloads: [],
   downloadsOpen: false,
+  tasks: [],
+  tasksOpen: false,
   paletteOpen: false,
   toasts: [],
   update: { status: 'idle' },
@@ -102,15 +119,16 @@ export const useApp = create<AppState>((set, get) => ({
     // Publish the design tokens before anything paints.
     applyDesignTokens()
     try {
-      const [settings, accounts, active, instances, downloads, update] = await Promise.all([
+      const [settings, accounts, active, instances, downloads, update, tasks] = await Promise.all([
         window.api.settings.get(),
         window.api.accounts.list(),
         window.api.accounts.active(),
         window.api.instances.list(),
         window.api.downloads.list(),
-        window.api.updater.state()
+        window.api.updater.state(),
+        window.api.tasks.list()
       ])
-      set({ settings, accounts, activeAccount: active, instances, downloads, update })
+      set({ settings, accounts, activeAccount: active, instances, downloads, update, tasks })
       applyAppearance(settings)
       // Skin heads load in the background; initials show until they arrive.
       void get().refreshFaces()
@@ -128,6 +146,7 @@ export const useApp = create<AppState>((set, get) => ({
     }
 
     window.api.downloads.onUpdate((tasks) => set({ downloads: tasks }))
+    window.api.tasks.onChange((tasks) => set({ tasks }))
     window.api.updater.onState((state) => set({ update: state }))
     window.api.content.onProgress((progress) => {
       // "done" is the explicit end of a task: hide the bar and report the result
@@ -231,6 +250,11 @@ export const useApp = create<AppState>((set, get) => ({
 
   dismissToast: (id) => set({ toasts: get().toasts.filter((toast) => toast.id !== id) }),
   toggleDownloads: (open) => set({ downloadsOpen: open ?? !get().downloadsOpen }),
+  toggleTasks: (open) => set({ tasksOpen: open ?? !get().tasksOpen }),
+  clearTasks: async () => {
+    await window.api.tasks.clear()
+    set({ tasks: await window.api.tasks.list() })
+  },
   togglePalette: (open) => set({ paletteOpen: open ?? !get().paletteOpen })
 }))
 

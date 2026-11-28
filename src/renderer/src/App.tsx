@@ -7,6 +7,7 @@ import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { Toasts } from './components/Toasts'
 import { DownloadsPanel } from './components/DownloadsPanel'
+import { TaskBar } from './components/TaskBar'
 import { CommandPalette } from './components/CommandPalette'
 import { UpdateNotice } from './components/UpdateNotice'
 import { CreateProfileDialog } from './components/CreateProfileDialog'
@@ -19,6 +20,7 @@ import { DiscoverPage } from './pages/Discover'
 import { BrowsePage } from './pages/Browse'
 import { ServersPage } from './pages/Servers'
 import { SkinsPage } from './pages/Skins'
+import { DownloadsPage } from './pages/Downloads'
 import { SettingsPage } from './pages/Settings'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -179,11 +181,13 @@ function Shell(): React.JSX.Element {
             {route.page === 'browse' && <BrowsePage />}
             {route.page === 'servers' && <ServersPage />}
             {route.page === 'skins' && <SkinsPage />}
+            {route.page === 'downloads' && <DownloadsPage />}
             {route.page === 'settings' && <SettingsPage />}
           </main>
         </div>
       </div>
       <Toasts />
+      <TaskBar />
       <DownloadsPanel />
       <CommandPalette onCreate={() => setCreateOpen(true)} />
       <UpdateNotice />

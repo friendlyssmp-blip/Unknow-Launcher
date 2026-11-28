@@ -44,7 +44,7 @@ interface NavEntry {
  * Collapsing is remembered in settings; narrow windows collapse on their own.
  */
 export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { route, navigate, activeAccount, faces, downloads, update, toggleDownloads, instances, settings, setSettings, toast } =
+  const { route, navigate, activeAccount, faces, downloads, update, instances, settings, setSettings, toast } =
     useApp()
   const [helpOpen, setHelpOpen] = useState(false)
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1120)
@@ -108,9 +108,9 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
           key: 'downloads',
           label: 'Downloads',
           icon: <Download size={16} />,
-          active: false,
+          active: page === 'downloads',
           badge: activeDownloads,
-          onClick: () => toggleDownloads(true)
+          onClick: () => navigate({ page: 'downloads' })
         },
         {
           key: 'settings',

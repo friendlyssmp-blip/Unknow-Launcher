@@ -108,8 +108,19 @@ const api: AppApi = {
     undo: (instanceId, reportId) => ipcRenderer.invoke('modtools:undo', instanceId, reportId),
     history: (instanceId) => ipcRenderer.invoke('modtools:history', instanceId),
     pin: (instanceId, relPath, pinned) => ipcRenderer.invoke('modtools:pin', instanceId, relPath, pinned),
+    toggle: (instanceId, relPath, enabled) =>
+      ipcRenderer.invoke('modtools:toggle', instanceId, relPath, enabled),
+    updates: (instanceId, force) => ipcRenderer.invoke('modtools:updates', instanceId, force),
+    diagnose: (instanceId) => ipcRenderer.invoke('modtools:diagnose', instanceId),
     clearCaches: () => ipcRenderer.invoke('modtools:clear-caches'),
     onProgress: (cb) => on('modtools:progress', cb)
+  },
+  tasks: {
+    list: () => ipcRenderer.invoke('tasks:list'),
+    log: (id) => ipcRenderer.invoke('tasks:log', id),
+    cancel: (id) => ipcRenderer.invoke('tasks:cancel', id),
+    clear: () => ipcRenderer.invoke('tasks:clear'),
+    onChange: (cb) => on('tasks:changed', cb)
   },
   content: {
     search: (query: SearchQuery) => ipcRenderer.invoke('content:search', query),

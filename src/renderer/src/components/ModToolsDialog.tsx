@@ -52,9 +52,10 @@ const KIND_LABELS: Record<ModChange['kind'], string> = {
   keep: 'KEEP'
 }
 
-function actionLabel(action: ToolMode): string {
+function actionLabel(action: ToolMode | 'update'): string {
   if (action === 'clean') return 'Clean mods'
   if (action === 'migrate') return 'Migrate to another version'
+  if (action === 'update') return 'Update mods'
   return 'Update modpack'
 }
 

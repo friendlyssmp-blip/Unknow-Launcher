@@ -32,6 +32,7 @@ import { useApp } from '../store'
 import { DeleteInstanceDialog } from '../components/DeleteInstanceDialog'
 import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, Select, Skeleton, Spinner, Toggle } from '../components/ui'
 import { ContentTable } from '../components/ContentTable'
+import { ModTable } from '../components/ModTable'
 import { BrowseModal } from '../components/BrowseModal'
 import { AnimatedImage } from '../components/AnimatedImage'
 import { InstanceSettingsModal } from '../components/InstanceSettingsModal'
@@ -51,7 +52,7 @@ const CONTENT_TABS: { type: ContentType | 'worlds'; label: string }[] = [
 const VANILLA_TABS: (ContentType | 'worlds')[] = ['resourcepack', 'datapack', 'worlds']
 
 export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.Element {
-  const { instances, refreshInstances, navigate, toast, progress, route } = useApp()
+  const { instances, refreshInstances, navigate, toast, progress, route, tasks } = useApp()
   const [instance, setInstance] = useState<Instance | null>(instances.find((entry) => entry.id === instanceId) ?? null)
   const [tab, setTab] = useState<'content' | 'logs' | 'screenshots'>('content')
   const [contentTab, setContentTab] = useState<ContentType | 'worlds'>('mod')
@@ -82,6 +83,9 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
 
   const running = instance?.status === 'running'
   const starting = instance ? ['preparing', 'launching', 'downloading'].includes(instance.status) : false
+  // The per-instance bar is the global task for this instance: it replaces the
+  // old "Running Forge installer..." line with real progress.
+  const instanceTask = tasks.find((task) => task.instanceId === instanceId && task.state === 'running')
 
   useEffect(() => {
     if (route.page !== 'instance' || route.instanceId !== instanceId) return
@@ -465,13 +469,32 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               document.body
             )}
 
-          {progress && progress.instanceId === instanceId && (
+          {instanceTask ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-accent/15 bg-accent/[0.04] px-3 py-2">
+              <Spinner size={12} className="text-accent" />
+              <span className="min-w-0 truncate text-[10.5px] text-neutral-300">
+                {instanceTask.detail ?? instanceTask.title}
+              </span>
+              {instanceTask.percent !== undefined && (
+                <span className="text-[9.5px] text-neutral-500">{Math.round(instanceTask.percent)}%</span>
+              )}
+              {instanceTask.etaSeconds ? (
+                <span className="text-[9.5px] text-neutral-600">{instanceTask.etaSeconds}s left</span>
+              ) : null}
+              <ProgressBar
+                className="max-w-xs"
+                value={instanceTask.percent ?? 0}
+                max={100}
+                indeterminate={instanceTask.percent === undefined}
+              />
+            </div>
+          ) : progress && progress.instanceId === instanceId ? (
             <div className="mt-3 flex items-center gap-3 rounded-lg border border-accent/15 bg-accent/[0.04] px-3 py-2">
               <Spinner size={12} className="text-accent" />
               <span className="text-[10.5px] text-neutral-300">{progress.detail ?? progress.stage}</span>
               <ProgressBar className="max-w-xs" value={progress.current} max={progress.total} />
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -599,6 +622,12 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                 </div>
               )}
             </div>
+          ) : contentTab === 'mod' ? (
+            <ModTable
+              key={`mod-${refreshKey}`}
+              instance={instance}
+              onCountChange={(count) => setCounts((current) => ({ ...current, mod: count }))}
+            />
           ) : (
             <ContentTable
               key={`${contentTab}-${refreshKey}`}
