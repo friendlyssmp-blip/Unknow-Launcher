@@ -16,6 +16,10 @@ asarUnpack:
 extraResources:
   - from: build/icon.png
     to: icon.png
+  # Launcher-owned live update agent; injected with -javaagent at launch and
+  # never copied into an instance's mods folder.
+  - from: resources/agent/unknow-agent.jar
+    to: agent/unknow-agent.jar
 win:
   target:
     - target: nsis

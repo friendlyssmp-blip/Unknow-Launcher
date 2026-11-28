@@ -538,6 +538,8 @@ export interface LaunchOptions {
   fullscreen: boolean
   autoJoin?: string
   gameDir: string
+  /** Loopback bridge injected with -javaagent; never installed into the instance. */
+  agent?: { jar: string; port: number; token: string }
 }
 
 export async function buildLaunchCommand(opts: LaunchOptions): Promise<{ command: string; args: string[]; cwd: string }> {
@@ -589,6 +591,15 @@ export async function buildLaunchCommand(opts: LaunchOptions): Promise<{ command
 
   if (opts.jvmArgs?.trim()) {
     jvmArgs.push(...opts.jvmArgs.trim().split(/\s+/))
+  }
+
+  if (opts.agent) {
+    // The jar lives in the launcher's resources, not in the instance's mods.
+    jvmArgs.push(
+      `-javaagent:${opts.agent.jar}`,
+      `-Dunknow.agent.port=${opts.agent.port}`,
+      `-Dunknow.agent.instance=${opts.instance.id}`
+    )
   }
 
   if (json.arguments?.jvm) {
@@ -653,7 +664,12 @@ export async function launchInstance(
 
   const child = spawn(command, args, {
     cwd,
-    env: { ...process.env, ...opts.instance.settings.env },
+    env: {
+      ...process.env,
+      ...opts.instance.settings.env,
+      // The token never appears on the command line or in the launch log.
+      ...(opts.agent ? { UNKNOW_AGENT_PORT: String(opts.agent.port), UNKNOW_AGENT_TOKEN: opts.agent.token } : {})
+    },
     // A separate process group keeps Minecraft alive when the launcher
     // restarts for an update; the hidden console flag avoids a black window.
     detached: true,

@@ -16,6 +16,7 @@ import { useApp } from '../store'
 import { Badge, Button, Select, Skeleton, Spinner, TextInput } from './ui'
 import { ProjectDetailModal } from './ProjectDetailModal'
 import { cn, formatDate, formatNumber } from '../lib/utils'
+import { installToast } from '../lib/live'
 import type { ContentType, Instance, InstalledContent, Provider, ProviderFilter, SearchHit } from '@shared/types'
 
 const TYPES: { value: ContentType; label: string }[] = [
@@ -179,15 +180,18 @@ export function ContentBrowser({
     }
     setInstalling(hit.id)
     try {
-      await window.api.content.install(target.id, hit.provider, hit.type === 'world' ? 'world' : hit.type, hit.id, fileId)
+      const installedNow = await window.api.content.install(
+        target.id,
+        hit.provider,
+        hit.type === 'world' ? 'world' : hit.type,
+        hit.id,
+        fileId
+      )
       const items = await window.api.instances.content(target.id, type)
       setInstalled(items)
-      toast(
-        'success',
-        target.status === 'running'
-          ? 'Installed while Minecraft is open. Restart the game to load it.'
-          : `${hit.name} installed into ${target.name}`
-      )
+      const primary = installedNow.find((entry) => entry.projectId === hit.id)
+      const result = installToast(hit.name, primary?.live)
+      toast(result.kind, result.message)
       onInstalled?.()
     } catch (reason) {
       toast('error', reason instanceof Error ? reason.message : 'Install failed')

@@ -3,6 +3,7 @@ import { Calendar, Download, ExternalLink, FileArchive, Loader2, Package, Refres
 import { useApp } from '../store'
 import { Badge, Button, Modal, Segmented, Select, Skeleton, Spinner } from './ui'
 import { cn, formatBytes, formatDate, formatNumber, sanitizeHtml, simpleMarkdown } from '../lib/utils'
+import { installToast } from '../lib/live'
 import type { ContentFile, InstalledContent, ProjectDetail, Provider } from '@shared/types'
 
 export function ProjectDetailModal({
@@ -122,15 +123,17 @@ export function ProjectDetailModal({
     }
     setInstalling(file?.id ?? 'latest')
     try {
-      await window.api.content.install(instanceId, provider, project?.type === 'modpack' ? 'mod' : (project?.type ?? 'mod'), projectId, file?.id)
-      await window.api.instances.content(instanceId, project?.type ?? 'mod').then(setInstalled).catch(() => undefined)
-      const stillRunning = useApp.getState().instances.find((entry) => entry.id === instanceId)?.status === 'running'
-      toast(
-        'success',
-        stillRunning
-          ? 'Installed while Minecraft is open. Restart the game to load it.'
-          : `${project?.name ?? 'Content'} installed`
+      const installedNow = await window.api.content.install(
+        instanceId,
+        provider,
+        project?.type === 'modpack' ? 'mod' : (project?.type ?? 'mod'),
+        projectId,
+        file?.id
       )
+      await window.api.instances.content(instanceId, project?.type ?? 'mod').then(setInstalled).catch(() => undefined)
+      const primary = installedNow.find((entry) => entry.projectId === projectId)
+      const result = installToast(project?.name ?? 'Content', primary?.live)
+      toast(result.kind, result.message)
       onInstalled?.()
     } catch (reason) {
       toast('error', reason instanceof Error ? reason.message : 'Install failed')
@@ -161,8 +164,10 @@ export function ProjectDetailModal({
       footer={
         <div className="flex items-center justify-between gap-3">
           <span className="text-[10.5px] text-neutral-600">
-            {installedEntry
-              ? `Already installed from ${installedEntry.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'}. Use the Files tab to pick another version.`
+            {installedEntry?.liveApplied
+              ? 'Applied live in the running game — no restart needed.'
+              : installedEntry
+                ? `Already installed from ${installedEntry.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'}. Use the Files tab to pick another version.`
               : instanceId
                 ? 'Installed into the open instance with automatic dependency resolution.'
                 : project?.type === 'modpack'

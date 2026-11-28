@@ -285,6 +285,11 @@ export function ContentTable({
                       <p className="truncate text-[10px] text-neutral-600">
                         {item.fileName} · {item.versionName}
                       </p>
+                      {item.liveApplied && (
+                        <span className="mt-1 inline-flex">
+                          <Badge color="green">Applied live</Badge>
+                        </span>
+                      )}
                       {item.pendingRestart && (
                         <span className="mt-1 inline-flex">
                           <Badge color="yellow">Pending restart</Badge>

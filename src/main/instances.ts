@@ -31,6 +31,8 @@ import {
   searchContent
 } from './providers'
 import { mainLog } from './logger'
+import { closeAgentSession, liveCapabilities, liveLoadMod, openAgentSession, reloadResourcesLive } from './agent'
+import { analyzeContentFile } from './modAnalysis'
 import type {
   ContentChangeEvent,
   ContentFile,
@@ -118,6 +120,7 @@ function finishRun(id: string, instance: Instance, status: 'idle' | 'exited'): v
   launchingInstances.delete(id)
   runningProcesses.delete(id)
   stopContentWatcher(id)
+  closeAgentSession(id)
   forgetRunningGame(id)
   const elapsed = started ? Date.now() - started : 0
   persist({ ...instance, status, playtimeMs: instance.playtimeMs + elapsed })
@@ -221,6 +224,44 @@ function clearPendingRestart(id: string): void {
   if (!state.keys.length) return
   writePendingRestart(id, { since: 0, keys: [] })
   contentSink({ instanceId: id, pending: 0 })
+}
+
+/* What the live agent attached to the current process; cleared on next start. */
+
+function liveFile(id: string): string {
+  return path.join(instanceDir(id), 'live-loaded.json')
+}
+
+function readLiveLoaded(id: string): string[] {
+  try {
+    const file = liveFile(id)
+    if (!fs.existsSync(file)) return []
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as unknown
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function writeLiveLoaded(id: string, keys: string[]): void {
+  try {
+    ensureDir(instanceDir(id))
+    fs.writeFileSync(liveFile(id), JSON.stringify(keys, null, 2))
+  } catch (error) {
+    mainLog.warn('Could not save the live-loaded list', error)
+  }
+}
+
+function markLiveLoaded(id: string, keys: string[]): void {
+  if (!keys.length) return
+  const merged = new Set([...readLiveLoaded(id), ...keys])
+  writeLiveLoaded(id, [...merged])
+  contentSink({ instanceId: id, pending: readPendingRestart(id).keys.length })
+}
+
+function clearLiveLoaded(id: string): void {
+  if (!readLiveLoaded(id).length) return
+  writeLiveLoaded(id, [])
 }
 
 interface ContentWatcher {
@@ -551,6 +592,10 @@ export async function playInstance(id: string): Promise<void> {
       })
     }
 
+    // The bridge is opened before the game starts so the agent has a port to
+    // connect back to. Missing agent files simply mean no live updates.
+    closeAgentSession(id)
+    const agent = await openAgentSession(id)
     const fullInstance = getInstance(id)!
     const base = getInstance(id)!
     // Recommended heap keeps heavy modpacks stable without starving the OS.
@@ -585,7 +630,8 @@ export async function playInstance(id: string): Promise<void> {
         autoJoin: fullInstance.settings.autoJoin,
         logPath,
         gameDir: instanceDir(id),
-        onLog
+        onLog,
+        agent: agent ?? undefined
       },
       async (event) => {
         playSink(event)
@@ -595,12 +641,14 @@ export async function playInstance(id: string): Promise<void> {
           // The loader already read the folders, so anything marked before this
           // point is loaded and the pending flags can be cleared.
           clearPendingRestart(id)
+          clearLiveLoaded(id)
           startContentWatcher(id)
           persist({ ...base, status: 'running', lastPlayed: Date.now() })
         }
         if (event.status === 'exited' || event.status === 'crashed') {
           launchingInstances.delete(id)
           runningProcesses.delete(id)
+          closeAgentSession(id)
           const started = startTimes.get(id)
           startTimes.delete(id)
           const current = getInstance(id) ?? base
@@ -621,6 +669,7 @@ export async function playInstance(id: string): Promise<void> {
     launchingInstances.delete(id)
   } catch (error) {
     launchingInstances.delete(id)
+    closeAgentSession(id)
     setStatus(id, 'crashed')
     const message = error instanceof Error ? error.message : 'Launch failed'
     playSink({ instanceId: id, status: 'crashed', message })
@@ -693,7 +742,15 @@ function contentFor(id: string): InstalledContent[] {
 }
 
 function saveContent(id: string, items: InstalledContent[]): void {
-  contentStore.set({ ...contentStore.get(), [id]: items })
+  // Live/pending flags describe the current process and must not go to disk.
+  const clean = items.map((item) => {
+    const copy = { ...item }
+    delete copy.live
+    delete copy.liveApplied
+    delete copy.pendingRestart
+    return copy
+  })
+  contentStore.set({ ...contentStore.get(), [id]: clean })
 }
 
 function sanitizeFileName(name: string): string {
@@ -807,6 +864,43 @@ async function downloadContentFile(
   entry.url = file.url
 }
 
+/**
+ * Applies freshly written files to the process that is already running. Files
+ * the loader cannot accept are queued for the next start instead, and the
+ * verdict is attached to the entry so the UI can say which one happened.
+ */
+async function applyLive(instance: Instance, entries: InstalledContent[]): Promise<void> {
+  if (!entries.length) return
+  const liveKeys: string[] = []
+  const pendingKeys: string[] = []
+  for (const entry of entries) {
+    const absolute = path.join(instanceDir(instance.id), entry.relPath)
+    let result = analyzeContentFile(absolute, entry.type, instance.loader)
+    if (result.state !== 'restart') {
+      if (entry.type === 'mod') {
+        const capabilities = await liveCapabilities(instance.id)
+        if (!capabilities.includes('load_mod')) {
+          result = {
+            state: 'restart',
+            reason: `This ${instance.loader} version cannot add mods to a running game.`,
+            modId: result.modId
+          }
+        } else {
+          result = await liveLoadMod(instance.id, absolute, result.modId ?? entry.projectId)
+        }
+      } else if (entry.type === 'resourcepack') {
+        const reload = await reloadResourcesLive(instance.id)
+        if (reload.state !== 'live') result = { state: 'restart', reason: reload.reason }
+      }
+    }
+    entry.live = result
+    if (result.state === 'live') liveKeys.push(entry.key)
+    else pendingKeys.push(entry.key)
+  }
+  markLiveLoaded(instance.id, liveKeys)
+  markPendingRestart(instance.id, pendingKeys)
+}
+
 export async function installContent(
   instanceId: string,
   provider: 'curseforge' | 'modrinth',
@@ -874,11 +968,12 @@ export async function installContent(
 
   await resolveDependencies(instance, file, provider, type === 'modpack' ? 'mod' : type, items, new Set([key]))
   saveContent(instanceId, items)
-  // Everything written while the game is open waits for the next process start.
-  markPendingRestart(
-    instanceId,
-    items.filter((item) => !previousKeys.has(item.key) || item.key === key).map((item) => item.key)
-  )
+  const touched = items.filter((item) => !previousKeys.has(item.key) || item.key === key)
+  if (isGameRunning(instanceId) && type !== 'modpack') {
+    await applyLive(instance, touched)
+  } else {
+    markPendingRestart(instanceId, touched.map((item) => item.key))
+  }
   notifyContentProgress({ stage: 'content', current: 1, total: 1, detail: `${project.name} installed`, instanceId })
   return items.filter((item) => item.type === type)
 }
@@ -890,9 +985,14 @@ export async function listContent(instanceId: string, type: ContentType): Promis
   const items = contentFor(instanceId)
   const running = isGameRunning(instanceId)
   const pending = new Set(readPendingRestart(instanceId).keys)
+  const live = new Set(readLiveLoaded(instanceId))
   return items
     .filter((entry) => entry.type === type)
-    .map((entry) => ({ ...entry, pendingRestart: running && pending.has(entry.key) }))
+    .map((entry) => ({
+      ...entry,
+      pendingRestart: running && pending.has(entry.key),
+      liveApplied: running && live.has(entry.key)
+    }))
 }
 
 export function toggleContent(instanceId: string, key: string, enabled: boolean): void {

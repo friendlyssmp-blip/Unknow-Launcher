@@ -14,3 +14,5 @@ Thumbs.db
 *.tsbuildinfo
 
 dist-build/
+agent/build/
+

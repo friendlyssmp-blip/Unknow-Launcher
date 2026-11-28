@@ -195,6 +195,16 @@ export interface ProjectDetail extends SearchHit {
   license?: string
 }
 
+export type LiveState = 'live' | 'partial' | 'restart'
+
+/** Outcome of applying a file to a game that is already running. */
+export interface LiveApply {
+  state: LiveState
+  /** Short, truthful sentence shown next to the install result. */
+  reason: string
+  modId?: string
+}
+
 export interface InstalledContent {
   key: string
   provider: Provider
@@ -216,6 +226,10 @@ export interface InstalledContent {
   updateVersion?: string
   /** Changed on disk since the current game process started. */
   pendingRestart?: boolean
+  /** Attached to the live game process; dropped on the next start. */
+  liveApplied?: boolean
+  /** Result of the live attempt for this install (never persisted). */
+  live?: LiveApply
 }
 
 /** Emitted when installed files change while the game is running. */
