@@ -32,8 +32,23 @@
   Pop $9
 !macroend
 
+; ${__DATE__}/${__TIME__} are the build time of the setup, not the run time: the
+; version below identifies which installer actually ran. A missing uninstaller
+; (interrupted install, antivirus, OneDrive) is logged but never blocks the
+; upgrade: electron-builder skips that step and the new files overwrite.
 !macro customInit
-  !insertmacro unknowLog "--- Unknow Launcher setup (${__DATE__} ${__TIME__}), target: $INSTDIR ---"
+  !insertmacro unknowLog "--- Unknow Launcher setup ${VERSION} starting, target: $INSTDIR ---"
+  ${IfNot} ${FileExists} "$INSTDIR\Uninstall ${PRODUCT_NAME}.exe"
+    ${If} ${FileExists} "$INSTDIR\*.*"
+      !insertmacro unknowLog "[install] no uninstaller in $INSTDIR, overwriting the old files"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Last hook of the install section: without it a setup that stops halfway looks
+; exactly like one that finished, which is how a failed update stayed silent.
+!macro customInstall
+  !insertmacro unknowLog "[install] ${VERSION} installed into $INSTDIR"
 !macroend
 
 ; Runs before the old files are uninstalled: a launcher left open (or hidden in
