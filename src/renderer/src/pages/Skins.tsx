@@ -620,37 +620,43 @@ export function SkinsPage(): React.JSX.Element {
                     {loading ? <Skeleton className="h-4 w-16" /> : <Badge>{profile?.capes.length ?? 0} owned</Badge>}
                   </div>
                   {loading ? (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      <Skeleton className="h-[86px]" />
-                      <Skeleton className="h-[86px]" />
-                      <Skeleton className="h-[86px]" />
+                    <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(120px,132px))]">
+                      <Skeleton className="h-[124px]" />
+                      <Skeleton className="h-[124px]" />
+                      <Skeleton className="h-[124px]" />
                     </div>
                   ) : profile?.capes.length ? (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    // Fixed-width tiles: a cape is a portrait texture, so a wide
+                    // stretched card would leave it swimming in empty space.
+                    <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(120px,132px))]">
                       {profile.capes.map((cape) => (
                         <button
                           key={cape.id}
                           onClick={() => void setCape(cape.id)}
+                          aria-pressed={cape.active}
+                          title={cape.active ? `${cape.alias} — equipped` : `Equip ${cape.alias}`}
                           className={cn(
-                            'overflow-hidden rounded-xl border text-left transition-colors',
+                            'flex w-full flex-col items-center overflow-hidden rounded-xl border text-center transition-colors',
                             cape.active
                               ? 'border-accent/50 bg-accent/[0.04]'
                               : 'border-white/5 hover:border-white/15 hover:bg-white/[0.02]'
                           )}
                         >
-                          <div className="checker flex h-[62px] items-center justify-center">
+                          <div className="checker flex h-[72px] w-full items-center justify-center overflow-hidden">
                             <CapePreview
                               texture={cape.textureDataUrl}
                               url={cape.url}
-                              className="h-[62px] w-[39px]"
+                              className="h-[68px] w-[43px] object-contain"
                             />
                           </div>
-                          <div className="flex items-center justify-between gap-1 px-2 py-1.5">
+                          <div className="flex w-full items-center justify-between gap-1 px-2 py-1.5">
                             <span className="truncate text-[10px] text-neutral-300">{cape.alias}</span>
                             {cape.active ? (
-                              <Badge color="accent">Equipped</Badge>
+                              <span className="shrink-0 rounded bg-accent-soft px-1 py-0.5 text-[9px] font-medium text-accent">
+                                Equipped
+                              </span>
                             ) : (
-                              <span className="text-[9px] text-neutral-600">Equip</span>
+                              <span className="shrink-0 text-[9px] text-neutral-600">Equip</span>
                             )}
                           </div>
                         </button>
@@ -674,7 +680,7 @@ export function SkinsPage(): React.JSX.Element {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(132px,152px))]">
                   <button
                     onClick={() => fileRef.current?.click()}
                     className="flex h-[132px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/15 bg-ink-750/60 text-neutral-400 transition-colors hover:border-accent/50 hover:text-accent"
@@ -710,7 +716,7 @@ export function SkinsPage(): React.JSX.Element {
                             setSelectedId(active ? null : entry.id)
                           }}
                           onDoubleClick={() => void (isOffline ? equip(entry) : applyToMinecraft(entry))}
-                          className="checker flex h-[104px] w-full items-center justify-center"
+                          className="checker flex h-[104px] w-full items-center justify-center overflow-hidden"
                           title={entry.name}
                         >
                           {entry.dataUrl ? (
