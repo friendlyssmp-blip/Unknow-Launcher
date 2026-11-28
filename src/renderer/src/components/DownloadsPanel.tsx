@@ -109,7 +109,7 @@ export function DownloadsPanel(): React.JSX.Element | null {
   ]
 
   return (
-    <div className="fixed inset-0 z-[60] flex justify-end bg-black/50 backdrop-blur-[2px]" onMouseDown={() => toggleDownloads(false)}>
+    <div className="fixed inset-0 z-[60] flex justify-end bg-black/60" onMouseDown={() => toggleDownloads(false)}>
       <aside
         className="flex h-full w-[440px] max-w-[92vw] flex-col border-l border-white/10 bg-ink-850 shadow-2xl animate-fade-in"
         onMouseDown={(event) => event.stopPropagation()}

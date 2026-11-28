@@ -64,7 +64,7 @@ export function TitleBar(): React.JSX.Element {
           {update.status === 'downloading'
             ? `Update ${update.percent ?? 0}%`
             : update.status === 'downloaded'
-              ? 'Update ready — install'
+              ? 'Update ready — installing'
               : update.version
                 ? `Update available — v${update.version}`
                 : 'Update available'}

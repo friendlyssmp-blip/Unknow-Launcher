@@ -34,7 +34,14 @@ interface NewsItem {
 }
 
 export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { instances, navigate, refreshInstances, toast, activeAccount, faces, update, togglePalette } = useApp()
+  const instances = useApp((state) => state.instances)
+  const navigate = useApp((state) => state.navigate)
+  const refreshInstances = useApp((state) => state.refreshInstances)
+  const toast = useApp((state) => state.toast)
+  const activeAccount = useApp((state) => state.activeAccount)
+  const faces = useApp((state) => state.faces)
+  const update = useApp((state) => state.update)
+  const togglePalette = useApp((state) => state.togglePalette)
   const [modpacks, setModpacks] = useState<SearchHit[]>([])
   const [news, setNews] = useState<NewsItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -208,7 +215,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                   {update.status === 'downloading'
                     ? `Downloading ${update.percent ?? 0}%`
                     : update.status === 'downloaded'
-                      ? 'Ready — restart to install'
+                      ? 'Ready — restarting the launcher'
                       : `Version ${update.currentVersion ?? 'installed'}`}
                 </span>
               </span>

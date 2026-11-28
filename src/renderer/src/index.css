@@ -540,6 +540,11 @@ textarea:focus {
 .tilt-card {
   transform-style: preserve-3d;
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease;
+}
+
+/* A promoted layer per card is too many for a dense grid; only the card under
+   the pointer gets one. */
+.tilt-card:hover {
   will-change: transform;
 }
 .tilt-card .tilt-glow {
@@ -677,8 +682,9 @@ textarea:focus {
 .bg-grain {
   position: absolute;
   inset: 0;
-  opacity: 0.035;
-  mix-blend-mode: overlay;
+  /* Normal alpha, not a blend mode: the grain sits over a canvas that repaints
+     every frame, and a full-screen blend would re-composite both layers. */
+  opacity: 0.022;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 

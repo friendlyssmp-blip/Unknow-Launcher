@@ -449,16 +449,16 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/25 to-transparent" />
           <div className="absolute left-2.5 top-2.5 flex gap-1">
-            <Badge color="neutral" className="border-black/20 bg-black/50 backdrop-blur">MC {instance.mcVersion}</Badge>
-            <LoaderBadge instance={instance} className="border-black/20 bg-black/50 backdrop-blur" />
+            <Badge color="neutral" className="border-black/20 bg-black/55">MC {instance.mcVersion}</Badge>
+            <LoaderBadge instance={instance} className="border-black/20 bg-black/55" />
           </div>
           {running && (
-            <Badge color="green" className="absolute right-2.5 top-2.5 border-black/20 bg-black/60 backdrop-blur">
+            <Badge color="green" className="absolute right-2.5 top-2.5 border-black/20 bg-black/65">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Running
             </Badge>
           )}
           {starting && (
-            <Badge color="yellow" className="absolute right-2.5 top-2.5 border-black/20 bg-black/60 backdrop-blur">
+            <Badge color="yellow" className="absolute right-2.5 top-2.5 border-black/20 bg-black/65">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" /> Starting…
             </Badge>
           )}

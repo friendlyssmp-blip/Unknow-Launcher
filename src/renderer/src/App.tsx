@@ -63,7 +63,18 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 }
 
 function Shell(): React.JSX.Element {
-  const { ready, init, route, navigate, refreshInstances, togglePalette, back, forward, toast, settings } = useApp()
+  // Narrow subscriptions: a download or task tick must not re-render the shell
+  // and every page under it.
+  const ready = useApp((state) => state.ready)
+  const init = useApp((state) => state.init)
+  const route = useApp((state) => state.route)
+  const settings = useApp((state) => state.settings)
+  const navigate = useApp((state) => state.navigate)
+  const refreshInstances = useApp((state) => state.refreshInstances)
+  const togglePalette = useApp((state) => state.togglePalette)
+  const back = useApp((state) => state.back)
+  const forward = useApp((state) => state.forward)
+  const toast = useApp((state) => state.toast)
   const [createOpen, setCreateOpen] = useState(false)
   const [introDone, setIntroDone] = useState(false)
 
@@ -144,7 +155,9 @@ function Shell(): React.JSX.Element {
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar onCreate={() => setCreateOpen(true)} />
-        <div className="flex min-w-0 flex-1 flex-col bg-ink-900/55 backdrop-blur-[2px]">
+        {/* Opaque enough to not need a backdrop filter: a full-window blur over
+            the animated starfield re-blurs the backdrop on every frame. */}
+        <div className="flex min-w-0 flex-1 flex-col bg-ink-900/80">
           <TopBar onCreate={() => setCreateOpen(true)} />
           <main className="min-h-0 flex-1 overflow-y-auto">
             <div key={pageKey} className="page-in min-h-full">

@@ -257,7 +257,7 @@ async function showUpdateError(message: string, detail: string): Promise<void> {
   }
 }
 
-async function quitAndInstallSafely(options: { confirmGames?: boolean } = {}): Promise<void> {
+async function quitAndInstallSafely(): Promise<void> {
   if (installing) {
     logger.info('An update install is already running')
     return
@@ -265,24 +265,16 @@ async function quitAndInstallSafely(options: { confirmGames?: boolean } = {}): P
   installing = true
   try {
     const target = state.version ?? app.getVersion()
+    // Games run detached from the launcher. The installer only replaces
+    // launcher files, so an open game keeps its window and its world while the
+    // launcher closes and reopens on the new version.
     const open = runningGames()
-    if (options.confirmGames && open.length) {
-      const answer = await dialog.showMessageBox({
-        type: 'question',
-        title: 'Update Unknow Launcher',
-        message: 'Minecraft is open. The launcher will restart to update.',
-        detail: `${open.join(', ')} keeps running — updating never closes the game.`,
-        buttons: ['Update now', 'Cancel'],
-        defaultId: 0,
-        cancelId: 1,
-        noLink: true
+    if (open.length) {
+      logger.info(`Updating with a game open; it keeps running: ${open.join(', ')}`)
+      publish({
+        status: 'downloaded',
+        message: `Restarting the launcher to install the update. ${open.join(', ')} keeps running.`
       })
-      if (answer.response !== 0) {
-        logger.info('Update postponed by the user because a game is open')
-        publish({ status: 'downloaded', message: 'Update postponed. Minecraft is still running.' })
-        installing = false
-        return
-      }
     }
 
     if (!app.isPackaged) {
@@ -588,7 +580,7 @@ export function initUpdater(): void {
       notes: notesToString(info.releaseNotes),
       percent: 100,
       message: open.length
-        ? `Update ready — press Restart & install when you want. ${open.join(', ')} keeps running.`
+        ? `Update ready — restarting the launcher to install it. ${open.join(', ')} keeps running.`
         : 'Update ready — the launcher restarts in a moment to install it.'
     })
     try {
@@ -596,13 +588,10 @@ export function initUpdater(): void {
     } catch (error) {
       logger.warn('Could not finish the update task', error)
     }
-    if (open.length) {
-      // Never restart the launcher under a game without asking first.
-      logger.info('Update downloaded while a game is open; waiting for the user')
-      return
-    }
-    // Install and reopen: the cleanup hook runs first so no file is locked
-    // while the setup replaces the install folder.
+    if (open.length) logger.info(`Update downloaded with a game open; installing without closing ${open.join(', ')}`)
+    // Install and reopen right away: the cleanup hook runs first so no file is
+    // locked while the setup replaces the install folder. Minecraft is a
+    // detached process, so the restart never waits for the game to close.
     setTimeout(() => void quitAndInstallSafely(), 1500)
   })
   autoUpdater.on('error', (error) => {
@@ -701,5 +690,5 @@ export function installUpdate(): void {
     return
   }
   // Never stop tracked games on this path: Minecraft owns its own process.
-  setImmediate(() => void quitAndInstallSafely({ confirmGames: true }))
+  setImmediate(() => void quitAndInstallSafely())
 }

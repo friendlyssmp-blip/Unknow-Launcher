@@ -8,11 +8,15 @@ import { mediaUrl } from '../lib/utils'
  * hidden from assistive tech.
  *
  * Performance contract:
- * - one rAF loop, delta clamped so a hitch never jumps the stars;
- * - the loop stops while the window is hidden, unfocused or a game runs;
+ * - one rAF loop that is cancelled (not just idled) while the window is hidden,
+ *   unfocused or a game runs, so a paused launcher costs no frames at all;
+ * - every halo is a pre-rendered sprite: no gradient is built per star/frame,
+ *   and no array is allocated in the paint path;
  * - frame time is sampled and the loop drops to 30 fps when the machine cannot
  *   hold 60, which keeps a weak GPU from heating up on a background;
  * - devicePixelRatio is capped and small windows render fewer stars;
+ * - the cursor light is moved with a transform, so following the pointer never
+ *   triggers a repaint of the whole document;
  * - "reduce animations" or a static background paints one frame and stops.
  */
 
@@ -25,6 +29,9 @@ interface Star {
   phase: number
   blink: number
   color: string
+  /** Position after parallax for the current frame; reused for constellations. */
+  sx: number
+  sy: number
 }
 
 interface Shooting {
@@ -36,6 +43,8 @@ interface Shooting {
   max: number
   color: string
 }
+
+const TAU = Math.PI * 2
 
 const STAR_COLORS = [
   'rgba(196, 181, 253, 0.95)',
@@ -51,6 +60,29 @@ const AURORAS = [
   { color: '236, 72, 153', top: '62%', left: '62%', size: '40vw', duration: '28s', delay: '-3s' },
   { color: '124, 58, 237', top: '28%', left: '28%', size: '36vw', duration: '22s', delay: '-9s' }
 ]
+
+/** One soft halo per colour, painted once and reused with drawImage. */
+const glowSprites = new Map<string, HTMLCanvasElement>()
+
+function glowSprite(color: string): HTMLCanvasElement | null {
+  const cached = glowSprites.get(color)
+  if (cached) return cached
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  gradient.addColorStop(0, color)
+  gradient.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = gradient
+  ctx.beginPath()
+  ctx.arc(size / 2, size / 2, size / 2, 0, TAU)
+  ctx.fill()
+  glowSprites.set(color, canvas)
+  return canvas
+}
 
 function starCount(area: number, saving: boolean): number {
   const base = Math.round(area / 14000)
@@ -70,7 +102,9 @@ function makeStar(width: number, height: number, index: number): Star {
     speed: 3 + depth * 16,
     phase: Math.random() * Math.PI * 2,
     blink: 0.045 + Math.random() * 0.05,
-    color: STAR_COLORS[index % STAR_COLORS.length]
+    color: STAR_COLORS[index % STAR_COLORS.length],
+    sx: 0,
+    sy: 0
   }
 }
 
@@ -86,32 +120,25 @@ function drawStarField(
 ): void {
   ctx.clearRect(0, 0, width, height)
 
-  const screenX: number[] = []
-  const screenY: number[] = []
   for (const star of stars) {
-    const driftX = pointerX * star.depth * 22
-    const driftY = pointerY * star.depth * 10
-    const x = ((star.x + driftX) % width + width) % width
-    const y = ((star.y + driftY) % height + height) % height
-    screenX.push(x)
-    screenY.push(y)
+    const x = ((star.x + pointerX * star.depth * 22) % width + width) % width
+    const y = ((star.y + pointerY * star.depth * 10) % height + height) % height
+    star.sx = x
+    star.sy = y
     const twinkle = 0.7 + 0.3 * Math.sin(time * star.blink * 6.28 + star.phase)
     const radius = star.radius * (0.85 + twinkle * 0.35)
     const halo = radius * 4.5
 
-    ctx.globalAlpha = 0.1 * star.depth * twinkle
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, halo)
-    glow.addColorStop(0, star.color)
-    glow.addColorStop(1, 'rgba(0,0,0,0)')
-    ctx.fillStyle = glow
-    ctx.beginPath()
-    ctx.arc(x, y, halo, 0, Math.PI * 2)
-    ctx.fill()
+    const sprite = glowSprite(star.color)
+    if (sprite) {
+      ctx.globalAlpha = 0.1 * star.depth * twinkle
+      ctx.drawImage(sprite, x - halo, y - halo, halo * 2, halo * 2)
+    }
 
     ctx.globalAlpha = 0.55 + 0.45 * star.depth
     ctx.fillStyle = star.color
     ctx.beginPath()
-    ctx.arc(x, y, radius, 0, Math.PI * 2)
+    ctx.arc(x, y, radius, 0, TAU)
     ctx.fill()
 
     if (star.depth > 0.82) {
@@ -131,19 +158,18 @@ function drawStarField(
     const cursorX = pointerX * 0.5 * width + width / 2
     const cursorY = pointerY * 0.5 * height + height / 2
     ctx.lineWidth = 0.7
+    ctx.strokeStyle = 'rgba(196, 181, 253, 1)'
     for (let i = 0; i < stars.length; i += 1) {
-      const dx = screenX[i] - cursorX
-      const dy = screenY[i] - cursorY
-      const distance = Math.hypot(dx, dy)
-      if (distance > 150) continue
+      const dx = stars[i].sx - cursorX
+      const dy = stars[i].sy - cursorY
+      if (Math.hypot(dx, dy) > 150) continue
       for (let j = i + 1; j < stars.length; j += 1) {
-        const other = Math.hypot(screenX[i] - screenX[j], screenY[i] - screenY[j])
+        const other = Math.hypot(stars[i].sx - stars[j].sx, stars[i].sy - stars[j].sy)
         if (other > 110) continue
         ctx.globalAlpha = 0.16 * (1 - other / 110)
-        ctx.strokeStyle = 'rgba(196, 181, 253, 1)'
         ctx.beginPath()
-        ctx.moveTo(screenX[i], screenY[i])
-        ctx.lineTo(screenX[j], screenY[j])
+        ctx.moveTo(stars[i].sx, stars[i].sy)
+        ctx.lineTo(stars[j].sx, stars[j].sy)
         ctx.stroke()
       }
     }
@@ -153,6 +179,7 @@ function drawStarField(
 
 export function BackgroundFX(): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const cursorRef = useRef<HTMLDivElement | null>(null)
   const settings = useApp((state) => state.settings)
   const instances = useApp((state) => state.instances)
 
@@ -179,6 +206,7 @@ export function BackgroundFX(): React.JSX.Element {
     let stars: Star[] = []
     let shooting: Shooting[] = []
     let raf = 0
+    let running = false
     let last = performance.now()
     let time = 0
     let pointerTargetX = 0
@@ -235,12 +263,14 @@ export function BackgroundFX(): React.JSX.Element {
             color: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)]
           })
         }
-        shooting = shooting.filter((shot) => {
+        let alive = 0
+        for (const shot of shooting) {
           shot.life += delta
           shot.x += shot.vx * delta
           shot.y += shot.vy * delta
-          return shot.life < shot.max
-        })
+          if (shot.life < shot.max) shooting[alive++] = shot
+        }
+        shooting.length = alive
       }
 
       drawStarField(ctx, width, height, stars, reduced ? 0 : time, reduced ? 0 : pointerX, reduced ? 0 : pointerY, !reduced)
@@ -263,6 +293,7 @@ export function BackgroundFX(): React.JSX.Element {
     }
 
     const loop = (now: number): void => {
+      if (!running) return
       raf = requestAnimationFrame(loop)
       if (paused) {
         last = now
@@ -277,15 +308,23 @@ export function BackgroundFX(): React.JSX.Element {
       paint(now)
     }
 
-    const restart = (): void => {
-      cancelAnimationFrame(raf)
+    const start = (): void => {
+      if (running || reduced || paused) return
+      running = true
       last = performance.now()
+      cancelAnimationFrame(raf)
       raf = requestAnimationFrame(loop)
+    }
+
+    const stop = (): void => {
+      running = false
+      cancelAnimationFrame(raf)
+      raf = 0
     }
 
     build()
     if (reduced) paint(performance.now())
-    else restart()
+    else start()
 
     const onResize = (): void => {
       const nextWidth = window.innerWidth
@@ -300,22 +339,28 @@ export function BackgroundFX(): React.JSX.Element {
     const onPointer = (event: PointerEvent): void => {
       pointerTargetX = (event.clientX / window.innerWidth) * 2 - 1
       pointerTargetY = (event.clientY / window.innerHeight) * 2 - 1
-      const root = document.documentElement.style
-      root.setProperty('--cursor-x', `${event.clientX}px`)
-      root.setProperty('--cursor-y', `${event.clientY}px`)
+      // Transform only: moving the light never invalidates the document styles.
+      const glow = cursorRef.current
+      if (glow) {
+        glow.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`
+        glow.style.opacity = '1'
+      }
     }
 
-    const onVisibility = (): void => {
+    const syncPause = (): void => {
       paused = document.hidden || !focused || (pauseWhilePlaying && gameRunning)
       last = performance.now()
+      if (paused) stop()
+      else start()
     }
+    const onVisibility = (): void => syncPause()
     const onFocus = (): void => {
       focused = true
-      onVisibility()
+      syncPause()
     }
     const onBlur = (): void => {
       focused = false
-      onVisibility()
+      syncPause()
     }
 
     window.addEventListener('resize', onResize)
@@ -325,7 +370,7 @@ export function BackgroundFX(): React.JSX.Element {
     window.addEventListener('blur', onBlur)
 
     return () => {
-      cancelAnimationFrame(raf)
+      stop()
       window.removeEventListener('resize', onResize)
       window.removeEventListener('pointermove', onPointer)
       document.removeEventListener('visibilitychange', onVisibility)
@@ -373,13 +418,18 @@ export function BackgroundFX(): React.JSX.Element {
           />
         ))}
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-      <div
-        className="absolute inset-0 hidden md:block"
-        style={{
-          background:
-            'radial-gradient(360px circle at var(--cursor-x, 50%) var(--cursor-y, 40%), rgb(var(--accent) / 0.07), transparent 70%)'
-        }}
-      />
+      <div className="absolute inset-0 hidden overflow-hidden md:block">
+        <div
+          ref={cursorRef}
+          className="absolute left-0 top-0 h-[720px] w-[720px] rounded-full opacity-0"
+          style={{
+            margin: '-360px 0 0 -360px',
+            background: 'radial-gradient(circle, rgb(var(--accent) / 0.07), transparent 70%)',
+            willChange: 'transform, opacity',
+            transition: 'opacity 240ms ease'
+          }}
+        />
+      </div>
       <div className="bg-grain" />
       <div
         className="absolute inset-0"

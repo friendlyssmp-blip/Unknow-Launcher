@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { cn } from '../lib/utils'
 
@@ -65,9 +65,28 @@ export function AnimatedImage({
   const [hovered, setHovered] = useState(false)
   const [poster, setPoster] = useState<string | undefined>()
   const [failed, setFailed] = useState(false)
+  const [inView, setInView] = useState(true)
+  const imageRef = useRef<HTMLImageElement | null>(null)
 
   const animated = isAnimatedSource(src)
-  const staticNow = animated && (forceStatic || mode === 'paused' || !focused || (mode === 'reduced' && !hovered))
+  // A banner scrolled out of view has no visible frames but still decodes them,
+  // so long instance grids freeze until they come back instead of burning CPU.
+  const staticNow =
+    animated &&
+    (forceStatic || mode === 'paused' || !focused || !inView || (mode === 'reduced' && !hovered))
+
+  useEffect(() => {
+    const node = imageRef.current
+    if (!animated || !node || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) setInView(entry.isIntersecting)
+      },
+      { rootMargin: '256px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [animated, src])
 
   useEffect(() => {
     if (!staticNow || !src) return
@@ -84,6 +103,7 @@ export function AnimatedImage({
   const showOriginal = !staticNow || failed || !poster
   return (
     <img
+      ref={imageRef}
       src={showOriginal ? src : poster}
       alt={alt ?? ''}
       className={cn(className, staticNow && !poster && !failed && 'opacity-0')}

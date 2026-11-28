@@ -148,7 +148,7 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-[80] flex items-start justify-center bg-black/65 px-4 pt-[12vh] animate-fade-in"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) togglePalette(false)
       }}

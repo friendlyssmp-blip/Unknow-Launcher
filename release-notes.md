@@ -1,3 +1,23 @@
+<!-- 0.5.3 -->
+Unknow Launcher 0.5.3 makes updates behave like CurseForge: the launcher reinstalls itself and reopens while Minecraft keeps playing, and the interface runs smoothly again.
+
+## Changed
+
+- **Updates no longer wait for Minecraft to close.** When a download finishes, the launcher closes, the verified setup replaces its files and the launcher reopens on the new version — whether the update started automatically or from **Restart & install**. Minecraft is a detached process, so its window, world and in-game session are untouched; it is adopted again when the launcher starts. The old "waiting for the user" state is gone.
+- **No blocking confirmation.** Updating with a game open never stops to ask: the update card simply reports that the launcher is restarting while the game keeps running.
+
+## Fixed
+
+- **Massive lag while using the launcher.** The full-screen frosted blur over the animated background was re-sampled on every frame the starfield moved; the darkest translucency of the same surfaces now carries the look without a backdrop filter, and the dialogs, side panel and card badges use solid tints instead of blurring a background that never stops moving.
+- **Cheaper starfield.** Halos are pre-rendered once per colour and drawn as sprites instead of building a radial gradient for every star on every frame, and the paint loop no longer allocates arrays. The cursor light follows the pointer with a transform, so moving the mouse no longer invalidates the whole document's styles.
+- **Paused really means paused.** The background loop is now cancelled when the window is hidden, unfocused or a game is running (and resumes on focus), instead of waking up 60 times per second to do nothing.
+- **Fewer promoted layers.** The 3D tilt hint is only kept for the card under the pointer, the film grain no longer forces a full-screen blend mode, and animated banners freeze while scrolled out of view.
+- **Less re-rendering.** The app shell, the sidebar and the home screen subscribe only to the values they show, so download and task progress no longer re-render the entire page tree ten times per second.
+
+## Tests
+
+- `npm test` (82 checks), `npm run typecheck`, `npm run lint` and `npm run build` pass.
+- The install cycle (setup UI, relaunch, game adoption) and the frame rate were not measured on a real window from this environment; the changes above are compositor and paint-path fixes, not micro-optimisations.
 <!-- 0.5.2 -->
 Unknow Launcher 0.5.2 fixes the update that never installed while Minecraft was open. The download finished and the launcher kept running forever, so the new build was never applied.
 

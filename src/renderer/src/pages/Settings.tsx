@@ -1087,11 +1087,11 @@ export function SettingsPage(): React.JSX.Element {
                 {update.status === 'downloaded' && (
                   <div className="space-y-2 rounded-lg border border-accent/25 bg-accent/[0.06] p-3">
                     <p className="text-[11px] font-medium text-accent">
-                      Update v{update.version ?? ''} is downloaded and ready to install.
+                      Update v{update.version ?? ''} is downloaded and installing.
                     </p>
                     <p className="text-[10.5px] leading-relaxed text-neutral-400">
                       The launcher closes for a moment and reopens updated. Minecraft keeps running — an update never
-                      closes the game.
+                      closes the game. If it is still waiting, restart it here.
                     </p>
                     <Button
                       variant="primary"

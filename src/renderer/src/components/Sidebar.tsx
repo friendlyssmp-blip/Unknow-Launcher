@@ -44,8 +44,18 @@ interface NavEntry {
  * Collapsing is remembered in settings; narrow windows collapse on their own.
  */
 export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { route, navigate, activeAccount, faces, downloads, update, instances, settings, setSettings, toast } =
-    useApp()
+  // One selector per value: progress ticks and task updates must not re-render
+  // the whole navigation column.
+  const route = useApp((state) => state.route)
+  const navigate = useApp((state) => state.navigate)
+  const activeAccount = useApp((state) => state.activeAccount)
+  const faces = useApp((state) => state.faces)
+  const downloads = useApp((state) => state.downloads)
+  const update = useApp((state) => state.update)
+  const instances = useApp((state) => state.instances)
+  const settings = useApp((state) => state.settings)
+  const setSettings = useApp((state) => state.setSettings)
+  const toast = useApp((state) => state.toast)
   const [helpOpen, setHelpOpen] = useState(false)
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1120)
 
@@ -127,7 +137,7 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
   return (
     <aside
       className={cn(
-        'relative z-30 flex shrink-0 flex-col border-r border-white/5 bg-ink-850/75 backdrop-blur-xl transition-[width] duration-200 motion-reduce:transition-none',
+        'relative z-30 flex shrink-0 flex-col border-r border-white/5 bg-ink-850/95 transition-[width] duration-200 motion-reduce:transition-none',
         collapsed ? 'w-[66px]' : 'w-[214px]'
       )}
     >
