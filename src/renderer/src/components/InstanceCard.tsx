@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../store'
 import { AnimatedImage } from './AnimatedImage'
+import { DeleteInstanceDialog } from './DeleteInstanceDialog'
 import { Badge, Button, Field, Modal, TextInput } from './ui'
 import { cn, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
 import type { Instance } from '@shared/types'
@@ -209,17 +210,6 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
     }
   }
 
-  const remove = async (): Promise<void> => {
-    try {
-      await window.api.instances.remove(instance.id)
-      await refreshInstances()
-      setDeleteOpen(false)
-      toast('success', 'Instance deleted')
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Could not delete this instance')
-    }
-  }
-
   const overlays = (
     <>
       {menu &&
@@ -270,18 +260,12 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
         </div>
       </Modal>
 
-      <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete instance" size="sm">
-        <div className="space-y-3">
-          <p className="text-xs leading-relaxed text-neutral-400">
-            Delete <strong className="text-white">{instance.name}</strong>? The instance folder, worlds, mods and screenshots
-            will be removed. This cannot be undone.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setDeleteOpen(false)} disabled={busy}>Cancel</Button>
-            <Button variant="danger" onClick={() => void remove()} disabled={busy}><Trash2 size={13} /> Delete forever</Button>
-          </div>
-        </div>
-      </Modal>
+      <DeleteInstanceDialog
+        instance={instance}
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={() => void refreshInstances()}
+      />
     </>
   )
 

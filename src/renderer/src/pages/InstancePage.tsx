@@ -27,6 +27,7 @@ import {
   Wrench
 } from 'lucide-react'
 import { useApp } from '../store'
+import { DeleteInstanceDialog } from '../components/DeleteInstanceDialog'
 import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, Select, Skeleton, Spinner, Toggle } from '../components/ui'
 import { ContentTable } from '../components/ContentTable'
 import { BrowseModal } from '../components/BrowseModal'
@@ -260,14 +261,6 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Duplicate failed')
     }
-  }
-
-  const remove = async (): Promise<void> => {
-    await window.api.instances.remove(instanceId)
-    await refreshInstances()
-    toast('success', 'Instance deleted')
-    setDeleteOpen(false)
-    navigate({ page: 'instances' })
   }
 
   const backupNow = async (): Promise<void> => {
@@ -688,18 +681,15 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
         onSaved={() => setRefreshKey((value) => value + 1)}
       />
 
-      <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete instance" size="sm">
-        <div className="space-y-3">
-          <p className="text-xs leading-relaxed text-neutral-400">
-            Are you sure you want to delete <strong className="text-white">{instance.name}</strong>? This removes the
-            instance folder, including worlds, mods and screenshots. This cannot be undone.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>Cancel</Button>
-            <Button variant="danger" onClick={() => void remove()}><Trash2 size={13} /> Delete forever</Button>
-          </div>
-        </div>
-      </Modal>
+      <DeleteInstanceDialog
+        instance={instance}
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={() => {
+          void refreshInstances()
+          navigate({ page: 'instances' })
+        }}
+      />
 
       <Modal open={exportOpen} onClose={() => setExportOpen(false)} title="Export instance" size="sm">
         <div className="space-y-4">
