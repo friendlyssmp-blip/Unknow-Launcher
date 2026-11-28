@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ImagePlus, Info, Loader2, Plus, Sparkles, X } from 'lucide-react'
+import { ImagePlus, Info, Layers, Loader2, Plus, Sparkles, X } from 'lucide-react'
 import { useApp } from '../store'
 import { Button, Field, Modal, ProgressBar, Segmented, Select, Spinner, TextInput } from './ui'
 import { cn, mediaUrl } from '../lib/utils'
 import { LOADER_LOGOS } from '../lib/logos'
-import type { Loader, LoaderVersion, VersionSummary } from '@shared/types'
+import type { InstanceGroup, Loader, LoaderVersion, VersionSummary } from '@shared/types'
 
 const LOADERS: { value: Loader; label: string; hint: string }[] = [
   { value: 'vanilla', label: 'Vanilla', hint: 'The official Minecraft experience without mods.' },
@@ -46,14 +46,23 @@ export function CreateProfileDialog({
   const [loaderVersions, setLoaderVersions] = useState<LoaderVersion[]>([])
   const [loadingLoaders, setLoadingLoaders] = useState(false)
   const [group, setGroup] = useState('')
+  const [groups, setGroups] = useState<InstanceGroup[]>([])
+  const [newGroupOpen, setNewGroupOpen] = useState(false)
+  const [newGroupName, setNewGroupName] = useState('')
+  const [creatingGroup, setCreatingGroup] = useState(false)
   const [versions, setVersions] = useState<VersionSummary[]>([])
   const [loadingVersions, setLoadingVersions] = useState(false)
   const [creating, setCreating] = useState(false)
 
-  const existingGroups = useMemo(
-    () => [...new Set(instances.map((instance) => instance.group).filter((value): value is string => Boolean(value)))],
-    [instances]
-  )
+  useEffect(() => {
+    if (!open) return
+    // Real groups (with colors and icons) instead of free text, so a typo can
+    // never create a duplicate "PvP" / "PVP" section.
+    window.api.groups
+      .list()
+      .then(setGroups)
+      .catch(() => setGroups([]))
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -97,6 +106,7 @@ export function CreateProfileDialog({
   }, [loader, mcVersion, open])
 
   const selectedLoaderLabel = LOADERS.find((entry) => entry.value === loader)?.label ?? loader
+  const selectedGroup = groups.find((entry) => entry.name === group) ?? null
   const loaderMissing = loader !== 'vanilla' && !loadingLoaders && loaderVersions.length === 0 && Boolean(mcVersion)
 
   const filteredVersions = useMemo(() => {
@@ -112,6 +122,30 @@ export function CreateProfileDialog({
     setLoader('fabric')
     setLoaderVersion('')
     setGroup('')
+    setNewGroupOpen(false)
+    setNewGroupName('')
+  }
+
+  /** Quick group creator: the new group is selected for this instance. */
+  const createGroupInline = async (): Promise<void> => {
+    const name = newGroupName.trim()
+    if (!name) {
+      toast('error', 'Give the group a name.')
+      return
+    }
+    setCreatingGroup(true)
+    try {
+      const created = await window.api.groups.create({ name })
+      setGroups(await window.api.groups.list())
+      setGroup(created.name)
+      setNewGroupOpen(false)
+      setNewGroupName('')
+      toast('success', `Group “${created.name}” created`)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not create the group')
+    } finally {
+      setCreatingGroup(false)
+    }
   }
 
   const pickIcon = async (): Promise<void> => {
@@ -268,19 +302,74 @@ export function CreateProfileDialog({
             <Field label="Modpack name">
               <TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="My adventure" maxLength={80} />
             </Field>
-            <Field label="Group" hint="Optional. Group instances like PVP or Tech.">
-              <input
-                value={group}
-                onChange={(event) => setGroup(event.target.value)}
-                list="instance-groups"
-                placeholder="Ungrouped"
-                className="h-9 w-full rounded-lg border border-ink-600 bg-ink-800 px-3 text-[13px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/60"
-              />
-              <datalist id="instance-groups">
-                {existingGroups.map((entry) => (
-                  <option key={entry} value={entry} />
-                ))}
-              </datalist>
+            <Field label="Group" hint="Optional. Pick an existing group or create one right here.">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/5 bg-ink-800 text-[13px]"
+                  style={
+                    selectedGroup
+                      ? { background: `${selectedGroup.color}26`, color: selectedGroup.color }
+                      : undefined
+                  }
+                  aria-hidden
+                >
+                  {selectedGroup?.icon ?? <Layers size={14} className={selectedGroup ? '' : 'text-neutral-600'} />}
+                </span>
+                <Select
+                  value={group}
+                  onChange={(event) => setGroup(event.target.value)}
+                  disabled={creating}
+                  aria-label="Instance group"
+                  className="flex-1"
+                >
+                  <option value="">No group</option>
+                  {groups.map((entry) => (
+                    <option key={entry.id} value={entry.name}>
+                      {entry.icon ? `${entry.icon} ` : ''}
+                      {entry.name}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-9 shrink-0"
+                  onClick={() => setNewGroupOpen((value) => !value)}
+                  aria-expanded={newGroupOpen}
+                  disabled={creating}
+                >
+                  <Plus size={12} /> New
+                </Button>
+              </div>
+              {newGroupOpen && (
+                <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-white/10 bg-ink-800/70 p-2">
+                  <input
+                    value={newGroupName}
+                    onChange={(event) => setNewGroupName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        void createGroupInline()
+                      }
+                    }}
+                    placeholder="New group name"
+                    maxLength={40}
+                    autoFocus
+                    className="h-8 min-w-0 flex-1 rounded-md border border-ink-600 bg-ink-900 px-2 text-[12px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/60"
+                  />
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => void createGroupInline()}
+                    disabled={creatingGroup || !newGroupName.trim()}
+                  >
+                    {creatingGroup ? <Spinner size={12} /> : <Plus size={12} />} Create
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setNewGroupOpen(false)} disabled={creatingGroup}>
+                    Cancel
+                  </Button>
+                </div>
+              )}
             </Field>
           </div>
           <Field label="Description" hint="Shown on the instance card and page.">

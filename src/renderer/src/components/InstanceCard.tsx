@@ -4,6 +4,7 @@ import {
   ArchiveRestore,
   Boxes,
   Calendar,
+  Check,
   Clock,
   Copy,
   Download,
@@ -12,6 +13,7 @@ import {
   FolderPlus,
   Image as ImageIcon,
   Loader2,
+  Minus,
   Play,
   Plus,
   Settings2,
@@ -21,9 +23,9 @@ import {
 import { useApp } from '../store'
 import { AnimatedImage } from './AnimatedImage'
 import { DeleteInstanceDialog } from './DeleteInstanceDialog'
-import { Badge, Button, Field, Modal, TextInput } from './ui'
+import { Badge, Button, Modal } from './ui'
 import { cn, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
-import type { Instance } from '@shared/types'
+import type { Instance, InstanceGroup } from '@shared/types'
 
 const LOADER_COLORS: Record<string, string> = {
   vanilla: 'from-neutral-500/30 to-neutral-800/10',
@@ -52,17 +54,33 @@ function LoaderBadge({ instance, className }: { instance: Instance; className?: 
 }
 
 export function InstanceCard({ instance, view }: { instance: Instance; view: 'grid' | 'list' }): React.JSX.Element {
-  const { instances, navigate, toast, refreshInstances } = useApp()
+  const { navigate, toast, refreshInstances } = useApp()
   const icon = instanceIcon(instance)
   const banner = mediaUrl(instance.banner)
   const running = instance.status === 'running'
   const starting = ['preparing', 'launching', 'downloading'].includes(instance.status)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [groupOpen, setGroupOpen] = useState(false)
-  const [groupName, setGroupName] = useState(instance.group ?? '')
+  const [groupList, setGroupList] = useState<InstanceGroup[]>([])
+  const [moving, setMoving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const groups = [...new Set(instances.map((entry) => entry.group).filter((value): value is string => Boolean(value)))]
+  // Same payload My Instances reads when a card is dropped on a group header.
+  const dragProps = {
+    draggable: true,
+    onDragStart: (event: React.DragEvent) => {
+      event.dataTransfer.setData('text/unknow-instance', instance.id)
+      event.dataTransfer.effectAllowed = 'move'
+    }
+  }
+
+  useEffect(() => {
+    if (!groupOpen) return
+    window.api.groups
+      .list()
+      .then(setGroupList)
+      .catch(() => setGroupList([]))
+  }, [groupOpen])
 
   useEffect(() => {
     if (!menu) return
@@ -162,14 +180,18 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
     }
   }
 
-  const saveGroup = async (): Promise<void> => {
+  /** Keyboard/screen-reader alternative to dropping the card on a group. */
+  const moveToGroup = async (group: InstanceGroup | null): Promise<void> => {
+    setMoving(true)
     try {
-      await window.api.instances.setGroup(instance.id, groupName.trim() || null)
+      await window.api.groups.assign([instance.id], group?.id ?? null, true)
       await refreshInstances()
       setGroupOpen(false)
-      toast('success', groupName.trim() ? `Moved to ${groupName.trim()}` : 'Removed from group')
+      toast('success', group ? `Moved to ${group.name}` : 'Removed from its group')
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Could not move this instance')
+    } finally {
+      setMoving(false)
     }
   }
 
@@ -232,7 +254,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
               <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { closeMenu(); void window.api.instances.openFolder(instance.id) }} />
               <MenuItem icon={<ImageIcon size={13} />} label="Change icon" onClick={() => void changeImage()} />
               <MenuItem icon={<ImageIcon size={13} />} label="Change banner" onClick={() => void changeBanner()} />
-              <MenuItem icon={<FolderPlus size={13} />} label="Move to group…" onClick={() => { closeMenu(); setGroupName(instance.group ?? ''); setGroupOpen(true) }} />
+              <MenuItem icon={<FolderPlus size={13} />} label="Move to group…" onClick={() => { closeMenu(); setGroupOpen(true) }} />
               <div className="my-1 border-t border-white/5" />
               <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
               <MenuItem icon={<Download size={13} />} label="Export modpack" onClick={() => void exportPack()} />
@@ -245,18 +267,55 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           document.body
         )}
 
-      <Modal open={groupOpen} onClose={() => setGroupOpen(false)} title="Move to group" size="sm">
-        <div className="space-y-4">
-          <Field label="Group" hint="Leave empty to remove this instance from its group.">
-            <TextInput value={groupName} onChange={(event) => setGroupName(event.target.value)} list="instance-card-groups" placeholder="Ungrouped" autoFocus />
-            <datalist id="instance-card-groups">
-              {groups.map((entry) => <option key={entry} value={entry} />)}
-            </datalist>
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setGroupOpen(false)}>Cancel</Button>
-            <Button variant="primary" onClick={() => void saveGroup()}>Save</Button>
-          </div>
+      <Modal
+        open={groupOpen}
+        onClose={() => setGroupOpen(false)}
+        title="Move to group"
+        subtitle="Pick a group, or leave the instance ungrouped. Dropping the card works too."
+        size="sm"
+      >
+        <div className="space-y-1.5">
+          {groupList.length === 0 && (
+            <p className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-center text-[11px] text-neutral-500">
+              No groups yet. Create one from the Groups panel on My Instances.
+            </p>
+          )}
+          {groupList.map((group) => {
+            const active = Boolean(instance.groupIds?.includes(group.id))
+            return (
+              <button
+                key={group.id}
+                onClick={() => void moveToGroup(group)}
+                disabled={moving}
+                aria-pressed={active}
+                className={cn(
+                  'flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-[12px] transition-colors disabled:opacity-50',
+                  active
+                    ? 'border-accent/40 bg-accent/[0.06] text-white'
+                    : 'border-white/5 bg-ink-800 text-neutral-300 hover:border-white/15'
+                )}
+              >
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px]"
+                  style={{ background: `${group.color}26`, color: group.color }}
+                >
+                  {group.icon || <span className="h-2 w-2 rounded-full" style={{ background: group.color }} />}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{group.name}</span>
+                {active && <Check size={13} className="text-accent" />}
+              </button>
+            )
+          })}
+          <button
+            onClick={() => void moveToGroup(null)}
+            disabled={moving}
+            className="flex w-full items-center gap-2.5 rounded-lg border border-white/5 bg-ink-800 px-2.5 py-2 text-left text-[12px] text-neutral-400 transition-colors hover:border-white/15 disabled:opacity-50"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/5 text-neutral-500">
+              <Minus size={12} />
+            </span>
+            No group
+          </button>
         </div>
       </Modal>
 
@@ -273,6 +332,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
     return (
       <>
         <button
+          {...dragProps}
           onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
           onContextMenu={openMenu}
           className="group flex w-full items-center gap-3.5 rounded-xl border border-white/5 bg-ink-800/70 px-3 py-2.5 text-left transition-colors hover:border-white/10 hover:bg-ink-800"
@@ -331,6 +391,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
   return (
     <>
       <div
+        {...dragProps}
         onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
         onContextMenu={openMenu}
         className="card-hover group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-white/5 bg-ink-800"

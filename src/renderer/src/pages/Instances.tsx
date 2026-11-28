@@ -37,6 +37,8 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
   const [groupFilter, setGroupFilter] = useState<'all' | 'ungrouped' | string>('all')
   const [importing, setImporting] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<string | null>(null)
 
   const loadGroups = async (): Promise<void> => {
     const [list] = await Promise.all([window.api.groups.list(), refreshInstances()])
@@ -131,6 +133,34 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
   const openGroupSettings = (group: InstanceGroup): void => {
     setGroupFilter(group.id)
     setGroupsOpen(true)
+  }
+
+  /** Drop (or "Move to group") target shared by both assignment gestures. */
+  const moveInstance = async (instanceId: string, section: Section): Promise<void> => {
+    const instance = instances.find((entry) => entry.id === instanceId)
+    if (!instance) return
+    if (section.group && inGroup(instance, section.group)) {
+      toast('info', `${instance.name} is already in ${section.group.name}`)
+      return
+    }
+    try {
+      await window.api.groups.assign([instanceId], section.group?.id ?? null, true)
+      await loadGroups()
+      toast(
+        'success',
+        section.group ? `${instance.name} moved to ${section.group.name}` : `${instance.name} is now ungrouped`
+      )
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not move the instance')
+    }
+  }
+
+  const handleDrop = (event: React.DragEvent, section: Section): void => {
+    event.preventDefault()
+    setDropTarget(null)
+    setDragging(null)
+    const id = event.dataTransfer.getData('text/unknow-instance')
+    if (id) void moveInstance(id, section)
   }
 
   return (
@@ -255,12 +285,47 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
       ) : filtered.length === 0 ? (
         <EmptyState icon={<Search size={26} />} title="No matching instances" description="Try clearing the search, group or loader filter." />
       ) : (
-        <div className="space-y-5">
+        <div
+          className="space-y-5"
+          onDragStart={(event) => {
+            const id = (event.target as HTMLElement).closest('[draggable="true"]')
+              ? event.dataTransfer.getData('text/unknow-instance')
+              : ''
+            if (id) setDragging(id)
+          }}
+          onDragEnd={() => {
+            setDragging(null)
+            setDropTarget(null)
+          }}
+        >
+          {dragging && (
+            <p className="rounded-lg border border-accent/25 bg-accent-soft px-3 py-2 text-[11px] text-accent">
+              Drop the instance on a group header to move it, or on Ungrouped to take it out of every group.
+            </p>
+          )}
           {sections.map((section) => {
             const isCollapsed = collapsed.has(section.key)
             const group = section.group
+            const isDropTarget = dropTarget === section.key
             return (
-              <section key={section.key}>
+              <section
+                key={section.key}
+                onDragOver={(event) => {
+                  if (!dragging) return
+                  event.preventDefault()
+                  event.dataTransfer.dropEffect = 'move'
+                  setDropTarget(section.key)
+                }}
+                onDragLeave={(event) => {
+                  if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+                  setDropTarget((current) => (current === section.key ? null : current))
+                }}
+                onDrop={(event) => handleDrop(event, section)}
+                className={cn(
+                  'rounded-xl border border-transparent transition-colors duration-200',
+                  isDropTarget && 'border-accent/40 bg-accent/[0.04]'
+                )}
+              >
                 <div className="relative mb-2.5 flex items-center gap-2 overflow-hidden rounded-lg">
                   {group?.banner && (
                     <AnimatedImage
