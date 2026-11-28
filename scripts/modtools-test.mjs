@@ -1,0 +1,506 @@
+/**
+ * Mod tools test suite.
+ *
+ * The main process is bundled with esbuild (the same way the launcher itself
+ * is built) and `electron` is aliased to a stub, so the real scanner runs in
+ * plain Node. Fixtures are jars generated in a temp folder: no binary jars are
+ * committed and nothing touches the network (fetch answers 404 immediately).
+ *
+ *   npm test
+ */
+import { after, describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+
+const require = createRequire(import.meta.url)
+const AdmZip = require('adm-zip')
+const esbuild = require('esbuild')
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'unknow-modtools-'))
+const dataDir = path.join(work, 'data')
+fs.mkdirSync(dataDir, { recursive: true })
+process.env.UNKNOW_TEST_DATA = dataDir
+
+const STUB = path.join(work, 'electron-stub.cjs')
+const LOG_STUB = path.join(work, 'log-stub.cjs')
+const ENTRY = path.join(work, 'entry.ts')
+const BUNDLE = path.join(work, 'modtools.cjs')
+
+fs.writeFileSync(
+  STUB,
+  `const fs = require('node:fs')
+const path = require('node:path')
+const root = process.env.UNKNOW_TEST_DATA
+const dir = (name) => { const value = path.join(root, name); fs.mkdirSync(value, { recursive: true }); return value }
+const app = {
+  setName() {},
+  getPath: (name) => dir(name),
+  getVersion: () => '0.0.0-test',
+  getAppPath: () => process.cwd(),
+  isPackaged: false,
+  whenReady: () => Promise.resolve(),
+  on() {}, once() {},
+  quit() {},
+  requestSingleInstanceLock: () => true,
+  setLoginItemSettings() {},
+  setAppUserModelId() {}
+}
+module.exports = {
+  app,
+  safeStorage: {
+    isEncryptionAvailable: () => false,
+    encryptString: (value) => Buffer.from(value),
+    decryptString: (value) => value.toString()
+  },
+  dialog: { showMessageBox: async () => ({ response: 1 }), showOpenDialog: async () => ({ canceled: true }) },
+  shell: { openPath: async () => '', openExternal: async () => '', showItemInFolder() {} },
+  BrowserWindow: class {},
+  Notification: class { static isSupported() { return false } show() {} },
+  ipcMain: { on() {}, handle() {} },
+  session: { defaultSession: { setPermissionRequestHandler() {} } },
+  protocol: { registerSchemesAsPrivileged() {}, handle() {} },
+  net: { fetch: async () => ({ ok: false, status: 404 }) },
+  contextBridge: { exposeInMainWorld() {} },
+  ipcRenderer: { invoke: async () => undefined, on() {}, removeListener() {} }
+}
+`
+)
+
+fs.writeFileSync(
+  LOG_STUB,
+  `const log = {
+  transports: { file: { level: 'info', maxSize: 0, resolvePathFn: () => '' }, console: { level: 'debug' } },
+  initialize() {},
+  scope() { return { info() {}, warn() {}, error() {}, debug() {}, verbose() {} } },
+  info() {}, warn() {}, error() {}, debug() {}, verbose() {}
+}
+module.exports = log
+module.exports.default = log
+`
+)
+
+const imports = (file) => `'${path.join(projectRoot, file).replace(/\\/g, '/')}'`
+fs.writeFileSync(
+  ENTRY,
+  `
+export { scanInstanceMods, diagnoseScan, isOutdated, availableIds } from ${imports('src/main/modtools/scan.ts')}
+export { rangeVerdict, satisfiesRange, mcCompatibility, loaderAccepts, mcTargetMatches } from ${imports('src/main/modtools/versions.ts')}
+export { parseModFile } from ${imports('src/main/modtools/metadata.ts')}
+export { planClean } from ${imports('src/main/modtools/clean.ts')}
+export { DEFAULT_SETTINGS } from ${imports('src/shared/defaults.ts')}
+`
+)
+
+await esbuild.build({
+  entryPoints: [ENTRY],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  outfile: BUNDLE,
+  logLevel: 'error',
+  alias: { electron: STUB, 'electron-log/main': LOG_STUB }
+})
+
+const mods = require(BUNDLE)
+
+// Every provider call answers 404 immediately: identification is skipped
+// without waiting for retries, and no test depends on the network.
+globalThis.fetch = async () => ({
+  ok: false,
+  status: 404,
+  headers: { get: () => null },
+  json: async () => ({}),
+  arrayBuffer: async () => new ArrayBuffer(0),
+  body: null
+})
+
+const settings = { ...mods.DEFAULT_SETTINGS, modtoolsCheckUpdates: false, modtoolsAutoResolve: false }
+
+let instanceCounter = 0
+function makeInstance(overrides = {}) {
+  instanceCounter += 1
+  return {
+    id: `instance-${instanceCounter}`,
+    name: `Test ${instanceCounter}`,
+    description: '',
+    mcVersion: '26.3',
+    loader: 'fabric',
+    loaderVersion: '0.16.9',
+    created: Date.now(),
+    playtimeMs: 0,
+    status: 'idle',
+    settings: {},
+    ...overrides
+  }
+}
+
+function fabricMeta(options) {
+  return JSON.stringify({
+    schemaVersion: 1,
+    id: options.id,
+    name: options.name ?? options.id,
+    version: options.version ?? '1.0.0',
+    depends: { minecraft: options.minecraft ?? '>=26.3- <26.4-', ...(options.depends ?? {}) },
+    provides: options.provides ?? [],
+    breaks: options.breaks ?? {}
+  })
+}
+
+function nestedJar(meta) {
+  const zip = new AdmZip()
+  zip.addFile('fabric.mod.json', Buffer.from(fabricMeta(meta)))
+  return zip.toBuffer()
+}
+
+function writeJar(file, entries) {
+  const zip = new AdmZip()
+  for (const [name, data] of Object.entries(entries)) {
+    zip.addFile(name, Buffer.isBuffer(data) ? data : Buffer.from(data))
+  }
+  zip.writeZip(file)
+}
+
+function instanceFolder(name) {
+  const root = path.join(work, name)
+  fs.mkdirSync(path.join(root, 'mods'), { recursive: true })
+  return root
+}
+
+async function scan(root, instance = makeInstance(), overrides = {}) {
+  return mods.scanInstanceMods(instance, root, { ...settings, ...overrides })
+}
+
+const JARS = {
+  'fabric-api.jar': (target = '26.3') => ({
+    'fabric.mod.json': fabricMeta({
+      id: 'fabric-api',
+      name: 'Fabric API',
+      version: '0.116.18+1.21.1',
+      minecraft: `>=${target}- <26.4-`,
+      provides: ['fabric']
+    }),
+    'META-INF/jars/fabric-resource-loader-v0.jar': nestedJar({
+      id: 'fabric-resource-loader-v0',
+      name: 'Fabric Resource Loader',
+      minecraft: '>=26.3- <26.4-'
+    }),
+    'META-INF/jars/fabric-screen-api-v1.jar': nestedJar({
+      id: 'fabric-screen-api-v1',
+      name: 'Fabric Screen API',
+      minecraft: '>=26.3- <26.4-'
+    }),
+    'META-INF/jars/fabric-key-binding-api-v1.jar': nestedJar({
+      id: 'fabric-key-binding-api-v1',
+      name: 'Fabric Key Binding API',
+      minecraft: '>=26.3- <26.4-'
+    })
+  }),
+  'sodium.jar': {
+    'fabric.mod.json': fabricMeta({ id: 'sodium', name: 'Sodium', version: '0.8.13+mc26.3', minecraft: ['26.3', '26.3.1'] })
+  },
+  'modmenu.jar': {
+    'fabric.mod.json': fabricMeta({
+      id: 'modmenu',
+      name: 'Mod Menu',
+      version: '11.0.5',
+      minecraft: '>=26.3-beta.2',
+      depends: { 'fabric-api': '*', 'fabric-screen-api-v1': '*' }
+    })
+  },
+  'placeholder-api.jar': {
+    'fabric.mod.json': fabricMeta({
+      id: 'placeholder-api',
+      name: 'Placeholder API',
+      version: '2.4.2+26.3',
+      minecraft: '>=26.3-',
+      depends: { 'fabric-api': '*' }
+    })
+  }
+}
+
+function goldenFolder(name) {
+  const root = instanceFolder(name)
+  for (const [fileName, build] of Object.entries(JARS)) {
+    writeJar(path.join(root, 'mods', fileName), typeof build === 'function' ? build() : build)
+  }
+  return root
+}
+
+after(() => {
+  try {
+    fs.rmSync(work, { recursive: true, force: true })
+  } catch {
+    // Windows may keep a handle briefly; the temp folder is disposable.
+  }
+})
+
+/* ------------------------------ the golden case ----------------------------- */
+
+describe('Fabric 26.3 golden case', () => {
+  test('four real mods with nested jars report zero problems and full health', async () => {
+    const root = goldenFolder('golden')
+    const instance = makeInstance()
+    const result = await scan(root, instance)
+
+    assert.equal(result.summary.total, 4)
+    assert.equal(result.summary.incompatible, 0, result.files.map((f) => `${f.fileName}: ${f.incompatible}`).join('\n'))
+    assert.equal(result.summary.missing, 0, JSON.stringify(result.files.flatMap((f) => f.missing)))
+    assert.equal(result.summary.duplicates, 0)
+    assert.equal(result.summary.unknown, 0)
+    assert.equal(result.summary.healthy, 4)
+    assert.equal(result.summary.health, 100)
+    assert.equal(result.summary.outdated, 0)
+
+    // Every mod reads its three nested jars from META-INF/jars.
+    const fabricApi = result.files.find((file) => file.meta.modId === 'fabric-api')
+    assert.equal(fabricApi.meta.nested.length, 3)
+    assert.equal(fabricApi.compatibility, 'compatible')
+
+    const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'golden' })
+    assert.equal(plan.changes.length, 0)
+    assert.deepEqual(plan.summary, { remove: 0, replace: 0, add: 0, keep: 4 })
+  })
+
+  test('nested jars satisfy a dependency and the detail shows where it was found', async () => {
+    const root = goldenFolder('nested')
+    const instance = makeInstance()
+    const result = await scan(root, instance)
+    const modmenu = result.files.find((file) => file.meta.modId === 'modmenu')
+    assert.deepEqual(modmenu.missing, [])
+
+    const diagnosis = mods.diagnoseScan(result)
+    const entry = diagnosis.mods.find((item) => item.modId === 'modmenu')
+    const dependency = entry.dependencies.find((item) => item.modId === 'fabric-screen-api-v1')
+    assert.equal(dependency.status, 'found')
+    assert.match(dependency.foundIn, /fabric-api\.jar \(bundled\)/)
+
+    const present = mods.availableIds(result.files)
+    assert.ok(present.has('fabric-resource-loader-v0'))
+    assert.ok(present.has('fabric-screen-api-v1'))
+  })
+
+  test('provides aliases satisfy dependencies', async () => {
+    const root = instanceFolder('provides')
+    writeJar(path.join(root, 'mods', 'library.jar'), {
+      'fabric.mod.json': fabricMeta({ id: 'library', name: 'Library', provides: ['library-api'] })
+    })
+    writeJar(path.join(root, 'mods', 'consumer.jar'), {
+      'fabric.mod.json': fabricMeta({ id: 'consumer', name: 'Consumer', depends: { 'library-api': '*' } })
+    })
+    const result = await scan(root)
+    assert.equal(result.summary.missing, 0)
+    assert.equal(result.files.find((file) => file.meta.modId === 'consumer').missing.length, 0)
+  })
+})
+
+/* --------------------------------- loaders --------------------------------- */
+
+describe('loader manifests', () => {
+  test('Forge mods.toml is read, including the Maven Minecraft range', () => {
+    const file = path.join(work, 'forge.jar')
+    writeJar(file, {
+      'META-INF/mods.toml': `
+modLoader="javafml"
+loaderVersion="[47,)"
+[[mods]]
+modId="example"
+version="1.2.3"
+displayName="Example Mod"
+[[dependencies.example]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.4]"
+[[dependencies.example]]
+modId="other"
+mandatory=true
+versionRange="[2.0,)"
+`
+    })
+    const parsed = mods.parseModFile(file, 'forge')
+    assert.equal(parsed.meta.modId, 'example')
+    assert.equal(parsed.meta.mcRange, '[1.20.1,1.20.4]')
+    assert.equal(mods.mcCompatibility('1.20.1', parsed.meta).verdict, 'compatible')
+    assert.equal(mods.mcCompatibility('1.21', parsed.meta).verdict, 'incompatible')
+    assert.ok(parsed.meta.depends.some((entry) => entry.modId === 'other'))
+  })
+
+  test('NeoForge neoforge.mods.toml uses the same reader', () => {
+    const file = path.join(work, 'neoforge.jar')
+    writeJar(file, {
+      'META-INF/neoforge.mods.toml': `
+[[mods]]
+modId="neo"
+version="3.0.0"
+displayName="Neo"
+[[dependencies.neo]]
+modId="minecraft"
+versionRange="[1.21,1.21.1]"
+`
+    })
+    const parsed = mods.parseModFile(file, 'neoforge')
+    assert.equal(parsed.meta.modId, 'neo')
+    assert.equal(parsed.meta.loaders[0], 'neoforge')
+    assert.equal(mods.mcCompatibility('1.21.1', parsed.meta).verdict, 'compatible')
+  })
+
+  test('old Forge mcmod.info is still understood', () => {
+    const file = path.join(work, 'old-forge.jar')
+    writeJar(file, {
+      'mcmod.info': JSON.stringify([
+        { modid: 'old', name: 'Old Forge Mod', version: '1.0', mcversion: '1.12.2', acceptedMinecraftVersions: '[1.12,1.12.2]' }
+      ])
+    })
+    const parsed = mods.parseModFile(file, 'forge')
+    assert.equal(parsed.meta.modId, 'old')
+    assert.equal(parsed.meta.mcVersions[0], '1.12.2')
+    assert.equal(mods.mcCompatibility('1.12.2', parsed.meta).verdict, 'compatible')
+  })
+
+  test('Quilt accepts Fabric mods', async () => {
+    const root = goldenFolder('quilt')
+    const result = await scan(root, makeInstance({ loader: 'quilt' }))
+    assert.equal(result.summary.incompatible, 0)
+    assert.equal(mods.loaderAccepts('quilt', ['fabric']), true)
+    assert.equal(mods.loaderAccepts('forge', ['fabric']), false)
+  })
+
+  test('Legacy Fabric accepts Fabric-era mods and rejects another loader', async () => {
+    assert.equal(mods.loaderAccepts('legacyfabric', ['fabric']), true)
+    assert.equal(mods.loaderAccepts('legacyfabric', ['forge']), false)
+    const root = instanceFolder('legacy')
+    writeJar(path.join(root, 'mods', 'old.jar'), {
+      'fabric.mod.json': fabricMeta({ id: 'old', name: 'Old', minecraft: '1.12.2' })
+    })
+    const result = await scan(root, makeInstance({ loader: 'legacyfabric', mcVersion: '1.12.2' }))
+    assert.equal(result.summary.incompatible, 0)
+  })
+})
+
+/* ------------------------------- range parser ------------------------------ */
+
+describe('version ranges', () => {
+  const cases = [
+    ['>=26.3- <26.4-', '26.3', 'compatible'],
+    ['>=26.3- <26.4-', '26.3.1', 'compatible'],
+    ['>=26.3- <26.4-', '26.4', 'incompatible'],
+    ['>=26.3-beta.2', '26.3', 'compatible'],
+    ['>=26.3-beta.2', '26.2', 'incompatible'],
+    ['>=1.21- <1.21.2-', '1.21.1', 'compatible'],
+    ['>=1.21- <1.21.2-', '1.21.11', 'incompatible'],
+    ['>=1.21- <1.21.2-', '1.22', 'incompatible'],
+    ['~26.3', '26.3.1', 'compatible'],
+    ['>=1.21', '1.21.11', 'compatible'],
+    ['[1.20.1,1.20.4]', '1.20.4', 'compatible'],
+    ['[1.20.1,1.20.4]', '1.21', 'incompatible'],
+    ['1.20.x', '1.20.1', 'compatible'],
+    ['>=24w14a', '24w14a', 'unknown']
+  ]
+  for (const [range, version, expected] of cases) {
+    test(`${range} against ${version} is ${expected}`, () => {
+      assert.equal(mods.rangeVerdict(range, version).verdict, expected)
+    })
+  }
+
+  test('ranges that cannot be parsed are unknown, never incompatible', () => {
+    assert.equal(mods.rangeVerdict('not a range', '26.3').verdict, 'unknown')
+    assert.equal(mods.satisfiesRange('not a range', '26.3'), false)
+  })
+
+  test('mcTargetMatches understands 1.20.1, 1.21.11, 26.3 and 26.3.1', () => {
+    assert.equal(mods.mcTargetMatches('1.20.1', '1.20.1'), true)
+    // A two-part declaration stands for its whole patch line.
+    assert.equal(mods.mcTargetMatches('1.20.1', '1.20'), true)
+    assert.equal(mods.mcTargetMatches('1.20.1', '1.19'), false)
+    // A two-part target stands for the whole line, so 1.20 accepts 1.20.1.
+    assert.equal(mods.mcTargetMatches('1.20', '1.20.1'), true)
+    assert.equal(mods.mcTargetMatches('26.3', '26.3.1'), true)
+    assert.equal(mods.mcTargetMatches('26.3.1', '26.3'), true)
+    assert.equal(mods.mcTargetMatches('26.3.1', '26.3.2'), false)
+    assert.equal(mods.mcTargetMatches('1.21.11', '1.21.1'), false)
+  })
+})
+
+/* --------------------------- problems and cleaning -------------------------- */
+
+describe('problem detection', () => {
+  test('a mod without Minecraft evidence is unknown, not incompatible', async () => {
+    const root = instanceFolder('unknown')
+    writeJar(path.join(root, 'mods', 'mystery.jar'), {
+      'fabric.mod.json': JSON.stringify({ schemaVersion: 1, id: 'mystery', version: '1.0' })
+    })
+    const result = await scan(root)
+    assert.equal(result.summary.incompatible, 0)
+    assert.equal(result.summary.unknown, 1)
+    const file = result.files[0]
+    assert.equal(file.compatibility, 'unknown')
+    assert.equal(file.incompatible, undefined)
+    const plan = await mods.planClean({ instance: makeInstance(), scan: result, settings, taskId: 'unknown' })
+    assert.equal(plan.changes.filter((change) => change.kind === 'remove').length, 0)
+  })
+
+  test('a real incompatibility is detected and preselected for removal', async () => {
+    const root = instanceFolder('incompatible')
+    writeJar(path.join(root, 'mods', 'old.jar'), {
+      'fabric.mod.json': fabricMeta({ id: 'ancient', name: 'Ancient', minecraft: '>=1.21- <1.22-' })
+    })
+    const instance = makeInstance()
+    const result = await scan(root, instance)
+    assert.equal(result.summary.incompatible, 1)
+    assert.match(result.files[0].incompatible, /excludes 26\.3/)
+    const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'bad' })
+    const removal = plan.changes.find((change) => change.category === 'incompatible')
+    assert.ok(removal)
+    assert.equal(removal.checked, true)
+  })
+
+  test('a duplicate is flagged and only the extra copy is removed', async () => {
+    const root = instanceFolder('duplicate')
+    writeJar(path.join(root, 'mods', 'sodium.jar'), JARS['sodium.jar'])
+    writeJar(path.join(root, 'mods', 'sodium-copy.jar'), JARS['sodium.jar'])
+    const instance = makeInstance()
+    const result = await scan(root, instance)
+    assert.equal(result.summary.duplicates, 1)
+    const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'dupe' })
+    const removals = plan.changes.filter((change) => change.category === 'duplicate')
+    assert.equal(removals.length, 1)
+    assert.equal(removals[0].checked, true)
+  })
+
+  test('outdated is decided by build identity, not by the display name', () => {
+    const file = {
+      relPath: 'mods/x.jar',
+      fileName: 'x.jar',
+      enabled: true,
+      sizeBytes: 10,
+      modified: 1,
+      meta: { version: '[1.21.1] Fabric API 0.116.18+1.21.1', loaders: ['fabric'], mcVersions: [], provides: [], depends: [], breaks: [] },
+      hashes: { sha1: 'aaa', sha512: 'bbb', murmur2: 1 },
+      source: { provider: 'modrinth', projectId: 'p', versionId: 'old', confidence: 'hash' },
+      latest: { provider: 'modrinth', projectId: 'p', versionId: 'new', versionName: '0.116.18+1.21.1', fileName: 'x.jar', releaseType: 'release', date: '2026-01-01', sha1: 'ccc' },
+      pinned: false,
+      copyCount: 1,
+      missing: [],
+      conflicts: [],
+      flags: []
+    }
+    assert.equal(mods.isOutdated(file), true)
+    assert.equal(mods.isOutdated({ ...file, latest: { ...file.latest, versionId: 'old' } }), false)
+    assert.equal(mods.isOutdated({ ...file, latest: { ...file.latest, sha1: 'aaa' } }), false)
+    assert.equal(mods.isOutdated({ ...file, latest: undefined }), false)
+  })
+
+  test('health counts healthy mods over the total', async () => {
+    // summarize() is internal; a broken jar covers the same rule.
+    const broken = instanceFolder('broken')
+    fs.writeFileSync(path.join(broken, 'mods', 'broken.jar'), 'not a zip')
+    const scanResult = await scan(broken)
+    assert.equal(scanResult.summary.total, 1)
+    assert.equal(scanResult.summary.healthy, 0)
+    assert.equal(scanResult.summary.health, 0)
+  })
+})

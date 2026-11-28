@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
-import type { Loader, ModDependency, ModMetadata } from '../../shared/types'
+import type { Loader, ModDependency, ModMetadata, ModNested } from '../../shared/types'
 
 /**
  * One normalized view of the metadata every loader ships in its own format.
@@ -82,11 +82,12 @@ export function parseModFile(filePath: string, loader: Loader): ParsedModFile {
 
   const iconPath = pickIcon(zip, meta.iconInZip, meta.modId)
   const iconUrl = iconPath ? readIcon(zip, iconPath) : undefined
+  const nested = readNestedJars(zip)
   const broken =
     !meta.modId && !meta.version
       ? 'No loader metadata was found inside this jar.'
       : undefined
-  return { meta: { ...meta, iconInZip: iconPath ?? meta.iconInZip }, iconUrl, broken }
+  return { meta: { ...meta, iconInZip: iconPath ?? meta.iconInZip, nested }, iconUrl, broken }
 }
 
 /** Used for jars whose manifest is unreadable, so the UI still shows a name. */
@@ -249,6 +250,76 @@ function fromMcmodInfo(raw: Record<string, unknown>): ModMetadata {
     depends: required.filter((entry) => !BASE_IDS.has(entry.modId.toLowerCase())),
     breaks: [],
     iconInZip: str(first.logoFile)
+  }
+}
+
+const NESTED_MAX = 128
+const NESTED_BYTES = 16 * 1024 * 1024
+
+/**
+ * Fabric API and friends ship dozens of jars inside META-INF/jars. Their ids
+ * are installed dependencies (fabric-renderer-api-v1 and so on), so the scan
+ * has to read them or every Fabric API user looks like it has 9 missing mods.
+ * The inner zips are read in memory and never extracted.
+ */
+function readNestedJars(zip: AdmZip): ModNested[] {
+  const nested: ModNested[] = []
+  let entries: AdmZip.IZipEntry[]
+  try {
+    entries = zip
+      .getEntries()
+      .filter((entry) => /^META-INF\/(jars|jarjar)\/[^/]+\.jar$/i.test(entry.entryName) && !entry.isDirectory)
+      .slice(0, NESTED_MAX)
+  } catch {
+    return nested
+  }
+  for (const entry of entries) {
+    try {
+      if (entry.header.size > NESTED_BYTES) continue
+      const inner = new AdmZip(entry.getData())
+      const fabric = readJson(inner, 'fabric.mod.json')
+      const quilt = fabric ? null : readJson(inner, 'quilt.mod.json')
+      const parsed = fabric ? nestedFromFabric(fabric) : quilt ? nestedFromQuilt(quilt) : null
+      if (parsed) nested.push(parsed)
+    } catch {
+      // One unreadable inner jar must never fail the outer mod.
+    }
+  }
+  return nested
+}
+
+function nestedFromFabric(raw: Record<string, unknown>): ModNested | null {
+  const id = str(raw.id)
+  if (!id) return null
+  const depends = isRecord(raw.depends) ? raw.depends : {}
+  const mcRange = rangeOf(depends.minecraft)
+  return {
+    modId: id,
+    name: str(raw.name) ?? id,
+    version: str(raw.version),
+    provides: stringList(raw.provides),
+    mcRange,
+    mcVersions: versionsOf(mcRange)
+  }
+}
+
+function nestedFromQuilt(raw: Record<string, unknown>): ModNested | null {
+  const loader = isRecord(raw.quilt_loader) ? raw.quilt_loader : raw
+  const id = str(loader.id)
+  if (!id) return null
+  const metadata = isRecord(loader.metadata) ? loader.metadata : {}
+  const depends = Array.isArray(loader.depends) ? loader.depends : []
+  const minecraft = depends.find((entry) => isRecord(entry) && entry.id === 'minecraft')
+  const mcRange = isRecord(minecraft) && Array.isArray(minecraft.versions) ? str(minecraft.versions[0]) : undefined
+  return {
+    modId: id,
+    name: str(metadata.name) ?? id,
+    version: str(loader.version),
+    provides: Array.isArray(loader.provides)
+      ? loader.provides.map((entry) => (isRecord(entry) ? str(entry.id) : undefined)).filter(isString)
+      : [],
+    mcRange,
+    mcVersions: versionsOf(mcRange)
   }
 }
 

@@ -273,6 +273,34 @@ export interface ContentChangeEvent {
   message?: string
 }
 
+/** One long-running operation shown by the global task bar. */
+export type TaskKind = 'launch' | 'java' | 'mods' | 'clean' | 'update' | 'modpack' | 'download' | 'other'
+export type TaskState = 'queued' | 'running' | 'done' | 'error' | 'cancelled'
+
+export interface TaskSnapshot {
+  id: string
+  kind: TaskKind
+  title: string
+  detail?: string
+  state: TaskState
+  /** 0-100. Monotonic while the task runs; absent means indeterminate. */
+  percent?: number
+  current?: number
+  total?: number
+  received?: number
+  size?: number
+  speed?: number
+  etaSeconds?: number
+  /** "Step 3 of 7" when the operation declares phases. */
+  step?: number
+  steps?: number
+  cancelable: boolean
+  instanceId?: string
+  startedAt: number
+  endedAt?: number
+  error?: string
+}
+
 export interface DownloadTask {
   id: string
   label: string
@@ -473,8 +501,21 @@ export type JavaProgress = ProgressInfo
 
 /* -------------------------------- mod tools -------------------------------- */
 
-export type ModToolAction = 'clean' | 'update-pack' | 'migrate'
+export type ModToolAction = 'clean' | 'update' | 'update-pack' | 'migrate'
 export type ModSourceConfidence = 'hash' | 'id' | 'name' | 'none'
+
+/** What the launcher knows about a mod's Minecraft support. */
+export type ModCompatibility = 'compatible' | 'incompatible' | 'unknown'
+
+/** A jar shipped inside another one (Fabric/Quilt "Jar-in-Jar"). */
+export interface ModNested {
+  modId?: string
+  name?: string
+  version?: string
+  provides: string[]
+  mcRange?: string
+  mcVersions: string[]
+}
 
 export interface ModDependency {
   modId: string
@@ -499,6 +540,8 @@ export interface ModMetadata {
   breaks: ModDependency[]
   iconInZip?: string
   environment?: string
+  /** Ids bundled inside META-INF/jars; they satisfy dependencies too. */
+  nested?: ModNested[]
 }
 
 export interface ModSource {
@@ -518,6 +561,8 @@ export interface ModLatest {
   fileName: string
   releaseType: string
   date: string
+  /** SHA-1 of the provider build, used instead of comparing version strings. */
+  sha1?: string
 }
 
 export type ModFlag =
@@ -548,6 +593,11 @@ export interface ModFileInfo {
   duplicateOf?: string
   copyCount: number
   incompatible?: string
+  /** Three-state verdict: no evidence is "unknown", never "incompatible". */
+  compatibility?: ModCompatibility
+  /** Which evidence produced the verdict, shown in the technical detail. */
+  mcEvidence?: 'range' | 'listed' | 'api' | 'none'
+  compatibilityDetail?: string
   missing: ModDependency[]
   conflicts: { modId: string; reason: string }[]
   flags: ModFlag[]
@@ -563,8 +613,102 @@ export interface ModScanSummary {
   conflicts: number
   local: number
   pinned: number
-  /** 0-100, higher means a healthier mod set. */
+  /** Mods with no problem flags. Health is healthy / total. */
+  healthy: number
+  /** Mods whose Minecraft support could not be verified. */
+  unknown: number
+  upToDate: number
+  /** 0-100, healthy mods over the total. */
   health: number
+}
+
+/** One row of the "Ver detalle técnico" view. */
+export type ModDependencyStatus = 'found' | 'missing' | 'ignored'
+
+export interface ModDiagnosisDependency {
+  modId: string
+  range?: string
+  raw?: string
+  type: ModDependency['type']
+  status: ModDependencyStatus
+  foundIn?: string
+  note?: string
+}
+
+export interface ModDiagnosisEntry {
+  relPath: string
+  fileName: string
+  name: string
+  modId?: string
+  version?: string
+  loaders: string[]
+  mcRange?: string
+  mcVersions: string[]
+  compatibility: ModCompatibility
+  mcEvidence: 'range' | 'listed' | 'api' | 'none'
+  compatibilityDetail: string
+  provides: string[]
+  nested: { modId?: string; provides: string[]; mcRange?: string }[]
+  dependencies: ModDiagnosisDependency[]
+  flags: ModFlag[]
+  pinned: boolean
+  enabled: boolean
+  source?: ModSource
+  latest?: ModLatest
+  sha1?: string
+}
+
+export interface ModDiagnosis {
+  instanceId: string
+  mcVersion: string
+  loader: Loader
+  scannedAt: number
+  mods: ModDiagnosisEntry[]
+  summary: ModScanSummary
+  warnings: string[]
+}
+
+/** Status of one mod in the Mods tab. */
+export type ModUpdateState =
+  | 'up-to-date'
+  | 'update'
+  | 'local'
+  | 'pinned'
+  | 'checking'
+  | 'error'
+  | 'unknown'
+
+export interface ModUpdateRow {
+  relPath: string
+  fileName: string
+  name: string
+  modId?: string
+  version?: string
+  enabled: boolean
+  pinned: boolean
+  iconUrl?: string
+  status: ModUpdateState
+  currentVersion?: string
+  latestVersion?: string
+  releaseType?: string
+  date?: string
+  provider?: Provider
+  projectId?: string
+  versionId?: string
+  detail?: string
+  compatibility: ModCompatibility
+}
+
+export interface ModUpdateReport {
+  instanceId: string
+  mcVersion: string
+  loader: Loader
+  checkedAt: number
+  cacheTtlMs: number
+  rows: ModUpdateRow[]
+  updates: number
+  error?: string
+  warnings: string[]
 }
 
 export interface ModpackOrigin {

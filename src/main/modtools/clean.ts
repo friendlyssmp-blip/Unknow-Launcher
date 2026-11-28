@@ -1,7 +1,6 @@
 import crypto from 'node:crypto'
 import type { AppSettings, Instance, ModChange, ModPlan, ModScanResult } from '../../shared/types'
-import { compareVersions } from './versions'
-import { resolveBuild } from './scan'
+import { isOutdated, resolveBuild } from './scan'
 import { resolveConflicts, resolveDependencies } from './resolve'
 
 /**
@@ -63,10 +62,13 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
     handled.add(file.relPath)
   }
 
-  // 2. Incompatible with this loader or Minecraft version.
+  // 2. Incompatible with this loader or Minecraft version. Only a definite
+  // verdict is ever preselected: "unknown" stays visible and untouched.
   for (const file of scan.files) {
-    if (!file.incompatible || handled.has(file.relPath)) continue
-    if (file.pinned) {
+    if (file.compatibility !== 'incompatible' || handled.has(file.relPath)) continue
+    // A mod the launcher installed and that is up to date is never removed on
+    // a compatibility guess.
+    if (file.pinned || file.flags.includes('up-to-date')) {
       unresolved.push(`${file.fileName} is incompatible but pinned, so it was left alone.`)
       continue
     }
@@ -80,7 +82,7 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
       relPath: file.relPath,
       iconUrl: file.iconUrl,
       fromVersion: file.meta.version,
-      reason: file.incompatible,
+      reason: file.incompatible ?? file.compatibilityDetail ?? 'Incompatible with this instance.',
       checked: true
     })
     handled.add(file.relPath)
@@ -106,11 +108,11 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
     handled.add(file.relPath)
   }
 
-  // 4. Outdated builds.
+  // 4. Outdated builds, decided by build identity (version id / SHA-1), never
+  // by comparing the provider's display name with the jar's version.
   for (const file of scan.files) {
     if (handled.has(file.relPath) || file.pinned || !file.latest) continue
-    if (!file.flags.includes('outdated')) continue
-    if (compareVersions(file.latest.versionName, file.meta.version ?? '0') <= 0) continue
+    if (!isOutdated(file)) continue
     const build = await resolveBuild(file.latest.provider, file.latest.projectId, file.latest.versionId)
     if (!build) {
       unresolved.push(`A newer ${file.meta.name ?? file.fileName} exists but its download could not be resolved.`)

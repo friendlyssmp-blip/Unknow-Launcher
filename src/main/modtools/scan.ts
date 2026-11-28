@@ -1,6 +1,8 @@
 import type {
   AppSettings,
   Instance,
+  ModDiagnosis,
+  ModDependency,
   ModFileInfo,
   ModFlag,
   ModScanResult,
@@ -14,8 +16,7 @@ import { getCachedHash, hashKey, setCachedHash, cachedApi } from './cache'
 import { identifyFiles } from './identify'
 import { parseModFile } from './metadata'
 import { readManifest, writeManifest } from './manifest'
-import { channelAllows, compareVersions, isMcCompatible, loaderAccepts } from './versions'
-import { fileMatchesTarget } from './versions'
+import { channelAllows, compareVersions, fileMatchesTarget, loaderAccepts, mcCompatibility } from './versions'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -172,21 +173,7 @@ export async function scanInstanceMods(
   markDependencies(files)
 
   for (const file of files) {
-    const flags: ModFlag[] = []
-    if (file.broken) flags.push('broken')
-    if (file.duplicateOf) flags.push('duplicate')
-    if (file.incompatible) flags.push('incompatible')
-    if (file.conflicts.length) flags.push('conflict')
-    if (file.latest && !file.duplicateOf) flags.push('outdated')
-    if (file.source?.confidence === 'none' || !file.source) flags.push('local')
-    if (file.pinned) flags.push('pinned')
-    if (!flags.length) flags.push(file.latest ? 'up-to-date' : 'unique')
-    if (file.latest && compareVersions(file.latest.versionName, file.meta.version ?? '0') <= 0) {
-      const index = flags.indexOf('outdated')
-      if (index >= 0) flags.splice(index, 1)
-      flags.push('up-to-date')
-    }
-    file.flags = [...new Set(flags)]
+    file.flags = flagsFor(file)
   }
 
   const summary = summarize(files)
@@ -213,7 +200,7 @@ export async function scanInstanceMods(
   writeManifest(root, { ...manifests, mods })
 
   mainLog.info(
-    `Mod scan for ${instance.name}: ${summary.total} mods, ${summary.duplicates} duplicates, ${summary.outdated} outdated, ${summary.incompatible} incompatible, health ${summary.health}`
+    `Mod scan for ${instance.name}: ${summary.total} mods, ${summary.duplicates} duplicates, ${summary.outdated} outdated, ${summary.incompatible} incompatible, ${summary.unknown} unknown, health ${summary.health}`
   )
 
   return {
@@ -237,6 +224,39 @@ export async function scanInstanceMods(
   }
 }
 
+/** Flags shared by the scan and the Mods tab so both always agree. */
+export function flagsFor(file: ModFileInfo): ModFlag[] {
+  const flags: ModFlag[] = []
+  if (file.broken) flags.push('broken')
+  if (file.duplicateOf) flags.push('duplicate')
+  if (file.compatibility === 'incompatible') flags.push('incompatible')
+  if (file.conflicts.length) flags.push('conflict')
+  const outdated = isOutdated(file)
+  if (outdated) flags.push('outdated')
+  if (file.source?.confidence === 'none' || !file.source) flags.push('local')
+  if (file.pinned) flags.push('pinned')
+  const problems = flags.filter((flag) => ['broken', 'duplicate', 'incompatible', 'conflict', 'outdated'].includes(flag))
+  if (!problems.length) flags.push('up-to-date')
+  return [...new Set(flags)]
+}
+
+/**
+ * Outdated is decided by identity, not by comparing version names: the same
+ * build (version id or SHA-1) is up to date even when its display name is
+ * "[1.21.1] Fabric API 0.116.18+1.21.1" and the provider calls it something
+ * else. That string comparison was flagging every installed mod as outdated.
+ */
+export function isOutdated(file: ModFileInfo): boolean {
+  if (!file.latest) return false
+  if (file.source?.versionId && file.latest.versionId === file.source.versionId) return false
+  if (file.hashes?.sha1 && file.latest.sha1 && file.latest.sha1.toLowerCase() === file.hashes.sha1.toLowerCase()) {
+    return false
+  }
+  // Without any identity at all there is nothing to compare safely.
+  if (!file.source?.versionId && !file.latest.sha1) return false
+  return true
+}
+
 async function latestBuild(
   source: ModSource,
   mcVersion: string,
@@ -249,8 +269,23 @@ async function latestBuild(
     .filter((file) => fileMatchesTarget(file.gameVersions, file.loaders, mcVersion, loader))
     .filter((file) => channelAllows(channel, file.releaseType))
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-  const best = compatible[0]
+  // The installed build may still be the newest one even when its version name
+  // does not look like the provider's.
+  const installed = source.versionId ? files.find((file) => file.id === source.versionId) : undefined
+  const best = compatible[0] ?? installed
   if (!best) return undefined
+  if (installed && compatible[0] && new Date(installed.date).getTime() >= new Date(best.date).getTime()) {
+    return {
+      provider: source.provider,
+      projectId: source.projectId,
+      versionId: installed.id,
+      versionName: installed.name || installed.fileName,
+      fileName: installed.fileName,
+      releaseType: installed.releaseType,
+      date: installed.date,
+      sha1: installed.sha1
+    }
+  }
   return {
     provider: source.provider,
     projectId: source.projectId,
@@ -258,7 +293,8 @@ async function latestBuild(
     versionName: best.name || best.fileName,
     fileName: best.fileName,
     releaseType: best.releaseType,
-    date: best.date
+    date: best.date,
+    sha1: best.sha1
   }
 }
 
@@ -291,12 +327,19 @@ function markDuplicates(files: ModFileInfo[]): void {
 function markCompatibility(files: ModFileInfo[], instance: Instance): void {
   for (const file of files) {
     if (!loaderAccepts(instance.loader, file.meta.loaders)) {
-      file.incompatible = `Built for ${file.meta.loaders.join('/')}, not for ${instance.loader}.`
+      file.compatibility = 'incompatible'
+      file.mcEvidence = 'none'
+      file.compatibilityDetail = `Built for ${file.meta.loaders.join('/')}, not for ${instance.loader}.`
+      file.incompatible = file.compatibilityDetail
       continue
     }
-    if (!isMcCompatible(instance.mcVersion, file.meta)) {
-      file.incompatible = `No build declared for Minecraft ${instance.mcVersion}.`
-    }
+    const verdict = mcCompatibility(instance.mcVersion, file.meta)
+    file.compatibility = verdict.verdict
+    file.mcEvidence = verdict.evidence
+    file.compatibilityDetail = verdict.detail
+    // Only a definite answer is an incompatibility; "unknown" stays visible
+    // but is never preselected for removal.
+    file.incompatible = verdict.verdict === 'incompatible' ? verdict.detail : undefined
   }
 }
 
@@ -310,24 +353,36 @@ const BASE_IDS = new Set([
   'forge',
   'neoforge',
   'javafml',
-  'lowcodefml'
+  'lowcodefml',
+  'mixinextras'
 ])
 
-/** Missing required dependencies and declared conflicts, using `provides` ids. */
-function markDependencies(files: ModFileInfo[]): void {
+/**
+ * Ids the launcher can consider installed: the mod itself, its `provides`
+ * aliases and every jar it bundles in META-INF/jars. Missing dependencies that
+ * are really nested jars (Fabric API's modules) were the second half of the bug.
+ */
+export function availableIds(files: ModFileInfo[]): Map<string, ModFileInfo> {
   const present = new Map<string, ModFileInfo>()
   for (const file of files) {
-    for (const id of [file.meta.modId, ...file.meta.provides]) {
+    const ids = [file.meta.modId, ...file.meta.provides]
+    for (const nested of file.meta.nested ?? []) ids.push(nested.modId, ...nested.provides)
+    for (const id of ids) {
       if (id) present.set(id.toLowerCase(), file)
     }
   }
+  return present
+}
+
+function markDependencies(files: ModFileInfo[]): void {
+  const present = availableIds(files)
   for (const file of files) {
     file.missing = []
     file.conflicts = []
     for (const dependency of file.meta.depends) {
+      if (!dependency.modId) continue
       if (dependency.type !== 'required' || BASE_IDS.has(dependency.modId.toLowerCase())) continue
-      const found = present.get(dependency.modId.toLowerCase())
-      if (found) continue
+      if (present.has(dependency.modId.toLowerCase())) continue
       file.missing.push(dependency)
     }
     for (const broken of file.meta.breaks) {
@@ -342,28 +397,103 @@ function markDependencies(files: ModFileInfo[]): void {
   }
 }
 
+/** Health is healthy mods over the total, as the review screen states it. */
 function summarize(files: ModFileInfo[]): ModScanSummary {
+  const healthy = files.filter((file) => !isUnhealthy(file)).length
   const summary: ModScanSummary = {
     total: files.length,
     duplicates: files.filter((file) => file.duplicateOf).length,
     outdated: files.filter((file) => file.flags.includes('outdated')).length,
-    incompatible: files.filter((file) => file.incompatible).length,
+    incompatible: files.filter((file) => file.compatibility === 'incompatible').length,
     broken: files.filter((file) => file.broken).length,
     missing: files.reduce((total, file) => total + file.missing.length, 0),
     conflicts: files.reduce((total, file) => total + file.conflicts.length, 0),
     local: files.filter((file) => !file.source || file.source.confidence === 'none').length,
     pinned: files.filter((file) => file.pinned).length,
-    health: 100
+    healthy,
+    unknown: files.filter((file) => file.compatibility === 'unknown').length,
+    upToDate: files.filter((file) => file.flags.includes('up-to-date')).length,
+    health: files.length ? Math.round((healthy / files.length) * 100) : 100
   }
-  const penalty =
-    summary.duplicates * 4 +
-    summary.incompatible * 10 +
-    summary.broken * 8 +
-    summary.missing * 6 +
-    summary.conflicts * 8 +
-    Math.min(summary.outdated, 10) * 1.5
-  summary.health = Math.max(0, Math.round(100 - penalty))
   return summary
+}
+
+function isUnhealthy(file: ModFileInfo): boolean {
+  return Boolean(
+    file.broken ||
+      file.duplicateOf ||
+      file.compatibility === 'incompatible' ||
+      file.conflicts.length ||
+      file.missing.length
+  )
+}
+
+/**
+ * Everything the \"Ver detalle técnico\" view shows: why a verdict was reached,
+ * where each dependency was found and which jars were read from inside the mod.
+ */
+export function diagnoseScan(scan: ModScanResult): ModDiagnosis {
+  const present = availableIds(scan.files)
+  return {
+    instanceId: scan.instanceId,
+    mcVersion: scan.mcVersion,
+    loader: scan.loader,
+    scannedAt: scan.scannedAt,
+    summary: scan.summary,
+    warnings: scan.warnings,
+    mods: scan.files.map((file) => ({
+      relPath: file.relPath,
+      fileName: file.fileName,
+      name: file.meta.name ?? file.fileName,
+      modId: file.meta.modId,
+      version: file.meta.version,
+      loaders: file.meta.loaders,
+      mcRange: file.meta.mcRange,
+      mcVersions: file.meta.mcVersions,
+      compatibility: file.compatibility ?? 'unknown',
+      mcEvidence: file.mcEvidence ?? 'none',
+      compatibilityDetail: file.compatibilityDetail ?? 'No compatibility evidence.',
+      provides: file.meta.provides,
+      nested: (file.meta.nested ?? []).slice(0, 40).map((nested) => ({
+        modId: nested.modId,
+        provides: nested.provides,
+        mcRange: nested.mcRange
+      })),
+      dependencies: file.meta.depends.map((dependency) => diagnosisDependency(dependency, present, file)),
+      flags: file.flags,
+      pinned: file.pinned,
+      enabled: file.enabled,
+      source: file.source,
+      latest: file.latest,
+      sha1: file.hashes?.sha1
+    }))
+  }
+}
+
+function diagnosisDependency(
+  dependency: ModDependency,
+  present: Map<string, ModFileInfo>,
+  owner: ModFileInfo
+): ModDiagnosis['mods'][number]['dependencies'][number] {
+  const id = dependency.modId?.toLowerCase()
+  const note = dependency.type === 'optional' ? 'Optional' : dependency.range ? `Range ${dependency.range}` : undefined
+  if (!id || BASE_IDS.has(id)) {
+    return { modId: dependency.modId, range: dependency.range, type: dependency.type, status: 'ignored', note: 'Provided by the game or the loader.' }
+  }
+  const found = present.get(id)
+  if (!found) {
+    return { modId: dependency.modId, range: dependency.range, type: dependency.type, status: 'missing', note }
+  }
+  const nested = found.meta.nested?.some((entry) => entry.modId?.toLowerCase() === id || entry.provides.some((alias) => alias.toLowerCase() === id))
+  const sameFile = found.relPath === owner.relPath
+  return {
+    modId: dependency.modId,
+    range: dependency.range,
+    type: dependency.type,
+    status: 'found',
+    foundIn: sameFile ? `${owner.fileName} (bundled)` : nested ? `${found.fileName} (bundled)` : found.fileName,
+    note: nested ? 'Bundled in META-INF/jars.' : sameFile ? 'Shipped inside this jar.' : note
+  }
 }
 
 /** Fetch the full file record for a replacement, used while planning. */
