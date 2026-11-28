@@ -119,7 +119,13 @@ export async function scanInstanceMods(
       mainLog.warn('Could not stream the mod scan', error)
     }
   }
-  const identifiable = files.filter((file) => file.source?.provider && file.source.projectId)
+  // Rebuilt every time it is read: identification below can add sources, and a
+  // list taken once left those new sources out of the update check.
+  const identifiableFiles = (): ModFileInfo[] =>
+    files.filter(
+      (file) => file.source?.provider && file.source.projectId && file.source.confidence !== 'none'
+    )
+  let identifiable = identifiableFiles()
   emitPartial('local', 0, identifiable.length, [])
 
   if (toHash.length) {
@@ -180,8 +186,10 @@ export async function scanInstanceMods(
     if (!file.source) file.source = manifests.mods[file.relPath]?.source
   }
   // Identification may have found more sources, so the first paint is repeated
-  // with the real list of mods that have somewhere to check.
-  emitPartial('local', 0, identifiable.length, [])
+  // with the real list of mods that have somewhere to check. The list has to
+  // be rebuilt here: mods identified just now used to be skipped entirely.
+  identifiable = identifiableFiles()
+  emitPartial('local', identifiable.length, identifiable.length, [])
 
   // Newer builds, respecting the release channel. Bounded concurrency keeps a
   // 200-mod folder from opening 200 sockets, and every answer is streamed.

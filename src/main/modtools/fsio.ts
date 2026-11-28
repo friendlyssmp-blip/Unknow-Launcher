@@ -145,23 +145,39 @@ export function removeTrash(root: string, opId: string): void {
   }
 }
 
+/**
+ * Puts one trashed file back where it came from. Used by Undo and, more
+ * importantly, to roll a single replacement back when its download fails: the
+ * old jar must never be lost because the new one could not be fetched.
+ */
+export function restoreMoved(root: string, move: JournalMove): boolean {
+  try {
+    const current = safeRel(root, move.to)
+    const original = safeRel(root, move.from)
+    if (!fs.existsSync(current)) return false
+    ensureDir(path.dirname(original))
+    // A failed replacement may already have written the new file on top.
+    if (fs.existsSync(original)) fs.rmSync(original, { force: true })
+    fs.renameSync(current, original)
+    mainLog.info(`Restored ${move.from} from the mods trash`)
+    return true
+  } catch (error) {
+    mainLog.warn(`Could not restore ${move.from} from the mods trash`, error)
+    return false
+  }
+}
+
 /** Restores everything the journal recorded; created files go away again. */
 export function undoJournal(root: string, entry: JournalEntry): { restored: number; removed: number } {
   let restored = 0
   let removed = 0
   for (const move of entry.moved) {
-    const current = safeRel(root, move.to)
-    const original = safeRel(root, move.from)
-    if (!fs.existsSync(current)) continue
-    ensureDir(path.dirname(original))
-    fs.renameSync(current, original)
-    restored += 1
+    if (restoreMoved(root, move)) restored += 1
   }
   for (const relPath of entry.created) {
     const file = safeRel(root, relPath)
     if (!fs.existsSync(file)) continue
-    moveToTrash(root, `${entry.id}-undo`, relPath)
-    removed += 1
+    if (moveToTrash(root, `${entry.id}-undo`, relPath)) removed += 1
   }
   return { restored, removed }
 }

@@ -54,7 +54,12 @@ async function packArchive(provider: 'curseforge' | 'modrinth', projectId: strin
   const record = await getContentFile(provider, projectId, versionId)
   if (!record.url) throw new Error('This pack version has no downloadable file.')
   const dir = ensureDir(path.join(cacheDir(), 'modtools', 'packs'))
-  const target = path.join(dir, `${crypto.randomUUID()}-${record.fileName.replace(/[<>:"/\\|?*]/g, '_')}`)
+  // Deterministic name: the update plan reads the same archive twice (mods and
+  // then overrides) and used to download the whole pack again every time.
+  const target = path.join(
+    dir,
+    `${provider}-${projectId}-${versionId}-${record.fileName.replace(/[<>:"/\\|?*]/g, '_')}`
+  )
   if (!fs.existsSync(target)) {
     await downloadToFile(record.url, target, {
       sha1: record.sha1,

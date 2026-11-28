@@ -310,6 +310,8 @@ export function stopContentWatch(instanceId: string): void {
 
 export function stopAllContentWatches(): void {
   for (const id of [...watches.keys()]) stopContentWatch(id)
+  if (queueTimer) clearTimeout(queueTimer)
+  queueTimer = null
   startQueue.length = 0
 }
 
@@ -347,19 +349,26 @@ export function queueContentWatches(entries: { instanceId: string; root: string 
       startQueue.push(entry.instanceId)
     }
   }
-  scheduleQueue(0)
+  scheduleNextStart(0)
 }
 
 const queuedRoots = new Map<string, string>()
+let queueTimer: NodeJS.Timeout | null = null
 
-function scheduleQueue(index: number): void {
-  if (index >= startQueue.length) return
-  const timer = setTimeout(() => {
-    const id = startQueue[index]
+/**
+ * One stagger chain for the whole queue, consumed as it advances. Calling this
+ * again (every settings save starts the watchers once more) used to restart a
+ * second full chain from the first entry and leave the old one running.
+ */
+function scheduleNextStart(delay: number): void {
+  if (queueTimer || !startQueue.length) return
+  queueTimer = setTimeout(() => {
+    queueTimer = null
+    const id = startQueue.shift()
     if (id && !watches.has(id)) startQueued(id)
-    scheduleQueue(index + 1)
-  }, index === 0 ? 0 : START_STAGGER_MS)
-  timer.unref?.()
+    scheduleNextStart(START_STAGGER_MS)
+  }, delay)
+  queueTimer.unref?.()
 }
 
 function startQueued(instanceId: string): void {

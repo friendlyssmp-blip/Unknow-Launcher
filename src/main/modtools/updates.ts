@@ -10,6 +10,7 @@ import type {
   ModUpdateState
 } from '../../shared/types'
 import { mainLog } from '../logger'
+import { pool } from '../net'
 import { resolveBuild, isOutdated, type ScanPartial, type ScanProgress } from './scan'
 import type { PlanContext } from './clean'
 
@@ -222,6 +223,8 @@ export async function planModUpdates(ctx: PlanContext): Promise<ModPlan> {
   const { instance, scan, settings } = ctx
   const changes: ModChange[] = []
   const unresolved: string[] = []
+  // Cheap checks first; only the ones that survive need a provider request.
+  const ready: { file: ModScanResult['files'][number]; latest: NonNullable<ModScanResult['files'][number]['latest']> }[] = []
 
   for (const file of scan.files) {
     if (!file.latest) {
@@ -241,7 +244,18 @@ export async function planModUpdates(ctx: PlanContext): Promise<ModPlan> {
       unresolved.push(`${file.meta.name ?? file.fileName} is disabled; enable it before updating.`)
       continue
     }
-    const build = await resolveBuild(file.latest.provider, file.latest.projectId, file.latest.versionId)
+    ready.push({ file, latest: file.latest })
+  }
+
+  // Four downloads resolved at a time, then the plan keeps the scan order: the
+  // review used to wait for one provider answer before asking the next.
+  const builds = new Map<string, Awaited<ReturnType<typeof resolveBuild>>>()
+  await pool(ready, 4, async ({ file, latest }) => {
+    builds.set(file.relPath, await resolveBuild(latest.provider, latest.projectId, latest.versionId))
+  })
+
+  for (const { file, latest } of ready) {
+    const build = builds.get(file.relPath)
     if (!build) {
       unresolved.push(`A newer ${file.meta.name ?? file.fileName} exists but its download could not be resolved.`)
       continue
@@ -256,15 +270,15 @@ export async function planModUpdates(ctx: PlanContext): Promise<ModPlan> {
       relPath: file.relPath,
       iconUrl: file.iconUrl,
       fromVersion: file.meta.version,
-      toVersion: file.latest.versionName,
-      provider: file.latest.provider,
-      projectId: file.latest.projectId,
-      versionId: file.latest.versionId,
+      toVersion: latest.versionName,
+      provider: latest.provider,
+      projectId: latest.projectId,
+      versionId: latest.versionId,
       downloadUrl: build.url,
       downloadFileName: build.fileName,
       sha1: build.sha1,
       size: build.size,
-      reason: `Newer build on ${file.latest.provider === 'modrinth' ? 'Modrinth' : 'CurseForge'} (${file.latest.releaseType}).`,
+      reason: `Newer build on ${latest.provider === 'modrinth' ? 'Modrinth' : 'CurseForge'} (${latest.releaseType}).`,
       checked: true
     })
   }

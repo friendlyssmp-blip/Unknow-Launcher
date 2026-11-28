@@ -96,6 +96,7 @@ export { parseModFile } from ${imports('src/main/modtools/metadata.ts')}
 export { planClean } from ${imports('src/main/modtools/clean.ts')}
 export { updateRowsFor } from ${imports('src/main/modtools/updates.ts')}
 export { DEFAULT_SETTINGS } from ${imports('src/shared/defaults.ts')}
+export { restoreMoved } from ${imports('src/main/modtools/fsio.ts')}
 `
 )
 
@@ -730,6 +731,32 @@ describe('task service', () => {
     const task = mods.tasks.get(id)
     assert.equal(task.state, 'error')
     assert.match(task.error, /No progress/)
+  })
+})
+
+/* ---------------------------- journal safety ---------------------------- */
+
+describe('journal safety', () => {
+  test('a failed replacement puts the installed jar back', () => {
+    const root = instanceFolder('rollback')
+    const installed = path.join(root, 'mods', 'sodium.jar')
+    fs.writeFileSync(installed, Buffer.alloc(64, 1))
+    const trash = path.join(root, '.unknow-trash', 'op-1', 'mods', 'sodium.jar')
+    fs.mkdirSync(path.dirname(trash), { recursive: true })
+    fs.renameSync(installed, trash)
+    // The new build may already be on disk when the failure surfaces.
+    fs.writeFileSync(installed, Buffer.alloc(32, 2))
+
+    const restored = mods.restoreMoved(root, {
+      from: 'mods/sodium.jar',
+      to: '.unknow-trash/op-1/mods/sodium.jar'
+    })
+    assert.equal(restored, true)
+    assert.equal(fs.readFileSync(installed).length, 64, 'the original jar must win')
+    assert.equal(fs.existsSync(trash), false)
+
+    // A path outside the instance is refused instead of deleting anything.
+    assert.equal(mods.restoreMoved(root, { from: '../escape.jar', to: '.unknow-trash/op-1/mods/x.jar' }), false)
   })
 })
 

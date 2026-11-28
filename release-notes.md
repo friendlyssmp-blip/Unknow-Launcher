@@ -1,3 +1,23 @@
+<!-- unreleased -->
+Fixes for the mod tools found after 0.4.0: the check now covers the mods it identifies on the same pass, a failed update can no longer lose the installed jar, and the review that prepares "Update all" no longer waits a provider round trip per mod.
+
+## Fixed
+
+- **Mods identified during the scan are checked too.** The list of mods with a provider was taken before the online lookup and never rebuilt, so a jar identified by hash in that same scan was skipped by the newest-build check (it stayed *Unknown* until the next run, and the footer counted one mod less). `src/main/modtools/scan.ts` rebuilds it after identification, also skipping sources with `confidence: 'none'`, which have nowhere to check.
+- **A failed update puts the installed jar back.** Applying a replacement moved the old file to the trash and only then downloaded the new build; if the download, its SHA-1 or the content row failed, the mod was gone from the folder until Undo. The change is now rolled back (`restoreMoved` in `src/main/modtools/fsio.ts`, `rollbackReplacement` in `src/main/modtools/index.ts`) and the journal entry is dropped, so Undo does not try to restore it twice.
+- **Update all no longer resolves downloads one at a time.** The plan awaited each provider answer before asking the next; with 30 outdated mods the review took longer than the downloads. Four are resolved at a time and the plan keeps the scan order (`clean.ts`, `updates.ts`).
+- **The Update plan checks for builds even with the setting off.** The Mods tab always checks, but the review behind **Update** respected `modtoolsCheckUpdates`; with it disabled the tab listed updates and the plan answered "Every mod is already up to date".
+- **A single missing project no longer disables CurseForge.** Any error, including a 404 for one removed project, started the 60-second cooldown for every request. Only network errors, 5xx and 429 do now (`src/main/providers.ts`).
+- **Pack updates download the archive once.** The cache file name included a random id, so reading the same pack twice (mods, then overrides) downloaded it again. The name is now deterministic per version (`modpackUpdate.ts`).
+- **Deleting a screenshot cannot delete another file.** When the path guard rejected the request, the old fallback removed the absolute path the renderer sent. It now deletes only files inside the instance and only images (`src/main/instances.ts`).
+- **Watcher startup queue runs once.** Every settings save restarted a second stagger chain over the queue; there is now one chain that consumes the queue (`src/main/contentWatch.ts`).
+
+## Tests
+
+- `npm test` runs 65 checks. The new one verifies that a failed replacement restores the original jar and refuses a path outside the instance.
+
+---
+
 <!-- 0.4.0 -->
 Unknow Launcher 0.4.0 makes the Mods tab usable the moment it opens and the updates themselves much faster: the list is painted from disk while the check runs, every status fills in as its provider answers, each mod can be updated on its own, and the download batch no longer asks the provider twice per file. The Screenshots tab now follows its folder too.
 

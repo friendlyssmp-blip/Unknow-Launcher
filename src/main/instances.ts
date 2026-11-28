@@ -2491,11 +2491,14 @@ export function listScreenshots(id: string): ScreenshotInfo[] {
 }
 
 export function deleteScreenshot(id: string, screenshotPath: string): void {
-  try {
-    fs.rmSync(safeJoin(instanceRoot(id), path.relative(instanceRoot(id), screenshotPath)), { force: true })
-  } catch {
-    fs.rmSync(screenshotPath, { force: true })
+  const root = instanceRoot(id)
+  // Only files inside this instance are deleted: the old fallback removed
+  // whatever absolute path the renderer sent when the guard rejected it.
+  const target = safeJoin(root, path.relative(root, screenshotPath))
+  if (!/\.(png|jpe?g)$/i.test(path.basename(target))) {
+    throw new Error('That file is not a screenshot.')
   }
+  fs.rmSync(target, { force: true })
 }
 
 /* ------------------------------- logs ------------------------------- */

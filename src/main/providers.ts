@@ -191,12 +191,18 @@ async function cfRequest<T>(pathname: string, params: Record<string, string | nu
   // CurseForge is reached only through the community proxy. The launcher never
   // stores or forwards an API key; the proxy keeps its own credentials.
   const url = `${CF_PROXY}${pathname}?${query.toString()}`
+  // Only a real outage earns the cooldown. A 404 for one removed project used
+  // to block every CurseForge request for a minute, including Modrinth mods.
+  let outage = true
   try {
     const response = await fetchWithRetry(url, { headers: { Accept: 'application/json' } }, 1, 8000)
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    if (!response.ok) {
+      outage = response.status >= 500 || response.status === 429
+      throw new Error(`HTTP ${response.status}`)
+    }
     return (await response.json()) as T
   } catch (error) {
-    cfDownUntil = Date.now() + CF_COOLDOWN_MS
+    if (outage) cfDownUntil = Date.now() + CF_COOLDOWN_MS
     mainLog.warn(`CurseForge request failed (${pathname})`, error)
     throw new Error('CurseForge is temporarily unavailable. Try Modrinth or retry in a moment.')
   }

@@ -49,6 +49,7 @@ import {
   moveToTrash,
   readJournal,
   removeTrash,
+  restoreMoved,
   safeRel,
   sanitizeFileName,
   snapshotMods,
@@ -252,7 +253,10 @@ export async function planModTools(
   const taskId = crypto.randomUUID()
   const controller = new AbortController()
   tasks.set(taskId, controller)
-  const settings = currentSettings()
+  // The Mods tab always checks for newer builds, so the review behind "Update"
+  // has to as well: with the setting off the tab listed updates but the plan
+  // found none and reported "Everything is up to date".
+  const settings = action === 'update' ? { ...currentSettings(), modtoolsCheckUpdates: true } : currentSettings()
   const root = instanceRoot(instanceId)
 
   try {
@@ -521,39 +525,44 @@ async function applyChange(
     return
   }
 
-  if (change.downloadUrl) {
-    // The plan already resolved the URL, SHA-1 and size: downloading it here
-    // avoids asking the provider for the project and the file again.
-    const folder =
-      change.relPath && path.posix.dirname(change.relPath) !== '.' ? path.posix.dirname(change.relPath) : 'mods'
-    const fileName = sanitizeFileName(
-      change.downloadFileName ?? change.fileName ?? fileNameFromUrl(change.downloadUrl)
-    )
-    const relPath = path.posix.join(folder, fileName)
-    await downloadToFile(change.downloadUrl, safeRel(targetRoot, relPath), {
-      sha1: change.sha1,
-      size: change.size,
-      label: change.name,
-      detail: change.toVersion,
-      kind: 'mod'
-    })
-    journal.created.push(relPath)
-    if (inPlace && change.projectId) {
-      recordContentUpdate(instanceId, {
-        relPath,
-        fileName,
-        previousRelPath: change.relPath,
-        previousFileName: change.fileName,
-        versionId: change.versionId,
-        versionName: change.toVersion,
-        provider: change.provider,
-        projectId: change.projectId
+  const folder =
+    change.relPath && path.posix.dirname(change.relPath) !== '.' ? path.posix.dirname(change.relPath) : 'mods'
+  const fileName = sanitizeFileName(
+    change.downloadFileName ?? change.fileName ?? (change.downloadUrl ? fileNameFromUrl(change.downloadUrl) : 'mod.jar')
+  )
+  const relPath = path.posix.join(folder, fileName)
+  try {
+    if (change.downloadUrl) {
+      // The plan already resolved the URL, SHA-1 and size: downloading it here
+      // avoids asking the provider for the project and the file again.
+      await downloadToFile(change.downloadUrl, safeRel(targetRoot, relPath), {
+        sha1: change.sha1,
+        size: change.size,
+        label: change.name,
+        detail: change.toVersion,
+        kind: 'mod'
       })
+      if (inPlace && change.projectId) {
+        recordContentUpdate(instanceId, {
+          relPath,
+          fileName,
+          previousRelPath: change.relPath,
+          previousFileName: change.fileName,
+          versionId: change.versionId,
+          versionName: change.toVersion,
+          provider: change.provider,
+          projectId: change.projectId
+        })
+      }
+      journal.created.push(relPath)
+    } else if (change.projectId && change.versionId) {
+      await installContent(targetInstanceId, change.provider ?? 'modrinth', 'mod', change.projectId, change.versionId)
+    } else {
+      throw new Error('No download is available for this change.')
     }
-  } else if (change.projectId && change.versionId) {
-    await installContent(targetInstanceId, change.provider ?? 'modrinth', 'mod', change.projectId, change.versionId)
-  } else {
-    throw new Error('No download is available for this change.')
+  } catch (error) {
+    rollbackReplacement(targetRoot, journal, change, relPath)
+    throw error
   }
 
   if (change.kind === 'replace') {
@@ -565,6 +574,32 @@ async function applyChange(
     })
   } else {
     report.added.push({ fileName: change.fileName ?? change.name, name: change.name, detail: change.toVersion })
+  }
+}
+
+/**
+ * A replacement moves the installed jar to the trash before downloading the new
+ * build. If that download fails the mod used to stay in the trash (gone from
+ * the folder until Undo), so the file is put back and the journal entry is
+ * dropped: the operation must leave the instance exactly as it was.
+ */
+function rollbackReplacement(
+  targetRoot: string,
+  journal: JournalEntry,
+  change: ModChange,
+  relPath: string
+): void {
+  if (change.kind !== 'replace' || !change.relPath) return
+  const created = journal.created.indexOf(relPath)
+  if (created >= 0) journal.created.splice(created, 1)
+  for (let index = journal.moved.length - 1; index >= 0; index--) {
+    if (journal.moved[index].from !== change.relPath) continue
+    const [move] = journal.moved.splice(index, 1)
+    if (!restoreMoved(targetRoot, move)) {
+      journal.moved.push(move)
+      mainLog.warn(`Could not roll back ${change.relPath}; Undo will still restore it`)
+    }
+    break
   }
 }
 

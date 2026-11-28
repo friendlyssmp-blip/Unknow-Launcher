@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import type { AppSettings, Instance, ModChange, ModPlan, ModScanResult } from '../../shared/types'
 import { isOutdated, resolveBuild } from './scan'
 import { resolveConflicts, resolveDependencies } from './resolve'
+import { pool } from '../net'
 
 /**
  * Turns a scan into the "Clean mods" plan. Nothing here touches the disk: the
@@ -110,10 +111,21 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
 
   // 4. Outdated builds, decided by build identity (version id / SHA-1), never
   // by comparing the provider's display name with the jar's version.
-  for (const file of scan.files) {
-    if (handled.has(file.relPath) || file.pinned || !file.latest) continue
-    if (!isOutdated(file)) continue
-    const build = await resolveBuild(file.latest.provider, file.latest.projectId, file.latest.versionId)
+  const outdated = scan.files.filter(
+    (file) => !handled.has(file.relPath) && !file.pinned && file.latest && isOutdated(file)
+  )
+  // One provider request per mod, four at a time: awaiting them one by one made
+  // the review take longer than the downloads it prepares.
+  const builds = new Map<string, Awaited<ReturnType<typeof resolveBuild>>>()
+  await pool(outdated, 4, async (file) => {
+    const latest = file.latest
+    if (!latest) return
+    builds.set(file.relPath, await resolveBuild(latest.provider, latest.projectId, latest.versionId))
+  })
+  for (const file of outdated) {
+    const latest = file.latest
+    if (!latest) continue
+    const build = builds.get(file.relPath)
     if (!build) {
       unresolved.push(`A newer ${file.meta.name ?? file.fileName} exists but its download could not be resolved.`)
       continue
@@ -128,14 +140,14 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
       relPath: file.relPath,
       iconUrl: file.iconUrl,
       fromVersion: file.meta.version,
-      toVersion: file.latest.versionName,
-      provider: file.latest.provider,
-      projectId: file.latest.projectId,
-      versionId: file.latest.versionId,
+      toVersion: latest.versionName,
+      provider: latest.provider,
+      projectId: latest.projectId,
+      versionId: latest.versionId,
       downloadUrl: build.url,
       sha1: build.sha1,
       size: build.size,
-      reason: `Newer build on ${file.latest.provider} (${file.latest.releaseType}).`,
+      reason: `Newer build on ${latest.provider} (${latest.releaseType}).`,
       checked: true
     })
     handled.add(file.relPath)
