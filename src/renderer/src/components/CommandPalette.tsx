@@ -1,9 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Command, Compass, Search, Settings, Boxes, Plus, Download, Server, Shirt, Sparkles, Keyboard } from 'lucide-react'
+import {
+  Boxes,
+  Command,
+  Compass,
+  Download,
+  Eraser,
+  Keyboard,
+  PackageOpen,
+  Plus,
+  Search,
+  Server,
+  Settings,
+  Shirt,
+  Sparkles
+} from 'lucide-react'
 import { useApp } from '../store'
 import { Kbd } from './ui'
 import { SETTINGS_OPTIONS, SETTINGS_SECTIONS } from '../lib/settingsIndex'
-import { cn, instanceIcon } from '../lib/utils'
+import { cn, instanceIcon, loaderLabel } from '../lib/utils'
 
 interface Item {
   id: string
@@ -66,6 +80,27 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
       group: 'Settings',
       run: () => navigate({ page: 'settings', section: option.section, focus: option.id })
     }))
+    // One pair of mod actions per instance, searchable by name.
+    const modToolItems: Item[] = instances.flatMap((instance) => [
+      {
+        id: `clean-${instance.id}`,
+        label: `Clean mods — ${instance.name}`,
+        hint: `Minecraft ${instance.mcVersion} · ${loaderLabel(instance.loader)}`,
+        keywords: 'clean duplicates outdated incompatible limpiar duplicados desactualizados',
+        icon: <Eraser size={14} />,
+        group: 'Mod tools',
+        run: () => navigate({ page: 'instance', instanceId: instance.id, action: 'clean' })
+      },
+      {
+        id: `update-pack-${instance.id}`,
+        label: `Update modpack — ${instance.name}`,
+        hint: `Minecraft ${instance.mcVersion} · ${loaderLabel(instance.loader)}`,
+        keywords: 'update modpack migrate version actualizar migrar',
+        icon: <PackageOpen size={14} />,
+        group: 'Mod tools',
+        run: () => navigate({ page: 'instance', instanceId: instance.id, action: 'update-pack' })
+      }
+    ])
     const instanceItems: Item[] = instances.map((instance) => ({
       id: `instance-${instance.id}`,
       label: instance.name,
@@ -95,7 +130,7 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
           ]
         : []
 
-    const all = [...actions, ...settingItems, ...instanceItems, ...projectSearch]
+    const all = [...actions, ...modToolItems, ...settingItems, ...instanceItems, ...projectSearch]
     const value = trimmed.toLowerCase()
     if (!value) return actions.concat(instanceItems)
     return all.filter((item) => `${item.label} ${item.hint ?? ''} ${item.keywords ?? ''}`.toLowerCase().includes(value))

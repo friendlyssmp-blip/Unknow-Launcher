@@ -10,6 +10,7 @@ import {
   Keyboard,
   Lock,
   Palette,
+  Puzzle,
   RefreshCw,
   Search,
   Server,
@@ -32,7 +33,7 @@ import {
   type SettingsSectionId
 } from '../lib/settingsIndex'
 import brandIcon from '../assets/brand/icon.png'
-import type { AppInfo, DeviceCodeInfo, JavaInfo } from '@shared/types'
+import type { AppInfo, AppSettings, DeviceCodeInfo, JavaInfo } from '@shared/types'
 
 type Section = SettingsSectionId
 
@@ -43,6 +44,7 @@ const SECTION_ICONS: Record<Section, React.ReactNode> = {
   game: <Gauge size={14} />,
   downloads: <Download size={14} />,
   instances: <Boxes size={14} />,
+  modtools: <Puzzle size={14} />,
   accounts: <User size={14} />,
   network: <Globe size={14} />,
   privacy: <Shield size={14} />,
@@ -674,6 +676,109 @@ export function SettingsPage(): React.JSX.Element {
                 </div>
               </Panel>
             )}
+          </>
+        )}
+
+        {section === 'modtools' && (
+          <>
+            <h2 className="mb-1 text-lg font-semibold text-white">Mod tools</h2>
+            <p className="mb-4 text-xs text-neutral-500">
+              Defaults for Clean mods and Update modpack. Nothing is ever deleted: removed files go to the instance trash
+              and every run can be undone.
+            </p>
+            <Panel title="Updates">
+              <Row
+                id="modtools-channel"
+                title="Preferred release channel"
+                description="Which builds count as an update when checking mods."
+              >
+                <Select
+                  className="h-8 w-[120px] text-[11px]"
+                  value={settings.modtoolsChannel}
+                  onChange={(event) =>
+                    void patch({ modtoolsChannel: event.target.value as AppSettings['modtoolsChannel'] })
+                  }
+                >
+                  <option value="release">Release</option>
+                  <option value="beta">Beta</option>
+                  <option value="alpha">Alpha</option>
+                </Select>
+              </Row>
+              <Row
+                id="modtools-check-updates"
+                title="Check for updates while cleaning"
+                description="Marks mods that have a newer build for this Minecraft version."
+              >
+                <Toggle
+                  checked={settings.modtoolsCheckUpdates}
+                  onChange={(value) => void patch({ modtoolsCheckUpdates: value })}
+                />
+              </Row>
+            </Panel>
+            <Panel title="Safety">
+              <Row
+                id="modtools-snapshots"
+                title="Snapshot the mods folder before changes"
+                description="Keeps a zip of the mod set so a cleaning can always be undone."
+              >
+                <Toggle
+                  checked={settings.modtoolsSnapshots}
+                  onChange={(value) => void patch({ modtoolsSnapshots: value })}
+                />
+              </Row>
+              <Row id="modtools-snapshot-count" title="Snapshots to keep" description="Older mod snapshots are removed.">
+                <Select
+                  className="h-8 w-[84px] text-[11px]"
+                  value={String(settings.modtoolsSnapshotCount)}
+                  onChange={(event) => void patch({ modtoolsSnapshotCount: Number(event.target.value) })}
+                >
+                  {[3, 5, 10, 15].map((count) => (
+                    <option key={count} value={count}>
+                      {count}
+                    </option>
+                  ))}
+                </Select>
+              </Row>
+              <Row
+                id="modtools-auto-resolve"
+                title="Resolve dependencies and conflicts"
+                description="Installs missing required mods and swaps conflicting builds."
+              >
+                <Toggle
+                  checked={settings.modtoolsAutoResolve}
+                  onChange={(value) => void patch({ modtoolsAutoResolve: value })}
+                />
+              </Row>
+              <Row
+                id="modtools-preview"
+                title="Show the review before applying"
+                description="Every change is listed with checkboxes before anything moves."
+              >
+                <Toggle
+                  checked={settings.modtoolsPreview}
+                  onChange={(value) => void patch({ modtoolsPreview: value })}
+                />
+              </Row>
+            </Panel>
+            <Panel title="Cache">
+              <Row
+                id="modtools-clear-cache"
+                title="Clear mod caches"
+                description="Forgets hashes and provider answers so the next scan is fresh."
+              >
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    void window.api.modtools
+                      .clearCaches()
+                      .then(() => toast('success', 'Mod caches cleared'))
+                  }
+                >
+                  <Trash2 size={12} /> Clear
+                </Button>
+              </Row>
+            </Panel>
           </>
         )}
 

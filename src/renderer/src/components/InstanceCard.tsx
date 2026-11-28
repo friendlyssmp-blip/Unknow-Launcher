@@ -8,12 +8,14 @@ import {
   Clock,
   Copy,
   Download,
+  Eraser,
   FileArchive,
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
   Loader2,
   Minus,
+  PackageOpen,
   Play,
   Plus,
   Settings2,
@@ -23,6 +25,7 @@ import {
 import { useApp } from '../store'
 import { AnimatedImage } from './AnimatedImage'
 import { DeleteInstanceDialog } from './DeleteInstanceDialog'
+import { ModToolsDialog, modToolsHint } from './ModToolsDialog'
 import { Badge, Button, Modal } from './ui'
 import { cn, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
 import type { Instance, InstanceGroup } from '@shared/types'
@@ -64,7 +67,10 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
   const [groupList, setGroupList] = useState<InstanceGroup[]>([])
   const [moving, setMoving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [modTools, setModTools] = useState<'clean' | 'update' | null>(null)
   const [busy, setBusy] = useState(false)
+  // Both actions are refused while the game runs, with the reason on the row.
+  const modToolsDisabled = modToolsHint(instance.loader, running)
   // Same payload My Instances reads when a card is dropped on a group header.
   const dragProps = {
     draggable: true,
@@ -150,7 +156,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
     event.preventDefault()
     event.stopPropagation()
     const width = 232
-    const height = 404
+    const height = 476
     setMenu({
       x: Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8)),
       y: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8))
@@ -250,6 +256,22 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
                 <MenuItem icon={<Play size={13} />} label="Play" onClick={() => { closeMenu(); void window.api.instances.play(instance.id).then(() => refreshInstances()).catch((error: unknown) => toast('error', error instanceof Error ? error.message : 'Could not launch')) }} />
               )}
               <MenuItem icon={<Plus size={13} />} label="Add Content" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'browse' }) }} />
+              <div className="my-1 border-t border-white/5" />
+              <MenuItem
+                icon={<Eraser size={13} />}
+                label="Clean mods"
+                hint={modToolsDisabled}
+                disabled={Boolean(modToolsDisabled)}
+                onClick={() => { closeMenu(); setModTools('clean') }}
+              />
+              <MenuItem
+                icon={<PackageOpen size={13} />}
+                label="Update modpack"
+                hint={modToolsDisabled}
+                disabled={Boolean(modToolsDisabled)}
+                onClick={() => { closeMenu(); setModTools('update') }}
+              />
+              <div className="my-1 border-t border-white/5" />
               <MenuItem icon={<Settings2 size={13} />} label="Instance settings" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'settings' }) }} />
               <div className="my-1 border-t border-white/5" />
               <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { closeMenu(); void window.api.instances.openFolder(instance.id) }} />
@@ -319,6 +341,15 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           </button>
         </div>
       </Modal>
+
+      {modTools && (
+        <ModToolsDialog
+          open
+          action={modTools}
+          instance={instance}
+          onClose={() => setModTools(null)}
+        />
+      )}
 
       <DeleteInstanceDialog
         instance={instance}
@@ -458,23 +489,34 @@ function MenuItem({
   icon,
   label,
   onClick,
-  danger
+  danger,
+  disabled,
+  hint
 }: {
   icon: React.ReactNode
   label: string
   onClick: () => void
   danger?: boolean
+  disabled?: boolean
+  hint?: string
 }): React.JSX.Element {
   return (
     <button
       role="menuitem"
       onClick={onClick}
+      disabled={disabled}
+      title={hint}
       className={cn(
         'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11.5px] transition-colors',
-        danger ? 'text-red-400 hover:bg-red-500/5' : 'text-neutral-300 hover:bg-white/5'
+        disabled
+          ? 'cursor-not-allowed text-neutral-600'
+          : danger
+            ? 'text-red-400 hover:bg-red-500/5'
+            : 'text-neutral-300 hover:bg-white/5'
       )}
     >
-      {icon} {label}
+      {icon} <span className="flex-1 truncate">{label}</span>
+      {disabled && hint && <span className="text-[9px] text-neutral-600">{hint}</span>}
     </button>
   )
 }

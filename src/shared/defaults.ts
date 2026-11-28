@@ -30,6 +30,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   updateIntervalMinutes: 60,
   autoInstallUpdates: false,
   lastSeenChangelogVersion: null,
+  modtoolsChannel: 'release',
+  modtoolsSnapshots: true,
+  modtoolsSnapshotCount: 5,
+  modtoolsAutoResolve: true,
+  modtoolsCheckUpdates: true,
+  modtoolsPreview: true,
   sidebarPinned: true,
   window: { width: 1440, height: 900, maximized: false }
 }

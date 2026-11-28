@@ -14,6 +14,7 @@ export type SettingsSectionId =
   | 'game'
   | 'downloads'
   | 'instances'
+  | 'modtools'
   | 'accounts'
   | 'network'
   | 'privacy'
@@ -52,6 +53,11 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'game', label: 'Game defaults', keywords: ['game', 'window', 'resolution', 'juego', 'ventana', 'resolucion', 'pantalla'] },
   { id: 'downloads', label: 'Downloads', keywords: ['downloads', 'transfer', 'cache', 'descargas', 'cola', 'velocidad'] },
   { id: 'instances', label: 'Instances', keywords: ['instances', 'folder', 'storage', 'instancias', 'carpeta', 'almacenamiento'] },
+  {
+    id: 'modtools',
+    label: 'Mod tools',
+    keywords: ['mods', 'clean', 'update', 'modpack', 'duplicates', 'limpiar', 'actualizar', 'mods', 'duplicados', 'dependencias']
+  },
   { id: 'accounts', label: 'Accounts', keywords: ['accounts', 'login', 'microsoft', 'offline', 'cuenta', 'cuentas', 'sesion', 'iniciar'] },
   { id: 'network', label: 'Network', keywords: ['network', 'proxy', 'red', 'conexion'] },
   { id: 'privacy', label: 'Privacy', keywords: ['privacy', 'telemetry', 'data', 'privacidad', 'datos', 'rastreo'] },
@@ -240,6 +246,57 @@ export const SETTINGS_OPTIONS: SettingsOption[] = [
     title: 'Disk paths',
     description: 'Where data, instances, runtimes and logs live.',
     keywords: ['paths', 'disk', 'logs', 'rutas', 'disco', 'registros', 'datos']
+  },
+
+  // Mod tools
+  {
+    id: 'modtools-channel',
+    section: 'modtools',
+    title: 'Release channel for mod updates',
+    description: 'Release, Beta or Alpha builds are offered when checking for updates.',
+    keywords: ['channel', 'release', 'beta', 'alpha', 'canal', 'estable', 'beta', 'alfa', 'actualizaciones']
+  },
+  {
+    id: 'modtools-snapshots',
+    section: 'modtools',
+    title: 'Snapshot the mods folder before changes',
+    description: 'Keeps a zip of the mod set so a cleaning can always be undone.',
+    keywords: ['snapshot', 'backup', 'safety', 'copia', 'seguridad', 'respaldo', 'antes de cambiar']
+  },
+  {
+    id: 'modtools-snapshot-count',
+    section: 'modtools',
+    title: 'Snapshots to keep',
+    description: 'Older mod snapshots are removed once this limit is reached.',
+    keywords: ['snapshots', 'keep', 'limit', 'copias', 'conservar', 'limite']
+  },
+  {
+    id: 'modtools-auto-resolve',
+    section: 'modtools',
+    title: 'Resolve dependencies and conflicts automatically',
+    description: 'Installs missing required mods and swaps conflicting builds.',
+    keywords: ['dependencies', 'conflicts', 'resolve', 'dependencias', 'conflictos', 'resolver', 'automatico']
+  },
+  {
+    id: 'modtools-check-updates',
+    section: 'modtools',
+    title: 'Check for mod updates while cleaning',
+    description: 'Marks mods with a newer build for this Minecraft version.',
+    keywords: ['update', 'outdated', 'check', 'actualizar', 'desactualizados', 'comprobar']
+  },
+  {
+    id: 'modtools-preview',
+    section: 'modtools',
+    title: 'Show the review before applying',
+    description: 'Every change is listed with checkboxes before anything moves.',
+    keywords: ['preview', 'review', 'dry run', 'vista previa', 'revisar', 'confirmar']
+  },
+  {
+    id: 'modtools-clear-cache',
+    section: 'modtools',
+    title: 'Clear mod caches',
+    description: 'Forgets hashes and provider answers so the next scan is fresh.',
+    keywords: ['cache', 'clear', 'hashes', 'cache', 'limpiar', 'hashes', 'firmas']
   },
 
   // Accounts

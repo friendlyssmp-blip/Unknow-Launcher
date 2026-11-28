@@ -20,7 +20,7 @@ export interface Route {
   section?: string
   /** Settings option to scroll to and highlight after navigating. */
   focus?: string
-  action?: 'browse' | 'settings'
+  action?: 'browse' | 'settings' | 'clean' | 'update-pack'
 }
 
 export interface Toast {
