@@ -17,3 +17,10 @@ dist-build/
 agent/build/
 tools/updater/dist/
 
+# Temporary capture/debug helpers must never ship or be imported by the app
+tmp-shots/
+tmp-*/
+tmp-*.cjs
+tmp-*.mjs
+tmp-*.png
+

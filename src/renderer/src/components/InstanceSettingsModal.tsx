@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Cpu, Download, FolderOpen, Image, RefreshCw, Save, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, Cpu, Download, FolderOpen, Image, RefreshCw, Save, Sparkles, Trash2 } from 'lucide-react'
 import { useApp } from '../store'
 import { Button, Field, Modal, Segmented, Select, Spinner, TextArea, TextInput, Toggle } from './ui'
 import { AnimatedImage } from './AnimatedImage'
-import { mediaUrl } from '../lib/utils'
-import type { Instance, JavaInfo, LoaderVersion, VersionSummary } from '@shared/types'
+import { formatBytes, mediaUrl } from '../lib/utils'
+import type { Instance, InstanceDeleteInfo, JavaInfo, LoaderVersion, VersionSummary } from '@shared/types'
 
 function parseEnv(text: string): Record<string, string> {
   const env: Record<string, string> = {}
@@ -49,7 +49,13 @@ export function InstanceSettingsModal({
   const [autoRam, setAutoRam] = useState(instance.settings.autoRam ?? false)
   const [recommended, setRecommended] = useState<number | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [deleteConfirm, setDeleteConfirm] = useState('')
+  const [deleteInfo, setDeleteInfo] = useState<InstanceDeleteInfo | null>(null)
+  const [deleteLoading, setDeleteLoading] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleteBackups, setDeleteBackups] = useState(true)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteWarnings, setDeleteWarnings] = useState<string[]>([])
+  const [leftoverPath, setLeftoverPath] = useState<string | null>(null)
   const [jvmArgs, setJvmArgs] = useState(instance.settings.jvmArgs)
   const [width, setWidth] = useState(instance.settings.resolutionWidth)
   const [height, setHeight] = useState(instance.settings.resolutionHeight)
@@ -76,7 +82,8 @@ export function InstanceSettingsModal({
     setMaxRam(instance.settings.maxRamMb)
     setAutoRam(instance.settings.autoRam ?? false)
     setDeleteOpen(false)
-    setDeleteConfirm('')
+    setDeleteWarnings([])
+    setLeftoverPath(null)
     setJvmArgs(instance.settings.jvmArgs)
     setWidth(instance.settings.resolutionWidth)
     setHeight(instance.settings.resolutionHeight)
@@ -160,15 +167,67 @@ export function InstanceSettingsModal({
     setMinRam(Math.min(1024, result.recommended))
   }
 
+  useEffect(() => {
+    if (!deleteOpen) return
+    let active = true
+    setDeleteLoading(true)
+    setDeleteInfo(null)
+    setDeleteError(null)
+    setDeleteWarnings([])
+    setLeftoverPath(null)
+    setDeleteBackups(true)
+    window.api.instances
+      .deleteInfo(instance.id)
+      .then((info) => active && setDeleteInfo(info))
+      .catch((error) => active && setDeleteError(error instanceof Error ? error.message : 'Could not read the instance'))
+      .finally(() => active && setDeleteLoading(false))
+    return () => {
+      active = false
+    }
+  }, [deleteOpen, instance.id])
+
   const removeInstance = async (): Promise<void> => {
+    setDeleting(true)
     try {
-      await window.api.instances.remove(instance.id)
-      toast('success', `${instance.name} deleted`)
+      const result = await window.api.instances.remove(instance.id, { deleteBackups })
+      await useApp.getState().refreshInstances()
       onSaved()
+      if (result.warnings.length > 0 || result.leftoverPath) {
+        setDeleteWarnings(result.warnings)
+        setLeftoverPath(result.leftoverPath ?? null)
+        toast('error', `${instance.name} was removed, but some files are still locked`)
+        return
+      }
+      toast(
+        'success',
+        `${instance.name} deleted${result.backupsDeleted > 0 ? ` with ${result.backupsDeleted} backup${result.backupsDeleted === 1 ? '' : 's'}` : ''}`
+      )
       onClose()
       useApp.getState().navigate({ page: 'instances' })
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Could not delete the instance')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const retryLeftovers = async (): Promise<void> => {
+    if (!leftoverPath) return
+    setDeleting(true)
+    try {
+      const result = await window.api.instances.purge(leftoverPath)
+      if (result.leftoverPath) {
+        setDeleteWarnings(result.warnings)
+        toast('error', 'Some files are still locked by another program')
+        return
+      }
+      toast('success', 'Remaining files deleted')
+      onClose()
+      useApp.getState().navigate({ page: 'instances' })
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not delete the remaining files')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -516,8 +575,8 @@ export function InstanceSettingsModal({
           <div className="rounded-xl border border-red-500/15 bg-red-500/[0.03] p-3">
             <p className="flex items-center gap-1.5 text-[11px] font-medium text-red-300"><Trash2 size={11} /> Danger zone</p>
             <p className="mt-1 text-[10px] leading-relaxed text-neutral-500">
-              Deleting an instance removes its mods, worlds and screenshots from disk. Back it up first if you might want
-              it back.
+              Deleting an instance removes its folder, mods, worlds, screenshots and settings from disk. You can keep its
+              backups in the confirmation dialog.
             </p>
             <Button variant="danger" size="sm" className="mt-2" onClick={() => setDeleteOpen(true)}>
               <Trash2 size={12} /> Delete instance
@@ -528,33 +587,135 @@ export function InstanceSettingsModal({
 
       <Modal
         open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
+        onClose={() => {
+          if (!deleting) setDeleteOpen(false)
+        }}
         title="Delete instance"
+        subtitle={instance.name}
         size="sm"
         footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setDeleteOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              disabled={deleteConfirm.trim() !== instance.name}
-              onClick={() => void removeInstance()}
-            >
-              <Trash2 size={12} /> Delete instance
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10px] text-red-400/80">This action cannot be undone.</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              {leftoverPath && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={deleting}
+                  onClick={() => void window.api.app.showItemInFolder(leftoverPath)}
+                >
+                  <FolderOpen size={12} /> Open folder
+                </Button>
+              )}
+              {leftoverPath && (
+                <Button variant="secondary" size="sm" disabled={deleting} onClick={() => void retryLeftovers()}>
+                  {deleting ? <Spinner size={12} /> : <RefreshCw size={12} />} Retry
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={deleting}
+                onClick={() => {
+                  setDeleteOpen(false)
+                  if (leftoverPath) {
+                    onClose()
+                    useApp.getState().navigate({ page: 'instances' })
+                  }
+                }}
+              >
+                Cancel
+              </Button>
+              {!leftoverPath && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={deleting || deleteLoading || !deleteInfo || deleteInfo.running}
+                  onClick={() => void removeInstance()}
+                >
+                  {deleting ? <Spinner size={12} /> : <Trash2 size={12} />} {deleting ? 'Deleting…' : 'Delete'}
+                </Button>
+              )}
+            </div>
           </div>
         }
       >
-        <div className="space-y-3">
-          <p className="text-xs leading-relaxed text-neutral-400">
-            This removes <span className="font-medium text-neutral-200">{instance.name}</span> and its mods, worlds,
-            screenshots and settings from disk. This cannot be undone.
-          </p>
-          <Field label={`Type “${instance.name}” to confirm`}>
-            <TextInput value={deleteConfirm} onChange={(event) => setDeleteConfirm(event.target.value)} autoFocus />
-          </Field>
+        <div className="space-y-4">
+          {deleteLoading ? (
+            <div className="flex items-center gap-2 rounded-lg border border-white/5 bg-ink-800/60 px-3 py-4 text-[11px] text-neutral-400">
+              <Spinner size={14} /> Measuring the instance folder…
+            </div>
+          ) : deleteError ? (
+            <div className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/[0.04] px-3 py-3 text-[11px] text-red-300">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+              {deleteError}
+            </div>
+          ) : deleteInfo ? (
+            <>
+              <div className="rounded-lg border border-white/5 bg-ink-800/60 p-3">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-neutral-500">Size on disk</dt>
+                    <dd className="font-medium text-neutral-200">{formatBytes(deleteInfo.sizeBytes)}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-neutral-500">Mods</dt>
+                    <dd className="font-medium text-neutral-200">{deleteInfo.mods}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-neutral-500">Worlds</dt>
+                    <dd className="font-medium text-neutral-200">{deleteInfo.worlds}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-neutral-500">Backups</dt>
+                    <dd className="font-medium text-neutral-200">
+                      {deleteInfo.backups.count} · {formatBytes(deleteInfo.backups.sizeBytes)}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-2 break-all border-t border-white/5 pt-2 text-[10px] text-neutral-600">
+                  {deleteInfo.path}
+                </p>
+              </div>
+
+              {deleteInfo.running && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/[0.04] px-3 py-2.5 text-[11px] text-amber-300">
+                  <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                  Stop the game before deleting this instance.
+                </div>
+              )}
+
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-white/5 bg-ink-800/60 p-3">
+                <input
+                  type="checkbox"
+                  checked={deleteBackups}
+                  disabled={deleting}
+                  onChange={(event) => setDeleteBackups(event.target.checked)}
+                  className="mt-0.5 h-3.5 w-3.5 accent-red-500"
+                />
+                <span>
+                  <span className="block text-[11px] font-medium text-neutral-200">Delete instance backups</span>
+                  <span className="mt-0.5 block text-[10px] leading-relaxed text-neutral-500">
+                    {deleteInfo.backups.count > 0
+                      ? `${deleteInfo.backups.count} backup${deleteInfo.backups.count === 1 ? '' : 's'} (${formatBytes(deleteInfo.backups.sizeBytes)}) will also be removed.`
+                      : 'This instance has no backups.'}{' '}
+                    Uncheck to keep them in the backups folder.
+                  </span>
+                </span>
+              </label>
+
+              {deleteWarnings.length > 0 && (
+                <div className="space-y-1 rounded-lg border border-red-500/20 bg-red-500/[0.04] p-3 text-[10.5px] text-red-300">
+                  <p className="font-medium">The instance was removed, but these files are still locked:</p>
+                  {deleteWarnings.map((warning) => (
+                    <p key={warning} className="break-all text-red-300/80">
+                      {warning}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : null}
         </div>
       </Modal>
     </Modal>

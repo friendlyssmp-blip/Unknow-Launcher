@@ -47,6 +47,8 @@ import {
   createInstance,
   deleteContentEntry,
   deleteInstance,
+  instanceDeleteInfo,
+  purgeInstancePath,
   deleteScreenshot,
   deleteWorld,
   duplicateInstance,
@@ -324,7 +326,11 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     return instance
   })
   ipcMain.handle('instances:update', (_event, id: string, patch: InstancePatch) => updateInstance(id, patch))
-  ipcMain.handle('instances:remove', (_event, id: string) => deleteInstance(id))
+  ipcMain.handle('instances:delete-info', (_event, id: string) => instanceDeleteInfo(id))
+  ipcMain.handle('instances:remove', (_event, id: string, options?: { deleteBackups?: boolean }) =>
+    deleteInstance(id, options)
+  )
+  ipcMain.handle('instances:purge', (_event, target: string) => purgeInstancePath(target))
   ipcMain.handle('instances:duplicate', (_event, id: string) => duplicateInstance(id))
   ipcMain.handle('instances:play', async (_event, id: string) => {
     await playInstance(id)

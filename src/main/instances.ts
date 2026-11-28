@@ -48,6 +48,8 @@ import type {
   ImportResult,
   Instance,
   InstanceCreateInput,
+  InstanceDeleteInfo,
+  InstanceDeleteResult,
   InstancePatch,
   InstalledContent,
   JavaProgress,
@@ -696,16 +698,175 @@ export async function updateInstance(id: string, patch: InstancePatch): Promise<
   return getInstance(id)!
 }
 
-export function deleteInstance(id: string): void {
+function directoryUsage(dir: string): { sizeBytes: number; files: number } {
+  let sizeBytes = 0
+  let files = 0
+  const walk = (current: string): void => {
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      const full = path.join(current, entry.name)
+      if (entry.isSymbolicLink()) continue
+      if (entry.isDirectory()) {
+        walk(full)
+        continue
+      }
+      try {
+        sizeBytes += fs.statSync(full).size
+        files += 1
+      } catch {
+        // Files removed or locked while measuring are skipped.
+      }
+    }
+  }
+  if (fs.existsSync(dir)) walk(dir)
+  return { sizeBytes, files }
+}
+
+function countDirectories(dir: string): number {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).length
+  } catch {
+    return 0
+  }
+}
+
+function countJars(dir: string): number {
+  try {
+    return fs.readdirSync(dir).filter((name) => name.toLowerCase().endsWith('.jar')).length
+  } catch {
+    return 0
+  }
+}
+
+/** Backups whose name belongs to this instance, including per-world archives. */
+function instanceBackupFiles(instance: Instance): string[] {
+  if (!fs.existsSync(BACKUPS_DIR)) return []
+  const prefixes = [
+    `${sanitizeFileName(instance.name)}-`,
+    `${sanitizeFileName(instance.folder ?? instance.name)}-world-`
+  ]
+  try {
+    return fs
+      .readdirSync(BACKUPS_DIR)
+      .filter((name) => name.endsWith('.zip') && prefixes.some((prefix) => name.startsWith(prefix)))
+      .map((name) => path.join(BACKUPS_DIR, name))
+  } catch {
+    return []
+  }
+}
+
+/** Refuses anything that is not strictly inside the configured instances folder. */
+function assertInsideInstances(target: string): void {
+  const base = path.resolve(instancesDir())
+  const resolved = path.resolve(target)
+  if (resolved === base || !resolved.startsWith(base + path.sep)) {
+    throw new Error('Refusing to delete a path outside the instances folder.')
+  }
+}
+
+function removeWithRetries(target: string): string | null {
+  if (!fs.existsSync(target)) return null
+  try {
+    // Node retries EBUSY/EPERM/EACCES/ENOTEMPTY on Windows with these options.
+    fs.rmSync(target, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 })
+  } catch (error) {
+    mainLog.warn(`Could not remove ${target}`, error)
+    return fs.existsSync(target) ? errorMessage(error) : null
+  }
+  return fs.existsSync(target) ? 'Some files are still in use by another program.' : null
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+export function instanceDeleteInfo(id: string): InstanceDeleteInfo {
   const instance = getInstance(id)
-  if (!instance) return
+  if (!instance) throw new Error('Instance not found')
+  const root = instanceRoot(id)
+  const exists = fs.existsSync(root)
+  const usage = directoryUsage(root)
+  const backups = instanceBackupFiles(instance)
+  let backupBytes = 0
+  for (const file of backups) {
+    try {
+      backupBytes += fs.statSync(file).size
+    } catch {
+      // A backup deleted in the meantime simply does not count.
+    }
+  }
+  return {
+    id,
+    name: instance.name,
+    path: root,
+    exists,
+    running: runningProcesses.has(id),
+    sizeBytes: usage.sizeBytes,
+    mods: countJars(path.join(root, 'mods')),
+    worlds: countDirectories(path.join(root, 'saves')),
+    backups: { count: backups.length, sizeBytes: backupBytes }
+  }
+}
+
+/**
+ * Deletes the instance folder, its backups (optional), its content index and
+ * its store entry. The entry is removed even when a locked file survives, so
+ * the launcher never keeps a ghost instance; the leftover path is returned so
+ * the UI can offer a retry.
+ */
+export async function deleteInstance(
+  id: string,
+  options: { deleteBackups?: boolean } = {}
+): Promise<InstanceDeleteResult> {
+  const instance = getInstance(id)
+  if (!instance) throw new Error('Instance not found')
   if (runningProcesses.has(id)) throw new Error('Stop the game before deleting this instance.')
+  const root = instanceRoot(id)
+  assertInsideInstances(root)
+
   stopContentWatcher(id)
+  const warnings: string[] = []
+  const removalError = removeWithRetries(root)
+  const leftoverPath = fs.existsSync(root) ? root : undefined
+  if (leftoverPath) {
+    warnings.push(`${instance.name} folder: ${removalError ?? 'still locked'}`)
+  }
+
+  let backupsDeleted = 0
+  if (options.deleteBackups) {
+    for (const file of instanceBackupFiles(instance)) {
+      try {
+        fs.rmSync(file, { force: true, maxRetries: 4, retryDelay: 200 })
+        if (!fs.existsSync(file)) backupsDeleted += 1
+        else warnings.push(`${path.basename(file)}: still locked`)
+      } catch (error) {
+        warnings.push(`${path.basename(file)}: ${errorMessage(error)}`)
+      }
+    }
+  }
+
   instancesStore.set(instancesStore.get().filter((entry) => entry.id !== id))
   const content = contentStore.get()
   delete content[id]
   contentStore.set({ ...content })
-  fs.rmSync(instanceRoot(id), { recursive: true, force: true })
+
+  mainLog.info(
+    `Deleted instance ${instance.name} (${root}), ${backupsDeleted} backup(s) removed, ${warnings.length} warning(s)`
+  )
+  return { warnings, backupsDeleted, leftoverPath }
+}
+
+/** Retries deleting an instance folder returned as a leftover. */
+export async function purgeInstancePath(target: string): Promise<InstanceDeleteResult> {
+  assertInsideInstances(target)
+  removeWithRetries(target)
+  const leftoverPath = fs.existsSync(target) ? target : undefined
+  return { warnings: leftoverPath ? ['Some files are still in use by another program.'] : [], backupsDeleted: 0, leftoverPath }
 }
 
 export function duplicateInstance(id: string): Instance {

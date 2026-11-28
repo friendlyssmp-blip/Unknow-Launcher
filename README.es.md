@@ -65,7 +65,8 @@ actualizarlas, sigue la guía de [`docs/screenshots/README.md`](docs/screenshots
 ### Instancias
 
 - Crea instancias para cualquier versión release, snapshot o legacy, con grupo e icono opcionales.
-- Duplica, renombra, cambia de grupo, repara, exporta y elimina; cada instancia mantiene su carpeta en
+- Duplica, renombra, cambia de grupo, repara, exporta y elimina; el diálogo de borrado muestra espacio en disco,
+  mods, mundos y copias de seguridad, y permite borrar también esas copias. Cada instancia mantiene su carpeta en
   `instances/<nombre>` (las colisiones reciben ` (2)`, ` (3)`). Al renombrar se mueve la carpeta, y las carpetas
   con el id antiguo se migran al arrancar.
 - Ajustes por instancia: ruta de Java, RAM mínima/máxima con memoria recomendada automática, argumentos JVM,

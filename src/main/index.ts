@@ -1,8 +1,8 @@
-import { app, BrowserWindow, net, Notification, powerMonitor, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, net, Notification, powerMonitor, protocol, session, shell } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { DATA_DIR, RUNTIMES_DIR, cacheDir, ensureBaseDirs, instancesDir, setCacheDir, setInstancesDir } from './paths'
+import { DATA_DIR, LOGS_DIR, RUNTIMES_DIR, cacheDir, ensureBaseDirs, instancesDir, setCacheDir, setInstancesDir } from './paths'
 import { accountsStore, flushAll, getActiveAccount, settingsStore } from './store'
 import { registerIpc, send, broadcastDownloads, approvedMedia } from './ipc'
 import { setDownloadSink } from './net'
@@ -65,6 +65,52 @@ function loadEnvFile(): void {
 }
 
 loadEnvFile()
+
+let fatalDialogShown = false
+
+function describeError(error: unknown): string {
+  if (error instanceof Error) return error.stack ?? error.message
+  return typeof error === 'string' ? error : JSON.stringify(error)
+}
+
+/**
+ * Replaces Electron's raw crash dialog with one controlled message, a log entry
+ * and a link to the log folder. Only the first failure is shown; the process
+ * exits afterwards so a half-initialised launcher cannot keep running.
+ */
+function reportFatal(kind: string, error: unknown): void {
+  const detail = describeError(error)
+  try {
+    mainLog.error(`${kind}: ${detail}`)
+  } catch {
+    // The logger may be the failure; the dialog still carries the message.
+  }
+  if (fatalDialogShown) return
+  fatalDialogShown = true
+  const show = async (): Promise<void> => {
+    try {
+      const result = await dialog.showMessageBox({
+        type: 'error',
+        title: 'Unknow Launcher',
+        message: 'The launcher hit an unexpected error',
+        detail: `${detail}\n\nLogs: ${LOGS_DIR}`.slice(0, 4000),
+        buttons: ['Open logs', 'Quit'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true
+      })
+      if (result.response === 0) await shell.openPath(LOGS_DIR)
+    } catch {
+      // The error path must never throw again.
+    }
+    app.exit(1)
+  }
+  if (app.isReady()) void show()
+  else app.once('ready', () => void show())
+}
+
+process.on('uncaughtException', (error) => reportFatal('Uncaught exception', error))
+process.on('unhandledRejection', (reason) => reportFatal('Unhandled rejection', reason))
 
 let mainWindow: BrowserWindow | null = null
 let isQuitting = false

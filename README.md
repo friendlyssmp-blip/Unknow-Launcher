@@ -66,7 +66,8 @@ All captures use a demo profile with sample instances, servers and mods. To refr
 ### Instances
 
 - Create instances for any release, snapshot or legacy version, with an optional group and custom icon.
-- Duplicate, rename, re-group, repair, export and delete; each instance keeps its own folder under
+- Duplicate, rename, re-group, repair, export and delete; the delete dialog shows disk usage, mods, worlds and
+  backups, and can delete those backups too. Each instance keeps its own folder under
   `instances/<name>` (collisions get ` (2)`, ` (3)`). Renaming moves the folder, and folders named after an
   older id are migrated on startup.
 - Per-instance settings: Java path, minimum/maximum RAM with an auto-recommended heap, JVM arguments,

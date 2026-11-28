@@ -409,6 +409,27 @@ export interface ImportResult {
   message: string
 }
 
+/** Everything the delete confirmation needs before anything is touched. */
+export interface InstanceDeleteInfo {
+  id: string
+  name: string
+  path: string
+  exists: boolean
+  running: boolean
+  sizeBytes: number
+  mods: number
+  worlds: number
+  backups: { count: number; sizeBytes: number }
+}
+
+export interface InstanceDeleteResult {
+  /** Files or backups that could not be removed. Empty on a clean delete. */
+  warnings: string[]
+  backupsDeleted: number
+  /** Instance folder that survived the delete, so the UI can offer a retry. */
+  leftoverPath?: string
+}
+
 export interface PlayEvent {
   instanceId: string
   status: GameStatus

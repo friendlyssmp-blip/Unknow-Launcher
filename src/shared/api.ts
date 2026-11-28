@@ -10,6 +10,8 @@ import type {
   ImportResult,
   Instance,
   InstanceCreateInput,
+  InstanceDeleteInfo,
+  InstanceDeleteResult,
   InstanceGroup,
   InstancePatch,
   JavaInfo,
@@ -89,7 +91,11 @@ export interface AppApi {
     get(id: string): Promise<Instance | null>
     create(input: InstanceCreateInput): Promise<Instance>
     update(id: string, patch: InstancePatch): Promise<Instance>
-    remove(id: string): Promise<void>
+    /** Disk usage, mods, worlds and backups shown in the delete dialog. */
+    deleteInfo(id: string): Promise<InstanceDeleteInfo>
+    remove(id: string, options?: { deleteBackups?: boolean }): Promise<InstanceDeleteResult>
+    /** Retries the removal of an instance folder left behind by a locked file. */
+    purge(path: string): Promise<InstanceDeleteResult>
     duplicate(id: string): Promise<Instance>
     play(id: string): Promise<void>
     kill(id: string): Promise<void>
