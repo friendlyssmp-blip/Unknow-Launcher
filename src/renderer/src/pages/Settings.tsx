@@ -26,6 +26,7 @@ import { Badge, Button, Field, Kbd, Modal, ProgressBar, Segmented, Select, Spinn
 import { MicrosoftSignInModal } from '../components/MicrosoftSignInModal'
 import { SkinFace } from '../components/SkinFace'
 import { cn, formatBytes, simpleMarkdown } from '../lib/utils'
+import { THEME_ORDER, THEME_PRESETS } from '../lib/theme'
 import {
   SETTINGS_SECTIONS,
   groupSettingsMatches,
@@ -444,42 +445,124 @@ export function SettingsPage(): React.JSX.Element {
         {section === 'appearance' && (
           <>
             <h2 className="mb-1 text-lg font-semibold text-white">Appearance</h2>
-            <p className="mb-4 text-xs text-neutral-500">Make the launcher yours.</p>
-            <Panel id="appearance-accent" title="Accent color">
-              <div className="flex flex-wrap gap-2 py-2">
-                {['#f16436', '#ef4444', '#f59e0b', '#22c55e', '#0ea5e9', '#8b5cf6', '#ec4899'].map((color) => (
-                  <button
-                    key={color}
-                    onClick={() => patch({ accent: color })}
-                    className={cn('h-8 w-8 rounded-lg border-2 transition-transform hover:scale-105', settings.accent === color ? 'border-white' : 'border-transparent')}
-                    style={{ background: color }}
-                    aria-label={color}
-                  />
-                ))}
-                <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 px-2 text-[10px] text-neutral-400">
-                  Custom
+            <p className="mb-4 text-xs text-neutral-500">Violet identity, animated background and motion.</p>
+            <Panel id="appearance-theme" title="Theme">
+              <div className="grid grid-cols-2 gap-2 py-2 sm:grid-cols-3">
+                {THEME_ORDER.map((id) => {
+                  const preset = id === 'custom' ? null : THEME_PRESETS[id]
+                  const active = settings.theme === id
+                  return (
+                    <button
+                      key={id}
+                      onClick={() => patch({ theme: id, ...(preset ? { accent: preset.accent } : {}) })}
+                      className={cn(
+                        'group relative flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors',
+                        active ? 'border-accent/50 bg-accent/[0.08]' : 'border-white/5 hover:border-white/15'
+                      )}
+                    >
+                      <span
+                        className="h-6 w-6 shrink-0 rounded-full border border-white/10"
+                        style={{
+                          background: preset
+                            ? `linear-gradient(135deg, ${preset.accent}, ${preset.secondary})`
+                            : 'conic-gradient(from 210deg, #7c3aed, #d946ef, #ec4899, #7c3aed)'
+                        }}
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[11.5px] font-medium text-neutral-200">
+                          {preset?.label ?? 'Personalizado'}
+                        </span>
+                        <span className="block text-[9.5px] uppercase text-neutral-600">
+                          {preset ? preset.accent : 'tu color'}
+                        </span>
+                      </span>
+                      {active && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-accent" />}
+                    </button>
+                  )
+                })}
+              </div>
+              <Row id="appearance-accent" title="Custom accent" description="Used by Personalizado; hover, active, magenta and fuchsia are derived from it.">
+                <label className="flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-2 text-[10.5px] text-neutral-400">
+                  {settings.accent.toUpperCase()}
                   <input
                     type="color"
                     value={settings.accent}
-                    onChange={(event) => patch({ accent: event.target.value })}
+                    onChange={(event) => patch({ theme: 'custom', accent: event.target.value })}
                     className="h-5 w-5 cursor-pointer border-0 bg-transparent p-0"
                   />
                 </label>
-              </div>
-            </Panel>
-            <Panel title="Theme">
-              <Row id="appearance-theme" title="Theme variant" description="Dark is the default palette, with Midnight and Graphite variants.">
-                <Select value={settings.theme} onChange={(event) => patch({ theme: event.target.value as typeof settings.theme })} className="h-8 w-[140px] text-[11px]">
-                  <option value="dark">Dark</option>
-                  <option value="midnight">Midnight</option>
-                  <option value="graphite">Graphite</option>
-                </Select>
               </Row>
               <Row id="appearance-compact" title="Compact mode" description="Use smaller cards and denser tables.">
                 <Toggle checked={settings.compact} onChange={(value) => patch({ compact: value })} />
               </Row>
-              <Row id="appearance-animations" title="Animations" description="Hover and page transitions.">
-                <Toggle checked={settings.animations} onChange={(value) => patch({ animations: value })} />
+            </Panel>
+            <Panel title="Background">
+              <Row id="appearance-background" title="Background intensity" description="Opacity of the starfield and auroras.">
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={settings.backgroundIntensity}
+                  onChange={(event) => patch({ backgroundIntensity: Number(event.target.value) })}
+                  className="w-40 accent-[rgb(var(--accent))]"
+                />
+              </Row>
+              <Row id="appearance-glow" title="Glow intensity" description="Violet halo on primary buttons and active rows.">
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={settings.glowIntensity}
+                  onChange={(event) => patch({ glowIntensity: Number(event.target.value) })}
+                  className="w-40 accent-[rgb(var(--accent))]"
+                />
+              </Row>
+              <Row id="appearance-static-background" title="Static background" description="Keeps the stars and auroras still.">
+                <Toggle checked={settings.staticBackground} onChange={(value) => patch({ staticBackground: value })} />
+              </Row>
+              <Row id="appearance-pause-background" title="Pause background while playing" description="No animation while Minecraft runs.">
+                <Toggle
+                  checked={settings.pauseBackgroundWhilePlaying}
+                  onChange={(value) => patch({ pauseBackgroundWhilePlaying: value })}
+                />
+              </Row>
+              <Row id="appearance-background-image" title="Custom background" description="Image, GIF or WebP behind the stars. Blurred and dimmed.">
+                <div className="flex gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      void window.api.app
+                        .pickFile([{ name: 'Image', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }])
+                        .then((file) => (file ? patch({ backgroundImage: file }) : undefined))
+                        .catch((error) => toast('error', error instanceof Error ? error.message : 'Could not pick an image'))
+                    }
+                  >
+                    Pick image
+                  </Button>
+                  {settings.backgroundImage && (
+                    <Button variant="ghost" size="sm" onClick={() => void patch({ backgroundImage: null })}>
+                      Clear
+                    </Button>
+                  )}
+                </div>
+              </Row>
+              <Row id="appearance-animations" title="Reduce animations" description="Turns off the intro motion, tilt, ripples and background movement.">
+                <Toggle checked={!settings.animations} onChange={(value) => patch({ animations: !value })} />
+              </Row>
+            </Panel>
+            <Panel title="Intro">
+              <Row id="appearance-intro" title="Show intro" description="The wordmark builds letter by letter on start.">
+                <Toggle checked={settings.showIntro} onChange={(value) => patch({ showIntro: value })} />
+              </Row>
+              <Row id="appearance-intro-short" title="Short intro" description="Skips most of the animation and opens the launcher right away.">
+                <Toggle
+                  checked={settings.shortIntro}
+                  disabled={!settings.showIntro}
+                  onChange={(value) => patch({ shortIntro: value })}
+                />
               </Row>
             </Panel>
             <Panel title="Animated banners">

@@ -4,6 +4,7 @@ import { useApp } from '../store'
 import { Button, SectionHeading, Select, Skeleton } from '../components/ui'
 import { ProjectDetailModal } from '../components/ProjectDetailModal'
 import { ProviderBadge } from '../components/ProviderIcon'
+import { TiltCard } from '../components/TiltCard'
 import { formatNumber } from '../lib/utils'
 import type { ContentType, Loader, SearchHit, VersionSummary } from '@shared/types'
 
@@ -126,7 +127,7 @@ export function DiscoverPage(): React.JSX.Element {
               ) : (
                 <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-4">
                   {hits.slice(0, 8).map((hit) => (
-                    <button
+                    <TiltCard
                       key={`${hit.provider}-${hit.id}`}
                       onClick={() => setDetail(hit)}
                       className="card-hover flex flex-col rounded-xl border border-white/5 bg-ink-800 p-3 text-left"
@@ -147,7 +148,7 @@ export function DiscoverPage(): React.JSX.Element {
                       <div className="mt-2 flex items-center gap-1 text-[9.5px] text-neutral-600">
                         <Download size={9} /> {formatNumber(hit.downloads)} downloads
                       </div>
-                    </button>
+                    </TiltCard>
                   ))}
                 </div>
               )}

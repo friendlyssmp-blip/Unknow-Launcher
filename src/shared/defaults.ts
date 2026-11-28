@@ -1,11 +1,18 @@
 import type { AppSettings } from './types'
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  // Logo gold: the launcher's own identity, not CurseForge orange.
-  accent: '#e8af4a',
-  theme: 'dark',
+  // Violet identity: the accent is only a highlight, never a flood.
+  accent: '#8b5cf6',
+  theme: 'violeta',
   compact: false,
   animations: true,
+  glowIntensity: 0.6,
+  backgroundIntensity: 0.7,
+  staticBackground: false,
+  pauseBackgroundWhilePlaying: true,
+  backgroundImage: null,
+  showIntro: true,
+  shortIntro: false,
   animationMode: 'full',
   afterLaunch: 'keep',
   startWithWindows: false,

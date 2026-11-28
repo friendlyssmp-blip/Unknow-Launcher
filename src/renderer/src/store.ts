@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { applyDesignTokens } from './lib/theme'
+import { applyTheme } from './lib/theme'
 import type {
   Account,
   AppSettings,
@@ -80,17 +80,22 @@ interface AppState {
 }
 
 function applyAppearance(settings: AppSettings): void {
-  const hex = settings.accent.replace('#', '')
-  const value = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex
-  const r = parseInt(value.slice(0, 2), 16)
-  const g = parseInt(value.slice(2, 4), 16)
-  const b = parseInt(value.slice(4, 6), 16)
-  if ([r, g, b].every(Number.isFinite)) {
-    document.documentElement.style.setProperty('--accent', `${r} ${g} ${b}`)
+  // One place publishes every colour: presets, custom accents and the derived
+  // hover/active/magenta variants all come from lib/theme.ts.
+  applyTheme(settings)
+  const root = document.documentElement
+  const scale = (value: number | undefined, fallback: number): number => {
+    const numeric = typeof value === 'number' && Number.isFinite(value) ? value : fallback
+    return Math.max(0, Math.min(100, Math.round(numeric * 100)))
   }
-  document.documentElement.dataset.animations = String(settings.animations)
-  document.documentElement.dataset.compact = String(settings.compact)
-  document.documentElement.dataset.theme = settings.theme
+  root.dataset.animations = String(settings.animations)
+  root.dataset.compact = String(settings.compact)
+  root.dataset.glow = String(scale(settings.glowIntensity, 0.6))
+  root.dataset.background = String(scale(settings.backgroundIntensity, 0.7))
+  root.dataset.backgroundStatic = String(Boolean(settings.staticBackground))
+  root.dataset.backgroundPaused = String(Boolean(settings.pauseBackgroundWhilePlaying))
+  root.style.setProperty('--glow-strength', String(scale(settings.glowIntensity, 0.6) / 100))
+  root.style.setProperty('--bg-strength', String(scale(settings.backgroundIntensity, 0.7) / 100))
 }
 
 let listenersBound = false
@@ -117,7 +122,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   init: async () => {
     // Publish the design tokens before anything paints.
-    applyDesignTokens()
+    applyTheme({ accent: '#8b5cf6', theme: 'violeta' })
     try {
       const [settings, accounts, active, instances, downloads, update, tasks] = await Promise.all([
         window.api.settings.get(),

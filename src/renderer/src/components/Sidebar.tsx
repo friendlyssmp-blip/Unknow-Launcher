@@ -127,7 +127,7 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
   return (
     <aside
       className={cn(
-        'relative z-30 flex shrink-0 flex-col border-r border-white/5 bg-ink-850 transition-[width] duration-200 motion-reduce:transition-none',
+        'relative z-30 flex shrink-0 flex-col border-r border-white/5 bg-ink-850/75 backdrop-blur-xl transition-[width] duration-200 motion-reduce:transition-none',
         collapsed ? 'w-[66px]' : 'w-[214px]'
       )}
     >
@@ -161,7 +161,7 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
         <button
           onClick={onCreate}
           className={cn(
-            'flex h-9 items-center gap-2 rounded-xl bg-accent text-[12px] font-semibold text-ink-950 transition-[filter] hover:brightness-105',
+            'flex h-9 items-center gap-2 rounded-xl brand-gradient text-[12px] font-semibold text-white brand-glow transition-[filter] hover:brightness-110',
             collapsed ? 'w-9 justify-center' : 'w-full px-3'
           )}
           title="Create instance"
@@ -195,7 +195,12 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
                   )}
                 >
                   {item.active && <span className="absolute left-0 top-1.5 h-6 w-[2.5px] rounded-r bg-accent" />}
-                  <span className={cn('relative', item.active ? 'text-accent' : 'text-neutral-500 group-hover:text-neutral-300')}>
+                  <span
+                    className={cn(
+                      'relative transition-transform duration-200 group-hover:-translate-y-px group-active:scale-95',
+                      item.active ? 'text-accent' : 'text-neutral-500 group-hover:text-neutral-300'
+                    )}
+                  >
                     {item.icon}
                     {collapsed && (item.badge ?? 0) > 0 && (
                       <span className="absolute -right-1.5 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-accent px-0.5 text-[8px] font-bold text-ink-950">

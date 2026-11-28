@@ -10,7 +10,7 @@ export function Toasts(): React.JSX.Element {
         <div
           key={toast.id}
           className={cn(
-            'pointer-events-auto flex items-start gap-2.5 rounded-xl border bg-ink-800/95 p-3 shadow-2xl backdrop-blur animate-slide-up',
+            'pointer-events-auto flex items-start gap-2.5 rounded-xl border bg-ink-800/95 p-3 shadow-2xl backdrop-blur toast-in',
             toast.kind === 'error'
               ? 'border-red-500/30'
               : toast.kind === 'success'

@@ -1,3 +1,24 @@
+<!-- 0.5.0 -->
+Unknow Launcher 0.5.0 is a new identity: a violet and magenta launcher with an animated starfield behind every screen, a wordmark intro that assembles letter by letter, and motion across buttons, cards, lists and dialogs. The orange accent is gone from the entire interface.
+
+## Changed
+
+- **Violet identity everywhere.** The accent, gradients, focus ring, scrollbars, toggles, active tabs, segmented controls, progress bars (instance, global, Health, Tasks and the Windows taskbar) and provider marks (including CurseForge) now come from one theme file, `src/renderer/src/lib/theme.ts`. Components only reference tokens: `--accent`, `--accent-hover`, `--accent-active`, `--accent-2`, `--accent-3`, the surfaces, `--gradient-brand` and `--shadow-accent`. The old `#f16436`, `#f59e0b`, `#e07b3c`, `#c2703f`, `#b45309` and `#d97706` accents, the orange gradients in the taskbar and progress bars, and the CurseForge tint are replaced with violet or magenta equivalents. Amber stays only where it means "update available" or "needs attention", and the green/red/grey semantic colours keep their meaning with tones adjusted for the new background.
+- **Contrast and focus.** Text pairs were checked against WCAG AA (`#F4F0FF`, `#B8ABD9` and `#7F7399` on `#0A0712`/`#120D1F`), primary buttons use white on the brand gradient, and every focusable control shows a violet ring. The logo files are untouched: the sidebar mark gets a violet halo on its container instead.
+- **Themes in Settings > Appearance.** Violeta (default), Magenta, Medianoche, Orquídea, Ultravioleta and Personalizado. A custom accent derives its hover, active, secondary and fuchsia shades automatically in HSL, so one colour produces a coherent palette. Theme changes apply live, save immediately, and every new option is registered in the Settings search.
+- **Animated background.** A single decorative layer behind the whole launcher: deep radial base with vignette, four to six slow auroras, and a canvas starfield with depth, twinkle, parallax, constellations near the cursor, shooting stars, a soft cursor light and film grain. It pauses entirely when the window is hidden, unfocused or a game is running (configurable), drops to 30 FPS when the machine cannot hold 60, caps devicePixelRatio at 2, and paints a single static frame with **Reduce animations** or **Static background**. Optional background image, GIF or WebP, blurred and dimmed.
+- **Intro.** The wordmark assembles one letter at a time with a staggered rise, a light line, a diagonal sweep and a violet pulse, over a live startup progress bar and the real loading step. It leaves after 1.9 s, never stays longer than 3.5 s, can be shortened or disabled in Settings, and reduced motion shows the finished logo and moves on.
+- **Motion across the launcher.** Press ripples born at the click point, gradient sheen on Play, 3D tilt and a pointer-following glow on instance and project cards, page and tab cross-fades, modal and menu entrances, staggered list rows, shimmer on progress bars, sliding toasts, springy toggles, a sliding sidebar indicator and floating empty states. All of it is transform/opacity only, and all of it respects **Reduce animations** and the system setting.
+
+## Notes
+
+- **The intro reveals bands, not separate glyph images.** The 3D wordmark PNG has no transparent columns between its letters, so splitting it into fourteen independent glyphs would cut ink. Each letter band clips the same source image, which makes the assembled logo pixel-identical to the file; if the two word runs cannot be measured, the whole logo is shown instead.
+- **The canvas starfield is the fallback-free path.** There is no WebGL shader: the auroras are CSS and the stars are 2D canvas, so a machine without WebGL loses nothing.
+
+## Tests
+
+- `npm test` runs 82 checks and still passes; `npm run typecheck`, `npm run lint` and `npm run build` pass too.
+- Visual review and CPU measurement on a real screen are pending: this environment has no browser window, so the frame time and the 3% CPU target were not measured here and must be checked on a desktop session.
 <!-- 0.4.4 -->
 Unknow Launcher 0.4.4 fixes the Content counters: opening an instance no longer reports 0 mods (or 0 packs) while the files are right there in the folder.
 

@@ -278,7 +278,7 @@ export function ContentBrowser({
                   provider === value ? 'bg-ink-600 text-white shadow-sm' : 'text-neutral-500 hover:text-neutral-200'
                 )}
               >
-                {value === 'curseforge' && <CurseForgeIcon size={12} className="text-[#f16436]" />}
+                {value === 'curseforge' && <CurseForgeIcon size={12} className="text-accent" />}
                 {value === 'modrinth' && <ModrinthIcon size={12} className="text-[#1bd96a]" />}
                 {value === 'both' ? 'Both' : value === 'curseforge' ? 'CurseForge' : 'Modrinth'}
               </button>

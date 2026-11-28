@@ -102,16 +102,30 @@ export const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     id: 'appearance-accent',
     section: 'appearance',
-    title: 'Accent color',
-    description: 'Pick the highlight color used across the launcher.',
-    keywords: ['accent', 'color', 'colour', 'theme', 'color de acento', 'tema', 'paleta', 'dorado', 'gold']
+    title: 'Custom accent',
+    description: 'Used by the Personalizado theme; every other shade is derived.',
+    keywords: ['accent', 'color', 'colour', 'custom', 'color de acento', 'personalizado', 'paleta', 'violeta', 'morado']
   },
   {
     id: 'appearance-theme',
     section: 'appearance',
-    title: 'Theme variant',
-    description: 'Dark, Midnight or Graphite.',
-    keywords: ['theme', 'dark', 'midnight', 'graphite', 'tema', 'oscuro', 'nocturno', 'grafito']
+    title: 'Theme presets',
+    description: 'Violeta, Magenta, Medianoche, Orquídea, Ultravioleta or Personalizado.',
+    keywords: [
+      'theme',
+      'preset',
+      'violeta',
+      'magenta',
+      'medianoche',
+      'orquidea',
+      'ultravioleta',
+      'personalizado',
+      'tema',
+      'paleta',
+      'violet',
+      'morado',
+      'purple'
+    ]
   },
   {
     id: 'appearance-compact',
@@ -123,9 +137,58 @@ export const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     id: 'appearance-animations',
     section: 'appearance',
-    title: 'Animations',
-    description: 'Hover and page transitions.',
+    title: 'Reduce animations',
+    description: 'Turns off the intro motion, tilt, ripples and background movement.',
     keywords: ['animations', 'motion', 'reduce', 'animaciones', 'movimiento', 'transiciones', 'reducir']
+  },
+  {
+    id: 'appearance-background',
+    section: 'appearance',
+    title: 'Background intensity',
+    description: 'Opacity of the starfield and auroras.',
+    keywords: ['background', 'stars', 'aurora', 'intensity', 'fondo', 'estrellas', 'auroras', 'intensidad']
+  },
+  {
+    id: 'appearance-glow',
+    section: 'appearance',
+    title: 'Glow intensity',
+    description: 'Violet halo on primary buttons and active rows.',
+    keywords: ['glow', 'halo', 'brightness', 'brillo', 'resplandor', 'violeta']
+  },
+  {
+    id: 'appearance-static-background',
+    section: 'appearance',
+    title: 'Static background',
+    description: 'Keeps the stars and auroras still.',
+    keywords: ['static', 'background', 'freeze', 'estatico', 'fondo', 'quieto']
+  },
+  {
+    id: 'appearance-pause-background',
+    section: 'appearance',
+    title: 'Pause background while playing',
+    description: 'No animation while Minecraft runs.',
+    keywords: ['pause', 'game', 'background', 'cpu', 'pausar', 'juego', 'fondo', 'rendimiento']
+  },
+  {
+    id: 'appearance-background-image',
+    section: 'appearance',
+    title: 'Custom background image',
+    description: 'Image, GIF or WebP behind the stars, blurred and dimmed.',
+    keywords: ['background', 'image', 'gif', 'webp', 'wallpaper', 'fondo', 'imagen', 'personalizado']
+  },
+  {
+    id: 'appearance-intro',
+    section: 'appearance',
+    title: 'Show intro',
+    description: 'The wordmark builds letter by letter on start.',
+    keywords: ['intro', 'splash', 'startup', 'logo', 'animacion', 'inicio', 'entrada', 'carga']
+  },
+  {
+    id: 'appearance-intro-short',
+    section: 'appearance',
+    title: 'Short intro',
+    description: 'Skips most of the animation and opens the launcher right away.',
+    keywords: ['intro', 'short', 'skip', 'corta', 'saltar', 'rapido', 'inicio']
   },
   {
     id: 'appearance-animation-mode',

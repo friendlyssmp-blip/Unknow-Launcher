@@ -4,32 +4,57 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Warm near-black surfaces from the design tokens (lib/theme.ts).
+        // Night surfaces from the design tokens (lib/theme.ts).
         ink: {
-          950: '#080807',
-          900: '#0d0c0a',
-          850: '#131210',
-          800: '#181612',
-          750: '#1e1b16',
-          700: '#25211a',
-          650: '#2b2419',
-          600: '#2f2a21',
-          500: '#3d362a'
+          950: '#0a0712',
+          900: '#120d1f',
+          850: '#150f26',
+          800: '#1a1330',
+          750: '#211840',
+          700: '#2a1e52',
+          650: '#2e2259',
+          600: '#342765',
+          500: '#433580'
         },
-        // Logo gold, available directly for static accents.
+        // Violet identity, available directly for static accents.
+        violet: {
+          50: '#f4f0ff',
+          100: '#e6ddff',
+          200: '#cdbcfd',
+          300: '#a78bfa',
+          400: '#8b5cf6',
+          500: '#7c3aed',
+          600: '#6d28d9',
+          700: '#5b21b6'
+        },
+        magenta: {
+          300: '#f0abfc',
+          400: '#e879f9',
+          500: '#d946ef',
+          600: '#c026d3'
+        },
+        // Old token name kept as an alias so any leftover class stays violet.
         gold: {
-          50: '#fdf6e3',
-          100: '#f9e9bf',
-          200: '#f2d68c',
-          300: '#e8af4a',
-          400: '#d99a33',
-          500: '#c08427',
-          600: '#9c6a20'
+          50: '#f4f0ff',
+          100: '#e6ddff',
+          200: '#cdbcfd',
+          300: '#a78bfa',
+          400: '#8b5cf6',
+          500: '#7c3aed',
+          600: '#6d28d9'
         },
         accent: {
           DEFAULT: 'rgb(var(--accent) / <alpha-value>)',
           soft: 'rgb(var(--accent) / 0.12)',
-          hover: 'rgb(var(--accent) / 0.85)'
+          hover: 'rgb(var(--accent-hover) / <alpha-value>)',
+          active: 'rgb(var(--accent-active) / <alpha-value>)',
+          secondary: 'rgb(var(--accent-2) / <alpha-value>)',
+          fuchsia: 'rgb(var(--accent-3) / <alpha-value>)'
+        },
+        brand: {
+          from: 'rgb(var(--accent-active) / <alpha-value>)',
+          via: 'rgb(var(--accent) / <alpha-value>)',
+          to: 'rgb(var(--accent-2) / <alpha-value>)'
         }
       },
       borderRadius: { xl2: '14px', '3xl': '22px' },

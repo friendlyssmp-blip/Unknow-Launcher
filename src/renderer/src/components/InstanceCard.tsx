@@ -27,17 +27,18 @@ import { AnimatedImage } from './AnimatedImage'
 import { DeleteInstanceDialog } from './DeleteInstanceDialog'
 import { ModToolsDialog, modToolsHint } from './ModToolsDialog'
 import { Badge, Button, Modal } from './ui'
+import { useTilt } from '../lib/useTilt'
 import { cn, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
 import type { Instance, InstanceGroup } from '@shared/types'
 
 const LOADER_COLORS: Record<string, string> = {
   vanilla: 'from-neutral-500/30 to-neutral-800/10',
-  fabric: 'from-amber-400/30 to-amber-900/10',
+  fabric: 'from-violet-400/30 to-violet-900/10',
   // Legacy Fabric is an implementation detail: same branding as Fabric.
-  legacyfabric: 'from-amber-400/30 to-amber-900/10',
+  legacyfabric: 'from-violet-400/30 to-violet-900/10',
   forge: 'from-red-400/30 to-red-900/10',
-  neoforge: 'from-orange-400/30 to-orange-900/10',
-  quilt: 'from-fuchsia-400/30 to-fuchsia-900/10'
+  neoforge: 'from-fuchsia-400/30 to-fuchsia-900/10',
+  quilt: 'from-pink-400/30 to-pink-900/10'
 }
 
 const LOADER_BADGE: Record<string, 'neutral' | 'yellow' | 'red' | 'accent' | 'purple'> = {
@@ -58,6 +59,7 @@ function LoaderBadge({ instance, className }: { instance: Instance; className?: 
 
 export function InstanceCard({ instance, view }: { instance: Instance; view: 'grid' | 'list' }): React.JSX.Element {
   const { navigate, toast, refreshInstances } = useApp()
+  const tilt = useTilt(4)
   const icon = instanceIcon(instance)
   const banner = mediaUrl(instance.banner)
   const running = instance.status === 'running'
@@ -428,10 +430,14 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
     <>
       <div
         {...dragProps}
+        ref={tilt.ref}
+        onPointerMove={tilt.onPointerMove}
+        onPointerLeave={tilt.onPointerLeave}
         onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
         onContextMenu={openMenu}
-        className="card-hover group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-white/5 bg-ink-800"
+        className="card-hover tilt-card group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-white/5 bg-ink-800"
       >
+        <div className="tilt-glow" aria-hidden />
         <div className={cn('relative h-[104px] overflow-hidden bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
           {banner || icon ? (
             <AnimatedImage

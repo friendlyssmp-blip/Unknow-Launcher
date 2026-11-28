@@ -1,5 +1,5 @@
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
-import { cn } from './lib/utils'
+
 import { AlertTriangle } from 'lucide-react'
 import { useApp } from './store'
 import { TitleBar } from './components/TitleBar'
@@ -11,8 +11,8 @@ import { TaskBar } from './components/TaskBar'
 import { CommandPalette } from './components/CommandPalette'
 import { UpdateNotice } from './components/UpdateNotice'
 import { CreateProfileDialog } from './components/CreateProfileDialog'
-import brandIcon from './assets/brand/icon.png'
-import wordmark from './assets/brand/wordmark.png'
+import { BackgroundFX } from './components/BackgroundFX'
+import { Intro } from './components/Intro'
 import { HomePage } from './pages/Home'
 import { InstancesPage } from './pages/Instances'
 import { InstancePage } from './pages/InstancePage'
@@ -62,59 +62,13 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
-function Splash(): React.JSX.Element {
-  const animated = useApp((state) => state.settings?.animations ?? true)
-
-  return (
-    <div className="relative flex h-screen flex-col items-center justify-center overflow-hidden bg-ink-950">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-70"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 42%, rgb(var(--accent) / 0.22), transparent 42%), radial-gradient(circle at 50% 120%, rgb(var(--accent) / 0.12), transparent 55%)'
-        }}
-      />
-      <div
-        className={cn(
-          'relative flex flex-col items-center',
-          animated && 'splash-motion animate-[splash-rise_0.7s_cubic-bezier(0.22,1,0.36,1)_both]'
-        )}
-      >
-        <div className="relative">
-          {animated && <div className="splash-motion absolute -inset-6 animate-pulse rounded-[28px] bg-accent/15 blur-2xl" />}
-          <div className="relative h-20 w-20 overflow-hidden rounded-[22px] border border-accent/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_50px_-18px_rgb(var(--accent)/0.9)]">
-            <img src={brandIcon} alt="Unknow Launcher" className="h-full w-full object-cover" draggable={false} />
-          </div>
-          <div className="absolute inset-x-1 -bottom-3 h-[2px] rounded-full bg-accent/60 blur-[2px]" />
-        </div>
-
-        <img src={wordmark} alt="Unknow Launcher" className="mt-8 h-7 w-auto max-w-[280px] object-contain" draggable={false} />
-
-        <div className="mt-8 h-[3px] w-56 overflow-hidden rounded-full bg-white/[0.06]">
-          <div
-            className={cn(
-              'h-full w-1/2 rounded-full bg-gradient-to-r from-accent/40 via-accent to-accent/40',
-              animated && 'splash-motion animate-[splash-sheen_1.25s_ease-in-out_infinite]'
-            )}
-          />
-        </div>
-        <p className="mt-3 text-[10.5px] text-neutral-600">Preparing your library</p>
-      </div>
-    </div>
-  )
-}
-
 function Shell(): React.JSX.Element {
-  const { ready, init, route, navigate, refreshInstances, togglePalette, back, forward, toast } = useApp()
+  const { ready, init, route, navigate, refreshInstances, togglePalette, back, forward, toast, settings } = useApp()
   const [createOpen, setCreateOpen] = useState(false)
-  const [splashElapsed, setSplashElapsed] = useState(false)
+  const [introDone, setIntroDone] = useState(false)
 
   useEffect(() => {
     void init()
-    // Keep the intro on screen briefly so it never flickers on fast machines.
-    const timer = window.setTimeout(() => setSplashElapsed(true), 1500)
-    return () => window.clearTimeout(timer)
   }, [])
 
   useEffect(() => {
@@ -162,27 +116,50 @@ function Shell(): React.JSX.Element {
     return () => window.removeEventListener('keydown', handler)
   }, [])
 
-  if (!ready || !splashElapsed) return <Splash />
+  // The intro is skippable in Settings; the hard limit inside Intro makes sure
+  // a slow start can never trap the launcher behind it.
+  const showIntro = settings?.showIntro ?? true
+  if (!introDone && showIntro) {
+    return (
+      <>
+        <BackgroundFX />
+        <Intro onDone={() => setIntroDone(true)} />
+      </>
+    )
+  }
+
+  if (!ready) {
+    return (
+      <div className="flex h-screen items-center justify-center text-neutral-500">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/10 border-t-accent" />
+      </div>
+    )
+  }
+
+  const pageKey = route.page === 'instance' ? `instance:${route.instanceId ?? ''}` : route.page
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-ink-950 text-neutral-200">
+    <div className="relative flex h-screen flex-col overflow-hidden text-neutral-200">
+      <BackgroundFX />
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar onCreate={() => setCreateOpen(true)} />
-        <div className="flex min-w-0 flex-1 flex-col bg-ink-900">
+        <div className="flex min-w-0 flex-1 flex-col bg-ink-900/55 backdrop-blur-[2px]">
           <TopBar onCreate={() => setCreateOpen(true)} />
           <main className="min-h-0 flex-1 overflow-y-auto">
-            {route.page === 'home' && <HomePage onCreate={() => setCreateOpen(true)} />}
-            {route.page === 'instances' && <InstancesPage onCreate={() => setCreateOpen(true)} />}
-            {route.page === 'instance' && route.instanceId && (
-              <InstancePage key={route.instanceId} instanceId={route.instanceId} />
-            )}
-            {route.page === 'discover' && <DiscoverPage />}
-            {route.page === 'browse' && <BrowsePage />}
-            {route.page === 'servers' && <ServersPage />}
-            {route.page === 'skins' && <SkinsPage />}
-            {route.page === 'downloads' && <DownloadsPage />}
-            {route.page === 'settings' && <SettingsPage />}
+            <div key={pageKey} className="page-in min-h-full">
+              {route.page === 'home' && <HomePage onCreate={() => setCreateOpen(true)} />}
+              {route.page === 'instances' && <InstancesPage onCreate={() => setCreateOpen(true)} />}
+              {route.page === 'instance' && route.instanceId && (
+                <InstancePage key={route.instanceId} instanceId={route.instanceId} />
+              )}
+              {route.page === 'discover' && <DiscoverPage />}
+              {route.page === 'browse' && <BrowsePage />}
+              {route.page === 'servers' && <ServersPage />}
+              {route.page === 'skins' && <SkinsPage />}
+              {route.page === 'downloads' && <DownloadsPage />}
+              {route.page === 'settings' && <SettingsPage />}
+            </div>
           </main>
         </div>
       </div>

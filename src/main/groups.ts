@@ -11,9 +11,9 @@ const GROUPS_DIR = path.join(DATA_DIR, 'groups')
 
 /** Colors offered in the Groups panel; also used for legacy group names. */
 export const GROUP_COLORS = [
-  '#f16436',
+  '#8b5cf6',
   '#ef4444',
-  '#f59e0b',
+  '#c084fc',
   '#22c55e',
   '#0ea5e9',
   '#8b5cf6',

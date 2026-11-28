@@ -3,10 +3,30 @@
 @tailwind utilities;
 
 :root {
-  /* Logo gold. Overwritten at runtime from the user's accent setting. */
-  --accent: 232 175 74;
-  --panel: 19 18 16;
-  --panel-soft: 24 22 18;
+  /* Violet identity. lib/theme.ts overwrites every value at runtime. */
+  --accent: 139 92 246;
+  --accent-hover: 167 139 250;
+  --accent-active: 124 58 237;
+  --accent-2: 217 70 239;
+  --accent-3: 236 72 153;
+  --surface-950: #0a0712;
+  --surface-900: #120d1f;
+  --surface-850: #150f26;
+  --surface-800: #1a1330;
+  --surface-750: #211840;
+  --surface-700: #2a1e52;
+  --surface-600: #342765;
+  --surface-500: #433580;
+  --text-strong: #f4f0ff;
+  --text-base: #b8abd9;
+  --text-muted: #7f7399;
+  --border-base: rgba(167, 139, 250, 0.14);
+  --border-strong: rgba(167, 139, 250, 0.28);
+  --glow-strength: 0.6;
+  --bg-strength: 0.7;
+  --gradient-brand: linear-gradient(135deg, #7c3aed 0%, #8b5cf6 52%, #d946ef 100%);
+  --panel: 18 13 31;
+  --panel-soft: 26 19 48;
   color-scheme: dark;
 }
 
@@ -18,8 +38,8 @@ body,
 
 body {
   margin: 0;
-  background: #0d0c0a;
-  color: #d8d2c6;
+  background: var(--surface-950, #0a0712);
+  color: var(--text-base, #b8abd9);
   font-family: var(--font-body, 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif);
   font-size: 13.5px;
   overflow: hidden;
@@ -56,12 +76,14 @@ h2,
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2c2c2c;
+  background: rgb(var(--accent) / 0.22);
   border-radius: 8px;
-  border: 2px solid #0b0b0b;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3d3d3d;
+  background: rgb(var(--accent) / 0.4);
+  background-clip: padding-box;
 }
 
 button,
@@ -100,18 +122,13 @@ textarea:focus {
   transition-duration: 0.001ms !important;
 }
 
-[data-theme='midnight'] {
-  filter: saturate(1.05);
-}
-[data-theme='midnight'] body {
-  background: #0a0c11;
-}
-[data-theme='graphite'] {
-  filter: saturate(0.75);
-}
-
 .skeleton {
-  background: linear-gradient(90deg, #1a1a1a 25%, #232323 37%, #1a1a1a 63%);
+  background: linear-gradient(
+    90deg,
+    rgb(var(--accent) / 0.06) 25%,
+    rgb(var(--accent) / 0.14) 37%,
+    rgb(var(--accent) / 0.06) 63%
+  );
   background-size: 400% 100%;
   animation: skeleton 1.4s ease infinite;
 }
@@ -138,12 +155,12 @@ textarea:focus {
 }
 .card-hover:hover {
   transform: translateY(-2px);
-  border-color: #3a3a3a;
-  box-shadow: 0 16px 40px -20px rgba(0, 0, 0, 0.9);
+  border-color: rgb(var(--accent) / 0.35);
+  box-shadow: 0 16px 40px -20px rgba(3, 1, 8, 0.9), 0 0 0 1px rgb(var(--accent) / 0.14);
 }
 
 .accent-glow {
-  box-shadow: 0 10px 30px -12px rgb(var(--accent) / 0.65);
+  box-shadow: 0 10px 30px -12px rgb(var(--accent) / calc(0.65 * var(--glow-strength, 0.6)));
 }
 
 /* Shared surfaces from lib/theme.ts so new screens stay consistent. */
@@ -160,8 +177,13 @@ textarea:focus {
   box-shadow: var(--shadow-raise, 0 12px 32px -22px rgba(0, 0, 0, 0.95));
 }
 
+.brand-rule {
+  background: linear-gradient(90deg, rgb(var(--accent-2) / 0.9), rgb(var(--accent) / 0));
+}
+
+/* Old name kept so no screen loses its rule during the transition. */
 .gold-rule {
-  background: linear-gradient(90deg, rgb(var(--accent) / 0.9), rgb(var(--accent) / 0));
+  background: linear-gradient(90deg, rgb(var(--accent-2) / 0.9), rgb(var(--accent) / 0));
 }
 
 .drop-target {
@@ -228,13 +250,13 @@ textarea:focus {
 .markdown-body {
   font-size: 13.5px;
   line-height: 1.65;
-  color: #c8c8c8;
+  color: var(--text-base, #b8abd9);
   word-break: break-word;
 }
 .markdown-body h1,
 .markdown-body h2,
 .markdown-body h3 {
-  color: #fff;
+  color: var(--text-strong, #f4f0ff);
   font-weight: 650;
   margin: 18px 0 8px;
   line-height: 1.3;
@@ -272,26 +294,26 @@ textarea:focus {
   margin: 10px 0;
 }
 .markdown-body code {
-  background: #1f1f1f;
+  background: rgb(var(--accent) / 0.1);
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 12px;
 }
 .markdown-body pre {
-  background: #121212;
+  background: var(--surface-800, #1a1330);
   padding: 12px;
   border-radius: 10px;
   overflow-x: auto;
-  border: 1px solid #262626;
+  border: 1px solid var(--border-base, rgba(167, 139, 250, 0.14));
 }
 .markdown-body blockquote {
   border-left: 3px solid rgb(var(--accent) / 0.6);
   margin: 10px 0;
   padding-left: 12px;
-  color: #a3a3a3;
+  color: var(--text-muted, #7f7399);
 }
 .markdown-body hr {
-  border-color: #262626;
+  border-color: var(--border-base, rgba(167, 139, 250, 0.14));
   margin: 16px 0;
 }
 .markdown-body table {
@@ -301,7 +323,7 @@ textarea:focus {
 }
 .markdown-body th,
 .markdown-body td {
-  border: 1px solid #2a2a2a;
+  border: 1px solid var(--border-base, rgba(167, 139, 250, 0.14));
   padding: 6px 8px;
   text-align: left;
 }
@@ -315,17 +337,17 @@ textarea:focus {
 }
 
 .checker {
-  background-image: linear-gradient(45deg, #171717 25%, transparent 25%),
-    linear-gradient(-45deg, #171717 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #171717 75%),
-    linear-gradient(-45deg, transparent 75%, #171717 75%);
+  background-image: linear-gradient(45deg, rgb(var(--accent) / 0.08) 25%, transparent 25%),
+    linear-gradient(-45deg, rgb(var(--accent) / 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgb(var(--accent) / 0.08) 75%),
+    linear-gradient(-45deg, transparent 75%, rgb(var(--accent) / 0.08) 75%);
   background-size: 16px 16px;
   background-position:
     0 0,
     0 8px,
     8px -8px,
     -8px 0;
-  background-color: #121212;
+  background-color: var(--surface-900, #120d1f);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -451,4 +473,326 @@ textarea:focus {
 [data-animations='false'] .update-glow {
   animation: none;
   box-shadow: 0 0 0 1px rgb(var(--accent) / 0.4);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Violet identity: brand surfaces, press ripples, tilt, page and list motion. */
+/* ------------------------------------------------------------------------- */
+
+.brand-gradient {
+  background-image: var(--gradient-brand);
+}
+
+.brand-text {
+  background-image: var(--gradient-brand);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.brand-glow {
+  box-shadow:
+    0 10px 28px -12px rgb(var(--accent) / calc(0.7 * var(--glow-strength, 0.6))),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.brand-glow:hover {
+  box-shadow:
+    0 12px 34px -10px rgb(var(--accent) / calc(0.9 * var(--glow-strength, 0.6))),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* One ripple per press, born at the pointer. */
+.ripple-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.ripple-dot {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.55), rgb(var(--accent) / 0.25) 55%, transparent 70%);
+  animation: ripple-out 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes ripple-out {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(22);
+    opacity: 0;
+  }
+}
+
+.press-scale {
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease, background-color 160ms ease;
+}
+.press-scale:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Cards react to the pointer without moving their content on touch. */
+.tilt-card {
+  transform-style: preserve-3d;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease;
+  will-change: transform;
+}
+.tilt-card .tilt-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    220px circle at var(--tilt-x, 50%) var(--tilt-y, 50%),
+    rgb(var(--accent) / 0.16),
+    transparent 65%
+  );
+  transition: opacity 220ms ease;
+}
+.tilt-card:hover .tilt-glow {
+  opacity: 1;
+}
+
+/* Screens and tabs cross-fade with a touch of blur and lift. */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+.page-in {
+  animation: page-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes list-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.list-in {
+  animation: list-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Progress bars carry a slow brand shimmer. */
+.shimmer-bar {
+  position: relative;
+  overflow: hidden;
+}
+.shimmer-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 15%, rgb(255 255 255 / 0.28) 45%, transparent 70%);
+  transform: translateX(-100%);
+  animation: shimmer-sweep 1.9s ease-in-out infinite;
+}
+@keyframes shimmer-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.empty-float {
+  animation: empty-float 4.2s ease-in-out infinite;
+  filter: drop-shadow(0 0 14px rgb(var(--accent) / 0.35));
+}
+@keyframes empty-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.toast-in {
+  animation: toast-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.toast-time {
+  animation: toast-drain linear forwards;
+  transform-origin: left center;
+}
+@keyframes toast-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Background: aurora blobs run slower than the stars and never share a phase. */
+@keyframes aurora-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(4%, -3%, 0) scale(1.08);
+  }
+  66% {
+    transform: translate3d(-3%, 4%, 0) scale(0.96);
+  }
+}
+.aurora-blob {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(70px);
+  mix-blend-mode: screen;
+  opacity: calc(0.5 * var(--bg-strength, 0.7));
+  animation: aurora-drift var(--aurora-duration, 26s) ease-in-out infinite;
+  animation-delay: var(--aurora-delay, 0s);
+  will-change: transform;
+}
+
+.bg-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Intro: the wordmark is assembled letter by letter from the real PNG. */
+@keyframes intro-letter {
+  0% {
+    opacity: 0;
+    transform: translateY(26px) rotate(-4deg) scale(0.86);
+    filter: blur(8px) brightness(1.5);
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(-3px) rotate(0.6deg) scale(1.02);
+    filter: blur(0) brightness(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(0) scale(1);
+    filter: blur(0) brightness(1);
+  }
+}
+.intro-letter {
+  animation: intro-letter 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity, filter;
+}
+
+@keyframes intro-line {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+.intro-line {
+  transform-origin: center;
+  animation: intro-line 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes intro-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-12deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(120%) skewX(-12deg);
+    opacity: 0;
+  }
+}
+.intro-sweep {
+  animation: intro-sweep 900ms ease-in-out both;
+}
+
+@keyframes intro-glow {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.04);
+  }
+}
+.intro-glow {
+  animation: intro-glow 1.6s ease-in-out infinite;
+}
+
+.intro-exit {
+  transition: opacity 260ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1), filter 260ms ease;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.92);
+  filter: blur(6px);
+}
+
+/* One switch turns every decorative animation off. */
+[data-animations='false'] .page-in,
+[data-animations='false'] .list-in,
+[data-animations='false'] .empty-float,
+[data-animations='false'] .intro-letter,
+[data-animations='false'] .intro-line,
+[data-animations='false'] .intro-sweep,
+[data-animations='false'] .intro-glow,
+[data-animations='false'] .toast-in,
+[data-animations='false'] .shimmer-bar::after,
+[data-animations='false'] .aurora-blob,
+[data-animations='false'] .ripple-dot {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-in,
+  .list-in,
+  .empty-float,
+  .intro-letter,
+  .intro-line,
+  .intro-sweep,
+  .intro-glow,
+  .toast-in,
+  .shimmer-bar::after,
+  .aurora-blob,
+  .ripple-dot {
+    animation: none !important;
+  }
+}
+
+[data-background-static='true'] .aurora-blob {
+  animation: none !important;
 }

@@ -96,9 +96,22 @@ export interface InstanceGroup {
 
 export interface AppSettings {
   accent: string
-  theme: 'dark' | 'midnight' | 'graphite'
+  /** Violet presets; `custom` derives every variant from `accent`. */
+  theme: 'violeta' | 'magenta' | 'medianoche' | 'orquidea' | 'ultravioleta' | 'custom'
   compact: boolean
   animations: boolean
+  /** 0–1 scale for the violet glow on buttons and active rows. */
+  glowIntensity: number
+  /** 0–1 opacity/strength of the animated background. */
+  backgroundIntensity: number
+  /** Freeze the starfield and auroras. */
+  staticBackground: boolean
+  /** Stop the background while a game is running. */
+  pauseBackgroundWhilePlaying: boolean
+  /** Optional image or animated WebP/GIF behind the starfield. */
+  backgroundImage: string | null
+  showIntro: boolean
+  shortIntro: boolean
   /** GIF/WebP banners: full motion, static until hovered, or always static. */
   animationMode: 'full' | 'reduced' | 'paused'
   afterLaunch: 'keep' | 'minimize' | 'close'

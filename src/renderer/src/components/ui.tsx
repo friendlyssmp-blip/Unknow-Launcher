@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Loader2, X } from 'lucide-react'
 import { cn } from '../lib/utils'
@@ -11,11 +11,13 @@ export function Button({
   variant = 'secondary',
   size = 'md',
   className,
+  onClick,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }): React.JSX.Element {
+  const [ripples, setRipples] = useState<{ id: number; x: number; y: number }[]>([])
   const variants: Record<ButtonVariant, string> = {
-    // Gold on dark ink reads better than white on gold.
-    primary: 'bg-accent text-ink-950 hover:brightness-105 accent-glow',
+    // White on the brand gradient keeps the label above WCAG AA.
+    primary: 'brand-gradient text-white hover:brightness-110 brand-glow',
     secondary: 'bg-ink-700 text-neutral-200 hover:bg-ink-600 border border-white/5',
     ghost: 'text-neutral-400 hover:text-white hover:bg-white/5',
     outline: 'border border-ink-500 text-neutral-300 hover:border-neutral-500 hover:text-white',
@@ -31,13 +33,28 @@ export function Button({
   return (
     <button
       {...props}
+      onClick={(event) => {
+        if (props.disabled) return
+        const rect = event.currentTarget.getBoundingClientRect()
+        const id = Date.now() + Math.random()
+        setRipples((current) => [...current, { id, x: event.clientX - rect.left, y: event.clientY - rect.top }])
+        window.setTimeout(() => setRipples((current) => current.filter((ripple) => ripple.id !== id)), 560)
+        onClick?.(event)
+      }}
       className={cn(
-        'inline-flex items-center justify-center font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+        'press-scale relative inline-flex items-center justify-center overflow-hidden font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         variants[variant],
         sizes[size],
         className
       )}
     >
+      {ripples.length > 0 && (
+        <span className="ripple-layer" aria-hidden>
+          {ripples.map((ripple) => (
+            <span key={ripple.id} className="ripple-dot" style={{ left: ripple.x, top: ripple.y }} />
+          ))}
+        </span>
+      )}
       {children}
     </button>
   )
@@ -248,7 +265,7 @@ export function ProgressBar({
   indeterminate?: boolean
 }): React.JSX.Element {
   const percent = Math.max(0, Math.min(100, (value / (max || 1)) * 100))
-  const colors = { accent: 'bg-accent', green: 'bg-emerald-500', blue: 'bg-sky-500' }
+  const colors = { accent: 'brand-gradient', green: 'bg-emerald-500', blue: 'bg-sky-500' }
   if (indeterminate) {
     return (
       <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-white/5', className)}>
@@ -258,7 +275,10 @@ export function ProgressBar({
   }
   return (
     <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-white/5', className)}>
-      <div className={cn('h-full rounded-full transition-[width] duration-200', colors[color])} style={{ width: `${percent}%` }} />
+      <div
+        className={cn('shimmer-bar h-full rounded-full transition-[width] duration-200', colors[color])}
+        style={{ width: `${percent}%` }}
+      />
     </div>
   )
 }
@@ -268,7 +288,7 @@ export function Skeleton({ className }: { className?: string }): React.JSX.Eleme
 }
 
 export function Spinner({ size = 16, className }: { size?: number; className?: string }): React.JSX.Element {
-  return <Loader2 size={size} className={cn('animate-spin', className)} />
+  return <Loader2 size={size} className={cn('animate-spin text-accent', className)} />
 }
 
 export function EmptyState({
@@ -286,7 +306,9 @@ export function EmptyState({
 }): React.JSX.Element {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      {icon && <div className="mb-4 rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-neutral-500">{icon}</div>}
+      {icon && (
+        <div className="empty-float mb-4 rounded-2xl border border-accent/15 bg-accent/[0.06] p-4 text-accent/80">{icon}</div>
+      )}
       <h3 className="text-sm font-semibold text-neutral-200">{title}</h3>
       {description && <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-neutral-500">{description}</p>}
       {action && <div className="mt-5">{action}</div>}

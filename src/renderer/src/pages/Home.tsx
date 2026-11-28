@@ -21,6 +21,7 @@ import { Badge, Button, SectionHeading, Skeleton, Spinner } from '../components/
 import { AnimatedImage } from '../components/AnimatedImage'
 import { SkinFace } from '../components/SkinFace'
 import { ProjectDetailModal } from '../components/ProjectDetailModal'
+import { TiltCard } from '../components/TiltCard'
 import { cn, formatNumber, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo, totalPlaytime } from '../lib/utils'
 import wordmark from '../assets/brand/wordmark.png'
 import type { SearchHit } from '@shared/types'
@@ -335,7 +336,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
           ) : (
             <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
               {modpacks.slice(0, 6).map((pack) => (
-                <button
+                <TiltCard
                   key={`${pack.provider}-${pack.id}`}
                   onClick={() => setDetail(pack)}
                   className="card-hover flex flex-col overflow-hidden rounded-xl border border-white/5 bg-ink-800 p-3 text-left"
@@ -354,7 +355,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                     <span className="flex items-center gap-1"><Download size={9} /> {formatNumber(pack.downloads)}</span>
                     <Badge color={pack.provider === 'curseforge' ? 'accent' : 'green'}>{pack.provider === 'curseforge' ? 'CF' : 'MR'}</Badge>
                   </div>
-                </button>
+                </TiltCard>
               ))}
             </div>
           )}
