@@ -1,4 +1,17 @@
-import type { Instance } from '@shared/types'
+import type { Instance, Loader } from '@shared/types'
+
+const LOADER_LABELS: Record<Loader, string> = {
+  vanilla: 'Vanilla',
+  fabric: 'Fabric',
+  legacyfabric: 'Legacy Fabric',
+  forge: 'Forge',
+  neoforge: 'NeoForge',
+  quilt: 'Quilt'
+}
+
+export function loaderLabel(loader: Loader): string {
+  return LOADER_LABELS[loader] ?? loader
+}
 
 export function cn(...values: (string | false | null | undefined)[]): string {
   return values.filter(Boolean).join(' ')

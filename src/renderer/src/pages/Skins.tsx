@@ -23,10 +23,12 @@ type SkinModel = 'classic' | 'slim'
 function SkinPreview({
   texture,
   model,
+  cape,
   fallbackUrl
 }: {
   texture?: string
   model: SkinModel
+  cape?: string
   fallbackUrl?: string
 }): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -34,6 +36,8 @@ function SkinPreview({
     dispose: () => void
     autoRotateSpeed: number
     loadSkin: (texture: string, options: { model: string }) => Promise<void>
+    loadCape: (texture: string, options: { backEquipment: string }) => Promise<void>
+    resetCape: () => void
   } | null>(null)
   const [failed, setFailed] = useState(false)
   const [ready, setReady] = useState(false)
@@ -58,6 +62,8 @@ function SkinPreview({
           viewerRef.current = viewer as unknown as typeof viewerRef.current
           // Loading the texture after the viewer exists keeps init order predictable.
           await viewer.loadSkin(texture, { model: model === 'slim' ? 'slim' : 'default' })
+          if (cape) await viewer.loadCape(cape, { backEquipment: 'cape' })
+          else viewer.resetCape()
           if (!disposed) setReady(true)
         } catch {
           if (!disposed) setFailed(true)
@@ -69,7 +75,7 @@ function SkinPreview({
       viewerRef.current?.dispose()
       viewerRef.current = null
     }
-  }, [texture, model, attempt])
+  }, [texture, model, cape, attempt])
 
   useEffect(() => {
     if (viewerRef.current) viewerRef.current.autoRotateSpeed = rotating ? 0.8 : 0
@@ -143,7 +149,8 @@ function CapePreview({ texture, url, className }: { texture?: string; url?: stri
         className="h-full w-full"
         style={{
           backgroundImage: `url("${source}")`,
-          backgroundSize: '640% 640%',
+          // 64x32 sheet: the cape panel is 10x16, so 640% x 200% shows exactly it.
+          backgroundSize: '640% 200%',
           backgroundPosition: '0 0',
           backgroundRepeat: 'no-repeat',
           imageRendering: 'pixelated'
@@ -168,6 +175,9 @@ export function SkinsPage(): React.JSX.Element {
   const [selectedTexture, setSelectedTexture] = useState<string | undefined>(undefined)
   const [renameEntry, setRenameEntry] = useState<SkinLibraryEntry | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [saveOpen, setSaveOpen] = useState(false)
+  const [saveName, setSaveName] = useState('')
+  const [downloading, setDownloading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const isOffline = activeAccount?.type === 'offline'
@@ -190,7 +200,6 @@ export function SkinsPage(): React.JSX.Element {
 
   useEffect(() => {
     void load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeAccount?.id])
 
   const selectedEntry = library.find((entry) => entry.id === selectedId) ?? null
@@ -212,7 +221,8 @@ export function SkinsPage(): React.JSX.Element {
     }
   }, [selectedEntry?.id])
 
-  const previewModel: SkinModel = pending ? model : (selectedEntry?.model ?? profile?.model ?? model)
+  const previewModel: SkinModel = pending ? model : (selectedEntry?.model ?? model)
+  const activeCape = profile?.capes.find((entry) => entry.active)
   const texture = pending ?? selectedTexture ?? profile?.textureDataUrl
   const statusLabel = pending
     ? 'New skin — not saved yet'
@@ -240,22 +250,49 @@ export function SkinsPage(): React.JSX.Element {
     event.target.value = ''
   }
 
-  const saveToLibrary = async (): Promise<void> => {
+  const openSave = (): void => {
     if (!pending) {
       toast('info', 'Choose a skin file first.')
       return
     }
+    setSaveName(`Skin ${library.length + 1}`)
+    setSaveOpen(true)
+  }
+
+  const confirmSave = async (): Promise<void> => {
+    if (!pending) return
+    const name = saveName.trim() || `Skin ${library.length + 1}`
     setBusy(true)
     try {
-      const saved = await window.api.skins.save({ name: `Skin ${library.length + 1}`, model, dataUrl: pending })
+      const saved = await window.api.skins.save({ name, model, dataUrl: pending })
       setLibrary(saved)
       setPending(null)
+      setSaveOpen(false)
       await load(true)
-      toast('success', 'Saved to My Skins')
+      toast('success', `Saved “${name}” to My Skins`)
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Could not save this skin')
     } finally {
       setBusy(false)
+    }
+  }
+
+  const downloadSkin = async (): Promise<void> => {
+    if (!texture || !/^data:image\//i.test(texture)) {
+      toast('info', 'Load a skin before downloading it.')
+      return
+    }
+    setDownloading(true)
+    try {
+      const saved = await window.api.skins.download({
+        dataUrl: texture,
+        name: selectedEntry?.name ?? activeAccount?.username ?? 'skin'
+      })
+      if (saved) toast('success', 'Skin saved as a PNG file')
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not save the skin file')
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -343,11 +380,19 @@ export function SkinsPage(): React.JSX.Element {
   }
 
   const changeModel = async (value: SkinModel): Promise<void> => {
+    // The preview always follows the toggle, even before a skin is saved.
     setModel(value)
-    if (pending || !selectedEntry || selectedEntry.model === value) return
+    if (pending) return
+    const target = selectedEntry ?? (isOffline ? (library.find((entry) => entry.equipped) ?? null) : null)
+    if (!target) {
+      if (!isOffline) toast('info', 'Model set for the preview — press Apply to Minecraft to upload it.')
+      return
+    }
+    if (target.model === value) return
     try {
-      const updated = await window.api.skins.setModel(selectedEntry.id, value)
+      const updated = await window.api.skins.setModel(target.id, value)
       setLibrary(updated)
+      if (isOffline) await load(true)
       toast(
         'success',
         isOffline ? 'Model updated for this skin' : 'Model saved — upload the skin again to change it on Minecraft'
@@ -429,6 +474,7 @@ export function SkinsPage(): React.JSX.Element {
                   <SkinPreview
                     texture={texture}
                     model={previewModel}
+                    cape={activeCape?.textureDataUrl ?? activeCape?.url}
                     fallbackUrl={skinHead(activeAccount.uuid, 160)}
                   />
                 )}
@@ -447,7 +493,7 @@ export function SkinsPage(): React.JSX.Element {
                 <Button variant="primary" size="sm" className="flex-1" onClick={() => fileRef.current?.click()}>
                   <UploadCloud size={12} /> Choose skin
                 </Button>
-                <Button variant="secondary" size="sm" onClick={() => void saveToLibrary()} disabled={busy || !pending}>
+                <Button variant="secondary" size="sm" onClick={openSave} disabled={busy || !pending}>
                   <Save size={12} /> Save
                 </Button>
               </div>
@@ -459,7 +505,16 @@ export function SkinsPage(): React.JSX.Element {
                   onClick={() => void apply()}
                   disabled={busy || (!pending && !selectedEntry)}
                 >
-                  {busy ? <Spinner size={12} /> : <Download size={12} />} {applyLabel}
+                  {busy ? <Spinner size={12} /> : <Check size={12} />} {applyLabel}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void downloadSkin()}
+                  disabled={downloading || !texture}
+                  title="Save the previewed skin as a PNG file"
+                >
+                  {downloading ? <Spinner size={12} /> : <Download size={12} />} Download skin
                 </Button>
                 {(pending || selectedEntry) && (
                   <Button
@@ -568,7 +623,7 @@ export function SkinsPage(): React.JSX.Element {
                     <span className="text-[10px] font-medium">Choose file</span>
                   </button>
                   <button
-                    onClick={() => void (pending ? saveToLibrary() : toast('info', 'Choose a skin file first.'))}
+                    onClick={openSave}
                     className="flex h-[132px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/15 bg-ink-750/60 text-neutral-400 transition-colors hover:border-accent/50 hover:text-accent"
                   >
                     <Save size={18} />
@@ -685,6 +740,31 @@ export function SkinsPage(): React.JSX.Element {
           </div>
         </>
       )}
+
+      <Modal open={saveOpen} onClose={() => setSaveOpen(false)} title="Save skin" size="sm">
+        <div className="space-y-4">
+          <Field label="Name" hint="Shown in My Skins for this account.">
+            <TextInput
+              value={saveName}
+              onChange={(event) => setSaveName(event.target.value)}
+              maxLength={48}
+              autoFocus
+              placeholder="My skin"
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void confirmSave()
+              }}
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setSaveOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={() => void confirmSave()} disabled={busy || !saveName.trim()}>
+              {busy ? <Spinner size={12} /> : <Save size={12} />} Save skin
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal open={Boolean(renameEntry)} onClose={() => setRenameEntry(null)} title="Rename skin" size="sm">
         <div className="space-y-4">

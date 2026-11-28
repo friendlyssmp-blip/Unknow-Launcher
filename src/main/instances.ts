@@ -7,7 +7,13 @@ import { app } from 'electron'
 import { BACKUPS_DIR, LOGS_DIR, cacheDir, ensureDir, instanceDir, instancesDir, safeJoin } from './paths'
 import { contentStore, getActiveAccount, instancesStore, settingsStore } from './store'
 import { downloadToFile, pool, sha1File } from './net'
-import { installLoader, listLoaderVersions } from './loaders'
+import {
+  installLoader,
+  isLegacyFabricEra,
+  loaderDisplayName,
+  listLoaderVersions,
+  noLoaderBuildsMessage
+} from './loaders'
 import {
   adoptRunningGame,
   buildLaunchCommand,
@@ -177,7 +183,7 @@ interface PendingRestartState {
 }
 
 function pendingFile(id: string): string {
-  return path.join(instanceDir(id), 'pending-restart.json')
+  return path.join(instanceRoot(id), 'pending-restart.json')
 }
 
 function readPendingRestart(id: string): PendingRestartState {
@@ -193,7 +199,7 @@ function readPendingRestart(id: string): PendingRestartState {
 
 function writePendingRestart(id: string, state: PendingRestartState): void {
   try {
-    ensureDir(instanceDir(id))
+    ensureDir(instanceRoot(id))
     fs.writeFileSync(pendingFile(id), JSON.stringify(state, null, 2))
   } catch (error) {
     mainLog.warn('Could not save the pending restart list', error)
@@ -229,7 +235,7 @@ function clearPendingRestart(id: string): void {
 /* What the live agent attached to the current process; cleared on next start. */
 
 function liveFile(id: string): string {
-  return path.join(instanceDir(id), 'live-loaded.json')
+  return path.join(instanceRoot(id), 'live-loaded.json')
 }
 
 function readLiveLoaded(id: string): string[] {
@@ -245,7 +251,7 @@ function readLiveLoaded(id: string): string[] {
 
 function writeLiveLoaded(id: string, keys: string[]): void {
   try {
-    ensureDir(instanceDir(id))
+    ensureDir(instanceRoot(id))
     fs.writeFileSync(liveFile(id), JSON.stringify(keys, null, 2))
   } catch (error) {
     mainLog.warn('Could not save the live-loaded list', error)
@@ -291,7 +297,7 @@ function folderEntries(dir: string): string[] {
  */
 export function startContentWatcher(id: string): void {
   if (contentWatchers.has(id)) return
-  const root = instanceDir(id)
+  const root = instanceRoot(id)
   const state: ContentWatcher = { handles: [], known: new Map(), timers: new Map() }
   contentWatchers.set(id, state)
 
@@ -388,7 +394,7 @@ function persist(instance: Instance): void {
   else all.push(instance)
   instancesStore.set([...all])
   try {
-    fs.writeFileSync(path.join(instanceDir(instance.id), 'instance.json'), JSON.stringify(instance, null, 2))
+    fs.writeFileSync(path.join(instanceRoot(instance.id), 'instance.json'), JSON.stringify(instance, null, 2))
   } catch {
     // instance folder may not exist yet
   }
@@ -400,31 +406,149 @@ function setStatus(id: string, status: Instance['status']): void {
   persist({ ...instance, status })
 }
 
+/**
+ * Folder names follow the display name (windows-safe, no trailing dots).
+ * The instance id stays in metadata so renaming never breaks IPC.
+ */
+export function sanitizeFolderName(name: string): string {
+  const cleaned = name
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/g, '')
+    .slice(0, 64)
+  const safe = cleaned || 'Instance'
+  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(safe) ? `_${safe}` : safe
+}
+
+function uniqueFolder(name: string, exceptId?: string): string {
+  const base = sanitizeFolderName(name)
+  const taken = new Set(
+    instancesStore
+      .get()
+      .filter((entry) => entry.id !== exceptId)
+      .map((entry) => (entry.folder ?? entry.id).toLowerCase())
+  )
+  const exists = (folder: string): boolean =>
+    taken.has(folder.toLowerCase()) || fs.existsSync(instanceDir(folder)) === true
+  if (!exists(base)) return base
+  for (let index = 2; index < 200; index++) {
+    const candidate = `${base} (${index})`
+    if (!exists(candidate)) return candidate
+  }
+  return `${base} (${crypto.randomBytes(2).toString('hex')})`
+}
+
+/** Resolves the on-disk folder for an instance, falling back to its id. */
+export function instanceRoot(id: string): string {
+  const instance = instancesStore.get().find((entry) => entry.id === id)
+  return instanceDir(instance?.folder || id)
+}
+
 export function instanceFolder(id: string): string {
-  return instanceDir(id)
+  return instanceRoot(id)
+}
+
+/**
+ * Older builds used the raw id as folder. Renames each instance once to its
+ * display name, keeping collisions apart with " (2)" suffixes.
+ */
+export function migrateInstanceFolders(): void {
+  const all = instancesStore.get()
+  if (!all.length) return
+  const taken = new Set<string>()
+  let changed = false
+  const next: Instance[] = []
+  for (const instance of all) {
+    const base = sanitizeFolderName(instance.name)
+    let target = base
+    let index = 1
+    const current = instance.folder ?? instance.id
+    const currentPath = instanceDir(current)
+    for (;;) {
+      const targetPath = instanceDir(target)
+      const free = !taken.has(target.toLowerCase()) && (!fs.existsSync(targetPath) || targetPath === currentPath)
+      if (free) break
+      index += 1
+      target = `${base} (${index})`
+    }
+    taken.add(target.toLowerCase())
+    if (target === current) {
+      next.push(instance)
+      continue
+    }
+    if (runningProcesses.has(instance.id)) {
+      taken.add(current.toLowerCase())
+      next.push(instance)
+      continue
+    }
+    const targetPath = instanceDir(target)
+    try {
+      if (fs.existsSync(currentPath) && !fs.existsSync(targetPath)) fs.renameSync(currentPath, targetPath)
+    } catch (error) {
+      mainLog.warn(`Could not rename the folder of ${instance.name}`, error)
+      taken.add(current.toLowerCase())
+      next.push(instance)
+      continue
+    }
+    const migrated: Instance = {
+      ...instance,
+      folder: target,
+      icon: instance.icon ? path.join(targetPath, path.basename(instance.icon)) : undefined,
+      banner: instance.banner ? path.join(targetPath, path.basename(instance.banner)) : undefined
+    }
+    if (migrated.icon && !fs.existsSync(migrated.icon)) migrated.icon = undefined
+    if (migrated.banner && !fs.existsSync(migrated.banner)) migrated.banner = undefined
+    next.push(migrated)
+    changed = true
+  }
+  if (!changed) return
+  instancesStore.set(next)
+  for (const instance of next) {
+    try {
+      fs.writeFileSync(path.join(instanceRoot(instance.id), 'instance.json'), JSON.stringify(instance, null, 2))
+    } catch {
+      // a missing folder is recreated on the next write
+    }
+  }
+  mainLog.info(`Renamed ${next.filter((entry) => entry.folder).length} instance folders to match their names`)
+}
+
+/** Vanilla Fabric has no builds before 1.14, so those instances use Legacy Fabric. */
+export function effectiveLoader(loader: Loader, mcVersion: string): Loader {
+  return loader === 'fabric' && isLegacyFabricEra(mcVersion) ? 'legacyfabric' : loader
 }
 
 export async function createInstance(input: InstanceCreateInput): Promise<Instance> {
   const id = crypto.randomUUID()
-  const dir = ensureDir(instanceDir(id))
-  for (const folder of ['mods', 'resourcepacks', 'shaderpacks', 'datapacks', 'saves', 'screenshots', 'logs', 'config']) {
-    ensureDir(path.join(dir, folder))
-  }
+  const name = input.name.trim() || 'New Instance'
+  const loader = effectiveLoader(input.loader, input.mcVersion)
 
   let loaderVersion = input.loaderVersion
-  if (input.loader !== 'vanilla' && !loaderVersion) {
-    const versions = await listLoaderVersions(input.loader, input.mcVersion)
+  if (loader !== 'vanilla' && !loaderVersion) {
+    const versions = await listLoaderVersions(loader, input.mcVersion)
     loaderVersion = versions.find((entry) => entry.recommended)?.version ?? versions[0]?.version
+  }
+  // Refuse to build an instance whose loader has no build at all.
+  if (loader !== 'vanilla' && !loaderVersion) {
+    throw new Error(noLoaderBuildsMessage(loader, input.mcVersion))
+  }
+
+  const folder = uniqueFolder(name)
+  const dir = ensureDir(instanceDir(folder))
+  for (const folderName of ['mods', 'resourcepacks', 'shaderpacks', 'datapacks', 'saves', 'screenshots', 'logs', 'config']) {
+    ensureDir(path.join(dir, folderName))
   }
 
   const instance: Instance = {
     id,
-    name: input.name.trim() || 'New Instance',
+    folder,
+    name,
     description: input.description ?? '',
     icon: input.icon,
     group: input.group,
     mcVersion: input.mcVersion,
-    loader: input.loader,
+    loader,
     loaderVersion,
     created: Date.now(),
     playtimeMs: 0,
@@ -433,11 +557,17 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
   }
   persist(instance)
 
-  let loaderReady = input.loader === 'vanilla'
-  if (input.loader !== 'vanilla') {
+  let loaderReady = loader === 'vanilla'
+  if (loader !== 'vanilla') {
     try {
-      progressSink({ stage: 'loader', current: 0, total: 1, detail: `Installing ${input.loader}...`, instanceId: id })
-      await installLoader(input.mcVersion, input.loader, loaderVersion, (progress) =>
+      progressSink({
+        stage: 'loader',
+        current: 0,
+        total: 1,
+        detail: `Installing ${loaderDisplayName(loader)}...`,
+        instanceId: id
+      })
+      await installLoader(input.mcVersion, loader, loaderVersion, (progress) =>
         progressSink({ ...progress, instanceId: id })
       )
       loaderReady = true
@@ -446,21 +576,35 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
     }
   }
 
-  // Fabric gets a small, curated starter set once its loader is ready.
-  if (input.loader === 'fabric' && loaderReady) await installRecommendedFabricMods(instance)
+  // Fabric-family loaders get the starter set their era actually supports.
+  if (loaderReady && !input.skipStarterMods) await installStarterMods(instance)
   return instance
 }
 
-const FABRIC_RECOMMENDED = ['fabric-api', 'modmenu', 'sodium']
+/**
+ * Mod Menu and Fabric API only exist for 1.14+, so older versions get Legacy
+ * Fabric API and no menu instead of a download that would always fail.
+ */
+function starterModsFor(loader: Loader, mcVersion: string): string[] {
+  const minor = Number(/^1\.(\d+)/.exec(mcVersion.trim())?.[1] ?? 0)
+  const legacy = loader === 'legacyfabric' || minor < 14
+  if (loader === 'fabric' || loader === 'legacyfabric') {
+    if (legacy) return ['legacy-fabric-api']
+    return minor >= 17 ? ['fabric-api', 'modmenu', 'sodium'] : ['fabric-api', 'modmenu']
+  }
+  if (loader === 'quilt') return ['qsl', 'modmenu']
+  return []
+}
 
-async function installRecommendedFabricMods(instance: Instance): Promise<void> {
-  for (const slug of FABRIC_RECOMMENDED) {
+async function installStarterMods(instance: Instance): Promise<void> {
+  const slugs = starterModsFor(instance.loader, instance.mcVersion)
+  for (const slug of slugs) {
     try {
       const project = await getProject('modrinth', slug)
       await installContent(instance.id, 'modrinth', 'mod', project.id)
     } catch (error) {
       // One missing recommendation must never block instance creation.
-      mainLog.warn(`Recommended Fabric mod ${slug} could not be installed`, error)
+      mainLog.warn(`Starter mod ${slug} could not be installed`, error)
       progressSink({
         stage: 'content',
         current: 1,
@@ -479,6 +623,28 @@ export async function updateInstance(id: string, patch: InstancePatch): Promise<
     ...instance,
     ...patch,
     settings: { ...instance.settings, ...(patch.settings ?? {}) }
+  }
+  // The folder follows the display name, so a rename moves the files with it.
+  if (typeof patch.name === 'string' && patch.name.trim() && patch.name.trim() !== instance.name) {
+    if (runningProcesses.has(id) || launchingInstances.has(id)) {
+      throw new Error('Stop the game before renaming this instance.')
+    }
+    updated.name = patch.name.trim()
+    const folder = uniqueFolder(updated.name, id)
+    const from = instanceRoot(id)
+    const to = instanceDir(folder)
+    try {
+      if (from !== to && fs.existsSync(from) && !fs.existsSync(to)) fs.renameSync(from, to)
+      updated.folder = folder
+      if (updated.icon) updated.icon = path.join(to, path.basename(updated.icon))
+      if (updated.banner) updated.banner = path.join(to, path.basename(updated.banner))
+    } catch (error) {
+      mainLog.warn(`Could not rename the folder of ${updated.name}`, error)
+      throw new Error('Could not rename the instance folder. Close anything using its files and try again.')
+    }
+  }
+  if (patch.mcVersion || patch.loader) {
+    updated.loader = effectiveLoader(updated.loader, updated.mcVersion)
   }
   persist(updated)
   if (patch.mcVersion || patch.loader || patch.loaderVersion) {
@@ -508,15 +674,16 @@ export function deleteInstance(id: string): void {
   const content = contentStore.get()
   delete content[id]
   contentStore.set({ ...content })
-  fs.rmSync(instanceDir(id), { recursive: true, force: true })
+  fs.rmSync(instanceRoot(id), { recursive: true, force: true })
 }
 
 export function duplicateInstance(id: string): Instance {
   const instance = getInstance(id)
   if (!instance) throw new Error('Instance not found')
   const newId = crypto.randomUUID()
-  const source = instanceDir(id)
-  const target = ensureDir(instanceDir(newId))
+  const source = instanceRoot(id)
+  const folder = uniqueFolder(`${instance.name} (Copy)`)
+  const target = ensureDir(instanceDir(folder))
   fs.cpSync(source, target, { recursive: true })
   // Image paths point inside the old folder, so re-target them at the copy.
   const copiedIcon = path.join(target, 'icon.png')
@@ -524,6 +691,7 @@ export function duplicateInstance(id: string): Instance {
   const copy: Instance = {
     ...instance,
     id: newId,
+    folder,
     name: `${instance.name} (Copy)`,
     icon: fs.existsSync(copiedIcon) ? copiedIcon : undefined,
     banner: fs.existsSync(copiedBanner) ? copiedBanner : undefined,
@@ -559,32 +727,38 @@ export async function playInstance(id: string): Promise<void> {
   launchingInstances.add(id)
   setStatus(id, 'preparing')
   try {
+    // Old Fabric instances move to Legacy Fabric the first time they launch.
+    const loader = effectiveLoader(instance.loader, instance.mcVersion)
+    if (loader !== instance.loader) {
+      instance.loader = loader
+      persist({ ...instance, loader, loaderVersion: instance.loaderVersion })
+    }
     let loaderVersion = instance.loaderVersion
-    if (instance.loader !== 'vanilla' && !loaderVersion) {
-      const versions = await listLoaderVersions(instance.loader, instance.mcVersion)
+    if (loader !== 'vanilla' && !loaderVersion) {
+      const versions = await listLoaderVersions(loader, instance.mcVersion)
       loaderVersion = versions.find((entry) => entry.recommended)?.version ?? versions[0]?.version
       if (loaderVersion) persist({ ...instance, loaderVersion })
     }
-    if (instance.loader !== 'vanilla') {
-      await installLoader(instance.mcVersion, instance.loader, loaderVersion, (progress) =>
+    if (loader !== 'vanilla') {
+      await installLoader(instance.mcVersion, loader, loaderVersion, (progress) =>
         progressSink({ ...progress, instanceId: id })
       )
     }
 
     const versionJson = await resolveVersion(
-      loaderVersion ? `${instance.mcVersion}-${instance.loader}-${loaderVersion}` : instance.mcVersion
+      loaderVersion ? `${instance.mcVersion}-${loader}-${loaderVersion}` : instance.mcVersion
     )
     const required = requiredJavaMajor(versionJson)
     const onJavaProgress = (info: JavaProgress): void => progressSink({ ...info, instanceId: id })
     const java = await ensureJava(required, instance.settings.javaPath || settings.javaPath, onJavaProgress)
 
     setStatus(id, 'downloading')
-    const logPath = path.join(instanceDir(id), 'logs', 'launch.log')
+    const logPath = path.join(instanceRoot(id), 'logs', 'launch.log')
     ensureDir(path.dirname(logPath))
 
     if (instance.settings.preLaunch?.trim()) {
       await new Promise<void>((resolve) => {
-        exec(instance.settings.preLaunch, { cwd: instanceDir(id), windowsHide: true }, (_error, stdout, stderr) => {
+        exec(instance.settings.preLaunch, { cwd: instanceRoot(id), windowsHide: true }, (_error, stdout, stderr) => {
           if (stdout) logSink({ instanceId: id, line: { stream: 'stdout', line: stdout, time: Date.now() } })
           if (stderr) logSink({ instanceId: id, line: { stream: 'stderr', line: stderr, time: Date.now() } })
           resolve()
@@ -629,7 +803,7 @@ export async function playInstance(id: string): Promise<void> {
         fullscreen: fullInstance.settings.fullscreen,
         autoJoin: fullInstance.settings.autoJoin,
         logPath,
-        gameDir: instanceDir(id),
+        gameDir: instanceRoot(id),
         onLog,
         agent: agent ?? undefined
       },
@@ -658,7 +832,7 @@ export async function playInstance(id: string): Promise<void> {
             // window handling lives in the renderer; nothing to close here
           }
           if (base.settings.postExit?.trim()) {
-            exec(base.settings.postExit, { cwd: instanceDir(id), windowsHide: true })
+            exec(base.settings.postExit, { cwd: instanceRoot(id), windowsHide: true })
           }
         }
         if (event.status === 'launching' || event.status === 'running') {
@@ -732,7 +906,7 @@ export async function repairInstance(id: string): Promise<void> {
 }
 
 export function openInstanceFolder(id: string): string {
-  return instanceDir(id)
+  return instanceRoot(id)
 }
 
 /* ------------------------------- content ------------------------------- */
@@ -832,7 +1006,7 @@ async function downloadContentFile(
   type: ContentType
 ): Promise<void> {
   if (!file.url) throw new Error(`No download URL for ${file.fileName}`)
-  const folder = ensureDir(path.join(instanceDir(instance.id), contentFolder(type)))
+  const folder = ensureDir(path.join(instanceRoot(instance.id), contentFolder(type)))
   const fileName = sanitizeFileName(file.fileName)
   const dest = path.join(folder, fileName)
   notifyContentProgress({
@@ -859,7 +1033,7 @@ async function downloadContentFile(
       })
   })
   entry.fileName = fileName
-  entry.relPath = path.relative(instanceDir(instance.id), dest)
+  entry.relPath = path.relative(instanceRoot(instance.id), dest)
   entry.sha1 = file.sha1
   entry.url = file.url
 }
@@ -874,7 +1048,7 @@ async function applyLive(instance: Instance, entries: InstalledContent[]): Promi
   const liveKeys: string[] = []
   const pendingKeys: string[] = []
   for (const entry of entries) {
-    const absolute = path.join(instanceDir(instance.id), entry.relPath)
+    const absolute = path.join(instanceRoot(instance.id), entry.relPath)
     let result = analyzeContentFile(absolute, entry.type, instance.loader)
     if (result.state !== 'restart') {
       if (entry.type === 'mod') {
@@ -929,7 +1103,7 @@ export async function installContent(
       iconUrl: project.iconUrl
     })
     const zip = new AdmZip(archive)
-    const saves = ensureDir(path.join(instanceDir(instanceId), 'saves'))
+    const saves = ensureDir(path.join(instanceRoot(instanceId), 'saves'))
     zip.extractAllTo(saves, true)
     fs.rmSync(tempDir, { recursive: true, force: true })
     return items
@@ -957,8 +1131,8 @@ export async function installContent(
   await downloadContentFile(instance, entry, file, type)
 
   if (previous) {
-    const oldPath = path.join(instanceDir(instanceId), previous.relPath)
-    if (oldPath !== path.join(instanceDir(instanceId), entry.relPath)) fs.rmSync(oldPath, { force: true })
+    const oldPath = path.join(instanceRoot(instanceId), previous.relPath)
+    if (oldPath !== path.join(instanceRoot(instanceId), entry.relPath)) fs.rmSync(oldPath, { force: true })
     const index = items.findIndex((item) => item.key === key)
     items[index] = entry
   } else {
@@ -999,7 +1173,7 @@ export function toggleContent(instanceId: string, key: string, enabled: boolean)
   const items = [...contentFor(instanceId)]
   const entry = items.find((item) => item.key === key)
   if (!entry) return
-  const currentPath = path.join(instanceDir(instanceId), entry.relPath)
+  const currentPath = path.join(instanceRoot(instanceId), entry.relPath)
   const disabledPath = `${currentPath}.disabled`
   try {
     if (enabled && fs.existsSync(disabledPath)) {
@@ -1020,7 +1194,7 @@ export function deleteContentEntry(instanceId: string, key: string): void {
   const items = contentFor(instanceId)
   const entry = items.find((item) => item.key === key)
   if (entry) {
-    const file = path.join(instanceDir(instanceId), entry.relPath)
+    const file = path.join(instanceRoot(instanceId), entry.relPath)
     fs.rmSync(file, { force: true })
     fs.rmSync(`${file}.disabled`, { force: true })
   }
@@ -1067,9 +1241,9 @@ export async function updateContent(instanceId: string, keys: string[]): Promise
     const entry = items.find((item) => item.key === key)
     if (!entry?.updateFileId) continue
     const file = await getContentFile(entry.provider, entry.projectId, entry.updateFileId)
-    const oldPath = path.join(instanceDir(instanceId), entry.relPath)
+    const oldPath = path.join(instanceRoot(instanceId), entry.relPath)
     await downloadContentFile(instance, entry, file, entry.type)
-    if (oldPath !== path.join(instanceDir(instanceId), entry.relPath)) fs.rmSync(oldPath, { force: true })
+    if (oldPath !== path.join(instanceRoot(instanceId), entry.relPath)) fs.rmSync(oldPath, { force: true })
     fs.rmSync(`${oldPath}.disabled`, { force: true })
     entry.versionId = file.id
     entry.versionName = file.name
@@ -1093,6 +1267,8 @@ interface CfManifest {
   name?: string
   version?: string
   author?: string
+  manifestType?: string
+  manifestVersion?: number
 }
 
 interface MrIndex {
@@ -1103,6 +1279,15 @@ interface MrIndex {
   summary?: string
   files: { path: string; hashes: { sha1?: string }; downloads: string[]; fileSize: number }[]
   dependencies: Record<string, string>
+}
+
+/** Reads a pack metadata file and turns corrupt archives into clear errors. */
+function parsePackJson<T>(file: string, label: string): T {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf-8')) as T
+  } catch {
+    throw new Error(`This modpack is corrupt: ${label} is not valid JSON.`)
+  }
 }
 
 function parseLoaderId(raw: string): { loader: Loader; version: string } {
@@ -1120,10 +1305,11 @@ function parseLoaderId(raw: string): { loader: Loader; version: string } {
 export async function installModpackFromSource(
   provider: 'curseforge' | 'modrinth',
   sourceDir: string,
-  meta: { name: string; summary?: string; icon?: string; group?: string }
+  meta: { name: string; summary?: string; icon?: string; group?: string },
+  onIssue?: (message: string) => void
 ): Promise<Instance> {
   if (fs.existsSync(path.join(sourceDir, 'modrinth.index.json'))) {
-    const index = JSON.parse(fs.readFileSync(path.join(sourceDir, 'modrinth.index.json'), 'utf-8')) as MrIndex
+    const index = parsePackJson<MrIndex>(path.join(sourceDir, 'modrinth.index.json'), 'modrinth.index.json')
     const loaderToken =
       index.dependencies['fabric-loader'] !== undefined
         ? { loader: 'fabric' as Loader, version: index.dependencies['fabric-loader'] }
@@ -1135,30 +1321,57 @@ export async function installModpackFromSource(
               ? { loader: 'forge' as Loader, version: index.dependencies['forge'] }
               : { loader: 'vanilla' as Loader, version: '' }
     const mcVersion = index.dependencies.minecraft
+    if (!mcVersion) throw new Error('This .mrpack does not name a Minecraft version.')
+    const files = Array.isArray(index.files) ? index.files : []
     const instance = await createInstance({
-      name: meta.name || index.name,
+      name: meta.name || index.name || 'Imported modpack',
       description: meta.summary ?? index.summary ?? '',
       icon: meta.icon,
       mcVersion,
       loader: loaderToken.loader,
       loaderVersion: loaderToken.version || undefined,
-      group: meta.group
+      group: meta.group,
+      skipStarterMods: true
     })
-    for (const file of index.files) {
-      const target = safeJoin(instanceDir(instance.id), file.path)
-      const url = file.downloads[0]
-      if (!url) continue
-      await downloadToFile(url, target, {
-        sha1: file.hashes.sha1,
-        size: file.fileSize,
-        label: path.basename(file.path),
-        detail: 'Modpack file',
-        kind: 'mod'
-      })
+    let done = 0
+    let failed = 0
+    notifyContentProgress({ stage: 'modpack', current: 0, total: Math.max(1, files.length), detail: `Reading pack... Found ${files.length} files.`, instanceId: instance.id })
+    await pool(files, 6, async (file) => {
+      const url = file.downloads?.[0]
+      if (!url) {
+        failed += 1
+        return
+      }
+      try {
+        const target = safeJoin(instanceRoot(instance.id), file.path)
+        await downloadToFile(url, target, {
+          sha1: file.hashes?.sha1,
+          size: file.fileSize,
+          label: path.posix.basename(file.path),
+          detail: 'Modpack file',
+          kind: 'mod'
+        })
+      } catch (error) {
+        failed += 1
+        mainLog.warn(`Modpack file ${file.path} failed`, error)
+      } finally {
+        done += 1
+        notifyContentProgress({
+          stage: 'modpack',
+          current: done,
+          total: Math.max(1, files.length),
+          detail: `Downloading ${done}/${files.length} files...`,
+          instanceId: instance.id
+        })
+      }
+    })
+    if (failed && failed === files.length) {
+      throw new Error('Every file in this .mrpack failed to download. Check your connection and try again.')
     }
+    if (failed) onIssue?.(`${failed} of ${files.length} pack files could not be downloaded.`)
     for (const folder of ['overrides', 'client-overrides']) {
       const overrideDir = path.join(sourceDir, folder)
-      if (fs.existsSync(overrideDir)) fs.cpSync(overrideDir, instanceDir(instance.id), { recursive: true, force: true })
+      if (fs.existsSync(overrideDir)) fs.cpSync(overrideDir, instanceRoot(instance.id), { recursive: true, force: true })
     }
     persist({
       ...instance,
@@ -1168,8 +1381,13 @@ export async function installModpackFromSource(
   }
 
   if (fs.existsSync(path.join(sourceDir, 'manifest.json'))) {
-    const manifest = JSON.parse(fs.readFileSync(path.join(sourceDir, 'manifest.json'), 'utf-8')) as CfManifest
-    const primary = manifest.minecraft.modLoaders.find((entry) => entry.primary) ?? manifest.minecraft.modLoaders[0]
+    const manifest = parsePackJson<CfManifest>(path.join(sourceDir, 'manifest.json'), 'manifest.json')
+    if (manifest.manifestType && manifest.manifestType !== 'minecraftModpack') {
+      throw new Error('This zip is a CurseForge addon, not a modpack.')
+    }
+    if (!manifest.minecraft?.version) throw new Error('This CurseForge pack does not name a Minecraft version.')
+    const modLoaders = manifest.minecraft.modLoaders ?? []
+    const primary = modLoaders.find((entry) => entry.primary) ?? modLoaders[0]
     const parsed = primary ? parseLoaderId(primary.id) : { loader: 'vanilla' as Loader, version: '' }
     const instance = await createInstance({
       name: meta.name || manifest.name || 'Imported modpack',
@@ -1178,13 +1396,24 @@ export async function installModpackFromSource(
       mcVersion: manifest.minecraft.version,
       loader: parsed.loader,
       loaderVersion: parsed.version || undefined,
-      group: meta.group
+      group: meta.group,
+      skipStarterMods: true
     })
     const overridesFolder = manifest.overrides ?? 'overrides'
     const overrideDir = path.join(sourceDir, overridesFolder)
-    if (fs.existsSync(overrideDir)) fs.cpSync(overrideDir, instanceDir(instance.id), { recursive: true, force: true })
+    if (fs.existsSync(overrideDir)) fs.cpSync(overrideDir, instanceRoot(instance.id), { recursive: true, force: true })
     const items: InstalledContent[] = []
-    for (const entry of manifest.files) {
+    const entries = Array.isArray(manifest.files) ? manifest.files : []
+    let done = 0
+    let failed = 0
+    notifyContentProgress({
+      stage: 'modpack',
+      current: 0,
+      total: Math.max(1, entries.length),
+      detail: `Reading pack... Found ${entries.length} files.`,
+      instanceId: instance.id
+    })
+    await pool(entries, 6, async (entry) => {
       try {
         const file = await getContentFile('curseforge', String(entry.projectID), String(entry.fileID))
         const content: InstalledContent = {
@@ -1202,7 +1431,7 @@ export async function installModpackFromSource(
           installedAt: Date.now(),
           url: file.url
         }
-        const dest = ensureDir(path.join(instanceDir(instance.id), 'mods'))
+        const dest = ensureDir(path.join(instanceRoot(instance.id), 'mods'))
         const target = path.join(dest, sanitizeFileName(file.fileName))
         await downloadToFile(file.url, target, {
           sha1: file.sha1,
@@ -1211,12 +1440,26 @@ export async function installModpackFromSource(
           detail: 'CurseForge modpack',
           kind: 'mod'
         })
-        content.relPath = path.relative(instanceDir(instance.id), target)
+        content.relPath = path.relative(instanceRoot(instance.id), target)
         items.push(content)
       } catch (error) {
+        failed += 1
         mainLog.warn(`Modpack file ${entry.fileID} failed`, error)
+      } finally {
+        done += 1
+        notifyContentProgress({
+          stage: 'modpack',
+          current: done,
+          total: Math.max(1, entries.length),
+          detail: `Downloading ${done}/${entries.length} files...`,
+          instanceId: instance.id
+        })
       }
+    })
+    if (failed && failed === entries.length) {
+      throw new Error('Every file in this modpack failed to download. Check your connection and try again.')
     }
+    if (failed) onIssue?.(`${failed} of ${entries.length} pack files could not be downloaded.`)
     saveContent(instance.id, items)
     persist({ ...instance, modpack: { provider: 'curseforge', projectId: meta.name, versionId: '1' } })
     return getInstance(instance.id)!
@@ -1225,7 +1468,7 @@ export async function installModpackFromSource(
   if (fs.existsSync(path.join(sourceDir, 'instance.json'))) {
     const source = JSON.parse(fs.readFileSync(path.join(sourceDir, 'instance.json'), 'utf-8')) as Instance
     const id = crypto.randomUUID()
-    fs.cpSync(sourceDir, instanceDir(id), { recursive: true, force: true })
+    fs.cpSync(sourceDir, instanceRoot(id), { recursive: true, force: true })
     const instance: Instance = {
       ...source,
       id,
@@ -1265,7 +1508,7 @@ export async function installModpackFromSource(
     })
     for (const folder of ['minecraft', '.minecraft']) {
       const root = path.join(sourceDir, folder)
-      if (fs.existsSync(root)) fs.cpSync(root, instanceDir(instance.id), { recursive: true, force: true })
+      if (fs.existsSync(root)) fs.cpSync(root, instanceRoot(instance.id), { recursive: true, force: true })
     }
     return instance
   }
@@ -1320,7 +1563,7 @@ export async function exportModpack(id: string, format: 'mrpack' | 'curseforge')
     const files: MrIndex['files'] = []
     for (const entry of items) {
       if (!entry.url || !entry.sha1) continue
-      const absolute = path.join(instanceDir(id), entry.relPath)
+      const absolute = path.join(instanceRoot(id), entry.relPath)
       if (!fs.existsSync(absolute)) continue
       files.push({
         path: entry.relPath.replace(/\\/g, '/'),
@@ -1371,10 +1614,10 @@ export async function exportModpack(id: string, format: 'mrpack' | 'curseforge')
   }
   zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)))
   for (const folder of ['config', 'resourcepacks', 'shaderpacks', 'datapacks']) {
-    const source = path.join(instanceDir(id), folder)
+    const source = path.join(instanceRoot(id), folder)
     if (fs.existsSync(source)) zip.addLocalFolder(source, `overrides/${folder}`)
   }
-  const iconPath = path.join(instanceDir(id), 'icon.png')
+  const iconPath = path.join(instanceRoot(id), 'icon.png')
   if (fs.existsSync(iconPath)) zip.addLocalFile(iconPath, 'overrides')
   zip.writeZip(target)
   return target
@@ -1389,12 +1632,30 @@ export async function importFromPath(sourcePath: string): Promise<ImportResult> 
   if (!/\.(zip|mrpack)$/i.test(sourcePath)) throw new Error('Select a .zip or .mrpack file, or an instance folder.')
   const tempDir = path.join(cacheDir(), 'imports', crypto.randomUUID())
   ensureDir(tempDir)
-  new AdmZip(sourcePath).extractAllTo(tempDir, true)
-  const instance = await installModpackFromSource('curseforge', tempDir, {
-    name: path.basename(sourcePath).replace(/\.(zip|mrpack)$/i, '')
-  })
-  fs.rmSync(tempDir, { recursive: true, force: true })
-  return { instances: [instance], message: `Imported ${instance.name}` }
+  try {
+    try {
+      new AdmZip(sourcePath).extractAllTo(tempDir, true)
+    } catch {
+      throw new Error('This archive could not be opened. It may be corrupt or not a .zip/.mrpack file.')
+    }
+    const markers = ['modrinth.index.json', 'manifest.json', 'instance.json', 'mmc-pack.json']
+    if (!markers.some((name) => fs.existsSync(path.join(tempDir, name)))) {
+      throw new Error('This archive is not a Minecraft modpack. Use a .mrpack, a CurseForge zip or a Prism instance.')
+    }
+    const issues: string[] = []
+    const instance = await installModpackFromSource(
+      'curseforge',
+      tempDir,
+      { name: path.basename(sourcePath).replace(/\.(zip|mrpack)$/i, '') },
+      (message) => issues.push(message)
+    )
+    const message = issues.length
+      ? `Imported ${instance.name} with warnings: ${issues.join(' ')}`
+      : `Imported ${instance.name}`
+    return { instances: [instance], message }
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
 }
 
 /* ------------------------------- backups ------------------------------- */
@@ -1406,7 +1667,7 @@ export async function createBackup(id: string): Promise<string> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
   const target = path.join(BACKUPS_DIR, `${sanitizeFileName(instance.name)}-${stamp}.zip`)
   const zip = new AdmZip()
-  zip.addLocalFolder(instanceDir(id))
+  zip.addLocalFolder(instanceRoot(id))
   zip.writeZip(target)
   const settings = settingsStore.get()
   const backups = fs
@@ -1436,14 +1697,14 @@ export function listBackups(id: string): { name: string; path: string; size: num
 }
 
 export function restoreBackup(id: string, backupPath: string): void {
-  const target = instanceDir(id)
+  const target = instanceRoot(id)
   new AdmZip(backupPath).extractAllTo(target, true)
 }
 
 /* ------------------------------- worlds & screenshots ------------------------------- */
 
 export function listWorlds(id: string): WorldInfo[] {
-  const saves = path.join(instanceDir(id), 'saves')
+  const saves = path.join(instanceRoot(id), 'saves')
   if (!fs.existsSync(saves)) return []
   return fs
     .readdirSync(saves, { withFileTypes: true })
@@ -1478,12 +1739,12 @@ export function listWorlds(id: string): WorldInfo[] {
 }
 
 export function deleteWorld(id: string, folder: string): void {
-  fs.rmSync(safeJoin(path.join(instanceDir(id), 'saves'), folder), { recursive: true, force: true })
+  fs.rmSync(safeJoin(path.join(instanceRoot(id), 'saves'), folder), { recursive: true, force: true })
 }
 
 export async function backupWorld(id: string, folder: string): Promise<string> {
   ensureDir(BACKUPS_DIR)
-  const source = safeJoin(path.join(instanceDir(id), 'saves'), folder)
+  const source = safeJoin(path.join(instanceRoot(id), 'saves'), folder)
   const target = path.join(BACKUPS_DIR, `${sanitizeFileName(folder)}-world-${Date.now()}.zip`)
   const zip = new AdmZip()
   zip.addLocalFolder(source)
@@ -1492,7 +1753,7 @@ export async function backupWorld(id: string, folder: string): Promise<string> {
 }
 
 export function listScreenshots(id: string): ScreenshotInfo[] {
-  const dir = path.join(instanceDir(id), 'screenshots')
+  const dir = path.join(instanceRoot(id), 'screenshots')
   if (!fs.existsSync(dir)) return []
   return fs
     .readdirSync(dir, { withFileTypes: true })
@@ -1513,7 +1774,7 @@ export function listScreenshots(id: string): ScreenshotInfo[] {
 
 export function deleteScreenshot(id: string, screenshotPath: string): void {
   try {
-    fs.rmSync(safeJoin(instanceDir(id), path.relative(instanceDir(id), screenshotPath)), { force: true })
+    fs.rmSync(safeJoin(instanceRoot(id), path.relative(instanceRoot(id), screenshotPath)), { force: true })
   } catch {
     fs.rmSync(screenshotPath, { force: true })
   }
@@ -1522,7 +1783,7 @@ export function deleteScreenshot(id: string, screenshotPath: string): void {
 /* ------------------------------- logs ------------------------------- */
 
 export function readLogs(id: string): LogLine[] {
-  const file = path.join(instanceDir(id), 'logs', 'launch.log')
+  const file = path.join(instanceRoot(id), 'logs', 'launch.log')
   if (!fs.existsSync(file)) return []
   const content = fs.readFileSync(file, 'utf-8')
   const lines = content.split(/\r?\n/).filter(Boolean).slice(-1500)
@@ -1534,16 +1795,16 @@ export function readLogs(id: string): LogLine[] {
 }
 
 export function clearLogs(id: string): void {
-  fs.writeFileSync(path.join(instanceDir(id), 'logs', 'launch.log'), '')
+  fs.writeFileSync(path.join(instanceRoot(id), 'logs', 'launch.log'), '')
 }
 
 export function exportLogs(id: string): string {
   const instance = getInstance(id)
   if (!instance) throw new Error('Instance not found')
   const zip = new AdmZip()
-  const logs = path.join(instanceDir(id), 'logs')
+  const logs = path.join(instanceRoot(id), 'logs')
   if (fs.existsSync(logs)) zip.addLocalFolder(logs)
-  const crashes = path.join(instanceDir(id), 'crash-reports')
+  const crashes = path.join(instanceRoot(id), 'crash-reports')
   if (fs.existsSync(crashes)) zip.addLocalFolder(crashes, 'crash-reports')
   if (!zip.getEntries().length) throw new Error('No logs to export yet. Launch the game once first.')
   const target = path.join(app.getPath('downloads'), `${sanitizeFileName(instance.name)}-logs.zip`)
@@ -1554,7 +1815,7 @@ export function exportLogs(id: string): string {
 /* ------------------------------- helper for UI ------------------------------- */
 
 export function instanceIconUrl(id: string): string | undefined {
-  const local = path.join(instanceDir(id), 'icon.png')
+  const local = path.join(instanceRoot(id), 'icon.png')
   return fs.existsSync(local) ? `unknow://media/${encodeURIComponent(local)}` : undefined
 }
 
@@ -1569,7 +1830,7 @@ export function setInstanceGroup(id: string, group: string | null): Instance {
 export function saveInstanceIcon(id: string, sourcePath: string): Instance {
   const instance = getInstance(id)
   if (!instance) throw new Error('Instance not found')
-  const target = path.join(instanceDir(id), 'icon.png')
+  const target = path.join(instanceRoot(id), 'icon.png')
   fs.copyFileSync(sourcePath, target)
   const updated = { ...instance, icon: target }
   persist(updated)
@@ -1579,7 +1840,7 @@ export function saveInstanceIcon(id: string, sourcePath: string): Instance {
 export function saveInstanceBanner(id: string, sourcePath: string): Instance {
   const instance = getInstance(id)
   if (!instance) throw new Error('Instance not found')
-  const target = path.join(instanceDir(id), 'banner.png')
+  const target = path.join(instanceRoot(id), 'banner.png')
   fs.copyFileSync(sourcePath, target)
   const updated = { ...instance, banner: target }
   persist(updated)

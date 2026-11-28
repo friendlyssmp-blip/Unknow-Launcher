@@ -28,14 +28,20 @@ news feed. Additional screenshots for instances, content management and browsing
 - Change Minecraft version and mod loader for an existing instance.
 - Repair/verify game files, open the instance folder, export to `.mrpack` or a CurseForge zip.
 - Import from CurseForge zip, `.mrpack`, Prism/MultiMC or an exported Unknow instance.
+- Instance folders are named after the instance (`TEST` → `instances/TEST`), with ` (2)` suffixes for
+  collisions; renaming moves the folder and old id-named folders migrate on startup.
 - Playtime and last-played tracking.
 
 ### Minecraft and loaders
 
 - Mojang version manifest with releases, snapshots and legacy versions.
 - Client jar, libraries, native extraction, asset index and objects downloaded with SHA1 verification.
-- Parallel downloads with resume support and retries.
+- Parallel downloads with resume support, retries and a configurable queue (Settings → Downloads, 1–10 at once, default 3).
 - Vanilla, Fabric, Quilt, Forge and NeoForge installed automatically from official meta APIs/installers.
+- **Legacy Fabric** for Minecraft 1.13.2 and older, detected automatically since vanilla Fabric has no builds there.
+- Loaders with no build for the picked version are flagged before creating the instance, with a suggested
+alternative loader instead of a broken instance.
+- Starter mods per era: Fabric API + Mod Menu on 1.14+, Legacy Fabric API below that, QFAPI/QSL on Quilt.
 - Correct classpath, JVM/game arguments and natives handling.
 
 ### Java management
@@ -62,6 +68,9 @@ news feed. Additional screenshots for instances, content management and browsing
 - Dependency resolution, loader/version compatibility filtering and duplicate detection.
 - Update checks, Update all, enable/disable via `.jar.disabled`, delete.
 - Modpack install from CurseForge `manifest.json` and Modrinth `.mrpack`, import/export and share.
+- Import `.mrpack` or CurseForge `.zip` files (also Prism/MultiMC folders) with pack file downloads in the same
+  parallel queue, clear errors for corrupt archives and a warning summary when some files fail.
+- Discover rows follow the selected Minecraft version and loader filters.
 
 ### Logs, worlds, screenshots and servers
 
@@ -70,13 +79,15 @@ news feed. Additional screenshots for instances, content management and browsing
 - Worlds list with size, last played, backup, delete and open folder.
 - Screenshot gallery with preview, reveal and delete.
 - Saved server list with server-list ping (MOTD, players, latency, favicon) and one-click launch-and-join.
-- Featured servers row.
+- Explore servers: curated public list with live player counts, search, category/version filters and Add to list.
 
 ### Skins
 
-- 3D skin preview with `skinview3d` (walks/idles and rotates).
-- Upload/change skin and classic/slim model through the Minecraft services API.
-- Cape selection and a local skin library.
+- 3D skin preview with `skinview3d` (walks/idles and rotates), including the equipped cape on the character's back.
+- Upload/change skin and classic/slim model through the Minecraft services API; the preview switches arm width live.
+- Named skin library (save with a name, rename, delete) and **Download skin** to export the preview as a PNG.
+- Offline accounts ship their equipped skin through a small resource pack, applied at every launch.
+- Account lists and the sidebar show each account's real skin head instead of initials.
 
 ### Extras
 
@@ -276,6 +287,27 @@ publish:
 - The packaged launcher checks for updates on startup and every four hours.
 - Available updates show a badge in the title bar/sidebar and an **Updates** section in Settings.
 - Release notes are rendered with Markdown, download progress is shown, and **Restart & Install** applies the update.
+
+### Standalone updater
+
+Every release also attaches `UnknowLauncher-Updater.exe` (about 20 KB, no runtime required beyond the .NET
+Framework included with Windows):
+
+- Detects an existing per-user install (`%LOCALAPPDATA%\Programs\Unknow Launcher`, registry uninstall entries or
+  shortcuts registered by the installer) and reads its version from the executable.
+- Queries the public GitHub Releases API, compares versions and either installs the latest build or says
+  **“You are up to date (vX.Y.Z)”**.
+- Downloads the same NSIS installer with a progress window, runs it silently and offers to launch the app.
+- Closes only the launcher process before installing; a running Minecraft started by the launcher is never killed.
+- Ships no API keys and talks to GitHub Releases only.
+
+Build it locally with:
+
+```powershell
+powershell -File tools/updater/build.ps1
+```
+
+CI builds it on every tag and uploads it to the release next to the installer and `latest.yml`.
 
 ---
 

@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import AdmZip from 'adm-zip'
 import { DATA_DIR, ensureDir, instanceDir } from './paths'
 import { offlineSkinsStore, skinsStore } from './store'
+import { fetchWithRetry } from './net'
 import { mainLog } from './logger'
 import type { Account, Instance, SkinLibraryEntry, SkinProfile } from '../shared/types'
 
@@ -34,6 +35,35 @@ export function assertSkinPng(buffer: Buffer): void {
   if (width !== 64 || (height !== 64 && height !== 32)) {
     throw new Error('Skin files must be 64x64 or 64x32 PNGs.')
   }
+}
+
+/** Skin texture for account avatars, cached per remote URL. */
+const faceCache = new Map<string, string>()
+
+export async function accountFaceData(account: Account): Promise<string | undefined> {
+  if (account.type === 'offline') {
+    const skin = getEquippedOfflineSkin(account.id)
+    if (!skin) return undefined
+    return skin.file ? dataUrlFromFile(skin.file) : skin.dataUrl
+  }
+  if (!account.skinUrl) return undefined
+  const cached = faceCache.get(account.skinUrl)
+  if (cached) return cached
+  try {
+    const response = await fetchWithRetry(account.skinUrl, {}, 1, 8000)
+    if (!response.ok) return undefined
+    const buffer = Buffer.from(await response.arrayBuffer())
+    const dataUrl = `data:image/png;base64,${buffer.toString('base64')}`
+    faceCache.set(account.skinUrl, dataUrl)
+    return dataUrl
+  } catch {
+    return undefined
+  }
+}
+
+/** Writes the texture the preview shows as a PNG on disk. */
+export function saveSkinFile(dataUrl: string, target: string): void {
+  fs.writeFileSync(target, decodeSkinPng(dataUrl))
 }
 
 export function mediaUrl(file: string): string {
@@ -174,7 +204,7 @@ export function applyOfflineSkin(instance: Instance, account: Account): void {
   if (!skin?.file || !fs.existsSync(skin.file)) return
   try {
     const pack = buildPack(account.id, skin)
-    const gameDir = instanceDir(instance.id)
+    const gameDir = instanceDir(instance.folder ?? instance.id)
     const packsDir = ensureDir(path.join(gameDir, 'resourcepacks'))
     fs.copyFileSync(pack, path.join(packsDir, PACK_FILE))
     enablePack(gameDir)

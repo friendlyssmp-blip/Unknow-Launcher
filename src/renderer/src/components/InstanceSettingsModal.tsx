@@ -345,6 +345,7 @@ export function InstanceSettingsModal({
                 <Select value={loader} onChange={(event) => { setLoader(event.target.value as typeof loader); setLoaderVersion('') }}>
                   <option value="vanilla">Vanilla</option>
                   <option value="fabric">Fabric</option>
+                  <option value="legacyfabric">Legacy Fabric</option>
                   <option value="forge">Forge</option>
                   <option value="neoforge">NeoForge</option>
                   <option value="quilt">Quilt</option>

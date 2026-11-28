@@ -31,7 +31,7 @@ import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, S
 import { ContentTable } from '../components/ContentTable'
 import { BrowseModal } from '../components/BrowseModal'
 import { InstanceSettingsModal } from '../components/InstanceSettingsModal'
-import { cn, formatBytes, formatDate, formatPlaytime, instanceIcon, mediaUrl, timeAgo } from '../lib/utils'
+import { cn, formatBytes, formatDate, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
 import type { ContentType, InstalledContent, Instance, LogLine, ScreenshotInfo, WorldInfo } from '@shared/types'
 
 const CONTENT_TABS: { type: ContentType | 'worlds'; label: string }[] = [
@@ -350,8 +350,8 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-semibold tracking-tight text-white">{instance.name}</h1>
                 <Badge color="neutral">Minecraft {instance.mcVersion}</Badge>
-                <Badge color={instance.loader === 'fabric' ? 'yellow' : instance.loader === 'forge' ? 'red' : instance.loader === 'neoforge' ? 'accent' : 'purple'} className="capitalize">
-                  {instance.loader} {instance.loaderVersion}
+                <Badge color={instance.loader === 'fabric' ? 'yellow' : instance.loader === 'forge' ? 'red' : instance.loader === 'neoforge' ? 'accent' : 'purple'}>
+                  {loaderLabel(instance.loader)} {instance.loaderVersion}
                 </Badge>
                 {instance.group && <Badge color="blue">{instance.group}</Badge>}
                 {instance.modpack && <Badge color="green">Modpack</Badge>}

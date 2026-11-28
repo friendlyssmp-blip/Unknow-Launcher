@@ -81,13 +81,16 @@ function friendlyName(task: DownloadTask): string {
 }
 
 export function DownloadsPanel(): React.JSX.Element | null {
-  const { downloadsOpen, toggleDownloads, downloads, progress, toast } = useApp()
+  const { downloadsOpen, toggleDownloads, downloads, progress, toast, settings } = useApp()
   const [filter, setFilter] = useState<'all' | 'active' | 'done'>('all')
 
   if (!downloadsOpen) return null
 
   const isActive = (task: DownloadTask): boolean => task.state === 'downloading' || task.state === 'queued'
   const active = downloads.filter(isActive)
+  const downloading = downloads.filter((task) => task.state === 'downloading').length
+  const queued = downloads.filter((task) => task.state === 'queued').length
+  const parallelLimit = settings?.parallelDownloads ?? 3
   const finished = downloads.filter((task) => !isActive(task))
   const visible = filter === 'active' ? active : filter === 'done' ? downloads.filter((task) => task.state === 'done') : downloads
 
@@ -115,7 +118,8 @@ export function DownloadsPanel(): React.JSX.Element | null {
           <div>
             <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Download size={16} className="text-accent" /> Downloads
-              {active.length > 0 && <Badge color="accent">{active.length} active</Badge>}
+              {downloading > 0 && <Badge color="accent">{downloading} active</Badge>}
+              {queued > 0 && <Badge>{queued} queued</Badge>}
             </h2>
             <p className="mt-0.5 text-[11px] text-neutral-500">Game files, mods and Java runtimes</p>
           </div>
@@ -253,8 +257,12 @@ export function DownloadsPanel(): React.JSX.Element | null {
             </div>
           )}
         </div>
-        <div className="border-t border-white/5 px-5 py-3 text-[10.5px] text-neutral-600">
-          {active.length > 0 ? `${active.length} in progress` : 'Idle'} · {downloads.length} total
+        <div className="flex items-center justify-between gap-2 border-t border-white/5 px-5 py-3 text-[10.5px] text-neutral-600">
+          <span>
+            {downloading > 0 ? `${downloading} downloading · ${queued} queued` : queued > 0 ? `${queued} queued` : 'Idle'} ·{' '}
+            {downloads.length} total
+          </span>
+          <span className="shrink-0">Parallel downloads: {parallelLimit}</span>
         </div>
       </aside>
     </div>

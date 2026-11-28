@@ -9,15 +9,60 @@ import { mainLog } from './logger'
 import type { Loader, LoaderVersion, ProgressInfo } from '../shared/types'
 
 const FABRIC_API = 'https://meta.fabricmc.net/v2'
+const LEGACY_FABRIC_API = 'https://meta.legacyfabric.net/v2'
 const QUILT_API = 'https://meta.quiltmc.org/v3'
 const FORGE_METADATA = 'https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml'
 const NEOFORGE_METADATA = 'https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml'
+
+export const LOADER_NAMES: Record<Loader, string> = {
+  vanilla: 'Vanilla',
+  fabric: 'Fabric',
+  legacyfabric: 'Legacy Fabric',
+  forge: 'Forge',
+  neoforge: 'NeoForge',
+  quilt: 'Quilt'
+}
+
+export function loaderDisplayName(loader: Loader): string {
+  return LOADER_NAMES[loader] ?? loader
+}
 
 interface FabricLoaderEntry {
   loader: { version: string; stable: boolean }
 }
 
+function minorVersion(mcVersion: string): number | null {
+  const match = /^1\.(\d+)/.exec(mcVersion.trim())
+  return match ? Number(match[1]) : null
+}
+
+/** Vanilla Fabric never shipped builds before 1.14, so those versions use Legacy Fabric. */
+export function isLegacyFabricEra(mcVersion: string): boolean {
+  const minor = minorVersion(mcVersion)
+  return minor !== null && minor < 14
+}
+
+async function loadLegacyFabricVersions(mcVersion: string): Promise<LoaderVersion[]> {
+  const entries = await fetchJson<FabricLoaderEntry[]>(
+    `${LEGACY_FABRIC_API}/versions/loader/${encodeURIComponent(mcVersion)}`
+  )
+  return entries.map((entry, index) => ({
+    version: entry.loader.version,
+    stable: entry.loader.stable,
+    recommended: index === 0,
+    legacy: true
+  }))
+}
+
 async function loadFabricVersions(mcVersion: string): Promise<LoaderVersion[]> {
+  if (isLegacyFabricEra(mcVersion)) {
+    try {
+      const legacy = await loadLegacyFabricVersions(mcVersion)
+      if (legacy.length) return legacy
+    } catch {
+      // fall through to vanilla Fabric, which may still have a build
+    }
+  }
   const entries = await fetchJson<FabricLoaderEntry[]>(`${FABRIC_API}/versions/loader/${encodeURIComponent(mcVersion)}`)
   return entries.map((entry, index) => ({
     version: entry.loader.version,
@@ -104,6 +149,8 @@ export async function listLoaderVersions(loader: Loader, mcVersion: string): Pro
     switch (loader) {
       case 'fabric':
         return await loadFabricVersions(mcVersion)
+      case 'legacyfabric':
+        return await loadLegacyFabricVersions(mcVersion)
       case 'quilt':
         return await loadQuiltVersions(mcVersion)
       case 'forge':
@@ -151,11 +198,11 @@ function installDir(): string {
 }
 
 async function installFabricLike(
-  loader: 'fabric' | 'quilt',
+  loader: 'fabric' | 'legacyfabric' | 'quilt',
   mcVersion: string,
   loaderVersion: string
 ): Promise<string> {
-  const base = loader === 'fabric' ? FABRIC_API : QUILT_API
+  const base = loader === 'quilt' ? QUILT_API : loader === 'legacyfabric' ? LEGACY_FABRIC_API : FABRIC_API
   const profile = await fetchJson<Record<string, unknown>>(
     `${base}/versions/loader/${encodeURIComponent(mcVersion)}/${encodeURIComponent(loaderVersion)}/profile/json`
   )
@@ -182,8 +229,7 @@ async function installForge(mcVersion: string, loaderVersion: string, onProgress
     kind: 'game'
   })
 
-  const requiredJava = mcVersion.startsWith('1.17') || mcVersion.startsWith('1.18') ? 17 : mcVersion.startsWith('1.20.5') || mcVersion.startsWith('1.21') ? 21 : 8
-  const java = await ensureJava(requiredJava, null)
+  const java = await ensureJava(javaMajorFor(mcVersion), null)
   onProgress?.({ stage: 'loader', current: 0, total: 1, detail: 'Running Forge installer...' })
   await runInstaller(java.path, jarPath, installDir())
 
@@ -194,6 +240,16 @@ async function installForge(mcVersion: string, loaderVersion: string, onProgress
     return fallback
   }
   return id
+}
+
+/** Java major Minecraft itself needs, used to run the Forge/NeoForge installer. */
+export function javaMajorFor(mcVersion: string): number {
+  const minor = minorVersion(mcVersion)
+  if (minor === null) return 21
+  if (minor >= 21 || (minor === 20 && /^1\.20\.[5-9]/.test(mcVersion))) return 21
+  if (minor >= 17) return 17
+  if (minor === 16) return 8
+  return 8
 }
 
 function findInstalledForge(mcVersion: string, loader: 'forge' | 'neoforge'): string | null {
@@ -228,7 +284,7 @@ async function installNeoForge(mcVersion: string, loaderVersion: string, onProgr
     kind: 'game'
   })
 
-  const java = await ensureJava(21, null)
+  const java = await ensureJava(javaMajorFor(mcVersion), null)
   onProgress?.({ stage: 'loader', current: 0, total: 1, detail: 'Running NeoForge installer...' })
   await runInstaller(java.path, jarPath, installDir())
 
@@ -244,6 +300,27 @@ async function installNeoForge(mcVersion: string, loaderVersion: string, onProgr
   return id
 }
 
+/** Suggests a loader that actually ships builds for this Minecraft version. */
+export function loaderSuggestion(loader: Loader, mcVersion: string): string {
+  const alternatives: Partial<Record<Loader, string>> = {
+    forge: 'NeoForge or Fabric',
+    neoforge: 'Forge or Fabric',
+    quilt: 'Fabric',
+    fabric: 'Quilt or NeoForge',
+    legacyfabric: 'Quilt or NeoForge'
+  }
+  const minor = minorVersion(mcVersion)
+  if (loader === 'forge' && minor !== null && minor >= 20) return 'NeoForge or Fabric'
+  return alternatives[loader] ?? 'another Minecraft version'
+}
+
+export function noLoaderBuildsMessage(loader: Loader, mcVersion: string): string {
+  return `${loaderDisplayName(loader)} has no builds for Minecraft ${mcVersion}. Try ${loaderSuggestion(
+    loader,
+    mcVersion
+  )}, or pick a different Minecraft version.`
+}
+
 export async function installLoader(
   mcVersion: string,
   loader: Loader,
@@ -257,12 +334,13 @@ export async function installLoader(
     const versions = await listLoaderVersions(loader, mcVersion)
     version = versions.find((entry) => entry.recommended)?.version ?? versions[0]?.version
   }
-  if (!version) throw new Error(`No ${loader} versions are available for Minecraft ${mcVersion}.`)
+  if (!version) throw new Error(noLoaderBuildsMessage(loader, mcVersion))
 
   await fetchVersionJson(mcVersion).catch(() => undefined)
 
   switch (loader) {
     case 'fabric':
+    case 'legacyfabric':
     case 'quilt':
       return installFabricLike(loader, mcVersion, version)
     case 'forge':

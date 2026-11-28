@@ -15,4 +15,5 @@ Thumbs.db
 
 dist-build/
 agent/build/
+tools/updater/dist/
 

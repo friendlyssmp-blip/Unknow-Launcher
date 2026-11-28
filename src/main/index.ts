@@ -7,7 +7,13 @@ import { accountsStore, flushAll, getActiveAccount, settingsStore } from './stor
 import { registerIpc, send, broadcastDownloads, approvedMedia } from './ipc'
 import { setDownloadSink } from './net'
 import { detectJava } from './java'
-import { setInstanceEvents, getInstance, reconcileRunningGames, startRunningMonitor } from './instances'
+import {
+  setInstanceEvents,
+  getInstance,
+  migrateInstanceFolders,
+  reconcileRunningGames,
+  startRunningMonitor
+} from './instances'
 import { refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
 import { createTray, destroyTray } from './tray'
 import { initUpdater, setUpdaterSink } from './updater'
@@ -284,6 +290,9 @@ async function bootstrap(): Promise<void> {
   // A game launched before an update restart is still alive: adopt it and
   // clear any Running badge whose process is gone.
   reconcileRunningGames()
+  // Folders from older builds still use the raw id; rename them once, after
+  // adoption, so a live game's folder is never moved.
+  migrateInstanceFolders()
   startRunningMonitor()
   initUpdater()
   createWindow()

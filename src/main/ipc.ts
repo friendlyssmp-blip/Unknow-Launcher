@@ -25,11 +25,13 @@ import {
   uploadSkin
 } from './auth'
 import {
+  accountFaceData,
   accountSkinLibrary,
   deleteOfflineSkin,
   equipOfflineSkin,
   renameSkin,
   saveOfflineSkin,
+  saveSkinFile,
   setSkinModel,
   skinEntryFile,
   skinEntryTexture
@@ -84,7 +86,7 @@ import {
   searchContent
 } from './providers'
 import { addServer, featuredServers, listServers, pingServer, removeServer } from './servers'
-import { downloads } from './net'
+import { clampParallel, downloads } from './net'
 import {
   applyUpdateInterval,
   checkForUpdates,
@@ -96,7 +98,15 @@ import {
 import { discordRpc } from './rpc'
 import { mainLog } from './logger'
 import { DEFAULT_SETTINGS } from '../shared/defaults'
-import type { AppSettings, ContentType, InstanceCreateInput, InstancePatch, SearchQuery, SkinLibraryEntry } from '../shared/types'
+import type {
+  AppSettings,
+  ContentType,
+  InstanceCreateInput,
+  InstancePatch,
+  Loader,
+  SearchQuery,
+  SkinLibraryEntry
+} from '../shared/types'
 
 let win: BrowserWindow | null = null
 
@@ -232,10 +242,18 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   })
 
   // Merge defaults so settings saved by older builds still expose new fields.
-  ipcMain.handle('settings:get', () => ({ ...DEFAULT_SETTINGS, ...settingsStore.get() }))
+  ipcMain.handle('settings:get', () => ({
+    ...DEFAULT_SETTINGS,
+    ...settingsStore.get(),
+    parallelDownloads: clampParallel(settingsStore.get().parallelDownloads ?? DEFAULT_SETTINGS.parallelDownloads)
+  }))
   ipcMain.handle('settings:update', (_event, patch: Partial<AppSettings>) => {
     const merged = { ...settingsStore.get(), ...patch }
+    if (patch.parallelDownloads !== undefined) merged.parallelDownloads = clampParallel(patch.parallelDownloads)
     settingsStore.set(merged)
+    // A higher limit starts queued transfers immediately; a lower one lets
+    // running transfers finish instead of aborting them.
+    downloads.pump()
     try {
       app.setLoginItemSettings({ openAtLogin: merged.startWithWindows, path: process.execPath })
     } catch {
@@ -313,7 +331,10 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     if (!win) throw new Error('Window unavailable')
     const result = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
-      filters: [{ name: 'Modpacks', extensions: ['zip', 'mrpack'] }]
+      filters: [
+        { name: 'Modpacks', extensions: ['zip', 'mrpack'] },
+        { name: 'All files', extensions: ['*'] }
+      ]
     })
     if (result.canceled) return { instances: [], message: 'Import cancelled' }
     return importFromPath(result.filePaths[0])
@@ -364,7 +385,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   )
   ipcMain.handle(
     'content:files',
-    (_event, provider: 'curseforge' | 'modrinth', id: string, mcVersion?: string, loader?: never) =>
+    (_event, provider: 'curseforge' | 'modrinth', id: string, mcVersion?: string, loader?: Loader) =>
       getContentFiles(provider, id, mcVersion, loader)
   )
   ipcMain.handle(
@@ -372,7 +393,11 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     (_event, instanceId: string, provider: 'curseforge' | 'modrinth', type: ContentType, projectId: string, fileId?: string) =>
       installContent(instanceId, provider, type, projectId, fileId)
   )
-  ipcMain.handle('content:featured', (_event, type: ContentType, limit = 12) => featuredContent(type, limit))
+  ipcMain.handle(
+    'content:featured',
+    (_event, type: ContentType, limit = 12, mcVersion?: string, loader?: Loader) =>
+      featuredContent(type, limit, mcVersion, loader)
+  )
   ipcMain.handle('content:categories', (_event, provider: 'curseforge' | 'modrinth', type: ContentType) =>
     listCategories(provider, type)
   )
@@ -430,6 +455,24 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     return accountSkinLibrary(getActiveAccount())
   })
   ipcMain.handle('skins:texture', (_event, id: string) => skinEntryTexture(id))
+  ipcMain.handle('skins:faces', async () => {
+    const entries = await Promise.all(
+      accountsStore.get().accounts.map(async (account) => [account.id, await accountFaceData(account)] as const)
+    )
+    return Object.fromEntries(entries.filter((entry): entry is [string, string] => Boolean(entry[1])))
+  })
+  ipcMain.handle('skins:download', async (_event, input: { dataUrl: string; name: string }) => {
+    if (!win) throw new Error('Window unavailable')
+    const safeName = (input.name || 'skin').replace(/[\\/:*?"<>|]/g, '_').trim() || 'skin'
+    const result = await dialog.showSaveDialog(win, {
+      title: 'Save skin',
+      defaultPath: path.join(app.getPath('pictures'), `${safeName}.png`),
+      filters: [{ name: 'PNG image', extensions: ['png'] }]
+    })
+    if (result.canceled || !result.filePath) return null
+    saveSkinFile(input.dataUrl, result.filePath)
+    return result.filePath
+  })
   ipcMain.handle('skins:open-file', (_event, id: string) => {
     const file = skinEntryFile(id)
     if (file && fs.existsSync(file)) shell.showItemInFolder(file)

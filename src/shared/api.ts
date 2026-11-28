@@ -133,7 +133,8 @@ export interface AppApi {
     project(provider: 'curseforge' | 'modrinth', id: string): Promise<ProjectDetail>
     files(provider: 'curseforge' | 'modrinth', id: string, mcVersion?: string, loader?: Loader): Promise<ContentFile[]>
     install(instanceId: string, provider: 'curseforge' | 'modrinth', type: ContentType, projectId: string, fileId?: string): Promise<InstalledContent[]>
-    featured(type: ContentType, limit?: number): Promise<SearchResults>
+    /** Trending rows, optionally narrowed to an instance's version and loader. */
+    featured(type: ContentType, limit?: number, mcVersion?: string, loader?: Loader): Promise<SearchResults>
     categories(provider: 'curseforge' | 'modrinth', type: ContentType): Promise<{ name: string; slug: string }[]>
     installModpack(provider: 'curseforge' | 'modrinth', projectId: string, fileId?: string): Promise<Instance>
     onProgress(cb: (info: ProgressInfo & { instanceId?: string }) => void): Unsubscribe
@@ -166,6 +167,10 @@ export interface AppApi {
     setModel(id: string, model: 'classic' | 'slim'): Promise<SkinLibraryEntry[]>
     /** PNG data URL for 3D previews; avoids canvas tainting. */
     texture(id: string): Promise<string | undefined>
+    /** Skin textures keyed by account id, for head avatars. */
+    faces(): Promise<Record<string, string>>
+    /** Saves the previewed skin as a PNG the user picks. */
+    download(input: { dataUrl: string; name: string }): Promise<string | null>
     openFile(id: string): Promise<void>
   }
   updater: {

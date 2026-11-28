@@ -133,6 +133,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
             <option value="all">All loaders</option>
             <option value="vanilla">Vanilla</option>
             <option value="fabric">Fabric</option>
+            <option value="legacyfabric">Legacy Fabric</option>
             <option value="forge">Forge</option>
             <option value="neoforge">NeoForge</option>
             <option value="quilt">Quilt</option>

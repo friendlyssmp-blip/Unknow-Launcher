@@ -31,6 +31,8 @@ interface AppState {
   settings: AppSettings | null
   accounts: Account[]
   activeAccount: Account | null
+  /** Account id → skin PNG data URL, used by head avatars. */
+  faces: Record<string, string>
   instances: Instance[]
   route: Route
   history: Route[]
@@ -44,6 +46,7 @@ interface AppState {
   init: () => Promise<void>
   refreshInstances: () => Promise<void>
   refreshAccounts: () => Promise<void>
+  refreshFaces: () => Promise<void>
   navigate: (route: Route) => void
   back: () => void
   forward: () => void
@@ -75,6 +78,7 @@ export const useApp = create<AppState>((set, get) => ({
   settings: null,
   accounts: [],
   activeAccount: null,
+  faces: {},
   instances: [],
   route: { page: 'home' },
   history: [{ page: 'home' }],
@@ -98,6 +102,8 @@ export const useApp = create<AppState>((set, get) => ({
       ])
       set({ settings, accounts, activeAccount: active, instances, downloads, update })
       applyAppearance(settings)
+      // Skin heads load in the background; initials show until they arrive.
+      void get().refreshFaces()
     } catch (error) {
       get().toast('error', error instanceof Error ? error.message : 'Could not load launcher data')
     } finally {
@@ -156,6 +162,15 @@ export const useApp = create<AppState>((set, get) => ({
   refreshAccounts: async () => {
     const [accounts, activeAccount] = await Promise.all([window.api.accounts.list(), window.api.accounts.active()])
     set({ accounts, activeAccount })
+    void get().refreshFaces()
+  },
+
+  refreshFaces: async () => {
+    try {
+      set({ faces: await window.api.skins.faces() })
+    } catch {
+      // Avatars fall back to initials; never block the UI on this.
+    }
   },
 
   navigate: (route) => {

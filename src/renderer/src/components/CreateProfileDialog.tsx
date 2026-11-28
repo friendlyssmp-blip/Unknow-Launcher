@@ -9,10 +9,22 @@ import type { Loader, LoaderVersion, VersionSummary } from '@shared/types'
 const LOADERS: { value: Loader; label: string; hint: string }[] = [
   { value: 'vanilla', label: 'Vanilla', hint: 'The official Minecraft experience without mods.' },
   { value: 'fabric', label: 'Fabric', hint: 'Lightweight, fast mod loader with quick version support.' },
+  { value: 'legacyfabric', label: 'Legacy Fabric', hint: 'Fabric for Minecraft 1.13.2 and older, where vanilla Fabric has no builds.' },
   { value: 'forge', label: 'Forge', hint: 'The classic mod loader, best for large modpacks.' },
   { value: 'neoforge', label: 'NeoForge', hint: 'A modern fork of Forge for Minecraft 1.20.2 and newer.' },
   { value: 'quilt', label: 'Quilt', hint: 'A Fabric-compatible loader focused on extensibility.' }
 ]
+
+/** Same guidance the main process uses when a loader has no builds. */
+function loaderSuggestion(loader: Loader, mcVersion: string): string {
+  const minor = Number(/^1\.(\d+)/.exec(mcVersion.trim())?.[1] ?? 0)
+  if (loader === 'forge' && minor >= 20) return 'NeoForge or Fabric'
+  if (loader === 'forge') return 'NeoForge or Fabric'
+  if (loader === 'neoforge') return 'Forge or Fabric'
+  if (loader === 'quilt') return 'Fabric'
+  if (loader === 'fabric' || loader === 'legacyfabric') return 'Quilt or NeoForge'
+  return 'another Minecraft version'
+}
 
 export function CreateProfileDialog({
   open,
@@ -75,7 +87,6 @@ export function CreateProfileDialog({
         setLoaderVersions(list)
         const recommended = list.find((entry) => entry.recommended) ?? list[0]
         setLoaderVersion(recommended?.version ?? '')
-        if (!list.length) toast('error', `No ${loader} builds found for Minecraft ${mcVersion}.`)
       })
       .catch(() => active && toast('error', `Could not load ${loader} versions.`))
       .finally(() => active && setLoadingLoaders(false))
@@ -83,6 +94,9 @@ export function CreateProfileDialog({
       active = false
     }
   }, [loader, mcVersion, open])
+
+  const selectedLoaderLabel = LOADERS.find((entry) => entry.value === loader)?.label ?? loader
+  const loaderMissing = loader !== 'vanilla' && !loadingLoaders && loaderVersions.length === 0 && Boolean(mcVersion)
 
   const filteredVersions = useMemo(() => {
     if (versionMode === 'all') return versions
@@ -158,7 +172,11 @@ export function CreateProfileDialog({
             <Button variant="ghost" onClick={onClose} disabled={creating}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={() => void create()} disabled={creating || !mcVersion || loadingVersions}>
+            <Button
+              variant="primary"
+              onClick={() => void create()}
+              disabled={creating || !mcVersion || loadingVersions || loaderMissing || loadingLoaders}
+            >
               {creating ? <Spinner size={14} /> : <Plus size={14} />}
               {creating ? 'Creating...' : 'Create instance'}
             </Button>
@@ -320,7 +338,7 @@ export function CreateProfileDialog({
                 </span>
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {LOADERS.map((option) => (
                 <button
                   key={option.value}
@@ -344,6 +362,13 @@ export function CreateProfileDialog({
             </div>
           </div>
 
+          {loaderMissing && (
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-300">
+              {selectedLoaderLabel} has no builds for Minecraft {mcVersion}. Try{' '}
+              {loaderSuggestion(loader, mcVersion)}, or pick another Minecraft version.
+            </div>
+          )}
+
           {loader !== 'vanilla' && (
             <Field
               label={
@@ -354,16 +379,18 @@ export function CreateProfileDialog({
               hint={
                 loadingLoaders
                   ? 'Loading available builds...'
-                  : loaderVersions.find((entry) => entry.version === loaderVersion)?.recommended
-                    ? 'Recommended build is preselected.'
-                    : 'Pick a build. The latest stable build is a safe default.'
+                  : loaderVersions.some((entry) => entry.legacy)
+                    ? 'These are Legacy Fabric builds: vanilla Fabric has no release for this Minecraft version.'
+                    : loaderVersions.find((entry) => entry.version === loaderVersion)?.recommended
+                      ? 'Recommended build is preselected.'
+                      : 'Pick a build. The latest stable build is a safe default.'
               }
             >
               <Select value={loaderVersion} onChange={(event) => setLoaderVersion(event.target.value)} disabled={loadingLoaders || creating}>
                 {loaderVersions.length === 0 && <option value="">No versions available</option>}
                 {loaderVersions.map((entry) => (
                   <option key={entry.version} value={entry.version}>
-                    {entry.version} {entry.recommended ? '(recommended)' : entry.stable ? '(stable)' : ''}
+                    {entry.version} {entry.legacy ? '(Legacy Fabric)' : ''} {entry.recommended ? '(recommended)' : entry.stable ? '(stable)' : ''}
                   </option>
                 ))}
               </Select>

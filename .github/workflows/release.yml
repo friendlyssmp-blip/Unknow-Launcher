@@ -27,8 +27,18 @@ jobs:
       - name: Typecheck and build
         run: npm run build
 
+      - name: Build standalone updater
+        shell: powershell
+        run: ./tools/updater/build.ps1
+
       - name: Package and publish
         run: npx electron-builder --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Attach the standalone updater
+        shell: bash
+        run: gh release upload "${{ github.ref_name }}" "tools/updater/dist/UnknowLauncher-Updater.exe" --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -40,4 +50,5 @@ jobs:
             dist/*.exe
             dist/latest.yml
             dist/*.blockmap
+            tools/updater/dist/UnknowLauncher-Updater.exe
           if-no-files-found: warn

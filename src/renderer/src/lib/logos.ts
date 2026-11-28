@@ -8,6 +8,7 @@ import quilt from '../assets/logos/Quilt_logo.svg'
 export const LOADER_LOGOS: Record<Loader, string> = {
   vanilla,
   fabric,
+  legacyfabric: fabric,
   forge,
   neoforge,
   quilt

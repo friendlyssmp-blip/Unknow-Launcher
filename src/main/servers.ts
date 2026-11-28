@@ -143,42 +143,103 @@ export function featuredServers(): FeaturedServer[] {
       name: 'Hypixel',
       address: 'mc.hypixel.net',
       description: 'The largest Minecraft server with minigames for every player.',
-      version: '1.8 - 1.21'
+      version: '1.8 - 1.21',
+      category: 'Minigames',
+      versions: ['1.8', '1.12', '1.16', '1.20', '1.21']
     },
     {
       id: 'cubecraft',
       name: 'CubeCraft',
       address: 'play.cubecraft.net',
       description: 'Team games, parkour and seasonal events.',
-      version: '1.12 - 1.21'
+      version: '1.12 - 1.21',
+      category: 'Minigames',
+      versions: ['1.12', '1.16', '1.20', '1.21']
     },
     {
       id: 'purpleprison',
       name: 'Purple Prison',
       address: 'play.purpleprison.net',
       description: 'Prison, factions and skyblock in one network.',
-      version: '1.20+'
+      version: '1.20+',
+      category: 'Prison',
+      versions: ['1.20', '1.21']
     },
     {
       id: 'manacube',
       name: 'ManaCube',
       address: 'play.manacube.com',
       description: 'Long-running survival and skyblock network.',
-      version: '1.20+'
+      version: '1.20+',
+      category: 'Survival',
+      versions: ['1.20', '1.21']
     },
     {
       id: 'wyncraft',
       name: 'Wyncraft',
       address: 'play.wyncraft.net',
       description: 'Friendly SMP and creative community.',
-      version: '1.20+'
+      version: '1.20+',
+      category: 'Survival',
+      versions: ['1.20', '1.21']
     },
     {
       id: '2b2t',
       name: '2b2t',
       address: 'connect.2b2t.org',
       description: 'The oldest anarchy server in Minecraft.',
-      version: '1.20+'
+      version: '1.20+',
+      category: 'Anarchy',
+      versions: ['1.20', '1.21']
+    },
+    {
+      id: 'gommehd',
+      name: 'GommeHD.net',
+      address: 'gommehd.net',
+      description: 'German minigame network with BedWars, Survival Games and more.',
+      version: '1.8 - 1.21',
+      category: 'Minigames',
+      versions: ['1.8', '1.16', '1.20', '1.21']
+    },
+    {
+      id: 'pvplegacy',
+      name: 'PvP Legacy',
+      address: 'play.pvplegacy.net',
+      description: 'Classic 1.8 PvP duels with modern client support.',
+      version: '1.8 - 1.21',
+      category: 'PvP',
+      versions: ['1.8', '1.12', '1.16', '1.20', '1.21']
+    },
+    {
+      id: 'thearchon',
+      name: 'The Archon',
+      address: 'thearchon.net',
+      description: 'Team minigames and seasonal events.',
+      version: '1.20+',
+      category: 'Minigames',
+      versions: ['1.20', '1.21']
+    },
+    {
+      id: 'originrealms',
+      name: 'Origin Realms',
+      address: 'play.originrealms.com',
+      description: 'Custom survival world with RPG progression.',
+      version: '1.20+',
+      category: 'Survival',
+      versions: ['1.20', '1.21']
+    },
+    {
+      id: 'skyblock',
+      name: 'SkyBlock.net',
+      address: 'skyblock.net',
+      description: 'Long-running skyblock island progression.',
+      version: '1.20+',
+      category: 'Skyblock',
+      versions: ['1.20', '1.21']
     }
   ]
+}
+
+export function featuredCategories(): string[] {
+  return [...new Set(featuredServers().map((server) => server.category).filter((value): value is string => Boolean(value)))].sort()
 }

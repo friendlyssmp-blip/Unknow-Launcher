@@ -23,6 +23,7 @@ import {
 import { useApp } from '../store'
 import { Badge, Button, Field, Modal, ProgressBar, Select, Spinner, TextInput, Toggle } from '../components/ui'
 import { MicrosoftSignInModal } from '../components/MicrosoftSignInModal'
+import { SkinFace } from '../components/SkinFace'
 import { cn, formatBytes, simpleMarkdown } from '../lib/utils'
 import type { AppInfo, DeviceCodeInfo, JavaInfo } from '@shared/types'
 
@@ -85,7 +86,7 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 }
 
 export function SettingsPage(): React.JSX.Element {
-  const { settings, setSettings, route, accounts, activeAccount, refreshAccounts, toast, update } = useApp()
+  const { settings, setSettings, route, accounts, activeAccount, faces, refreshAccounts, toast, update } = useApp()
   const [section, setSection] = useState<Section>((route.section as Section) || 'general')
   const [javaList, setJavaList] = useState<JavaInfo[]>([])
   const [detecting, setDetecting] = useState(false)
@@ -318,9 +319,6 @@ export function SettingsPage(): React.JSX.Element {
               </p>
             </Panel>
             <Panel title="Default runtime">
-              <Row title="Automatic detection" description="Scan JAVA_HOME, PATH, the registry and common install folders.">
-                <Toggle checked={settings.autoDetectJava} onChange={(value) => patch({ autoDetectJava: value })} />
-              </Row>
               <div className="flex flex-wrap items-center gap-2 py-3">
                 <Button variant="secondary" size="sm" onClick={() => void detectJava()} disabled={detecting}>
                   {detecting ? <Spinner size={12} /> : <RefreshCw size={12} />} Detect Java
@@ -390,10 +388,36 @@ export function SettingsPage(): React.JSX.Element {
             <h2 className="mb-1 text-lg font-semibold text-white">Downloads</h2>
             <p className="mb-4 text-xs text-neutral-500">Tune transfer concurrency and manage the cache.</p>
             <Panel title="Transfers">
-              <Row title="Parallel connections" description="Higher values finish large installs faster but use more bandwidth.">
-                <input type="range" min={1} max={16} value={settings.parallelDownloads} onChange={(event) => patch({ parallelDownloads: Number(event.target.value) })} className="w-48 accent-[rgb(var(--accent))]" />
-                <Badge>{settings.parallelDownloads}</Badge>
+              <Row
+                title="Parallel downloads"
+                description="How many files can download at once. Higher values use more bandwidth."
+              >
+                <input
+                  type="range"
+                  min={1}
+                  max={10}
+                  step={1}
+                  value={settings.parallelDownloads}
+                  onChange={(event) => patch({ parallelDownloads: Number(event.target.value) })}
+                  className="w-44 accent-[rgb(var(--accent))]"
+                  aria-label="Parallel downloads"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={settings.parallelDownloads}
+                  onChange={(event) =>
+                    patch({ parallelDownloads: Math.min(10, Math.max(1, Math.round(Number(event.target.value)))) })
+                  }
+                  className="h-8 w-14 rounded-lg border border-ink-600 bg-ink-800 px-2 text-center text-[11.5px] text-neutral-200 focus:border-accent/60"
+                  aria-label="Parallel downloads value"
+                />
               </Row>
+              <p className="pb-1 pt-2 text-[10px] leading-relaxed text-neutral-600">
+                Mods, resource packs and modpack files share this queue. Game files, libraries and Java runtimes keep
+                their own higher limit so first launches stay fast.
+              </p>
               <Row title="Cache location" description="API responses, version manifests and temporary files.">
                 <button onClick={() => void pickFolder('cacheDir')} className="max-w-[260px] truncate rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-[10.5px] text-neutral-400 hover:text-white">
                   {settings.cacheDir ?? 'Default (AppData)'}
@@ -468,9 +492,7 @@ export function SettingsPage(): React.JSX.Element {
                 {accounts.length === 0 && <p className="text-[11px] text-neutral-500">No accounts yet.</p>}
                 {accounts.map((account) => (
                   <div key={account.id} className="flex items-center gap-2 rounded-lg border border-white/5 bg-ink-750 px-3 py-2">
-                    <span className="flex h-7 w-7 items-center justify-center rounded bg-ink-700 text-[10px] font-bold text-neutral-300">
-                      {account.username.slice(0, 2).toUpperCase()}
-                    </span>
+                    <SkinFace texture={faces[account.id]} size={28} label={account.username} className="rounded bg-ink-700" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[11.5px] text-neutral-200">{account.username}</p>
                       <p className="text-[9.5px] text-neutral-600">{account.type === 'microsoft' ? 'Microsoft' : 'Offline'}</p>
@@ -519,8 +541,8 @@ export function SettingsPage(): React.JSX.Element {
             <h2 className="mb-1 text-lg font-semibold text-white">Privacy</h2>
             <p className="mb-4 text-xs text-neutral-500">The launcher has no ads, analytics or third-party trackers.</p>
             <Panel title="Data">
-              <Row title="Anonymous crash reports" description="Not implemented — nothing is uploaded automatically.">
-                <Toggle checked={settings.privacyOptIn} onChange={(value) => patch({ privacyOptIn: value })} />
+              <Row title="No telemetry" description="The launcher has no analytics, ads or crash uploads.">
+                <Badge color="green">Off by design</Badge>
               </Row>
               <Row title="Stored data" description="Accounts, instances metadata, logs and caches stay on this PC.">
                 <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('data')}><Lock size={12} /> Open data folder</Button>
@@ -539,9 +561,6 @@ export function SettingsPage(): React.JSX.Element {
               </Row>
               <Row title="Open logs" description="Main process log file.">
                 <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('logs')}>Open logs</Button>
-              </Row>
-              <Row title="Open data folder" description="Settings, accounts, instances and caches.">
-                <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('data')}>Open folder</Button>
               </Row>
             </Panel>
             <Panel title="Reset">

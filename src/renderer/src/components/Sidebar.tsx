@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Boxes, CircleHelp, Download, Home, Plus, Settings, Sparkles } from 'lucide-react'
 import { useApp } from '../store'
-import { cn, skinHead } from '../lib/utils'
+import { cn } from '../lib/utils'
+import { SkinFace } from './SkinFace'
 import { Modal, Button, Kbd } from './ui'
 import discordLogo from '../assets/logos/Discord_logo.svg'
 
@@ -50,7 +51,7 @@ function NavButton({
 }
 
 export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { route, navigate, activeAccount, downloads, update, toggleDownloads, instances, toast } = useApp()
+  const { route, navigate, activeAccount, faces, downloads, update, toggleDownloads, instances, toast } = useApp()
   const [helpOpen, setHelpOpen] = useState(false)
 
   const activeDownloads = downloads.filter((task) => task.state === 'downloading' || task.state === 'queued').length
@@ -111,17 +112,12 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
           className="flex w-full flex-col items-center gap-1 rounded-xl py-1.5 text-[9px] text-neutral-500 transition-colors hover:text-white"
           title={activeAccount?.username ?? 'Account'}
         >
-          {skinHead(activeAccount?.uuid, 36) ? (
-            <img
-              src={skinHead(activeAccount?.uuid, 36)}
-              alt={activeAccount?.username ?? 'Account'}
-              className="h-7 w-7 rounded-md border border-white/10 bg-ink-700 object-cover"
-            />
-          ) : (
-            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-white/10 bg-ink-700 text-[10px] font-bold text-neutral-300">
-              {activeAccount?.username?.slice(0, 2).toUpperCase() ?? '?'}
-            </span>
-          )}
+          <SkinFace
+            texture={activeAccount ? faces[activeAccount.id] : undefined}
+            size={28}
+            label={activeAccount?.username}
+            className="rounded-md border border-white/10 bg-ink-700"
+          />
           <span
             className="line-clamp-2 w-full break-words px-0.5 text-center text-[9px] leading-[1.15] text-neutral-400"
             title={activeAccount?.username ?? 'Account'}

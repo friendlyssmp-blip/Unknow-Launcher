@@ -135,6 +135,8 @@ const api: AppApi = {
     equip: (id) => ipcRenderer.invoke('skins:equip', id),
     setModel: (id, model) => ipcRenderer.invoke('skins:set-model', id, model),
     texture: (id) => ipcRenderer.invoke('skins:texture', id),
+    faces: () => ipcRenderer.invoke('skins:faces'),
+    download: (input) => ipcRenderer.invoke('skins:download', input),
     openFile: (id) => ipcRenderer.invoke('skins:open-file', id)
   },
   updater: {

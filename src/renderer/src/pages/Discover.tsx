@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, Compass, Download, Sparkles } from 'lucide-react'
+import { ArrowRight, Compass, Download, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, SectionHeading, Skeleton } from '../components/ui'
+import { Badge, Button, SectionHeading, Select, Skeleton } from '../components/ui'
 import { ProjectDetailModal } from '../components/ProjectDetailModal'
 import { formatNumber } from '../lib/utils'
-import type { ContentType, SearchHit } from '@shared/types'
+import type { ContentType, Loader, SearchHit, VersionSummary } from '@shared/types'
 
 const ROWS: { title: string; subtitle: string; type: ContentType }[] = [
   { title: 'Trending mods', subtitle: 'What the community is installing right now', type: 'mod' },
@@ -18,19 +18,39 @@ export function DiscoverPage(): React.JSX.Element {
   const [rows, setRows] = useState<Record<string, SearchHit[]>>({})
   const [loading, setLoading] = useState(true)
   const [detail, setDetail] = useState<SearchHit | null>(null)
+  const [mcVersion, setMcVersion] = useState('')
+  const [loader, setLoader] = useState<'all' | Loader>('all')
+  const [versions, setVersions] = useState<VersionSummary[]>([])
 
   useEffect(() => {
+    window.api.versions
+      .list('release')
+      .then((list) => setVersions(list.slice(0, 40)))
+      .catch(() => undefined)
+  }, [])
+
+  // Changing the version or loader reloads every row with matching results.
+  useEffect(() => {
+    let active = true
     setLoading(true)
-    Promise.allSettled(ROWS.map((row) => window.api.content.featured(row.type, 8)))
+    Promise.allSettled(
+      ROWS.map((row) =>
+        window.api.content.featured(row.type, 8, mcVersion || undefined, loader === 'all' ? undefined : loader)
+      )
+    )
       .then((results) => {
+        if (!active) return
         const next: Record<string, SearchHit[]> = {}
         results.forEach((result, index) => {
           if (result.status === 'fulfilled') next[ROWS[index].type] = result.value.hits
         })
         setRows(next)
       })
-      .finally(() => setLoading(false))
-  }, [])
+      .finally(() => active && setLoading(false))
+    return () => {
+      active = false
+    }
+  }, [mcVersion, loader])
 
   return (
     <div className="px-6 py-5">
@@ -44,6 +64,41 @@ export function DiscoverPage(): React.JSX.Element {
         <Button variant="secondary" size="sm" onClick={() => navigate({ page: 'browse' })}>
           <Sparkles size={13} /> Advanced search
         </Button>
+      </div>
+
+      <div className="mb-6 flex flex-wrap items-center gap-2 rounded-xl border border-white/5 bg-ink-850 p-2">
+        <SlidersHorizontal size={13} className="ml-1 text-neutral-600" />
+        <Select
+          value={mcVersion}
+          onChange={(event) => setMcVersion(event.target.value)}
+          className="h-8 w-[150px] text-[11px]"
+          aria-label="Minecraft version filter"
+        >
+          <option value="">All versions</option>
+          {versions.map((version) => (
+            <option key={version.id} value={version.id}>
+              {version.id}
+            </option>
+          ))}
+        </Select>
+        <Select
+          value={loader}
+          onChange={(event) => setLoader(event.target.value as 'all' | Loader)}
+          className="h-8 w-[150px] text-[11px]"
+          aria-label="Mod loader filter"
+        >
+          <option value="all">All loaders</option>
+          <option value="fabric">Fabric</option>
+          <option value="legacyfabric">Legacy Fabric</option>
+          <option value="forge">Forge</option>
+          <option value="neoforge">NeoForge</option>
+          <option value="quilt">Quilt</option>
+        </Select>
+        <span className="ml-auto pr-1 text-[10.5px] text-neutral-600">
+          {mcVersion || loader !== 'all'
+            ? `Showing ${mcVersion || 'all versions'}${loader !== 'all' ? ` · ${loader}` : ''}`
+            : 'Showing everything from both providers'}
+        </span>
       </div>
 
       <div className="space-y-8">

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Activity, Globe2, Plus, RefreshCw, Server, Trash2, Users, Wifi, WifiOff } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Activity, Globe2, Plus, RefreshCw, Search, Server, Trash2, Users, Wifi, WifiOff } from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, EmptyState, Field, IconButton, Modal, Select, Skeleton, TextInput } from '../components/ui'
 import { cn } from '../lib/utils'
@@ -54,6 +54,10 @@ export function ServersPage(): React.JSX.Element {
   const [joinTarget, setJoinTarget] = useState<{ name: string; address: string } | null>(null)
   const [joinInstance, setJoinInstance] = useState<string>('')
   const [joining, setJoining] = useState(false)
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('all')
+  const [versionFilter, setVersionFilter] = useState('all')
+  const [savingId, setSavingId] = useState<string | null>(null)
 
   const load = async (): Promise<void> => {
     setLoading(true)
@@ -124,6 +128,46 @@ export function ServersPage(): React.JSX.Element {
       setJoining(false)
     }
   }
+
+  const addFeatured = async (server: FeaturedServer): Promise<void> => {
+    setSavingId(server.id)
+    try {
+      const saved = await window.api.servers.add({ name: server.name, address: server.address })
+      setServers((current) => [...current, saved])
+      toast('success', `${server.name} added to your servers`)
+      const result = await window.api.servers.ping(saved.address)
+      setPings((current) => ({ ...current, [saved.address]: result as PingState }))
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not add this server')
+    } finally {
+      setSavingId(null)
+    }
+  }
+
+  const categories = useMemo(
+    () => [...new Set(featured.map((server) => server.category).filter((value): value is string => Boolean(value)))].sort(),
+    [featured]
+  )
+
+  const versionOptions = useMemo(
+    () =>
+      [...new Set(featured.flatMap((server) => server.versions ?? []))].sort(
+        (a, b) => Number.parseFloat(a) - Number.parseFloat(b)
+      ),
+    [featured]
+  )
+
+  const visibleFeatured = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    return featured.filter((server) => {
+      if (category !== 'all' && server.category !== category) return false
+      if (versionFilter !== 'all' && !(server.versions ?? []).includes(versionFilter)) return false
+      if (!term) return true
+      return `${server.name} ${server.address} ${server.description} ${server.category ?? ''}`
+        .toLowerCase()
+        .includes(term)
+    })
+  }, [featured, query, category, versionFilter])
 
   const renderCard = (server: { id: string; name: string; address: string }, saved: boolean, instanceName?: string): React.JSX.Element => {
     const ping = pings[server.address]
@@ -202,24 +246,66 @@ export function ServersPage(): React.JSX.Element {
       </section>
 
       <section>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-[13px] font-semibold text-neutral-200">
-            <Activity size={13} className="text-accent" /> Featured servers
+            <Activity size={13} className="text-accent" /> Explore servers
           </h2>
-          <button
-            onClick={() =>
-              void window.api.servers.featured().then((list) => {
-                setFeatured(list)
-                return pingAll(servers, list)
-              })
-            }
-            className="text-[10.5px] text-neutral-500 hover:text-accent"
-          >
-            Update status
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="relative">
+              <Search size={11} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-neutral-500" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search servers..."
+                className="h-8 w-[176px] rounded-lg border border-white/5 bg-ink-800 pl-7 pr-2 text-[11px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
+              />
+            </div>
+            <Select
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+              className="h-8 w-[132px] text-[11px]"
+              aria-label="Server category"
+            >
+              <option value="all">All categories</option>
+              {categories.map((entry) => (
+                <option key={entry} value={entry}>
+                  {entry}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={versionFilter}
+              onChange={(event) => setVersionFilter(event.target.value)}
+              className="h-8 w-[124px] text-[11px]"
+              aria-label="Server version"
+            >
+              <option value="all">All versions</option>
+              {versionOptions.map((entry) => (
+                <option key={entry} value={entry}>
+                  {entry}
+                </option>
+              ))}
+            </Select>
+            <button
+              onClick={() =>
+                void window.api.servers.featured().then((list) => {
+                  setFeatured(list)
+                  return pingAll(servers, list)
+                })
+              }
+              className="text-[10.5px] text-neutral-500 hover:text-accent"
+            >
+              Update status
+            </button>
+          </div>
         </div>
+        {visibleFeatured.length === 0 && (
+          <p className="rounded-xl border border-white/5 bg-ink-800 p-4 text-center text-[11px] text-neutral-500">
+            No servers match these filters.
+          </p>
+        )}
         <div className="grid gap-2 md:grid-cols-2">
-          {featured.map((server) => (
+          {visibleFeatured.map((server) => (
             <div key={server.id} className="rounded-xl border border-white/5 bg-ink-800 p-3">
               <div className="flex items-start gap-2.5">
                 <ServerIcon address={server.address} icon={pings[server.address]?.icon} className="h-10 w-10" />
@@ -243,7 +329,17 @@ export function ServersPage(): React.JSX.Element {
                     </p>
                   )}
                 </div>
-                <Button size="xs" variant="secondary" onClick={() => setJoinTarget(server)}>Join</Button>
+                <div className="flex shrink-0 flex-col gap-1">
+                  <Button size="xs" variant="secondary" onClick={() => setJoinTarget(server)}>Join</Button>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => void addFeatured(server)}
+                    disabled={savingId === server.id}
+                  >
+                    {savingId === server.id ? <RefreshCw size={10} className="animate-spin" /> : <Plus size={10} />} Add
+                  </Button>
+                </div>
               </div>
             </div>
           ))}

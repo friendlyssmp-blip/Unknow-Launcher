@@ -21,7 +21,8 @@ import {
 import { useApp, type Page } from '../store'
 import { Badge, Button, Field, IconButton, Kbd, Modal, TextInput } from './ui'
 import { MicrosoftSignInModal } from './MicrosoftSignInModal'
-import { cn, skinHead, timeAgo } from '../lib/utils'
+import { cn, timeAgo } from '../lib/utils'
+import { SkinFace } from './SkinFace'
 import type { DeviceCodeInfo } from '@shared/types'
 
 const TABS: { page: Page; label: string; icon: React.ReactNode }[] = [
@@ -33,7 +34,7 @@ const TABS: { page: Page; label: string; icon: React.ReactNode }[] = [
 ]
 
 export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { route, navigate, activeAccount, accounts, refreshAccounts, update, toast } = useApp()
+  const { route, navigate, activeAccount, accounts, faces, refreshAccounts, update, toast } = useApp()
   const [search, setSearch] = useState('')
   const [accountOpen, setAccountOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -169,13 +170,12 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
               onClick={() => setAccountOpen((value) => !value)}
               className="flex h-9 items-center gap-2 rounded-lg border border-white/5 bg-ink-800 pl-1 pr-2.5 transition-colors hover:border-white/10 hover:bg-ink-750"
             >
-              {skinHead(activeAccount?.uuid, 32) ? (
-                <img src={skinHead(activeAccount?.uuid, 32)} alt="" className="h-7 w-7 rounded-md bg-ink-700" />
-              ) : (
-                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink-700 text-[10px] font-bold text-neutral-400">
-                  {activeAccount?.username?.slice(0, 2).toUpperCase() ?? '?'}
-                </span>
-              )}
+              <SkinFace
+                texture={activeAccount ? faces[activeAccount.id] : undefined}
+                size={28}
+                label={activeAccount?.username}
+                className="rounded-md bg-ink-700"
+              />
               <span
                 className="max-w-[170px] truncate text-[12px] font-medium text-neutral-200"
                 title={activeAccount?.username ?? 'Add account'}
@@ -205,13 +205,12 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                         onClick={() => void switchAccount(account.id)}
                         className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors hover:bg-white/5"
                       >
-                        {skinHead(account.uuid, 28) ? (
-                          <img src={skinHead(account.uuid, 28)} alt="" className="h-7 w-7 rounded-md bg-ink-700" />
-                        ) : (
-                          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink-700 text-[10px] font-bold">
-                            {account.username.slice(0, 2).toUpperCase()}
-                          </span>
-                        )}
+                        <SkinFace
+                          texture={faces[account.id]}
+                          size={28}
+                          label={account.username}
+                          className="rounded-md bg-ink-700"
+                        />
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-1.5 text-[12px] font-medium text-neutral-200">
                             {account.username}

@@ -31,8 +31,14 @@ const CF_CLASS: Record<ContentType, number> = {
 const CF_LOADER: Partial<Record<Loader, number>> = {
   forge: 1,
   fabric: 4,
+  legacyfabric: 4,
   quilt: 5,
   neoforge: 6
+}
+
+/** Modrinth tags Legacy Fabric builds as "legacy-fabric", not "fabric". */
+function providerLoader(loader: Loader): string {
+  return loader === 'legacyfabric' ? 'legacy-fabric' : loader
 }
 
 const MR_TYPE: Record<ContentType, string> = {
@@ -265,7 +271,12 @@ function filterCfFiles(files: CfFile[], mcVersion?: string, loader?: Loader): Cf
     const versions = file.gameVersions ?? []
     if (mcVersion && !versions.includes(mcVersion)) return false
     if (loader && loader !== 'vanilla') {
-      const wanted = loader === 'neoforge' ? 'NeoForge' : loader[0].toUpperCase() + loader.slice(1)
+      const wanted =
+        loader === 'neoforge'
+          ? 'NeoForge'
+          : loader === 'legacyfabric'
+            ? 'Fabric'
+            : loader[0].toUpperCase() + loader.slice(1)
       if (versions.some((version) => ['Forge', 'Fabric', 'Quilt', 'NeoForge'].includes(version)) && !versions.includes(wanted)) {
         return false
       }
@@ -402,7 +413,7 @@ function mrFacets(query: SearchQuery): string {
   const facets: string[][] = [[`project_type:${MR_TYPE[query.type]}`]]
   if (query.mcVersion) facets.push([`versions:${query.mcVersion}`])
   if (query.loader && query.loader !== 'vanilla' && !['resourcepack', 'shader', 'world'].includes(query.type)) {
-    facets.push([`categories:${query.loader}`])
+    facets.push([`categories:${providerLoader(query.loader)}`])
   }
   if (query.category) facets.push([`categories:${query.category}`])
   return JSON.stringify(facets)
@@ -460,7 +471,7 @@ async function mrProject(id: string): Promise<ProjectDetail> {
 async function mrFiles(id: string, mcVersion?: string, loader?: Loader): Promise<ContentFile[]> {
   const url = new URL(`${MODRINTH}/project/${id}/version`)
   if (mcVersion) url.searchParams.set('game_versions', JSON.stringify([mcVersion]))
-  if (loader && loader !== 'vanilla') url.searchParams.set('loaders', JSON.stringify([loader]))
+  if (loader && loader !== 'vanilla') url.searchParams.set('loaders', JSON.stringify([providerLoader(loader)]))
   const versions = await fetchJson<MrVersion[]>(url.toString(), { headers: { 'User-Agent': USER_AGENT } })
   return versions.map((version) => mrFile(version))
 }
@@ -574,20 +585,33 @@ export async function findCompatibleFile(
 ): Promise<ContentFile | null> {
   const files = await getContentFiles(provider, projectId, mcVersion, loader)
   const newest = [...files].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+  const wanted =
+    loader === 'legacyfabric'
+      ? ['legacyfabric', 'legacy-fabric', 'fabric']
+      : loader === 'vanilla'
+        ? []
+        : [loader]
   const compatible = newest.filter((file) => {
     if (file.gameVersions.length && !file.gameVersions.includes(mcVersion)) return false
-    if (loader !== 'vanilla' && file.loaders.length && !file.loaders.includes(loader)) return false
+    if (wanted.length && file.loaders.length && !wanted.some((entry) => file.loaders.includes(entry))) return false
     return true
   })
   // Prefer the latest compatible file, not whatever the provider returned first.
   return compatible[0] ?? newest[0] ?? null
 }
 
-export async function featuredContent(type: ContentType, limit = 12): Promise<SearchResults> {
+export async function featuredContent(
+  type: ContentType,
+  limit = 12,
+  mcVersion?: string,
+  loader?: Loader
+): Promise<SearchResults> {
   const query: SearchQuery = {
     provider: 'both',
     type,
     query: '',
+    mcVersion,
+    loader,
     sort: 'downloads',
     offset: 0,
     limit

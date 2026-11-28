@@ -4,6 +4,18 @@ import crypto from 'node:crypto'
 import type { DownloadTask } from '../shared/types'
 import { ensureDir } from './paths'
 import { mainLog } from './logger'
+import { settingsStore } from './store'
+
+export const PARALLEL_MIN = 1
+export const PARALLEL_MAX = 10
+export const PARALLEL_DEFAULT = 3
+
+/** Keeps the stored value inside the supported range. */
+export function clampParallel(value: unknown): number {
+  const numeric = Math.round(Number(value))
+  if (!Number.isFinite(numeric)) return PARALLEL_DEFAULT
+  return Math.min(PARALLEL_MAX, Math.max(PARALLEL_MIN, numeric))
+}
 
 let sink: ((tasks: DownloadTask[]) => void) | null = null
 export function setDownloadSink(fn: (tasks: DownloadTask[]) => void): void {
@@ -14,6 +26,44 @@ class DownloadManager {
   private tasks = new Map<string, DownloadTask>()
   private controllers = new Map<string, AbortController>()
   private retries = new Map<string, () => Promise<void>>()
+  /** Content transfers currently holding a slot. */
+  private active = 0
+  private waiters: (() => void)[] = []
+
+  /** Content downloads allowed at once; game files keep their own pools. */
+  limit(): number {
+    return clampParallel(settingsStore.get().parallelDownloads)
+  }
+
+  activeCount(): number {
+    return this.active
+  }
+
+  /** Waits for a slot. Every successful call must be followed by release(). */
+  async acquire(): Promise<void> {
+    if (this.active < this.limit()) {
+      this.active += 1
+      return
+    }
+    await new Promise<void>((resolve) => this.waiters.push(resolve))
+  }
+
+  release(): void {
+    this.active = Math.max(0, this.active - 1)
+    this.pump()
+  }
+
+  /** Starts queued transfers when the limit grows. */
+  pump(): void {
+    const limit = this.limit()
+    while (this.active < limit && this.waiters.length) {
+      const next = this.waiters.shift()
+      if (!next) return
+      this.active += 1
+      next()
+    }
+    this.emit()
+  }
 
   list(): DownloadTask[] {
     return [...this.tasks.values()].sort((a, b) => b.createdAt - a.createdAt)
@@ -208,6 +258,27 @@ export async function downloadToFile(url: string, dest: string, options: Downloa
     options.taskId ??
     downloads.create(options.label ?? path.basename(dest), options.detail, options.kind ?? 'other', options.iconUrl)
   downloads.registerRetry(taskId, () => downloadToFile(url, dest, { ...options, taskId }))
+
+  // Game files, libraries and runtimes keep their existing pools; content
+  // (mods, packs, resource packs) shares one queue capped by the setting.
+  const kind = options.kind ?? 'other'
+  const queued = kind !== 'game' && kind !== 'library' && kind !== 'java'
+  if (queued) await downloads.acquire()
+  try {
+    await transferToFile(url, dest, options, taskId)
+  } finally {
+    if (queued) downloads.release()
+  }
+}
+
+async function transferToFile(
+  url: string,
+  dest: string,
+  options: DownloadOptions,
+  taskId: string
+): Promise<void> {
+  // A task cancelled while it was waiting for a slot must not touch the disk.
+  if (downloads.get(taskId)?.state === 'cancelled') throw new Error('Download cancelled')
   downloads.update(taskId, { state: 'downloading', total: options.size ?? 0 })
 
   const controller = downloads.controller(taskId)

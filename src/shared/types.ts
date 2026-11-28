@@ -1,4 +1,4 @@
-export type Loader = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'quilt'
+export type Loader = 'vanilla' | 'fabric' | 'legacyfabric' | 'forge' | 'neoforge' | 'quilt'
 export type ContentType = 'mod' | 'resourcepack' | 'shader' | 'datapack' | 'world' | 'modpack'
 export type Provider = 'curseforge' | 'modrinth'
 export type ProviderFilter = Provider | 'both'
@@ -53,6 +53,8 @@ export interface InstanceSettings {
 
 export interface Instance {
   id: string
+  /** Folder under the instances directory; follows the display name. */
+  folder?: string
   name: string
   description: string
   icon?: string
@@ -84,7 +86,6 @@ export interface AppSettings {
   startWithWindows: boolean
   closeToTray: boolean
   javaPath: string | null
-  autoDetectJava: boolean
   defaultJvmArgs: string
   ramMinMb: number
   ramMaxMb: number
@@ -97,7 +98,6 @@ export interface AppSettings {
   cacheDir: string | null
   instancesDir: string | null
   proxy: string
-  privacyOptIn: boolean
   debugLogging: boolean
   discordRpc: boolean
   autoBackup: boolean
@@ -123,6 +123,8 @@ export interface LoaderVersion {
   version: string
   stable: boolean
   recommended?: boolean
+  /** Builds that come from Legacy Fabric because vanilla Fabric never shipped this version. */
+  legacy?: boolean
 }
 
 export interface SearchQuery {
@@ -298,6 +300,8 @@ export interface FeaturedServer {
   icon?: string
   players?: number
   version?: string
+  category?: string
+  versions?: string[]
 }
 
 export interface SkinLibraryEntry {
@@ -363,6 +367,8 @@ export interface InstanceCreateInput {
   loader: Loader
   loaderVersion?: string
   group?: string
+  /** Modpacks bring their own mods, so the starter set is skipped for imports. */
+  skipStarterMods?: boolean
 }
 
 export interface InstancePatch {
