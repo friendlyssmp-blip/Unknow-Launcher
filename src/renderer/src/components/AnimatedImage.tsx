@@ -11,7 +11,21 @@ import { cn } from '../lib/utils'
  * icon remains a static PNG/ICO.
  */
 
+/** Frozen frames are kept as small posters, so a grid of banners cannot pin
+ * tens of megabytes of full-size PNG data in memory. */
 const posterCache = new Map<string, string>()
+const POSTER_LIMIT = 24
+const POSTER_MAX_SIDE = 480
+
+function rememberPoster(source: string, data: string): void {
+  posterCache.delete(source)
+  posterCache.set(source, data)
+  while (posterCache.size > POSTER_LIMIT) {
+    const oldest = posterCache.keys().next().value
+    if (oldest === undefined) break
+    posterCache.delete(oldest)
+  }
+}
 
 function isAnimatedSource(source?: string): boolean {
   if (!source) return false
@@ -26,14 +40,21 @@ function freezeFrame(source: string): Promise<string> {
     image.crossOrigin = 'anonymous'
     image.onload = () => {
       try {
+        const naturalWidth = image.naturalWidth || 1
+        const naturalHeight = image.naturalHeight || 1
+        const scale = Math.min(1, POSTER_MAX_SIDE / Math.max(naturalWidth, naturalHeight))
         const canvas = document.createElement('canvas')
-        canvas.width = image.naturalWidth || 1
-        canvas.height = image.naturalHeight || 1
+        canvas.width = Math.max(1, Math.round(naturalWidth * scale))
+        canvas.height = Math.max(1, Math.round(naturalHeight * scale))
         const context = canvas.getContext('2d')
         if (!context) throw new Error('Canvas unavailable')
-        context.drawImage(image, 0, 0)
+        context.imageSmoothingQuality = 'high'
+        context.drawImage(image, 0, 0, canvas.width, canvas.height)
         const data = canvas.toDataURL('image/png')
-        posterCache.set(source, data)
+        // Drop the scratch bitmap right away instead of waiting for GC.
+        canvas.width = 0
+        canvas.height = 0
+        rememberPoster(source, data)
         resolve(data)
       } catch (error) {
         reject(error)

@@ -66,7 +66,7 @@ const MIDNIGHT: ThemeSurface = {
 export const THEME_PRESETS: Record<Exclude<ThemeId, 'custom'>, ThemePreset> = {
   violeta: {
     id: 'violeta',
-    label: 'Violeta',
+    label: 'Violet',
     accent: '#8b5cf6',
     secondary: '#d946ef',
     fuchsia: '#ec4899',
@@ -82,7 +82,7 @@ export const THEME_PRESETS: Record<Exclude<ThemeId, 'custom'>, ThemePreset> = {
   },
   medianoche: {
     id: 'medianoche',
-    label: 'Medianoche',
+    label: 'Midnight',
     accent: '#6366f1',
     secondary: '#8b5cf6',
     fuchsia: '#c084fc',
@@ -90,7 +90,7 @@ export const THEME_PRESETS: Record<Exclude<ThemeId, 'custom'>, ThemePreset> = {
   },
   orquidea: {
     id: 'orquidea',
-    label: 'Orquídea',
+    label: 'Orchid',
     accent: '#c084fc',
     secondary: '#f472b6',
     fuchsia: '#fb7185',
@@ -98,7 +98,7 @@ export const THEME_PRESETS: Record<Exclude<ThemeId, 'custom'>, ThemePreset> = {
   },
   ultravioleta: {
     id: 'ultravioleta',
-    label: 'Ultravioleta',
+    label: 'Ultraviolet',
     accent: '#7c3aed',
     secondary: '#a855f7',
     fuchsia: '#d946ef',
@@ -228,7 +228,7 @@ export function resolveTheme(settings: Pick<AppSettings, 'accent' | 'theme'>): {
   const id = normalizeTheme(settings.theme)
   if (id === 'custom') {
     const derived = deriveAccent(settings.accent)
-    return { id, label: 'Personalizado', ...derived, surface: NIGHT }
+    return { id, label: 'Custom', ...derived, surface: NIGHT }
   }
   const preset = THEME_PRESETS[id]
   const derived = deriveAccent(preset.accent)

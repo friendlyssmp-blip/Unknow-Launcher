@@ -360,7 +360,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                   <p className="mt-2 line-clamp-2 min-h-[28px] text-[10px] leading-relaxed text-neutral-500">{pack.summary}</p>
                   <div className="mt-2 flex items-center justify-between text-[9.5px] text-neutral-600">
                     <span className="flex items-center gap-1"><Download size={9} /> {formatNumber(pack.downloads)}</span>
-                    <Badge color={pack.provider === 'curseforge' ? 'accent' : 'green'}>{pack.provider === 'curseforge' ? 'CF' : 'MR'}</Badge>
+                    <Badge color={pack.provider === 'curseforge' ? 'orange' : 'green'}>{pack.provider === 'curseforge' ? 'CF' : 'MR'}</Badge>
                   </div>
                 </TiltCard>
               ))}

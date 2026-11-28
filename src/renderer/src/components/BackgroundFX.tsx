@@ -327,6 +327,7 @@ export function BackgroundFX(): React.JSX.Element {
     else start()
 
     const onResize = (): void => {
+      if (document.hidden) return
       const nextWidth = window.innerWidth
       const nextHeight = window.innerHeight
       const area = (nextWidth * nextHeight) / Math.max(1, width * height)
@@ -353,7 +354,26 @@ export function BackgroundFX(): React.JSX.Element {
       if (paused) stop()
       else start()
     }
-    const onVisibility = (): void => syncPause()
+    // In the tray the canvas is invisible: releasing its backing store frees
+    // the framebuffer until the window comes back, without changing a pixel.
+    const releaseCanvas = (): void => {
+      canvas.width = 1
+      canvas.height = 1
+      width = 0
+      height = 0
+      stars = []
+      shooting = []
+    }
+    const onVisibility = (): void => {
+      if (document.hidden) {
+        stop()
+        releaseCanvas()
+        return
+      }
+      build()
+      if (reduced) paint(performance.now())
+      syncPause()
+    }
     const onFocus = (): void => {
       focused = true
       syncPause()

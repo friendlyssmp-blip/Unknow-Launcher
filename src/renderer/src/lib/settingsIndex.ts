@@ -103,14 +103,14 @@ export const SETTINGS_OPTIONS: SettingsOption[] = [
     id: 'appearance-accent',
     section: 'appearance',
     title: 'Custom accent',
-    description: 'Used by the Personalizado theme; every other shade is derived.',
+    description: 'Used by the Custom theme; every other shade is derived.',
     keywords: ['accent', 'color', 'colour', 'custom', 'color de acento', 'personalizado', 'paleta', 'violeta', 'morado']
   },
   {
     id: 'appearance-theme',
     section: 'appearance',
     title: 'Theme presets',
-    description: 'Violeta, Magenta, Medianoche, Orquídea, Ultravioleta or Personalizado.',
+    description: 'Violet, Magenta, Midnight, Orchid, Ultraviolet or Custom.',
     keywords: [
       'theme',
       'preset',

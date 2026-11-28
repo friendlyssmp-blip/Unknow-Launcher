@@ -1,3 +1,19 @@
+<!-- 0.5.4 -->
+Unknow Launcher 0.5.4 keeps the whole interface in English, restores the orange CurseForge marks and trims the memory the launcher holds while it runs.
+
+## Fixed
+
+- **The interface is English everywhere.** The appearance presets are now Violet, Magenta, Midnight, Orchid, Ultraviolet and Custom, the custom accent row no longer mixes languages, and the startup screen reads its status in English. Settings search still matches the Spanish words people type.
+- **CurseForge is orange again.** The provider badge, the filter chip and the home modpack tag use the CurseForge brand orange instead of the launcher accent, so CurseForge and Modrinth content is told apart at a glance.
+
+## Changed
+
+- **Less memory while running.** Frozen GIF/WebP posters are stored downscaled and the cache is capped, so a long browsing session cannot pin tens of megabytes of full-size frames. When the launcher sits in the tray, the starfield releases its canvas buffer and rebuilds it when the window returns.
+
+## Tests
+
+- `npm test` (82 checks), `npm run typecheck`, `npm run lint` and `npm run build` pass.
+- Memory use and the tray round-trip were not measured on a running window from this environment.
 <!-- 0.5.3 -->
 Unknow Launcher 0.5.3 makes updates behave like CurseForge: the launcher reinstalls itself and reopens while Minecraft keeps playing, and the interface runs smoothly again.
 

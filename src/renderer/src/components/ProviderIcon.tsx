@@ -21,7 +21,7 @@ export function ModrinthIcon({ size = 14, className }: IconProps): React.JSX.Ele
 }
 
 export const PROVIDER_META: Record<'curseforge' | 'modrinth', { label: string; color: string }> = {
-  curseforge: { label: 'CurseForge', color: '#8b5cf6' },
+  curseforge: { label: 'CurseForge', color: '#f16436' },
   modrinth: { label: 'Modrinth', color: '#1bd96a' }
 }
 
@@ -56,7 +56,7 @@ export function ProviderBadge({
     <span
       className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium leading-none ${
         provider === 'curseforge'
-          ? 'border-accent/25 bg-accent/10 text-accent-hover'
+          ? 'border-[#f16436]/30 bg-[#f16436]/10 text-[#ff8a5c]'
           : 'border-[#1bd96a]/25 bg-[#1bd96a]/10 text-[#5fe39b]'
       } ${className ?? ''}`}
       title={meta.label}

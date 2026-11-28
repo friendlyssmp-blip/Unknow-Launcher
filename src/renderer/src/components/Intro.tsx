@@ -158,11 +158,11 @@ export function Intro({ onDone }: { onDone: () => void }): React.JSX.Element {
 
   const status = !ready
     ? instances.length
-      ? 'Comprobando cuentas'
-      : 'Cargando instancias'
+      ? 'Checking accounts'
+      : 'Loading instances'
     : accounts.length
-      ? 'Preparando el launcher'
-      : 'Abriendo tu biblioteca'
+      ? 'Preparing the launcher'
+      : 'Opening your library'
 
   const scaledWidth = Math.round((1024 / 103) * LOGO_HEIGHT)
 

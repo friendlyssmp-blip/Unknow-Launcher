@@ -470,10 +470,10 @@ export function SettingsPage(): React.JSX.Element {
                       />
                       <span className="min-w-0">
                         <span className="block truncate text-[11.5px] font-medium text-neutral-200">
-                          {preset?.label ?? 'Personalizado'}
+                          {preset?.label ?? 'Custom'}
                         </span>
                         <span className="block text-[9.5px] uppercase text-neutral-600">
-                          {preset ? preset.accent : 'tu color'}
+                          {preset ? preset.accent : 'your color'}
                         </span>
                       </span>
                       {active && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-accent" />}
@@ -481,7 +481,7 @@ export function SettingsPage(): React.JSX.Element {
                   )
                 })}
               </div>
-              <Row id="appearance-accent" title="Custom accent" description="Used by Personalizado; hover, active, magenta and fuchsia are derived from it.">
+              <Row id="appearance-accent" title="Custom accent" description="Used by Custom; hover, active, magenta and fuchsia are derived from it.">
                 <label className="flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-2 text-[10.5px] text-neutral-400">
                   {settings.accent.toUpperCase()}
                   <input
