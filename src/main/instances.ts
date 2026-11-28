@@ -1690,7 +1690,11 @@ async function installContentNow(
   }
   const project = await getProject(provider, projectId)
   const file = fileId ? await getContentFile(provider, projectId, fileId) : await findCompatibleFile(provider, projectId, instance.mcVersion, instance.loader)
-  if (!file) throw new Error('No compatible file was found for this instance.')
+  if (!file) {
+    throw new Error(
+      `No file of ${project.name} is available for Minecraft ${instance.mcVersion} on ${instance.loader}. Open the project and pick another version.`
+    )
+  }
 
   const items = [...contentFor(instanceId)]
   const previousKeys = new Set(items.map((item) => item.key))

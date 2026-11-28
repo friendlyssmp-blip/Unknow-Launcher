@@ -282,23 +282,37 @@ function cfContentFile(file: CfFile): ContentFile {
   }
 }
 
-function filterCfFiles(files: CfFile[], mcVersion?: string, loader?: Loader): CfFile[] {
-  return files.filter((file) => {
-    const versions = file.gameVersions ?? []
-    if (mcVersion && !versions.includes(mcVersion)) return false
-    if (loader && loader !== 'vanilla') {
-      const wanted =
-        loader === 'neoforge'
-          ? 'NeoForge'
-          : loader === 'legacyfabric'
-            ? 'Fabric'
-            : loader[0].toUpperCase() + loader.slice(1)
-      if (versions.some((version) => ['Forge', 'Fabric', 'Quilt', 'NeoForge'].includes(version)) && !versions.includes(wanted)) {
-        return false
-      }
-    }
-    return true
-  })
+/** Loader tags a CurseForge file carries; resource packs and worlds have none. */
+function cfLoaderTags(file: CfFile): string[] {
+  return (file.gameVersions ?? []).filter((version) => ['Forge', 'Fabric', 'Quilt', 'NeoForge'].includes(version))
+}
+
+/** Quilt runs Fabric mods and Legacy Fabric is tagged "Fabric" upstream. */
+const CF_ACCEPTS: Record<Loader, string[]> = {
+  vanilla: [],
+  fabric: ['Fabric'],
+  legacyfabric: ['Fabric'],
+  quilt: ['Quilt', 'Fabric'],
+  forge: ['Forge'],
+  neoforge: ['NeoForge']
+}
+
+export function cfLoaderOk(file: CfFile, loader?: Loader): boolean {
+  if (!loader || loader === 'vanilla') return true
+  const tags = cfLoaderTags(file)
+  if (!tags.length) return true
+  return tags.some((tag) => CF_ACCEPTS[loader].includes(tag))
+}
+
+/** Exact version, plus the "1.21" ↔ "1.21.1" spellings providers mix. */
+export function cfVersionOk(file: CfFile, mcVersion?: string): boolean {
+  if (!mcVersion) return true
+  const versions = (file.gameVersions ?? []).filter((version) => /^\d/.test(version))
+  if (!versions.length) return true
+  return versions.some(
+    (version) =>
+      version === mcVersion || mcVersion.startsWith(`${version}.`) || version.startsWith(`${mcVersion}.`)
+  )
 }
 
 async function cfSearch(query: SearchQuery, limit: number, offset: number): Promise<SearchResults> {
@@ -359,20 +373,46 @@ async function cfProject(id: string): Promise<ProjectDetail> {
 }
 
 async function cfFiles(id: string, mcVersion?: string, loader?: Loader): Promise<ContentFile[]> {
-  const response = await cfRequest<{ data: CfFile[] }>(`/mods/${id}/files`, {
-    gameVersion: mcVersion,
-    modLoaderType: loader && loader !== 'vanilla' ? CF_LOADER[loader] : undefined,
-    pageSize: 50
-  })
-  return newestFirst(response.data ?? []).map(cfContentFile)
+  const list = async (filtered: boolean): Promise<CfFile[]> => {
+    const response = await cfRequest<{ data: CfFile[] }>(`/mods/${id}/files`, {
+      gameVersion: filtered ? mcVersion : undefined,
+      modLoaderType: filtered && loader && loader !== 'vanilla' ? CF_LOADER[loader] : undefined,
+      pageSize: 50
+    })
+    return response.data ?? []
+  }
+  if (!mcVersion && (!loader || loader === 'vanilla')) {
+    return newestFirst(await list(false)).map(cfContentFile)
+  }
+  const filtered = (await list(true)).filter(
+    (file) => cfVersionOk(file, mcVersion) && cfLoaderOk(file, loader)
+  )
+  if (filtered.length) return newestFirst(filtered).map(cfContentFile)
+  // The proxy answers [] when that exact pair is missing, and CurseForge tags
+  // Quilt mods as Fabric: ask again without filters instead of telling the user
+  // the project has no files. findCompatibleFile still prefers an exact match.
+  const relaxed = (await list(false)).filter((file) => cfLoaderOk(file, loader))
+  if (relaxed.length) {
+    mainLog.info(
+      `CurseForge ${id}: no file matched ${mcVersion ?? 'any version'} with ${loader ?? 'any loader'}; using the newest ${loader ?? 'matching'} build`
+    )
+  }
+  return newestFirst(relaxed).map(cfContentFile)
 }
 
 async function cfFile(projectId: string, fileId: string): Promise<ContentFile> {
-  // The proxy does not expose the single-file route, so look the file up in the
-  // project listing instead of failing the install or update.
+  // The single-file route is authoritative: the listing only holds the newest
+  // 50 builds, and falling back to `files[0]` installed a different Minecraft
+  // version (or loader) than the one the user picked.
+  try {
+    const response = await cfRequest<{ data: CfFile }>(`/mods/${projectId}/files/${fileId}`)
+    if (response.data?.id) return cfContentFile(response.data)
+  } catch (error) {
+    mainLog.warn(`CurseForge single-file lookup failed for ${projectId}/${fileId}`, error)
+  }
   const files = await cfFiles(projectId)
-  const match = files.find((file) => file.id === fileId) ?? files[0]
-  if (!match) throw new Error('CurseForge file is no longer available.')
+  const match = files.find((file) => file.id === fileId)
+  if (!match) throw new Error('CurseForge could not return that file. Pick another version of the project.')
   return match
 }
 

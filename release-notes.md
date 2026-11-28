@@ -11,10 +11,13 @@ Fixes for the mod tools found after 0.4.0: the check now covers the mods it iden
 - **Pack updates download the archive once.** The cache file name included a random id, so reading the same pack twice (mods, then overrides) downloaded it again. The name is now deterministic per version (`modpackUpdate.ts`).
 - **Deleting a screenshot cannot delete another file.** When the path guard rejected the request, the old fallback removed the absolute path the renderer sent. It now deletes only files inside the instance and only images (`src/main/instances.ts`).
 - **Watcher startup queue runs once.** Every settings save restarted a second stagger chain over the queue; there is now one chain that consumes the queue (`src/main/contentWatch.ts`).
+- **CurseForge no longer answers "no file" for projects that have files.** The listing asked the proxy for an exact Minecraft version + loader pair; when that pair was missing the answer was an empty list and the install failed with "No compatible file was found". It now retries without filters, keeps only files for the instance loader and lets `findCompatibleFile` pick the closest build — the same relaxed retry Modrinth already had. Quilt and Legacy Fabric accept `Fabric`-tagged builds, and `1.21` / `1.21.1` spellings match each other (`cfLoaderOk` / `cfVersionOk` in `src/main/providers.ts`).
+- **Choosing an old CurseForge build installs that build.** `getContentFile` used the newest-50 listing and fell back to `files[0]`, so a file id outside that window silently installed a different version. It now uses the proxy's single-file route and refuses instead of guessing (`cfFile`).
+- **The error left says what is missing.** When a project really has no file for the instance loader, the message names the project, the Minecraft version and the loader instead of "No compatible file was found for this instance."
 
 ## Tests
 
-- `npm test` runs 65 checks. The new one verifies that a failed replacement restores the original jar and refuses a path outside the instance.
+- `npm test` runs 67 checks. The new ones verify that a failed replacement restores the original jar and refuses a path outside the instance, and that the CurseForge filters accept Fabric-tagged builds for Quilt/Legacy Fabric and match `1.21` with `1.21.1`.
 
 ---
 

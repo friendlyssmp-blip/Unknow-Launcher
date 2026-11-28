@@ -97,6 +97,7 @@ export { planClean } from ${imports('src/main/modtools/clean.ts')}
 export { updateRowsFor } from ${imports('src/main/modtools/updates.ts')}
 export { DEFAULT_SETTINGS } from ${imports('src/shared/defaults.ts')}
 export { restoreMoved } from ${imports('src/main/modtools/fsio.ts')}
+export { cfLoaderOk, cfVersionOk } from ${imports('src/main/providers.ts')}
 `
 )
 
@@ -731,6 +732,30 @@ describe('task service', () => {
     const task = mods.tasks.get(id)
     assert.equal(task.state, 'error')
     assert.match(task.error, /No progress/)
+  })
+})
+
+/* ----------------------- curseforge file matching ----------------------- */
+
+describe('curseforge file filters', () => {
+  test('quilt and legacy fabric accept Fabric builds', () => {
+    const file = { gameVersions: ['1.21.1', 'Fabric', 'Client', 'Server'] }
+    assert.equal(mods.cfLoaderOk(file, 'quilt'), true)
+    assert.equal(mods.cfLoaderOk(file, 'legacyfabric'), true)
+    assert.equal(mods.cfLoaderOk(file, 'fabric'), true)
+    assert.equal(mods.cfLoaderOk(file, 'neoforge'), false)
+    assert.equal(mods.cfLoaderOk(file, 'forge'), false)
+    // Resource packs and worlds carry no loader tag: never refused.
+    assert.equal(mods.cfLoaderOk({ gameVersions: ['1.21.1', 'Client'] }, 'forge'), true)
+  })
+
+  test('version tags match the 1.21 / 1.21.1 spellings both ways', () => {
+    const file = { gameVersions: ['1.21', 'Fabric'] }
+    assert.equal(mods.cfVersionOk(file, '1.21.1'), true)
+    assert.equal(mods.cfVersionOk(file, '1.21'), true)
+    assert.equal(mods.cfVersionOk(file, '1.20.1'), false)
+    assert.equal(mods.cfVersionOk(file, '1.2'), false)
+    assert.equal(mods.cfVersionOk({ gameVersions: ['Fabric'] }, '1.21.1'), true)
   })
 })
 
