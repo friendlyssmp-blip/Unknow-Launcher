@@ -137,7 +137,9 @@ export function SettingsPage(): React.JSX.Element {
 
   useEffect(() => {
     if (route.section) setSection(route.section as Section)
-  }, [route.section])
+    // A palette or search result carries the exact option to highlight.
+    if (route.focus) setFocusId(route.focus)
+  }, [route.section, route.focus])
 
   useEffect(() => {
     window.api.app.info().then(setInfo)

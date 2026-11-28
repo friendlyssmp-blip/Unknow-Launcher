@@ -500,7 +500,7 @@ export function SkinsPage(): React.JSX.Element {
   return (
     <div className="px-6 py-5">
       <div className="mb-5">
-        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-white">
+        <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-white">
           <Shirt size={19} className="text-accent" /> Skins
         </h1>
         <p className="mt-0.5 text-xs text-neutral-500">

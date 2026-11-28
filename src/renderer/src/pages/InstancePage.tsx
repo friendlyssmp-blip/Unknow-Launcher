@@ -334,13 +334,23 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
 
   return (
     <div className="pb-8">
-      <div className="relative overflow-hidden border-b border-white/5 bg-gradient-to-br from-ink-750 via-ink-850 to-ink-900">
+      {/* Banner header: the instance image stays visible instead of being blurred
+          into the background, with the same actions on the right. */}
+      <div className="relative overflow-hidden border-b border-white/5 bg-ink-850">
         {(instance.banner || icon) && (
           <AnimatedImage
             src={mediaUrl(instance.banner) ?? icon}
-            className="absolute inset-0 h-full w-full object-cover opacity-[0.12] blur-2xl"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-45"
           />
         )}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(13,12,10,0.35) 0%, rgba(13,12,10,0.75) 55%, rgba(13,12,10,0.96) 100%)'
+          }}
+        />
         <div className="relative px-6 py-5">
           <button onClick={() => navigate({ page: 'instances' })} className="mb-3 flex items-center gap-1 text-[10.5px] text-neutral-500 hover:text-white">
             <ArrowLeft size={11} /> My Instances <span className="text-neutral-700">/</span> <span className="text-neutral-400">{instance.name}</span>
@@ -352,7 +362,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-white">{instance.name}</h1>
+                <h1 className="font-display text-xl font-semibold tracking-tight text-white">{instance.name}</h1>
                 <Badge color="neutral">Minecraft {instance.mcVersion}</Badge>
                 <span title={instance.loader === 'legacyfabric' ? 'This version uses Legacy Fabric under the hood.' : undefined}>
                   <Badge color={instance.loader === 'fabric' || instance.loader === 'legacyfabric' ? 'yellow' : instance.loader === 'forge' ? 'red' : instance.loader === 'neoforge' ? 'accent' : 'purple'}>
@@ -385,7 +395,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                       ? 'bg-red-500 hover:bg-red-600'
                       : starting
                         ? 'bg-ink-700 text-neutral-400'
-                        : 'bg-accent hover:bg-accent/90'
+                        : 'bg-accent text-ink-950 hover:brightness-105'
                   )}
                   onClick={() => void (running ? kill() : play())}
                   disabled={playing || starting}
@@ -403,8 +413,12 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                   ref={menuBtnRef}
                   onClick={openMenu}
                   className={cn(
-                    'flex h-11 w-9 items-center justify-center rounded-r-lg text-white transition-colors',
-                    running ? 'bg-red-500 hover:bg-red-600' : starting ? 'bg-ink-700 text-neutral-400' : 'bg-accent hover:bg-accent/90'
+                    'flex h-11 w-9 items-center justify-center rounded-r-lg transition-colors',
+                    running
+                      ? 'bg-red-500 text-white hover:bg-red-600'
+                      : starting
+                        ? 'bg-ink-700 text-neutral-400'
+                        : 'bg-accent text-ink-950 hover:brightness-105'
                   )}
                   aria-label="Instance actions"
                   aria-haspopup="menu"

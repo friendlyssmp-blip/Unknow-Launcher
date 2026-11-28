@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Command, Compass, Search, Settings, Boxes, Plus, Download, Server, Shirt, Sparkles } from 'lucide-react'
+import { Command, Compass, Search, Settings, Boxes, Plus, Download, Server, Shirt, Sparkles, Keyboard } from 'lucide-react'
 import { useApp } from '../store'
 import { Kbd } from './ui'
+import { SETTINGS_OPTIONS, SETTINGS_SECTIONS } from '../lib/settingsIndex'
 import { cn, instanceIcon } from '../lib/utils'
 
 interface Item {
   id: string
   label: string
   hint?: string
+  /** Extra words that match without being shown. */
+  keywords?: string
   icon: React.ReactNode
   run: () => void
   group: string
@@ -47,8 +50,22 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
           void window.api.updater.check()
           navigate({ page: 'settings', section: 'updates' })
         }
-      }
+      },
+      { id: 'keybinds', label: 'Keyboard shortcuts', icon: <Keyboard size={14} />, group: 'Actions', run: () => navigate({ page: 'settings', section: 'keybinds' }) }
     ]
+
+    // Every settings option is searchable from here; picking one opens its
+    // category and highlights the row.
+    const sectionLabel = new Map(SETTINGS_SECTIONS.map((section) => [section.id, section.label]))
+    const settingItems: Item[] = SETTINGS_OPTIONS.map((option) => ({
+      id: `setting-${option.id}`,
+      label: option.title,
+      hint: sectionLabel.get(option.section),
+      keywords: `${option.description ?? ''} ${option.keywords.join(' ')}`,
+      icon: <Settings size={14} />,
+      group: 'Settings',
+      run: () => navigate({ page: 'settings', section: option.section, focus: option.id })
+    }))
     const instanceItems: Item[] = instances.map((instance) => ({
       id: `instance-${instance.id}`,
       label: instance.name,
@@ -61,10 +78,27 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
       group: 'Instances',
       run: () => navigate({ page: 'instance', instanceId: instance.id })
     }))
-    const all = [...actions, ...instanceItems]
-    const value = query.trim().toLowerCase()
-    if (!value) return all
-    return all.filter((item) => `${item.label} ${item.hint ?? ''}`.toLowerCase().includes(value))
+    const trimmed = query.trim()
+    // Projects are searched on the Browse page, which already talks to both
+    // providers; this keeps the palette instant instead of rate-limited.
+    const projectSearch: Item[] =
+      trimmed.length >= 2
+        ? [
+            {
+              id: 'project-search',
+              label: `Search projects for “${trimmed}”`,
+              hint: 'CurseForge + Modrinth',
+              icon: <Search size={14} />,
+              group: 'Search',
+              run: () => navigate({ page: 'browse', query: trimmed })
+            }
+          ]
+        : []
+
+    const all = [...actions, ...settingItems, ...instanceItems, ...projectSearch]
+    const value = trimmed.toLowerCase()
+    if (!value) return actions.concat(instanceItems)
+    return all.filter((item) => `${item.label} ${item.hint ?? ''} ${item.keywords ?? ''}`.toLowerCase().includes(value))
   }, [instances, navigate, onCreate, query, toggleDownloads])
 
   if (!paletteOpen) return null

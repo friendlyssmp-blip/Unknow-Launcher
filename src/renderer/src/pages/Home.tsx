@@ -9,6 +9,7 @@ import {
   Newspaper,
   Play,
   Plus,
+  Search,
   Server,
   Shirt,
   Sparkles,
@@ -17,8 +18,10 @@ import {
 } from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, SectionHeading, Skeleton, Spinner } from '../components/ui'
+import { AnimatedImage } from '../components/AnimatedImage'
+import { SkinFace } from '../components/SkinFace'
 import { ProjectDetailModal } from '../components/ProjectDetailModal'
-import { cn, formatNumber, formatPlaytime, instanceIcon, timeAgo, totalPlaytime } from '../lib/utils'
+import { cn, formatNumber, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo, totalPlaytime } from '../lib/utils'
 import wordmark from '../assets/brand/wordmark.png'
 import type { SearchHit } from '@shared/types'
 
@@ -30,14 +33,17 @@ interface NewsItem {
 }
 
 export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { instances, navigate, refreshInstances, toast, activeAccount } = useApp()
+  const { instances, navigate, refreshInstances, toast, activeAccount, faces, update, togglePalette } = useApp()
   const [modpacks, setModpacks] = useState<SearchHit[]>([])
   const [news, setNews] = useState<NewsItem[]>([])
   const [loading, setLoading] = useState(true)
   const [detail, setDetail] = useState<SearchHit | null>(null)
   const [playing, setPlaying] = useState<string | null>(null)
 
-  const recent = [...instances].sort((a, b) => (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created))[0]
+  const ordered = [...instances].sort((a, b) => (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created))
+  const recent = ordered[0]
+  const recentList = ordered.slice(0, 3)
+  const updateReady = update.status === 'available' || update.status === 'downloaded'
 
   useEffect(() => {
     window.api.news
@@ -84,39 +90,53 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
 
   return (
     <div className="px-6 py-5">
-      <div className="relative mb-6 overflow-hidden rounded-2xl border border-white/5 bg-gradient-to-br from-[#241a16] via-ink-850 to-ink-900 p-6">
+      {/* Hero: the launcher's own identity, the last played instance and the
+          state of the account and updates in one screen. */}
+      <section className="relative mb-6 overflow-hidden rounded-3xl border border-white/5 bg-ink-850">
+        {recent && (recent.banner || instanceIcon(recent)) && (
+          <AnimatedImage
+            src={mediaUrl(recent.banner) ?? instanceIcon(recent)}
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.16]"
+          />
+        )}
         <div
-          className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full opacity-30 blur-3xl"
-          style={{ background: 'radial-gradient(circle, rgb(var(--accent)) 0%, transparent 70%)' }}
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(120deg, rgba(13,12,10,0.96) 12%, rgba(13,12,10,0.72) 48%, rgba(13,12,10,0.94) 100%), radial-gradient(circle at 12% 0%, rgb(var(--accent) / 0.16), transparent 46%)'
+          }}
         />
-        <div className="relative flex flex-wrap items-center justify-between gap-5">
-          <div className="max-w-xl">
-            <img
-              src={wordmark}
-              alt="Unknow Launcher"
-              className="mb-3 h-6 w-auto max-w-[240px] object-contain object-left"
-              draggable={false}
-            />
-            <h1 className="text-2xl font-semibold tracking-tight text-white">
-              {greeting}{activeAccount ? `, ${activeAccount.username}` : ''}
+        <div className="relative flex flex-wrap items-start justify-between gap-6 p-6">
+          <div className="min-w-0 max-w-xl">
+            <div className="mb-4 flex items-center gap-2.5">
+              <img src={wordmark} alt="Unknow Launcher" className="h-6 w-auto max-w-[220px] object-contain object-left" draggable={false} />
+              <span className="rounded-full border border-accent/25 bg-accent-soft px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-accent">
+                {instances.length} {instances.length === 1 ? 'instance' : 'instances'}
+              </span>
+            </div>
+            <h1 className="font-display text-[26px] leading-tight font-semibold text-white">
+              {greeting}
+              {activeAccount ? `, ${activeAccount.username}` : ''}
             </h1>
-            <p className="mt-1.5 text-[12.5px] leading-relaxed text-neutral-400">
-              Manage every Minecraft version, mod loader and modpack from one place. CurseForge and Modrinth content
-              installs with dependencies resolved automatically.
+            <p className="mt-1.5 max-w-lg text-[12.5px] leading-relaxed text-neutral-400">
+              Every Minecraft version, loader and modpack in one place. CurseForge and Modrinth content installs with
+              dependencies resolved automatically.
             </p>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap items-center gap-2">
               {recent ? (
                 <Button
                   variant={recent.status === 'running' ? 'danger' : 'primary'}
+                  size="lg"
                   onClick={() => void (recent.status === 'running' ? stop(recent.id) : play(recent.id))}
                   disabled={playing === recent.id}
                 >
                   {playing === recent.id ? (
-                    <Spinner size={14} />
+                    <Spinner size={15} />
                   ) : recent.status === 'running' ? (
-                    <Square size={13} fill="currentColor" />
+                    <Square size={14} fill="currentColor" />
                   ) : (
-                    <Play size={14} fill="currentColor" />
+                    <Play size={15} fill="currentColor" />
                   )}
                   {recent.status === 'running'
                     ? 'Stop'
@@ -125,88 +145,159 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                       : `Play ${recent.name}`}
                 </Button>
               ) : (
-                <Button variant="primary" onClick={onCreate}>
-                  <Plus size={14} /> Create your first instance
+                <Button variant="primary" size="lg" onClick={onCreate}>
+                  <Plus size={15} /> Create your first instance
                 </Button>
               )}
-              <Button variant="secondary" onClick={() => navigate({ page: 'discover' })}>
-                <Compass size={14} /> Discover modpacks
+              <Button variant="secondary" size="lg" onClick={() => togglePalette(true)}>
+                <Search size={14} /> Search &amp; commands
               </Button>
             </div>
+            {recent && (
+              <button
+                onClick={() => navigate({ page: 'instance', instanceId: recent.id })}
+                className="mt-3 flex items-center gap-1.5 text-[11px] text-neutral-500 transition-colors hover:text-accent"
+              >
+                Last played {timeAgo(recent.lastPlayed)} · {formatPlaytime(recent.playtimeMs)}
+                <ArrowRight size={11} />
+              </button>
+            )}
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { label: 'Instances', value: String(instances.length), icon: <Boxes size={14} /> },
-              { label: 'Playtime', value: formatPlaytime(totalPlaytime(instances)), icon: <Clock size={14} /> },
-              { label: 'Loaders', value: String(new Set(instances.map((entry) => entry.loader)).size), icon: <Sparkles size={14} /> }
-            ].map((stat) => (
-              <div key={stat.label} className="min-w-[92px] rounded-xl border border-white/5 bg-black/20 px-3 py-2.5 backdrop-blur">
-                <div className="text-accent">{stat.icon}</div>
-                <p className="mt-1.5 text-lg font-semibold text-white">{stat.value}</p>
-                <p className="text-[10px] text-neutral-500">{stat.label}</p>
-              </div>
-            ))}
+          <div className="flex min-w-[260px] flex-1 flex-col gap-2 sm:max-w-[330px]">
+            <button
+              onClick={() => navigate({ page: 'settings', section: 'accounts' })}
+              className="panel-raised flex items-center gap-2.5 p-3 text-left transition-colors hover:border-white/15"
+            >
+              <SkinFace
+                texture={activeAccount ? faces[activeAccount.id] : undefined}
+                size={34}
+                label={activeAccount?.username}
+                className="rounded-lg border border-white/10 bg-ink-700"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12px] font-medium text-neutral-100">
+                  {activeAccount?.username ?? 'No account yet'}
+                </span>
+                <span className="block truncate text-[10px] text-neutral-500">
+                  {activeAccount
+                    ? activeAccount.type === 'microsoft'
+                      ? activeAccount.needsReauth
+                        ? 'Session expired — sign in again'
+                        : 'Microsoft account'
+                      : 'Offline account'
+                    : 'Add a Microsoft or offline account'}
+                </span>
+              </span>
+              {activeAccount?.needsReauth ? <Badge color="red">Sign in</Badge> : <ArrowRight size={13} className="text-neutral-600" />}
+            </button>
+
+            <button
+              onClick={() => navigate({ page: 'settings', section: 'updates' })}
+              className="panel-raised flex items-center gap-2.5 p-3 text-left transition-colors hover:border-white/15"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                <Sparkles size={14} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12px] font-medium text-neutral-100">
+                  {updateReady ? `Update available — v${update.version}` : 'Launcher up to date'}
+                </span>
+                <span className="block truncate text-[10px] text-neutral-500">
+                  {update.status === 'downloading'
+                    ? `Downloading ${update.percent ?? 0}%`
+                    : update.status === 'downloaded'
+                      ? 'Restarting to install'
+                      : `Version ${update.currentVersion ?? 'installed'}`}
+                </span>
+              </span>
+              <ArrowRight size={13} className="text-neutral-600" />
+            </button>
+
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { label: 'Playtime', value: formatPlaytime(totalPlaytime(instances)), icon: <Clock size={12} /> },
+                { label: 'Shown as Fabric', value: String(instances.filter((entry) => entry.loader === 'fabric' || entry.loader === 'legacyfabric').length), icon: <Boxes size={12} /> }
+              ].map((stat) => (
+                <div key={stat.label} className="panel px-3 py-2">
+                  <span className="flex items-center gap-1 text-[9.5px] uppercase tracking-wider text-neutral-600">
+                    {stat.icon} {stat.label}
+                  </span>
+                  <p className="mt-0.5 font-display text-[15px] font-semibold text-neutral-100">{stat.value}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {recent && (
+      {recentList.length > 0 && (
         <section className="mb-7">
           <SectionHeading
-            title="Continue playing"
-            subtitle={`Pick up where you left off · ${timeAgo(recent.lastPlayed)}`}
+            title="Recent instances"
+            subtitle="One click back into whatever you played last"
             action={
               <button onClick={() => navigate({ page: 'instances' })} className="flex items-center gap-1 text-[11px] text-neutral-500 hover:text-accent">
                 All instances <ArrowRight size={11} />
               </button>
             }
           />
-          <div
-            onClick={() => navigate({ page: 'instance', instanceId: recent.id })}
-            className="group relative flex cursor-pointer items-center gap-4 overflow-hidden rounded-xl border border-white/5 bg-ink-800 p-4 transition-colors hover:border-white/10"
-          >
-            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-accent/30 to-ink-700">
-              {instanceIcon(recent) && <img src={instanceIcon(recent)} alt="" className="h-full w-full object-cover" />}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-semibold text-white">{recent.name}</p>
-                <Badge color="neutral">MC {recent.mcVersion}</Badge>
-                <Badge color="purple" className="capitalize">{recent.loader}</Badge>
-                {recent.status === 'running' && <Badge color="green">Running</Badge>}
-              </div>
-              <p className="mt-0.5 line-clamp-1 text-[11px] text-neutral-500">{recent.description || 'No description'}</p>
-              <p className="mt-1 text-[10px] text-neutral-600">
-                {formatPlaytime(recent.playtimeMs)} played · {recent.settings.maxRamMb} MB RAM
-              </p>
-            </div>
-            <Button
-              variant={recent.status === 'running' ? 'danger' : 'primary'}
-              className="shrink-0"
-              onClick={(event) => {
-                event.stopPropagation()
-                void (recent.status === 'running' ? stop(recent.id) : play(recent.id))
-              }}
-              disabled={playing === recent.id}
-            >
-              {playing === recent.id ? (
-                <Spinner size={14} />
-              ) : recent.status === 'running' ? (
-                <Square size={13} fill="currentColor" />
-              ) : (
-                <Play size={14} fill="currentColor" />
-              )}
-              {recent.status === 'running' ? 'Stop' : 'Play'}
-            </Button>
+          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+            {recentList.map((instance) => {
+              const running = instance.status === 'running'
+              return (
+                <div
+                  key={instance.id}
+                  onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
+                  className="card-hover group flex cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-white/5 bg-ink-800 p-2.5"
+                >
+                  <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-ink-750">
+                    {instanceIcon(instance) ? (
+                      <AnimatedImage src={instanceIcon(instance)} className="h-full w-full object-cover" />
+                    ) : (
+                      <Boxes size={16} className="m-auto mt-3.5 text-neutral-500" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12.5px] font-medium text-neutral-100">{instance.name}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-neutral-600">
+                      <span className="rounded bg-white/5 px-1.5 py-0.5 text-neutral-400">MC {instance.mcVersion}</span>
+                      <span className="rounded bg-white/5 px-1.5 py-0.5 text-neutral-400">{loaderLabel(instance.loader)}</span>
+                      <span>{timeAgo(instance.lastPlayed)}</span>
+                    </p>
+                  </div>
+                  <button
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      void (running ? stop(instance.id) : play(instance.id))
+                    }}
+                    disabled={playing === instance.id}
+                    title={running ? 'Stop' : 'Play'}
+                    aria-label={running ? `Stop ${instance.name}` : `Play ${instance.name}`}
+                    className={cn(
+                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white transition-colors',
+                      running ? 'bg-red-500 hover:bg-red-600' : 'bg-accent text-ink-950 hover:brightness-110'
+                    )}
+                  >
+                    {playing === instance.id ? (
+                      <Spinner size={13} />
+                    ) : running ? (
+                      <Square size={12} fill="currentColor" />
+                    ) : (
+                      <Play size={13} fill="currentColor" />
+                    )}
+                  </button>
+                </div>
+              )
+            })}
           </div>
         </section>
       )}
 
       <section className="mb-7">
-        <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
           {[
-            { label: 'Browse mods', description: 'CurseForge + Modrinth', icon: <Download size={16} />, onClick: () => navigate({ page: 'browse' }) },
+            { label: 'Browse content', description: 'Mods, packs, shaders', icon: <Download size={16} />, onClick: () => navigate({ page: 'browse' }) },
             { label: 'Discover', description: 'Trending projects', icon: <TrendingUp size={16} />, onClick: () => navigate({ page: 'discover' }) },
             { label: 'Servers', description: 'Ping & auto-join', icon: <Server size={16} />, onClick: () => navigate({ page: 'servers' }) },
             { label: 'Skins', description: 'Change your look', icon: <Shirt size={16} />, onClick: () => navigate({ page: 'skins' }) }
@@ -214,12 +305,12 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
             <button
               key={action.label}
               onClick={action.onClick}
-              className="flex items-center gap-2.5 rounded-xl border border-white/5 bg-ink-800 p-3 text-left transition-colors hover:border-accent/20 hover:bg-ink-750"
+              className="flex items-center gap-2.5 rounded-xl border border-white/5 bg-ink-800 p-3 text-left transition-colors hover:border-accent/25 hover:bg-ink-750"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">{action.icon}</span>
-              <span>
-                <span className="block text-[12px] font-medium text-neutral-200">{action.label}</span>
-                <span className="block text-[10px] text-neutral-600">{action.description}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-[12px] font-medium text-neutral-200">{action.label}</span>
+                <span className="block truncate text-[10px] text-neutral-600">{action.description}</span>
               </span>
             </button>
           ))}

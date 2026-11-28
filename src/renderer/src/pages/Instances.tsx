@@ -167,7 +167,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
     <div className="px-6 py-5">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-white">My Instances</h1>
+          <h1 className="font-display text-xl font-semibold tracking-tight text-white">My Instances</h1>
           <p className="mt-0.5 text-xs text-neutral-500">
             {instances.length} instance{instances.length === 1 ? '' : 's'} · {Math.round(totalPlaytime(instances) / 3_600_000)} hours played
             {groups.length > 0 ? ` · ${groups.length} group${groups.length === 1 ? '' : 's'}` : ''}

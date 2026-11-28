@@ -1,9 +1,23 @@
-import { useState } from 'react'
-import { Boxes, CircleHelp, Download, Home, Plus, Settings, Sparkles } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  ChevronLeft,
+  CircleHelp,
+  Compass,
+  Download,
+  House,
+  Keyboard,
+  LibraryBig,
+  Plus,
+  Search,
+  Server,
+  Settings2,
+  Shirt,
+  Sparkles
+} from 'lucide-react'
 import { useApp } from '../store'
 import { cn } from '../lib/utils'
 import { SkinFace } from './SkinFace'
-import { Modal, Button, Kbd } from './ui'
+import { Modal, Button, IconButton, Kbd } from './ui'
 import discordLogo from '../assets/logos/Discord_logo.svg'
 import brandIcon from '../assets/brand/icon.png'
 
@@ -15,180 +29,261 @@ function GithubMark({ className }: { className?: string }): React.JSX.Element {
   )
 }
 
-function NavButton({
-  label,
-  active,
-  onClick,
-  children,
-  badge
-}: {
+interface NavEntry {
+  key: string
   label: string
-  active?: boolean
-  onClick: () => void
-  children: React.ReactNode
+  icon: React.ReactNode
+  active: boolean
   badge?: number
-}): React.JSX.Element {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        'group relative flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-[9.5px] font-medium transition-colors',
-        active ? 'bg-white/[0.06] text-white' : 'text-neutral-500 hover:bg-white/[0.04] hover:text-neutral-200'
-      )}
-      title={label}
-    >
-      {active && <span className="absolute left-0 top-2 h-6 w-[2px] rounded-r bg-accent" />}
-      <span className={cn('relative', active ? 'text-accent' : 'text-neutral-400 group-hover:text-neutral-200')}>
-        {children}
-        {badge !== undefined && badge > 0 && (
-          <span className="absolute -right-2 -top-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-accent px-0.5 text-[8px] font-bold text-white">
-            {badge > 99 ? '99' : badge}
-          </span>
-        )}
-      </span>
-      <span className="truncate">{label}</span>
-    </button>
-  )
+  onClick: () => void
 }
 
+/**
+ * One collapsible sidebar owns navigation now: Play / Explore / Personalize /
+ * System. The old icon rail plus top tabs duplicated the same destinations.
+ * Collapsing is remembered in settings; narrow windows collapse on their own.
+ */
 export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { route, navigate, activeAccount, faces, downloads, update, toggleDownloads, instances, toast } = useApp()
+  const { route, navigate, activeAccount, faces, downloads, update, toggleDownloads, instances, settings, setSettings, toast } =
+    useApp()
   const [helpOpen, setHelpOpen] = useState(false)
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 1120)
+
+  useEffect(() => {
+    const onResize = (): void => setNarrow(window.innerWidth < 1120)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const collapsed = narrow || !(settings?.sidebarPinned ?? true)
+  const toggleCollapsed = (): void => {
+    if (narrow) return
+    void setSettings({ sidebarPinned: !(settings?.sidebarPinned ?? true) }).catch(() => undefined)
+  }
 
   const activeDownloads = downloads.filter((task) => task.state === 'downloading' || task.state === 'queued').length
   const page = route.page
   const updateBadge = update.status === 'available' || update.status === 'downloaded'
 
+  const groups: { label: string; items: NavEntry[] }[] = [
+    {
+      label: 'Play',
+      items: [
+        { key: 'home', label: 'Home', icon: <House size={16} />, active: page === 'home', onClick: () => navigate({ page: 'home' }) },
+        {
+          key: 'instances',
+          label: 'Instances',
+          icon: <LibraryBig size={16} />,
+          active: page === 'instances' || page === 'instance',
+          badge: instances.length,
+          onClick: () => navigate({ page: 'instances' })
+        }
+      ]
+    },
+    {
+      label: 'Explore',
+      items: [
+        { key: 'discover', label: 'Discover', icon: <Compass size={16} />, active: page === 'discover', onClick: () => navigate({ page: 'discover' }) },
+        { key: 'browse', label: 'Browse', icon: <Search size={16} />, active: page === 'browse', onClick: () => navigate({ page: 'browse' }) },
+        { key: 'servers', label: 'Servers', icon: <Server size={16} />, active: page === 'servers', onClick: () => navigate({ page: 'servers' }) }
+      ]
+    },
+    {
+      label: 'Personalize',
+      items: [
+        { key: 'skins', label: 'Skins', icon: <Shirt size={16} />, active: page === 'skins', onClick: () => navigate({ page: 'skins' }) },
+        {
+          key: 'keybinds',
+          label: 'Keybinds',
+          icon: <Keyboard size={16} />,
+          active: page === 'settings' && route.section === 'keybinds',
+          onClick: () => navigate({ page: 'settings', section: 'keybinds' })
+        }
+      ]
+    },
+    {
+      label: 'System',
+      items: [
+        {
+          key: 'downloads',
+          label: 'Downloads',
+          icon: <Download size={16} />,
+          active: false,
+          badge: activeDownloads,
+          onClick: () => toggleDownloads(true)
+        },
+        {
+          key: 'settings',
+          label: 'Settings',
+          icon: <Settings2 size={16} />,
+          active: page === 'settings',
+          onClick: () => navigate({ page: 'settings' })
+        },
+        { key: 'help', label: 'Help', icon: <CircleHelp size={16} />, active: false, onClick: () => setHelpOpen(true) }
+      ]
+    }
+  ]
+
   return (
-    <aside className="relative z-30 flex w-[78px] shrink-0 flex-col items-center border-r border-white/5 bg-ink-850 py-2">
-      <button
-        onClick={() => navigate({ page: 'home' })}
-        className="mb-3 flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-accent/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-        title="Unknow Launcher"
-        aria-label="Unknow Launcher home"
-      >
-        <img src={brandIcon} alt="" className="h-full w-full object-cover" draggable={false} />
-      </button>
-
-      <div className="flex w-full flex-1 flex-col gap-0.5 px-2">
-        <NavButton label="Home" active={page === 'home'} onClick={() => navigate({ page: 'home' })}>
-          <Home size={18} />
-        </NavButton>
-        <NavButton
-          label="Instances"
-          active={page === 'instances' || page === 'instance'}
-          onClick={() => navigate({ page: 'instances' })}
-        >
-          <Boxes size={18} />
-        </NavButton>
+    <aside
+      className={cn(
+        'relative z-30 flex shrink-0 flex-col border-r border-white/5 bg-ink-850 transition-[width] duration-200 motion-reduce:transition-none',
+        collapsed ? 'w-[66px]' : 'w-[214px]'
+      )}
+    >
+      <div className="flex items-center gap-2 px-3 pt-3">
         <button
-          onClick={onCreate}
-          className="mt-1 flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-[9.5px] font-medium text-neutral-500 transition-colors hover:bg-white/[0.04] hover:text-white"
-          title="Create instance"
+          onClick={() => navigate({ page: 'home' })}
+          className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-accent/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+          title="Unknow Launcher"
+          aria-label="Unknow Launcher home"
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-white shadow-[0_4px_14px_-4px_rgb(var(--accent)/0.8)]">
-            <Plus size={15} />
-          </span>
-          <span>Create</span>
+          <img src={brandIcon} alt="" className="h-full w-full object-cover" draggable={false} />
         </button>
-
-        <div className="mt-2 flex flex-col gap-0.5 border-t border-white/5 pt-2">
-          <NavButton label="Discover" active={page === 'discover'} onClick={() => navigate({ page: 'discover' })}>
-            <Sparkles size={17} />
-          </NavButton>
-          <NavButton label="Browse" active={page === 'browse'} onClick={() => navigate({ page: 'browse' })}>
-            <Download size={17} />
-          </NavButton>
-        </div>
+        {!collapsed && (
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-[12px] font-semibold tracking-[0.14em] text-neutral-100">UNKNOW</p>
+            <p className="truncate text-[9px] uppercase tracking-[0.22em] text-accent/80">Launcher</p>
+          </div>
+        )}
+        <IconButton
+          onClick={toggleCollapsed}
+          disabled={narrow}
+          className="h-7 w-7 shrink-0 disabled:opacity-30"
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          <ChevronLeft size={14} className={cn('transition-transform', collapsed && 'rotate-180')} />
+        </IconButton>
       </div>
 
-      <div className="flex w-full flex-col items-center gap-0.5 border-t border-white/5 px-2 pt-2">
+      <div className="mt-3 px-2.5">
+        <button
+          onClick={onCreate}
+          className={cn(
+            'flex h-9 items-center gap-2 rounded-xl bg-accent text-[12px] font-semibold text-ink-950 transition-[filter] hover:brightness-105',
+            collapsed ? 'w-9 justify-center' : 'w-full px-3'
+          )}
+          title="Create instance"
+        >
+          <Plus size={15} />
+          {!collapsed && <span>New instance</span>}
+        </button>
+      </div>
+
+      <nav className="no-scrollbar mt-4 min-h-0 flex-1 overflow-y-auto px-2 pb-3" aria-label="Main">
+        {groups.map((group) => (
+          <div key={group.label} className="mb-2">
+            {collapsed ? (
+              <div className="mx-2 mb-2 h-px bg-white/5" />
+            ) : (
+              <p className="mb-1 px-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-neutral-600">{group.label}</p>
+            )}
+            <div className="space-y-0.5">
+              {group.items.map((item) => (
+                <button
+                  key={item.key}
+                  onClick={item.onClick}
+                  aria-current={item.active ? 'page' : undefined}
+                  title={collapsed ? item.label : undefined}
+                  className={cn(
+                    'group relative flex h-9 w-full items-center gap-2.5 rounded-lg text-[12px] transition-colors',
+                    collapsed ? 'justify-center' : 'px-2.5',
+                    item.active
+                      ? 'bg-white/[0.06] text-white'
+                      : 'text-neutral-400 hover:bg-white/[0.03] hover:text-neutral-100'
+                  )}
+                >
+                  {item.active && <span className="absolute left-0 top-1.5 h-6 w-[2.5px] rounded-r bg-accent" />}
+                  <span className={cn('relative', item.active ? 'text-accent' : 'text-neutral-500 group-hover:text-neutral-300')}>
+                    {item.icon}
+                    {collapsed && (item.badge ?? 0) > 0 && (
+                      <span className="absolute -right-1.5 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-accent px-0.5 text-[8px] font-bold text-ink-950">
+                        {(item.badge ?? 0) > 99 ? '99' : item.badge}
+                      </span>
+                    )}
+                  </span>
+                  {!collapsed && <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>}
+                  {!collapsed && (item.badge ?? 0) > 0 && (
+                    <span className="rounded bg-white/5 px-1.5 py-0.5 text-[9.5px] text-neutral-500">{item.badge}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      <div className="border-t border-white/5 px-2 py-2">
         {updateBadge && (
           <button
             onClick={() => navigate({ page: 'settings', section: 'updates' })}
-            className="mb-1 flex w-full flex-col items-center gap-0.5 rounded-lg bg-accent-soft py-1.5 text-[8.5px] font-semibold text-accent"
-            title="Update available"
+            className={cn(
+              'mb-1.5 flex items-center gap-1.5 rounded-lg bg-accent-soft py-1.5 text-[10px] font-semibold text-accent transition-colors hover:bg-accent/15',
+              collapsed ? 'w-full justify-center' : 'w-full px-2'
+            )}
+            title={update.version ? `Update available — v${update.version}` : 'Update available'}
           >
-            <Sparkles size={13} />
-            Update
+            <Sparkles size={12} />
+            {!collapsed && <span className="truncate">Update available</span>}
           </button>
         )}
+
         <button
           onClick={() => navigate({ page: 'settings', section: 'accounts' })}
-          className="flex w-full flex-col items-center gap-1 rounded-xl py-1.5 text-[9px] text-neutral-500 transition-colors hover:text-white"
+          className={cn(
+            'flex w-full items-center gap-2 rounded-xl py-1.5 text-neutral-400 transition-colors hover:bg-white/[0.03] hover:text-white',
+            collapsed ? 'justify-center' : 'px-1.5'
+          )}
           title={activeAccount?.username ?? 'Account'}
         >
           <SkinFace
             texture={activeAccount ? faces[activeAccount.id] : undefined}
-            size={28}
+            size={26}
             label={activeAccount?.username}
             className="rounded-md border border-white/10 bg-ink-700"
           />
-          <span
-            className="line-clamp-2 w-full break-words px-0.5 text-center text-[9px] leading-[1.15] text-neutral-400"
-            title={activeAccount?.username ?? 'Account'}
-          >
-            {activeAccount?.username ?? 'Account'}
-          </span>
-        </button>
-        <button
-          onClick={() => toast('info', 'There is no Discord yet')}
-          className="flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[9px] text-neutral-500 transition-colors hover:text-[#8b9eff]"
-          title="Discord"
-        >
-          <img src={discordLogo} alt="" className="h-4 w-4" />
-          <span>Discord</span>
-        </button>
-        <button
-          onClick={() => void window.api.app.openExternal('https://github.com/friendlyssmp-blip/Unknow-Launcher')}
-          className="flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[9px] text-neutral-500 transition-colors hover:text-white"
-          title="GitHub"
-        >
-          <GithubMark className="h-[15px] w-[15px]" />
-          <span>GitHub</span>
-        </button>
-        <button
-          onClick={() => toggleDownloads(true)}
-          className="relative flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[9px] text-neutral-500 transition-colors hover:text-white"
-          title="Downloads"
-        >
-          <Download size={15} />
-          {activeDownloads > 0 && (
-            <span className="absolute right-3 top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-accent px-1 text-[8px] font-bold text-white">
-              {activeDownloads}
+          {!collapsed && (
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block truncate text-[11.5px] font-medium">{activeAccount?.username ?? 'Add account'}</span>
+              <span className="block truncate text-[9.5px] text-neutral-600">
+                {activeAccount ? (activeAccount.type === 'microsoft' ? 'Microsoft account' : 'Offline account') : 'Not signed in'}
+              </span>
             </span>
           )}
-          <span>Downloads</span>
         </button>
-        <button
-          onClick={() => setHelpOpen(true)}
-          className="flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[9px] text-neutral-500 transition-colors hover:text-white"
-          title="Help"
-        >
-          <CircleHelp size={15} />
-          <span>Help</span>
-        </button>
-        <button
-          onClick={() => navigate({ page: 'settings' })}
-          className={cn(
-            'flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[9px] transition-colors',
-            page === 'settings' ? 'text-accent' : 'text-neutral-500 hover:text-white'
-          )}
-          title="Settings"
-        >
-          <Settings size={15} />
-          <span>Settings</span>
-        </button>
+
+        <div className={cn('mt-1 flex items-center gap-0.5', collapsed ? 'justify-center' : 'px-0.5')}>
+          <IconButton
+            className="h-7 w-7"
+            onClick={() => toast('info', 'There is no Discord yet')}
+            title="Discord"
+            aria-label="Discord"
+          >
+            <img src={discordLogo} alt="" className="h-3.5 w-3.5" />
+          </IconButton>
+          <IconButton
+            className="h-7 w-7"
+            onClick={() => void window.api.app.openExternal('https://github.com/friendlyssmp-blip/Unknow-Launcher')}
+            title="GitHub"
+            aria-label="GitHub"
+          >
+            <GithubMark className="h-3.5 w-3.5" />
+          </IconButton>
+          <IconButton className="h-7 w-7" onClick={() => setHelpOpen(true)} title="Help" aria-label="Help">
+            <CircleHelp size={14} />
+          </IconButton>
+        </div>
       </div>
 
       <Modal open={helpOpen} onClose={() => setHelpOpen(false)} title="Help & shortcuts" subtitle="Everything you need to get around.">
         <div className="space-y-4 text-xs text-neutral-400">
           <div className="grid grid-cols-2 gap-2">
             {[
-              ['Open command palette', <Kbd key="k">Ctrl</Kbd>],
-              ['Global search', <Kbd key="s">Ctrl K</Kbd>],
+              ['Open command palette', <Kbd key="k">Ctrl K</Kbd>],
+              ['Search settings', <Kbd key="f">Ctrl F</Kbd>],
               ['Go back', <Kbd key="b">Alt ←</Kbd>],
-              ['Go forward', <Kbd key="f">Alt →</Kbd>],
+              ['Go forward', <Kbd key="f2">Alt →</Kbd>],
               ['Close dialogs', <Kbd key="e">Esc</Kbd>],
               ['Refresh page data', <Kbd key="r">F5</Kbd>]
             ].map(([label, key]) => (
@@ -199,8 +294,8 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
             ))}
           </div>
           <p className="leading-relaxed">
-            Instances live in <strong className="text-neutral-200">%APPDATA%\UnknowLauncher\instances</strong>. Use the
-            Repair action if a game version fails to validate, and the Downloads drawer to monitor large downloads.
+            Instances live in <strong className="text-neutral-200">%APPDATA%\UnknowLauncher\instances</strong>. Drag an
+            instance card onto a group header to move it, and use the Downloads drawer to monitor large transfers.
           </p>
           <div className="flex gap-2">
             <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('logs')}>

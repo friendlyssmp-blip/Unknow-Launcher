@@ -1,7 +1,8 @@
 import type { AppSettings } from './types'
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  accent: '#f16436',
+  // Logo gold: the launcher's own identity, not CurseForge orange.
+  accent: '#e8af4a',
   theme: 'dark',
   compact: false,
   animations: true,

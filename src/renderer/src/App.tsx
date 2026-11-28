@@ -48,7 +48,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
             </button>
             <button
               onClick={() => window.location.reload()}
-              className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white"
+              className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-ink-950"
             >
               Reload launcher
             </button>
@@ -163,11 +163,11 @@ function Shell(): React.JSX.Element {
   if (!ready || !splashElapsed) return <Splash />
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-ink-900 text-neutral-200">
+    <div className="flex h-screen flex-col overflow-hidden bg-ink-950 text-neutral-200">
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar onCreate={() => setCreateOpen(true)} />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col bg-ink-900">
           <TopBar onCreate={() => setCreateOpen(true)} />
           <main className="min-h-0 flex-1 overflow-y-auto">
             {route.page === 'home' && <HomePage onCreate={() => setCreateOpen(true)} />}

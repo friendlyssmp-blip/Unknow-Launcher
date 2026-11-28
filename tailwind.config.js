@@ -4,16 +4,27 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Warm near-black surfaces from the design tokens (lib/theme.ts).
         ink: {
-          950: '#080808',
-          900: '#0b0b0b',
-          850: '#101010',
-          800: '#161616',
-          750: '#1a1a1a',
-          700: '#1e1e1e',
-          650: '#242424',
-          600: '#2b2b2b',
-          500: '#3a3a3a'
+          950: '#080807',
+          900: '#0d0c0a',
+          850: '#131210',
+          800: '#181612',
+          750: '#1e1b16',
+          700: '#25211a',
+          650: '#2b2419',
+          600: '#2f2a21',
+          500: '#3d362a'
+        },
+        // Logo gold, available directly for static accents.
+        gold: {
+          50: '#fdf6e3',
+          100: '#f9e9bf',
+          200: '#f2d68c',
+          300: '#e8af4a',
+          400: '#d99a33',
+          500: '#c08427',
+          600: '#9c6a20'
         },
         accent: {
           DEFAULT: 'rgb(var(--accent) / <alpha-value>)',
@@ -21,9 +32,17 @@ export default {
           hover: 'rgb(var(--accent) / 0.85)'
         }
       },
-      borderRadius: { xl2: '14px' },
+      borderRadius: { xl2: '14px', '3xl': '22px' },
       fontFamily: {
-        sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif']
+        sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+        display: [
+          'Bahnschrift',
+          'Segoe UI Variable Display',
+          'Inter',
+          'Segoe UI',
+          'system-ui',
+          'sans-serif'
+        ]
       },
       keyframes: {
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },

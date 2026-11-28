@@ -14,7 +14,8 @@ export function Button({
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }): React.JSX.Element {
   const variants: Record<ButtonVariant, string> = {
-    primary: 'bg-accent text-white hover:bg-accent/90 accent-glow',
+    // Gold on dark ink reads better than white on gold.
+    primary: 'bg-accent text-ink-950 hover:brightness-105 accent-glow',
     secondary: 'bg-ink-700 text-neutral-200 hover:bg-ink-600 border border-white/5',
     ghost: 'text-neutral-400 hover:text-white hover:bg-white/5',
     outline: 'border border-ink-500 text-neutral-300 hover:border-neutral-500 hover:text-white',

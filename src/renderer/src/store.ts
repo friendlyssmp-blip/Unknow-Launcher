@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { applyDesignTokens } from './lib/theme'
 import type {
   Account,
   AppSettings,
@@ -17,6 +18,8 @@ export interface Route {
   instanceId?: string
   query?: string
   section?: string
+  /** Settings option to scroll to and highlight after navigating. */
+  focus?: string
   action?: 'browse' | 'settings'
 }
 
@@ -96,6 +99,8 @@ export const useApp = create<AppState>((set, get) => ({
   progress: null,
 
   init: async () => {
+    // Publish the design tokens before anything paints.
+    applyDesignTokens()
     try {
       const [settings, accounts, active, instances, downloads, update] = await Promise.all([
         window.api.settings.get(),

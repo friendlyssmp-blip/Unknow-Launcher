@@ -14,7 +14,7 @@ export function BrowsePage(): React.JSX.Element {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="px-6 pb-3 pt-5">
-        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-white">
+        <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-white">
           <Search size={19} className="text-accent" /> Browse
         </h1>
         <p className="mt-0.5 text-xs text-neutral-500">

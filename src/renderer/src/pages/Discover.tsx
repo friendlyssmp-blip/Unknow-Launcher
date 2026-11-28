@@ -57,7 +57,7 @@ export function DiscoverPage(): React.JSX.Element {
     <div className="px-6 py-5">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-white">
+          <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-white">
             <Compass size={19} className="text-accent" /> Discover
           </h1>
           <p className="mt-0.5 text-xs text-neutral-500">Hand-picked mods, modpacks and visuals from both providers.</p>

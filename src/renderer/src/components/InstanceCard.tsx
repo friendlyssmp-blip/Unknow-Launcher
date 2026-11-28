@@ -127,12 +127,13 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
       title={running ? 'Stop' : starting ? 'Starting...' : 'Play'}
       aria-label={running ? `Stop ${instance.name}` : starting ? `Starting ${instance.name}` : `Play ${instance.name}`}
       className={cn(
-        'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white shadow-lg transition-colors',
+        'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-lg transition-colors',
         running
-          ? 'bg-red-500 hover:bg-red-600'
+          ? 'bg-red-500 text-white hover:bg-red-600'
           : starting
-            ? 'cursor-not-allowed bg-ink-700 text-neutral-400 opacity-100'
-            : 'bg-accent opacity-0 hover:brightness-110 group-hover:opacity-100'
+            ? 'cursor-not-allowed bg-ink-700 text-neutral-400'
+            : // Always visible: Play is the main action of a card, not a hover secret.
+              'bg-accent text-ink-950 hover:brightness-110'
       )}
     >
       {running ? (
@@ -369,8 +370,12 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           <span
             onClick={(event) => void (running ? stop(event) : play(event))}
             className={cn(
-              'flex h-8 w-8 items-center justify-center rounded-lg text-white transition-transform',
-              running ? 'bg-red-500 hover:bg-red-600' : starting ? 'bg-ink-700 text-neutral-400' : 'bg-accent hover:scale-105'
+              'flex h-8 w-8 items-center justify-center rounded-lg transition-transform',
+              running
+                ? 'bg-red-500 text-white hover:bg-red-600'
+                : starting
+                  ? 'bg-ink-700 text-neutral-400'
+                  : 'bg-accent text-ink-950 hover:scale-105'
             )}
             title={running ? 'Stop' : starting ? 'Starting...' : 'Play'}
           >

@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Boxes,
   Check,
   ChevronDown,
-  Compass,
   ExternalLink,
   Info,
   LogOut,
@@ -11,31 +10,19 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Server,
   Settings,
-  Shirt,
   Sparkles,
   UserPlus,
   Users
 } from 'lucide-react'
-import { useApp, type Page } from '../store'
+import { useApp } from '../store'
 import { Badge, Button, Field, IconButton, Kbd, Modal, TextInput } from './ui'
 import { MicrosoftSignInModal } from './MicrosoftSignInModal'
-import { cn, timeAgo } from '../lib/utils'
 import { SkinFace } from './SkinFace'
 import type { DeviceCodeInfo } from '@shared/types'
 
-const TABS: { page: Page; label: string; icon: React.ReactNode }[] = [
-  { page: 'instances', label: 'My Instances', icon: <Boxes size={14} /> },
-  { page: 'discover', label: 'Discover', icon: <Compass size={14} /> },
-  { page: 'browse', label: 'Browse', icon: <Search size={14} /> },
-  { page: 'servers', label: 'Servers', icon: <Server size={14} /> },
-  { page: 'skins', label: 'Skins', icon: <Shirt size={14} /> }
-]
-
 export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { route, navigate, activeAccount, accounts, faces, refreshAccounts, update, toast } = useApp()
-  const [search, setSearch] = useState('')
+  const { navigate, activeAccount, accounts, faces, refreshAccounts, update, toast, togglePalette, route } = useApp()
   const [accountOpen, setAccountOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
@@ -45,28 +32,12 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null)
   const [setupOpen, setSetupOpen] = useState(false)
   const [version, setVersion] = useState('0.1.0')
-  const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const unsubscribe = window.api.accounts.onDeviceCode((info) => setDeviceCode(info))
     void window.api.app.info().then((info) => setVersion(info.version))
-    const handler = (event: KeyboardEvent): void => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        searchRef.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', handler)
-    return () => {
-      unsubscribe()
-      window.removeEventListener('keydown', handler)
-    }
+    return unsubscribe
   }, [])
-
-  const submitSearch = (): void => {
-    navigate({ page: 'browse', query: search.trim() })
-    setSearch('')
-  }
 
   const startMicrosoft = async (): Promise<void> => {
     // Fail fast with a short empty state instead of a long Azure essay.
@@ -128,26 +99,26 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   return (
     <>
       <div className="z-30 shrink-0 border-b border-white/5 bg-ink-900">
-        <div className="flex h-14 items-center gap-3 px-5">
-          <div className="relative w-full max-w-[520px]">
-            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
-            <input
-              ref={searchRef}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') submitSearch()
-              }}
-              placeholder="Search for Minecraft projects..."
-              className="h-9 w-full rounded-lg border border-white/5 bg-ink-800 pl-9 pr-16 text-[12.5px] text-neutral-200 placeholder:text-neutral-600 transition-colors focus:border-accent/50 focus:bg-ink-750"
-            />
-            <div className="pointer-events-none absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1">
+        <div className="flex h-14 items-center gap-3 px-4">
+          {/* Global search is a command palette: instances, settings and projects. */}
+          <button
+            onClick={() => togglePalette(true)}
+            className="group flex h-9 w-full max-w-[460px] items-center gap-2.5 rounded-xl border border-white/5 bg-ink-800 px-3 text-left text-[12.5px] text-neutral-500 transition-colors hover:border-accent/30 hover:text-neutral-300"
+            aria-label="Open search and commands"
+          >
+            <Search size={14} className="shrink-0 text-neutral-500 group-hover:text-accent" />
+            <span className="min-w-0 flex-1 truncate">Search instances, settings and projects</span>
+            <span className="hidden shrink-0 items-center gap-1 sm:flex">
               <Kbd>Ctrl</Kbd>
               <Kbd>K</Kbd>
-            </div>
-          </div>
+            </span>
+          </button>
 
           <div className="flex-1" />
+
+          <span className="hidden truncate text-[10.5px] uppercase tracking-[0.18em] text-neutral-600 lg:block">
+            {route.page === 'instance' ? 'Instance' : route.page === 'settings' ? 'Settings' : route.page}
+          </span>
 
           {update.status === 'available' && (
             <button
@@ -341,26 +312,6 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
               </>
             )}
           </div>
-        </div>
-
-        <div className="flex h-10 items-center gap-1 px-4">
-          {TABS.map((tab) => {
-            const active = route.page === tab.page || (route.page === 'instance' && tab.page === 'instances')
-            return (
-              <button
-                key={tab.page}
-                onClick={() => navigate({ page: tab.page })}
-                className={cn(
-                  'relative flex h-9 items-center gap-2 rounded-lg px-3 text-[12px] font-medium transition-colors',
-                  active ? 'text-white' : 'text-neutral-500 hover:text-neutral-200'
-                )}
-              >
-                <span className={active ? 'text-accent' : ''}>{tab.icon}</span>
-                {tab.label}
-                {active && <span className="absolute inset-x-2 -bottom-[1px] h-[2px] rounded-t bg-accent" />}
-              </button>
-            )
-          })}
         </div>
       </div>
 
