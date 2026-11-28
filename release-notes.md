@@ -1,27 +1,16 @@
-Unknow Launcher 0.3.3 stops the stuck installer message, brings Legacy Fabric starter mods back and gives the launcher its own identity instead of a CurseForge clone.
-
-## Fixed
-
-- Instance creation, repair and launch now close the progress task explicitly. "Running Forge installer..." no longer stays on screen after the installer exits: the bar disappears, the instance is refreshed with the installed loader and a toast reports success, or the failure with its message.
-- The Forge and NeoForge installers log their exit code, signal and output tail, keep the 10 minute timeout and settle on the process close event, so a failed install is diagnosable from `launcher.log`.
-- A crash or forced close no longer leaves an instance stuck on Preparing or Launching. Orphaned install state is cleared at startup, and games that really survived a restart are still adopted.
-- Legacy Fabric instances get their starter mods again. Modrinth tags those builds as `legacy-fabric` or `ornithe`, so a loader-filtered version query could return nothing and the download was skipped silently; it now retries without the loader filter. The project, chosen file, destination and result are logged, and a mod with no build for that Minecraft version is reported in the creation toast instead of vanishing.
-- The Mods, Resource Packs, Shaders and Data Packs tabs also list files that exist in the instance folder but were never tracked, so the list matches the disk.
+Unknow Launcher 0.3.4 adds two tools that work directly on an instance's mods folder: **Clean mods** and **Update modpack**. Both are a review first, a snapshot before touching anything, and Undo afterwards.
 
 ## Added
 
-- Settings search above the sidebar: fuzzy, typo tolerant, bilingual (RAM/memoria, tema/color, cuenta, tecla) and grouped by category. Results highlight the match and jump to the option, scrolling to it and flashing it. Ctrl+F focuses the search, Enter opens the first result and an empty state suggests categories.
-- A central settings index (id, category, title, description, keywords) so new options are searchable by adding one entry.
-- Drag and drop between groups on My Instances: drop a card on a group header to move it, or on Ungrouped to clear every group. The target highlights while dragging, and "Move to group" lists the real groups with color and icon as the keyboard and screen-reader alternative.
-- The Create instance dialog now shows a group list with colors and icons, a "No group" option and a quick inline group creator that selects what it just made.
-- Deleting an instance from its page or a card offers a "Delete instance backups" checkbox, on by default, with a size, mod and world summary, retry and open-folder recovery.
-- A Keybinds category documenting the shortcuts that actually exist.
+- **Clean mods**, from the instance context menu, the Mods tab or the command palette. It reads every jar without extracting it — `fabric.mod.json`, `quilt.mod.json`, `META-INF/neoforge.mods.toml`, `META-INF/mods.toml` and old `mcmod.info` — and proposes duplicates (keeping the newest copy), incompatible mods (other loader or other Minecraft version), outdated builds, missing required dependencies, declared conflicts and broken files. Duplicates and incompatibilities are ticked, broken jars are only reported, and local files are never touched. Every row is a checkbox: the plan is a dry run until you press Apply.
+- **Update modpack** with two modes. *Update to a new pack version* compares the changelog and the file list of the version you pick against the one the pack shipped before, so only files the pack owns move; overrides that would overwrite something you edited arrive unchecked. *Migrate to another Minecraft version* checks every mod on Modrinth and CurseForge for a build of the target version and loader (Quilt also accepts Fabric), falls back to the other provider, and by default creates a new instance instead of touching the original, with optional worlds, configs, resource packs and shaders.
+- **Mod identity**: SHA-1 and SHA-512 in batches of 100 for Modrinth, CurseForge's murmur2 fingerprint over whitespace-stripped bytes, then a name search marked as an approximate match. Hashing runs in a worker thread, and a hashes/API cache keyed by path, size and modification time keeps the second scan fast.
+- **Dependency and conflict resolver**: missing required mods are looked up and installed, and a declared conflict is only accepted as solved when the candidate build is downloaded and really drops the break without adding one, up to 8 alternatives.
+- **Settings > Mod tools**: release channel, snapshots on/off and how many to keep, automatic dependency and conflict resolution, update checks while cleaning, the review step, and a mod cache reset. All of it is in the searchable settings index and the palette.
+- **Undo everywhere**: removed and replaced files go to `.unknow-trash/` inside the instance, a journal records the operation, and the report and the recent-runs list both offer Undo. Snapshots go to the backups folder as `<instance>-mods-<date>.zip`, so they follow the existing "delete instance backups" choice.
 
 ## Changed
 
-- New navigation: a single collapsible sidebar grouped as Play, Explore, Personalize and System replaces the icon rail plus the duplicate row of page tabs. The collapsed state is remembered and narrow windows collapse automatically.
-- New visual identity from the logo: warm near-black surfaces, gold highlights, a display face for headings, and colors, radii, shadows, spacing, type and motion defined once in a theme file and published as CSS variables. Focus rings are global so keyboard navigation is always visible.
-- Home is the hub: a large Play button for the last instance, account and update state, recent instances, quick access, popular modpacks and news.
-- Instance cards always show the Play button instead of revealing it on hover, and the instance header shows the banner instead of blurring it away.
-- Capes and saved skins are compact fixed-width tiles with contained pixel-art previews instead of stretched full-width blocks.
-- The top bar is a command palette trigger; the palette searches instances, settings and projects (Ctrl+K).
+- The instance page keeps its Play menu and gains Clean mods and Update modpack above Instance settings; the Mods tab shows both as buttons. They stay disabled with the reason visible while the game runs, and for Vanilla instances.
+- Duplicating an instance now re-keys the mod tools manifest for the copy and drops its history, so the copy never points at the original's files.
+- Version comparison understands both schemes: "26.3" accepts mods published for 26.3 and 26.3.x, while 1.12.2 does not accept a 1.21 build.
