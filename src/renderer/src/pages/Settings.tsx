@@ -951,6 +951,47 @@ export function SettingsPage(): React.JSX.Element {
                   <p className="text-[11px] font-medium text-accent">Update available — v{update.version}</p>
                 )}
                 {update.message && <p className="text-[10.5px] text-neutral-500">{update.message}</p>}
+                {update.status === 'error' && update.failedVersion && (
+                  <div className="space-y-2 rounded-lg border border-red-500/25 bg-red-500/5 p-3">
+                    <p className="text-[11px] font-medium text-red-300">
+                      The update to v{update.failedVersion} did not install.
+                    </p>
+                    <p className="text-[10.5px] text-neutral-400">
+                      You are still on v{update.currentVersion}. The end of the setup log is below; the full log is in
+                      Advanced → Open logs.
+                    </p>
+                    {update.attemptLog && (
+                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-ink-900/70 p-2 text-[10px] leading-relaxed text-neutral-400">
+                        {update.attemptLog}
+                      </pre>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() =>
+                          void window.api.updater
+                            .check()
+                            .then((state) => (state.status === 'available' ? window.api.updater.download() : undefined))
+                            .catch((error) => toast('error', error instanceof Error ? error.message : 'Update check failed'))
+                        }
+                      >
+                        <RefreshCw size={12} /> Retry
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          void window.api.app
+                            .openExternal(update.url ?? 'https://github.com/friendlyssmp-blip/Unknow-Launcher/releases')
+                            .catch((error) => toast('error', error instanceof Error ? error.message : 'Could not open the release page'))
+                        }
+                      >
+                        <Download size={12} /> Download installer
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 {update.status === 'downloading' && (
                   <div className="space-y-1">
                     <ProgressBar value={update.percent ?? 0} />

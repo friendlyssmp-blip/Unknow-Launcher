@@ -444,6 +444,10 @@ export interface UpdateState {
   message?: string
   releaseDate?: string
   url?: string
+  /** Version an update attempt targeted but never installed. */
+  failedVersion?: string
+  /** Tail of the setup log for that failed attempt. */
+  attemptLog?: string
 }
 
 export interface MCAsset {

@@ -1,13 +1,29 @@
-import { app, shell } from 'electron'
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { app, dialog, shell } from 'electron'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
 import semver from 'semver'
 import { logger } from './logger'
+import { LOGS_DIR } from './paths'
 import { settingsStore } from './store'
+import { tasks } from './tasks'
+import {
+  buildWatchdogScript,
+  isUpdateStillPending,
+  parsePendingUpdate,
+  readTail,
+  serializePendingUpdate,
+  verifyInstaller
+} from './updateFiles'
 import type { UpdateState } from '../shared/types'
 
 const RELEASES_API = 'https://api.github.com/repos/friendlyssmp-blip/Unknow-Launcher/releases?per_page=30'
+const RELEASES_PAGE = 'https://github.com/friendlyssmp-blip/Unknow-Launcher/releases'
 const FIRST_CHECK_DELAY = 12_000
 const RELEASES_TTL = 5 * 60_000
+/** The pre-update cleanup must never hold the quit open forever. */
+const CLEANUP_TIMEOUT = 3000
 
 interface GithubRelease {
   tag_name: string
@@ -44,6 +60,10 @@ let firstCheckTimer: NodeJS.Timeout | null = null
 let releasesCache: { at: number; releases: GithubRelease[] } | null = null
 const noteCache = new Map<string, string | undefined>()
 let beforeQuit: (() => Promise<void> | void) | null = null
+/** Names of the games that are open; the update never stops them. */
+let runningGamesProbe: () => string[] = () => []
+/** Guards a second install while the first one is still closing the app. */
+let installing = false
 
 /**
  * Cleanup the launcher runs just before the installer replaces its files:
@@ -54,24 +74,315 @@ export function setBeforeQuitHook(fn: () => Promise<void> | void): void {
   beforeQuit = fn
 }
 
-async function quitAndInstallSafely(): Promise<void> {
+/** Lets the updater ask which instances are running without a module cycle. */
+export function setRunningGamesProbe(fn: () => string[]): void {
+  runningGamesProbe = fn
+}
+
+function runningGames(): string[] {
   try {
-    await beforeQuit?.()
+    return runningGamesProbe()
+  } catch (error) {
+    logger.warn('Could not read the running games before updating', error)
+    return []
+  }
+}
+
+function attemptFile(): string {
+  return path.join(app.getPath('userData'), 'update-attempt.json')
+}
+
+function watchdogFile(): string {
+  return path.join(app.getPath('userData'), 'update-watchdog.cmd')
+}
+
+function setupLogFile(): string {
+  try {
+    return path.join(app.getPath('temp'), 'unknow-launcher-setup.log')
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * electron-updater keeps the download in `<name>-updater/pending`; its path is
+ * derived from the package name, so both spellings are checked.
+ */
+function pendingDir(): string | null {
+  const local = process.env.LOCALAPPDATA
+  if (!local) return null
+  const candidates = [
+    path.join(local, 'unknow-launcher-updater', 'pending'),
+    path.join(local, 'UnknowLauncher-updater', 'pending')
+  ]
+  return candidates.find((dir) => fs.existsSync(dir)) ?? null
+}
+
+function readUpdateInfo(dir: string): { fileName?: string; sha512?: string } | null {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, 'update-info.json'), 'utf-8')) as {
+      fileName?: string
+      sha512?: string
+    }
+  } catch {
+    return null
+  }
+}
+
+function removeQuietly(file: string): void {
+  try {
+    fs.rmSync(file, { force: true })
+  } catch (error) {
+    logger.warn(`Could not remove ${file}`, error)
+  }
+}
+
+/**
+ * Verifies the file electron-updater downloaded against `latest.yml` before the
+ * launcher is closed. A corrupt download is deleted so the next attempt starts
+ * clean instead of launching a broken setup.
+ */
+async function checkDownloadedInstaller(): Promise<{ file: string | null; ok: boolean; reason?: string }> {
+  const dir = pendingDir()
+  if (!dir) return { file: null, ok: true }
+  const info = readUpdateInfo(dir)
+  const fileName = info?.fileName ?? (state.version ? `Unknow-Launcher-${state.version}-Setup.exe` : undefined)
+  if (!fileName) return { file: null, ok: true }
+  const file = path.join(dir, fileName)
+  const result = await verifyInstaller(file, { size: state.total, sha512: info?.sha512 })
+  if (result.ok) {
+    logger.info(`Update installer verified: ${fileName}`)
+    return { file, ok: true }
+  }
+  logger.warn(`Discarding the downloaded update: ${result.reason}`)
+  removeQuietly(file)
+  removeQuietly(path.join(dir, 'update-info.json'))
+  return { file: null, ok: false, reason: result.reason }
+}
+
+/** Installers from another version only waste disk and confuse a retry. */
+function cleanStalePending(): void {
+  const dir = pendingDir()
+  if (!dir || !state.version) return
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.toLowerCase().endsWith('.exe')) continue
+      if (name.includes(state.version)) continue
+      removeQuietly(path.join(dir, name))
+      logger.info(`Removed a stale update installer: ${name}`)
+    }
+  } catch (error) {
+    logger.warn('Could not clean the update cache', error)
+  }
+}
+
+async function runBeforeQuit(): Promise<void> {
+  if (!beforeQuit) return
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, CLEANUP_TIMEOUT))
+  try {
+    await Promise.race([Promise.resolve(beforeQuit()), timeout])
   } catch (error) {
     logger.warn('Pre-update cleanup failed', error)
   }
+}
+
+function rememberAttempt(target: string): void {
   try {
-    // Silent install, then start the launcher again. The setup closes only the
-    // launcher process (no process tree), so a running game is never stopped.
-    autoUpdater.quitAndInstall(true, true)
+    fs.mkdirSync(path.dirname(attemptFile()), { recursive: true })
+    fs.writeFileSync(attemptFile(), serializePendingUpdate({ from: app.getVersion(), to: target, at: Date.now() }))
+    logger.info(`Update attempt recorded: ${app.getVersion()} -> ${target}`)
   } catch (error) {
-    logger.error('quitAndInstall failed', error)
-    publish({
-      status: 'error',
-      message: 'The update could not be installed automatically. Download the installer from the release page.'
-    })
-    if (releaseUrl) void shell.openExternal(releaseUrl)
+    logger.warn('Could not record the update attempt', error)
   }
+}
+
+/**
+ * Detached relaunch guard: the setup replaces the launcher files, so anything
+ * running from the install folder would lock them. The watchdog lives in user
+ * data, waits for this process to die and starts the launcher again if the
+ * installer finished without doing it.
+ */
+function startWatchdog(): void {
+  if (process.platform !== 'win32') return
+  try {
+    const file = watchdogFile()
+    fs.writeFileSync(file, buildWatchdogScript(process.execPath), 'utf-8')
+    const child = spawn('cmd.exe', ['/c', file], { detached: true, stdio: 'ignore', windowsHide: true })
+    child.on('error', (error) => logger.warn('The update watchdog could not start', error))
+    child.unref()
+    logger.info('Update watchdog armed; it reopens the launcher if the setup does not')
+  } catch (error) {
+    logger.warn('Could not arm the update watchdog', error)
+  }
+}
+
+function spawnInstaller(file: string): boolean {
+  if (process.platform !== 'win32') return false
+  try {
+    // Visible progress (no /S): a failing setup must not look like a crash.
+    const child = spawn(file, ['--updated', '--force-run'], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false
+    })
+    child.on('error', (error) => logger.error('The update installer failed to start', error))
+    child.unref()
+    if (child.pid === undefined) {
+      logger.error('The update installer did not start')
+      return false
+    }
+    logger.info(`Update installer started (pid ${child.pid}): ${file}`)
+    return true
+  } catch (error) {
+    logger.error('The update installer could not be spawned', error)
+    return false
+  }
+}
+
+async function showUpdateError(message: string, detail: string): Promise<void> {
+  try {
+    const result = await dialog.showMessageBox({
+      type: 'error',
+      title: 'Unknow Launcher update',
+      message,
+      detail: detail.slice(0, 3500),
+      buttons: ['Open logs', 'OK'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true
+    })
+    if (result.response === 0) await shell.openPath(LOGS_DIR)
+  } catch (error) {
+    logger.warn('Could not show the update error dialog', error)
+  }
+}
+
+async function quitAndInstallSafely(options: { confirmGames?: boolean } = {}): Promise<void> {
+  if (installing) {
+    logger.info('An update install is already running')
+    return
+  }
+  installing = true
+  try {
+    const target = state.version ?? app.getVersion()
+    const open = runningGames()
+    if (options.confirmGames && open.length) {
+      const answer = await dialog.showMessageBox({
+        type: 'question',
+        title: 'Update Unknow Launcher',
+        message: 'Minecraft is open. The launcher will restart to update.',
+        detail: `${open.join(', ')} keeps running — updating never closes the game.`,
+        buttons: ['Update now', 'Cancel'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true
+      })
+      if (answer.response !== 0) {
+        logger.info('Update postponed by the user because a game is open')
+        publish({ status: 'downloaded', message: 'Update postponed. Minecraft is still running.' })
+        installing = false
+        return
+      }
+    }
+
+    if (!app.isPackaged) {
+      if (releaseUrl) await shell.openExternal(releaseUrl)
+      publish({ status: 'available', message: 'Opened the release download page in your browser.' })
+      installing = false
+      return
+    }
+
+    const verified = await checkDownloadedInstaller()
+    if (!verified.ok) {
+      publish({
+        status: 'error',
+        message: `The downloaded installer was incomplete (${verified.reason ?? 'unknown reason'}). Downloading it again…`
+      })
+      installing = false
+      await downloadUpdate()
+      return
+    }
+
+    rememberAttempt(target)
+    await runBeforeQuit()
+    startWatchdog()
+
+    if (verified.file && spawnInstaller(verified.file)) {
+      // The setup owns the restart now. Releasing the lock lets the new build
+      // start even if this process lingers for a moment.
+      app.releaseSingleInstanceLock()
+      setTimeout(() => app.quit(), 900)
+      return
+    }
+
+    // Fallback: electron-updater knows its own installer path and relaunch flag.
+    logger.warn('Falling back to electron-updater quitAndInstall')
+    autoUpdater.quitAndInstall(false, true)
+  } catch (error) {
+    installing = false
+    const message = error instanceof Error ? error.message : 'Unknown error'
+    logger.error('The update could not be installed', error)
+    publish({ status: 'error', message: `The update could not be installed: ${message}` })
+    await showUpdateError('The update could not be installed', `${message}\n\nLogs: ${LOGS_DIR}`)
+  }
+}
+
+async function promptFailedUpdate(pending: { from: string; to: string }, log: string): Promise<void> {
+  try {
+    const result = await dialog.showMessageBox({
+      type: 'warning',
+      title: 'Unknow Launcher update',
+      message: `The update to v${pending.to} did not install.`,
+      detail:
+        `You are still on v${pending.from}. You can retry, download the installer, or go back to v${pending.from} from ${RELEASES_PAGE}/tag/v${pending.from}.` +
+        (log ? `\n\n${log}` : ''),
+      buttons: ['Retry now', 'Download installer', 'Open logs', 'Later'],
+      defaultId: 0,
+      cancelId: 3,
+      noLink: true
+    })
+    if (result.response === 0) {
+      const checked = await checkForUpdates()
+      if (checked.status === 'available') await downloadUpdate()
+    } else if (result.response === 1) {
+      await shell.openExternal(releaseUrl ?? `${RELEASES_PAGE}/tag/v${pending.to}`)
+    } else if (result.response === 2) {
+      await shell.openPath(LOGS_DIR)
+    }
+  } catch (error) {
+    logger.warn('Could not show the failed update notice', error)
+  }
+}
+
+/**
+ * Runs once at startup: if the build is older than the version the last attempt
+ * targeted, the installer never replaced the files. The state carries the setup
+ * log so the update card and the dialog can explain why.
+ */
+export function verifyPendingUpdate(): void {
+  let pending = null as ReturnType<typeof parsePendingUpdate>
+  try {
+    pending = parsePendingUpdate(fs.readFileSync(attemptFile(), 'utf-8'))
+  } catch {
+    return
+  }
+  if (!pending) return
+  const current = app.getVersion()
+  if (!isUpdateStillPending(current, pending.to)) {
+    logger.info(`Update to ${pending.to} is installed; running ${current}`)
+    removeQuietly(attemptFile())
+    return
+  }
+  const log = readTail(setupLogFile(), 12)
+  logger.warn(`Update to ${pending.to} did not install; still on ${current}`)
+  publish({
+    status: 'error',
+    currentVersion: current,
+    failedVersion: pending.to,
+    attemptLog: log || undefined,
+    message: `The update to v${pending.to} did not install. You are still on v${current}.`
+  })
+  setTimeout(() => void promptFailedUpdate(pending, log), 2500)
 }
 
 export function setUpdaterSink(fn: (value: UpdateState) => void): void {
@@ -212,12 +523,22 @@ async function checkGithubRelease(): Promise<UpdateState> {
   return state
 }
 
+function updateTaskSeed(): { key: string; title: string; kind: 'update' } {
+  return {
+    key: 'update:download',
+    title: state.version ? `Updating Unknow Launcher to ${state.version}` : 'Updating Unknow Launcher',
+    kind: 'update'
+  }
+}
+
 export function initUpdater(): void {
   if (initialized) return
   initialized = true
   autoUpdater.logger = logger
   autoUpdater.autoDownload = false
-  autoUpdater.autoInstallOnAppQuit = true
+  // Never install behind the user's back on a normal quit: the launcher is the
+  // only path that verifies the file, arms the watchdog and shows the progress.
+  autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.autoRunAppAfterInstall = true
 
   autoUpdater.on('checking-for-update', () => publish({ status: 'checking' }))
@@ -234,31 +555,57 @@ export function initUpdater(): void {
   autoUpdater.on('update-not-available', () =>
     publish({ status: 'not-available', currentVersion: app.getVersion(), percent: undefined, message: 'You are on the latest version.' })
   )
-  autoUpdater.on('download-progress', (progress) =>
+  autoUpdater.on('download-progress', (progress) => {
     publish({
       status: 'downloading',
       percent: Math.round(progress.percent),
       transferred: progress.transferred,
       total: progress.total
     })
-  )
+    try {
+      tasks.trackProgress(updateTaskSeed(), {
+        stage: 'update',
+        detail: `Downloading update ${Math.round(progress.percent)}%`,
+        current: progress.transferred,
+        total: progress.total
+      })
+    } catch (error) {
+      logger.warn('Could not report the update download progress', error)
+    }
+  })
   autoUpdater.on('update-downloaded', (info) => {
+    const open = runningGames()
     publish({
       status: 'downloaded',
       version: info.version,
       notes: notesToString(info.releaseNotes),
       percent: 100,
-      // Games are detached processes, so only the launcher restarts here.
-      message: 'Update ready — the launcher restarts, Minecraft keeps running if it is open.'
+      message: open.length
+        ? `Update ready — ${open.join(', ')} keeps running. Install it when you want to restart the launcher.`
+        : 'Update ready — the launcher restarts, Minecraft keeps running if it is open.'
     })
-    // Install silently and reopen the app: the NSIS one-click installer never
-    // shows a wizard page for an existing per-user install. The cleanup hook
-    // runs first so no file is locked while it replaces the install folder.
+    try {
+      tasks.trackProgress(updateTaskSeed(), { stage: 'update', detail: 'Update downloaded', current: 1, total: 1, done: true })
+    } catch (error) {
+      logger.warn('Could not finish the update task', error)
+    }
+    if (open.length) {
+      // Never restart the launcher under a game without asking first.
+      logger.info('Update downloaded while a game is open; waiting for the user')
+      return
+    }
+    // Install and reopen: the cleanup hook runs first so no file is locked
+    // while the setup replaces the install folder.
     setTimeout(() => void quitAndInstallSafely(), 1500)
   })
   autoUpdater.on('error', (error) => {
     logger.warn('Updater error', error)
     publish({ status: 'error', message: error.message })
+    try {
+      tasks.trackProgress(updateTaskSeed(), { stage: 'update', detail: error.message, current: 0, total: 1, done: true, failed: true })
+    } catch {
+      // the task list is optional; the state already carries the error
+    }
   })
 
   firstCheckTimer = setTimeout(() => {
@@ -303,22 +650,32 @@ export async function downloadUpdate(): Promise<void> {
     return
   }
   try {
+    // A file left by another version must not be reused for this one.
+    cleanStalePending()
     publish({ status: 'downloading', percent: 0 })
+    try {
+      tasks.trackProgress(updateTaskSeed(), { stage: 'update', detail: 'Starting the update download', current: 0, total: state.total ?? 1 })
+    } catch (error) {
+      logger.warn('Could not start the update task', error)
+    }
     await autoUpdater.downloadUpdate()
   } catch (error) {
-    if (!releaseUrl) await checkGithubRelease()
-    if (releaseUrl) await shell.openExternal(releaseUrl)
-    publish({
-      status: 'error',
-      message: error instanceof Error ? `Update download failed: ${error.message}` : 'Update download failed'
-    })
+    const message = error instanceof Error ? error.message : 'Update download failed'
+    logger.error('The update download failed', error)
+    publish({ status: 'error', message: `Update download failed: ${message}` })
+    try {
+      tasks.trackProgress(updateTaskSeed(), { stage: 'update', detail: message, current: 0, total: 1, done: true, failed: true })
+    } catch {
+      // the task list is optional; the error is already published
+    }
+    await showUpdateError('The update could not be downloaded', `${message}\n\nLogs: ${LOGS_DIR}`)
   }
 }
 
 export function installUpdate(): void {
-  if (app.isPackaged && state.status === 'downloaded') {
+  if (app.isPackaged && (state.status === 'downloaded' || state.status === 'available')) {
     // Never stop tracked games on this path: Minecraft owns its own process.
-    setImmediate(() => void quitAndInstallSafely())
+    setImmediate(() => void quitAndInstallSafely({ confirmGames: true }))
     return
   }
   if (releaseUrl) void shell.openExternal(releaseUrl)

@@ -24,7 +24,7 @@ import { closeAgentSession } from './agent'
 import { refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
 import { migrateGroups } from './groups'
 import { createTray, destroyTray } from './tray'
-import { initUpdater, setBeforeQuitHook, setUpdaterSink } from './updater'
+import { initUpdater, setBeforeQuitHook, setRunningGamesProbe, setUpdaterSink, verifyPendingUpdate } from './updater'
 import { discordRpc } from './rpc'
 import { logger, mainLog } from './logger'
 
@@ -124,10 +124,21 @@ let isQuitting = false
 let windowSaveTimer: NodeJS.Timeout | null = null
 let trayHintShown = false
 
-const gotLock = app.requestSingleInstanceLock()
-if (!gotLock) {
-  app.quit()
-} else {
+/**
+ * Single instance lock. Right after an update the previous launcher can still be
+ * exiting while the new build starts, so an `--updated` start retries for a few
+ * seconds instead of quitting and leaving the user with no window at all.
+ */
+async function acquireSingleInstanceLock(): Promise<boolean> {
+  const retries = process.argv.includes('--updated') ? 12 : 0
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    if (app.requestSingleInstanceLock()) return true
+    if (attempt < retries) await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+  return false
+}
+
+function wireSecondInstance(): void {
   app.on('second-instance', () => {
     if (!mainWindow) return
     if (mainWindow.isMinimized()) mainWindow.restore()
@@ -301,6 +312,13 @@ function wireEvents(): void {
     send('accounts:session-expired', { id: account.id, username: account.username })
   )
   setUpdaterSink((state) => send('updater:state', state))
+  // The updater asks which instances are open so it never restarts under a
+  // running game without asking, and never stops one.
+  setRunningGamesProbe(() =>
+    listInstances()
+      .filter((instance) => instance.status === 'running')
+      .map((instance) => instance.name)
+  )
   // Before the installer replaces the app files: stop transfers, drop the
   // file watchers and shortcuts so nothing keeps the .exe or asar open.
   setBeforeQuitHook(async () => {
@@ -427,6 +445,9 @@ async function bootstrap(): Promise<void> {
   startRunningMonitor()
   initUpdater()
   createWindow()
+  // If the build is older than the version the last attempt targeted, the
+  // installer never replaced the files: publish the reason for the Update card.
+  verifyPendingUpdate()
 
   mainLog.info(`Unknow Launcher ${app.getVersion()} starting on ${process.platform}`)
 
@@ -452,6 +473,12 @@ async function bootstrap(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  if (!(await acquireSingleInstanceLock())) {
+    mainLog.info('Another Unknow Launcher is already running; leaving it in charge')
+    app.quit()
+    return
+  }
+  wireSecondInstance()
   try {
     await bootstrap()
   } catch (error) {
