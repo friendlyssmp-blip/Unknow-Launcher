@@ -1,0 +1,588 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import AdmZip from 'adm-zip'
+import { DEFAULT_SETTINGS } from '../../shared/defaults'
+import { settingsStore } from '../store'
+import { ensureDir } from '../paths'
+import { downloadToFile } from '../net'
+import { mainLog } from '../logger'
+import {
+  createInstance,
+  deleteContentEntry,
+  deleteInstance,
+  getInstance,
+  installContent,
+  instanceRoot,
+  listContent,
+  listInstances,
+  updateInstance
+} from '../instances'
+import type {
+  AppSettings,
+  Instance,
+  ModChange,
+  ModPlan,
+  ModPlanTarget,
+  ModScanResult,
+  ModToolAction,
+  ModToolHistoryEntry,
+  ModToolProgress,
+  ModToolReport,
+  ModToolStatus
+} from '../../shared/types'
+import { scanInstanceMods, type ScanProgress } from './scan'
+import { planClean, type PlanContext } from './clean'
+import { planMigration, type MigrateOptions } from './migrate'
+import { planPackUpdate } from './modpackUpdate'
+import { readManifest, recordHistory, writeManifest } from './manifest'
+import { clearModToolCaches } from './cache'
+import {
+  moveToTrash,
+  readJournal,
+  removeTrash,
+  safeRel,
+  snapshotMods,
+  undoJournal,
+  writeJournal,
+  type JournalEntry
+} from './fsio'
+
+/**
+ * The only entry point the IPC layer talks to. Everything long-running reports
+ * through one progress sink and always ends with a `done` event, so the UI
+ * never keeps a spinner after the work stopped.
+ */
+
+let sink: ((info: ModToolProgress) => void) | null = null
+const tasks = new Map<string, AbortController>()
+const plans = new Map<string, ModPlan>()
+
+export function setModToolEvents(listener: (info: ModToolProgress) => void): void {
+  sink = listener
+}
+
+function emit(info: ModToolProgress): void {
+  sink?.(info)
+}
+
+function currentSettings(): AppSettings {
+  return { ...DEFAULT_SETTINGS, ...settingsStore.get() }
+}
+
+function isRunning(id: string): boolean {
+  return listInstances().some((entry) => entry.id === id && entry.status !== 'idle')
+}
+
+function requireInstance(id: string): Instance {
+  const instance = getInstance(id)
+  if (!instance) throw new Error('Instance not found')
+  return instance
+}
+
+function guard(instance: Instance): void {
+  if (instance.loader === 'vanilla') throw new Error('Vanilla does not use mods.')
+  if (isRunning(instance.id)) throw new Error('Stop the game before changing mods.')
+}
+
+function progress(
+  taskId: string,
+  instanceId: string,
+  operation: ModToolProgress['operation'],
+  info: ScanProgress
+): void {
+  const percent = info.total > 0 ? Math.min(100, Math.round((info.current / info.total) * 100)) : 0
+  emit({
+    taskId,
+    instanceId,
+    operation,
+    stage: info.stage,
+    current: info.current,
+    total: info.total,
+    detail: info.detail,
+    percent,
+    canCancel: true
+  })
+}
+
+function finish(
+  taskId: string,
+  instanceId: string,
+  operation: ModToolProgress['operation'],
+  detail?: string,
+  failed = false
+): void {
+  emit({
+    taskId,
+    instanceId,
+    operation,
+    stage: 'done',
+    current: 1,
+    total: 1,
+    detail,
+    done: true,
+    failed,
+    percent: 100
+  })
+}
+
+export function modToolStatus(instanceId: string): ModToolStatus {
+  const instance = requireInstance(instanceId)
+  const vanilla = instance.loader === 'vanilla'
+  const running = isRunning(instanceId)
+  const origin = instance.modpack
+    ? {
+        provider: instance.modpack.provider,
+        projectId: instance.modpack.projectId,
+        versionId: instance.modpack.versionId,
+        packVersion: instance.modpack.packVersion,
+        name: instance.modpack.name,
+        importedAt: instance.modpack.importedAt
+      }
+    : null
+  return {
+    instanceId,
+    available: !vanilla,
+    running,
+    vanilla,
+    reason: vanilla ? 'Vanilla does not use mods.' : running ? 'Stop the game before changing mods.' : undefined,
+    origin
+  }
+}
+
+export async function modToolScan(instanceId: string): Promise<ModScanResult> {
+  const instance = requireInstance(instanceId)
+  const taskId = crypto.randomUUID()
+  const controller = new AbortController()
+  tasks.set(taskId, controller)
+  try {
+    return await scanInstanceMods(instance, instanceRoot(instanceId), currentSettings(), (info) =>
+      progress(taskId, instanceId, 'scan', info)
+    )
+  } finally {
+    tasks.delete(taskId)
+    finish(taskId, instanceId, 'scan')
+  }
+}
+
+export interface PlanOptions extends Partial<ModPlanTarget> {
+  includeOptional?: boolean
+}
+
+export async function planModTools(
+  instanceId: string,
+  action: ModToolAction,
+  options: PlanOptions = {}
+): Promise<ModPlan> {
+  const instance = requireInstance(instanceId)
+  guard(instance)
+  if (action === 'update-pack' && !instance.modpack) {
+    throw new Error(
+      'This instance was not imported from a modpack, so it has no newer pack versions. Use “Migrate to another version” instead.'
+    )
+  }
+
+  const taskId = crypto.randomUUID()
+  const controller = new AbortController()
+  tasks.set(taskId, controller)
+  const settings = currentSettings()
+  const root = instanceRoot(instanceId)
+
+  try {
+    progress(taskId, instanceId, action, { stage: 'scan', current: 0, total: 1, detail: 'Reading mods...' })
+    const scan = await scanInstanceMods(instance, root, settings, (info) => {
+      if (controller.signal.aborted) return
+      progress(taskId, instanceId, action, info)
+    })
+    if (controller.signal.aborted) throw new Error('Cancelled')
+
+    const ctx: PlanContext = { instance, scan, settings, taskId, signal: controller.signal }
+    let plan: ModPlan
+    if (action === 'clean') {
+      plan = await planClean(ctx)
+    } else if (action === 'migrate') {
+      const migrate: MigrateOptions = {
+        mcVersion: options.mcVersion ?? instance.mcVersion,
+        loaderVersion: options.loaderVersion,
+        mode: options.mode ?? 'copy',
+        copyWorlds: options.copyWorlds ?? true,
+        copyConfig: options.copyConfig ?? true,
+        copyResourcepacks: options.copyResourcepacks ?? true,
+        copyShaders: options.copyShaders ?? true
+      }
+      plan = await planMigration(ctx, migrate)
+    } else {
+      plan = await planPackUpdate(ctx, options.packVersionId)
+    }
+    plans.set(plan.id, plan)
+    // Keep memory bounded during a long session.
+    if (plans.size > 8) {
+      const oldest = [...plans.keys()].slice(0, plans.size - 8)
+      for (const key of oldest) plans.delete(key)
+    }
+    mainLog.info(`Mod tools plan ${plan.id} (${action}) for ${instance.name}: ${plan.summary.remove} remove, ${plan.summary.replace} replace, ${plan.summary.add} add`)
+    return plan
+  } finally {
+    tasks.delete(taskId)
+    finish(taskId, instanceId, action)
+  }
+}
+
+export function cancelModTask(taskId: string): void {
+  tasks.get(taskId)?.abort()
+}
+
+export async function applyModPlan(
+  instanceId: string,
+  planId: string,
+  selectedIds: string[]
+): Promise<ModToolReport> {
+  const plan = plans.get(planId)
+  if (!plan || plan.instanceId !== instanceId) {
+    throw new Error('This review is no longer available. Run the check again.')
+  }
+  const instance = requireInstance(instanceId)
+  if (isRunning(instanceId)) throw new Error('Stop the game before changing mods.')
+  const settings = currentSettings()
+  const chosen = plan.changes.filter(
+    (change) => selectedIds.includes(change.id) && !change.blocked && change.kind !== 'keep'
+  )
+
+  const opId = crypto.randomUUID()
+  const report: ModToolReport = {
+    id: opId,
+    planId,
+    instanceId,
+    action: plan.action,
+    appliedAt: Date.now(),
+    removed: [],
+    updated: [],
+    added: [],
+    replaced: [],
+    skipped: [],
+    failed: [],
+    unresolved: plan.unresolved,
+    canUndo: false
+  }
+  const root = instanceRoot(instanceId)
+  const journal: JournalEntry = {
+    id: opId,
+    instanceId,
+    action: plan.action,
+    at: Date.now(),
+    created: [],
+    moved: []
+  }
+  const controller = new AbortController()
+  const taskId = plan.taskId
+  tasks.set(taskId, controller)
+
+  try {
+    progress(taskId, instanceId, 'apply', { stage: 'snapshot', current: 0, total: 1, detail: 'Saving a snapshot...' })
+    if (settings.modtoolsSnapshots) {
+      const snapshot = snapshotMods(instance.name, root, settings.modtoolsSnapshotCount)
+      if (snapshot) {
+        report.snapshotPath = snapshot
+        journal.snapshot = snapshot
+      }
+    }
+
+    // Move the loader and Minecraft version first so the mods land in the right
+    // instance with the right loader already installed.
+    const targetMc = plan.target?.mcVersion
+    if (plan.action === 'migrate' && plan.target?.mode === 'in-place' && targetMc) {
+      await updateInstance(instanceId, {
+        mcVersion: targetMc,
+        loader: plan.loader,
+        loaderVersion: plan.target.loaderVersion
+      })
+    }
+
+    let targetRoot = root
+    let targetInstanceId = instanceId
+    if (plan.action === 'migrate' && plan.target?.mode === 'copy') {
+      progress(taskId, instanceId, 'apply', {
+        stage: 'copy',
+        current: 0,
+        total: 1,
+        detail: 'Creating the new instance...'
+      })
+      const created = await createInstance({
+        name: `${instance.name} (${targetMc ?? plan.target.mcVersion})`,
+        description: instance.description,
+        mcVersion: targetMc ?? instance.mcVersion,
+        loader: plan.loader,
+        loaderVersion: plan.target.loaderVersion,
+        skipStarterMods: true
+      })
+      targetInstanceId = created.id
+      targetRoot = instanceRoot(created.id)
+      journal.targetInstanceId = created.id
+      report.targetInstanceId = created.id
+      copyFolders(root, targetRoot, plan.target)
+    }
+
+    if (plan.action === 'update-pack' && plan.target?.packVersionId) {
+      await updateInstance(instanceId, {
+        mcVersion: plan.target.mcVersion ?? instance.mcVersion,
+        loader: plan.target.loader ?? instance.loader,
+        loaderVersion: plan.target.loaderVersion ?? instance.loaderVersion,
+        modpack: {
+          provider: instance.modpack?.provider ?? 'modrinth',
+          projectId: instance.modpack?.projectId ?? '',
+          versionId: plan.target.packVersionId,
+          name: instance.modpack?.name,
+          packVersion: plan.target.packVersion,
+          importedAt: instance.modpack?.importedAt ?? Date.now()
+        }
+      })
+    }
+
+    const total = Math.max(1, chosen.length)
+    let done = 0
+    for (const change of chosen) {
+      if (controller.signal.aborted) {
+        report.cancelled = true
+        break
+      }
+      done += 1
+      progress(taskId, instanceId, 'apply', {
+        stage: change.kind,
+        current: done,
+        total,
+        detail: `${change.kind === 'remove' ? 'Removing' : change.kind === 'replace' ? 'Updating' : 'Installing'} ${change.name}...`
+      })
+      try {
+        await applyChange(instanceId, targetInstanceId, targetRoot, change, plan, journal, report)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Operation failed'
+        mainLog.warn(`Mod tools: ${change.name} failed`, error)
+        report.failed.push({ fileName: change.fileName ?? change.name, name: change.name, detail: message })
+      }
+    }
+
+    // Files the user left unchecked are reported, not silently dropped.
+    for (const change of plan.changes) {
+      if (chosen.includes(change) || change.kind === 'keep') continue
+      if (change.blocked || !change.checked) {
+        report.skipped.push({
+          fileName: change.fileName ?? change.name,
+          name: change.name,
+          detail: change.blocked ?? 'Left unchecked'
+        })
+      }
+    }
+
+    const journalFile = writeJournal(root, journal)
+    report.canUndo = Boolean(journalFile)
+    if (!journalFile) report.trashPath = path.join(root, '.unknow-trash', opId)
+
+    const manifest = readManifest(root, instanceId)
+    recordHistory(root, manifest, report)
+    mainLog.info(
+      `Mod tools ${plan.action} applied to ${instance.name}: ${report.removed.length} removed, ${report.updated.length} updated, ${report.added.length} added, ${report.failed.length} failed`
+    )
+
+    finish(
+      taskId,
+      instanceId,
+      'apply',
+      report.cancelled
+        ? 'Cancelled — the changes made so far can be undone.'
+        : `${report.removed.length} removed, ${report.updated.length} updated, ${report.added.length} added`
+    )
+    return report
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'The operation failed'
+    mainLog.warn('Mod tools apply failed', error)
+    finish(taskId, instanceId, 'apply', message, true)
+    throw error
+  } finally {
+    tasks.delete(taskId)
+  }
+}
+
+async function applyChange(
+  instanceId: string,
+  targetInstanceId: string,
+  targetRoot: string,
+  change: ModChange,
+  plan: ModPlan,
+  journal: JournalEntry,
+  report: ModToolReport
+): Promise<void> {
+  const inPlace = targetInstanceId === instanceId
+
+  if (change.kind === 'remove') {
+    if (!inPlace) return
+    if (!change.relPath) throw new Error('The file path is missing.')
+    const moved = moveToTrash(targetRoot, journal.id, change.relPath)
+    if (moved) journal.moved.push({ from: change.relPath, to: path.relative(targetRoot, moved).replace(/\\/g, '/') })
+    const items = await listContent(instanceId, 'mod')
+    const entry = items.find((item) => item.relPath === change.relPath || item.fileName === change.fileName)
+    if (entry) deleteContentEntry(instanceId, entry.key)
+    report.removed.push({ fileName: change.fileName ?? change.name, name: change.name, detail: change.reason })
+    return
+  }
+
+  if (change.kind === 'replace' && inPlace && change.relPath) {
+    const moved = moveToTrash(targetRoot, journal.id, change.relPath)
+    if (moved) journal.moved.push({ from: change.relPath, to: path.relative(targetRoot, moved).replace(/\\/g, '/') })
+    const items = await listContent(instanceId, 'mod')
+    const entry = items.find((item) => item.relPath === change.relPath)
+    if (entry) deleteContentEntry(instanceId, entry.key)
+  }
+
+  if (change.category === 'override') {
+    extractOverride(change, plan, targetRoot, journal)
+    if (change.kind === 'replace') report.updated.push({ fileName: change.fileName ?? change.name, name: change.name, detail: 'Pack file' })
+    else report.added.push({ fileName: change.fileName ?? change.name, name: change.name, detail: 'Pack file' })
+    return
+  }
+
+  if (change.projectId && change.versionId) {
+    await installContent(targetInstanceId, change.provider ?? 'modrinth', 'mod', change.projectId, change.versionId)
+  } else if (change.downloadUrl) {
+    const relPath =
+      change.relPath && inPlace === false
+        ? path.join('mods', change.fileName ?? path.basename(change.downloadUrl))
+        : (change.relPath ?? path.join('mods', change.fileName ?? path.basename(change.downloadUrl)))
+    const dest = safeRel(targetRoot, relPath)
+    await downloadToFile(change.downloadUrl, dest, {
+      sha1: change.sha1,
+      size: change.size,
+      label: change.name,
+      detail: change.toVersion,
+      kind: 'mod'
+    })
+    journal.created.push(relPath.replace(/\\/g, '/'))
+  } else {
+    throw new Error('No download is available for this change.')
+  }
+
+  if (change.kind === 'replace') {
+    report.updated.push({ fileName: change.fileName ?? change.name, name: change.name, detail: change.toVersion })
+    report.replaced.push({
+      fileName: change.fileName ?? change.name,
+      name: change.name,
+      detail: change.reason
+    })
+  } else {
+    report.added.push({ fileName: change.fileName ?? change.name, name: change.name, detail: change.toVersion })
+  }
+}
+
+function extractOverride(
+  change: ModChange,
+  plan: ModPlan,
+  targetRoot: string,
+  journal: JournalEntry
+): void {
+  const archive = plan.target?.archivePath
+  const relPath = change.relPath
+  if (!archive || !relPath || !fs.existsSync(archive)) throw new Error('The pack archive is no longer available.')
+  const zip = new AdmZip(archive)
+  const entry = zip.getEntry(`overrides/${relPath}`) ?? zip.getEntry(`client-overrides/${relPath}`)
+  if (!entry) throw new Error('The file is missing from the pack archive.')
+  const dest = safeRel(targetRoot, relPath)
+  ensureDir(path.dirname(dest))
+  const tmp = `${dest}.part`
+  fs.writeFileSync(tmp, entry.getData())
+  fs.renameSync(tmp, dest)
+  journal.created.push(relPath.replace(/\\/g, '/'))
+}
+
+function copyFolders(root: string, targetRoot: string, target: ModPlanTarget): void {
+  const folders: [string[] | undefined, string][] = [
+    [target.copyWorlds ? ['saves'] : undefined, 'saves'],
+    [target.copyConfig ? ['config', 'options.txt', 'servers.dat'] : undefined, 'config'],
+    [target.copyResourcepacks ? ['resourcepacks'] : undefined, 'resourcepacks'],
+    [target.copyShaders ? ['shaderpacks'] : undefined, 'shaderpacks']
+  ]
+  for (const [names] of folders) {
+    for (const name of names ?? []) {
+      const source = path.join(root, name)
+      if (!fs.existsSync(source)) continue
+      try {
+        fs.cpSync(source, path.join(targetRoot, name), { recursive: true, force: true })
+      } catch (error) {
+        mainLog.warn(`Could not copy ${name} to the new instance`, error)
+      }
+    }
+  }
+}
+
+export async function undoModTools(instanceId: string, reportId: string): Promise<ModToolReport> {
+  const root = instanceRoot(instanceId)
+  const entry = readJournal(root, reportId)
+  if (!entry) throw new Error('There is nothing to undo for this operation.')
+  const taskId = crypto.randomUUID()
+  const controller = new AbortController()
+  tasks.set(taskId, controller)
+  try {
+    progress(taskId, instanceId, 'undo', { stage: 'undo', current: 0, total: 1, detail: 'Restoring files...' })
+    if (entry.targetInstanceId) {
+      const created = getInstance(entry.targetInstanceId)
+      if (created) await deleteInstance(entry.targetInstanceId)
+    }
+    const result = undoJournal(root, entry)
+    removeTrash(root, reportId)
+    const manifest = readManifest(root, instanceId)
+    writeManifest(root, {
+      ...manifest,
+      history: manifest.history.map((item) => (item.id === reportId ? { ...item, canUndo: false } : item))
+    })
+    const report: ModToolReport = {
+      id: crypto.randomUUID(),
+      planId: reportId,
+      instanceId,
+      action: (entry.action as ModToolAction) ?? 'clean',
+      appliedAt: Date.now(),
+      removed: [],
+      updated: [],
+      added: [],
+      replaced: [],
+      skipped: [],
+      failed: [],
+      unresolved: [],
+      canUndo: false
+    }
+    report.added.push({
+      fileName: `${result.restored} file(s)`,
+      detail: `${result.restored} restored from the trash, ${result.removed} new file(s) removed.`
+    })
+    finish(taskId, instanceId, 'undo', 'The previous mod set was restored.')
+    return report
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Undo failed'
+    finish(taskId, instanceId, 'undo', message, true)
+    throw error
+  } finally {
+    tasks.delete(taskId)
+  }
+}
+
+export function modToolHistory(instanceId: string): ModToolHistoryEntry[] {
+  const instance = requireInstance(instanceId)
+  const manifest = readManifest(instanceRoot(instanceId), instanceId)
+  return manifest.history.map((report) => ({
+    id: report.id,
+    action: report.action,
+    at: report.appliedAt,
+    summary: `${report.removed.length} removed, ${report.updated.length} updated, ${report.added.length} added`,
+    canUndo: report.canUndo
+  }))
+}
+
+export function setModPinned(instanceId: string, relPath: string, pinned: boolean): void {
+  const root = instanceRoot(instanceId)
+  const manifest = readManifest(root, instanceId)
+  const entry = manifest.mods[relPath]
+  if (!entry) throw new Error('This mod is not in the manifest yet. Scan the instance first.')
+  writeManifest(root, { ...manifest, mods: { ...manifest.mods, [relPath]: { ...entry, pinned } } })
+}
+
+export function clearModToolsCache(): void {
+  clearModToolCaches()
+  mainLog.info('Mod tools caches cleared')
+}

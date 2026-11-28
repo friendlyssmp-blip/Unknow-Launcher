@@ -965,6 +965,20 @@ export function duplicateInstance(id: string): Instance {
   persist(copy)
   const content = contentStore.get()
   contentStore.set({ ...content, [newId]: (content[id] ?? []).map((entry) => ({ ...entry })) })
+  // The mod tools manifest travels with the folder, so it has to point at the copy.
+  try {
+    const manifestFile = path.join(target, '.unknow', 'manifest.json')
+    if (fs.existsSync(manifestFile)) {
+      const raw = JSON.parse(fs.readFileSync(manifestFile, 'utf-8')) as Record<string, unknown>
+      fs.writeFileSync(
+        manifestFile,
+        JSON.stringify({ ...raw, instanceId: newId, history: [] }, null, 2),
+        'utf-8'
+      )
+    }
+  } catch (error) {
+    mainLog.warn('Could not reset the mod tools manifest of the copy', error)
+  }
   return copy
 }
 

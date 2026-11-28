@@ -99,6 +99,18 @@ const api: AppApi = {
     onContentChange: (cb) => on('instances:content-changed', cb),
     onTrayPlay: (cb) => on('tray:play', cb)
   },
+  modtools: {
+    status: (instanceId) => ipcRenderer.invoke('modtools:status', instanceId),
+    scan: (instanceId) => ipcRenderer.invoke('modtools:scan', instanceId),
+    plan: (instanceId, action, options) => ipcRenderer.invoke('modtools:plan', instanceId, action, options),
+    apply: (instanceId, planId, changeIds) => ipcRenderer.invoke('modtools:apply', instanceId, planId, changeIds),
+    cancel: (taskId) => ipcRenderer.invoke('modtools:cancel', taskId),
+    undo: (instanceId, reportId) => ipcRenderer.invoke('modtools:undo', instanceId, reportId),
+    history: (instanceId) => ipcRenderer.invoke('modtools:history', instanceId),
+    pin: (instanceId, relPath, pinned) => ipcRenderer.invoke('modtools:pin', instanceId, relPath, pinned),
+    clearCaches: () => ipcRenderer.invoke('modtools:clear-caches'),
+    onProgress: (cb) => on('modtools:progress', cb)
+  },
   content: {
     search: (query: SearchQuery) => ipcRenderer.invoke('content:search', query),
     project: (provider, id) => ipcRenderer.invoke('content:project', provider, id),

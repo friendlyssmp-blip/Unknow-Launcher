@@ -32,7 +32,15 @@ import type {
   VersionSummary,
   WorldInfo,
   InstalledContent,
-  ContentType
+  ContentType,
+  ModPlan,
+  ModPlanTarget,
+  ModScanResult,
+  ModToolAction,
+  ModToolHistoryEntry,
+  ModToolProgress,
+  ModToolReport,
+  ModToolStatus
 } from './types'
 
 export type Unsubscribe = () => void
@@ -134,6 +142,20 @@ export interface AppApi {
     onPlayEvent(cb: (event: PlayEvent) => void): Unsubscribe
     onContentChange(cb: (event: ContentChangeEvent) => void): Unsubscribe
     onTrayPlay(cb: (instanceId: string) => void): Unsubscribe
+  }
+  modtools: {
+    /** Everything the two mod actions need to know before opening. */
+    status(instanceId: string): Promise<ModToolStatus>
+    scan(instanceId: string): Promise<ModScanResult>
+    /** Dry-run: returns the review list, never touches the mods folder. */
+    plan(instanceId: string, action: ModToolAction, options?: Partial<ModPlanTarget>): Promise<ModPlan>
+    apply(instanceId: string, planId: string, changeIds: string[]): Promise<ModToolReport>
+    cancel(taskId: string): Promise<void>
+    undo(instanceId: string, reportId: string): Promise<ModToolReport>
+    history(instanceId: string): Promise<ModToolHistoryEntry[]>
+    pin(instanceId: string, relPath: string, pinned: boolean): Promise<void>
+    clearCaches(): Promise<void>
+    onProgress(cb: (info: ModToolProgress) => void): Unsubscribe
   }
   content: {
     search(query: SearchQuery): Promise<SearchResults>

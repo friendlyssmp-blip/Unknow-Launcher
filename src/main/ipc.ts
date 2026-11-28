@@ -88,6 +88,19 @@ import {
   searchContent
 } from './providers'
 import { addServer, featuredServers, listServers, pingServer, removeServer } from './servers'
+import {
+  applyModPlan,
+  cancelModTask,
+  clearModToolsCache,
+  modToolHistory,
+  modToolScan,
+  modToolStatus,
+  planModTools,
+  setModPinned,
+  setModToolEvents,
+  undoModTools,
+  type PlanOptions
+} from './modtools'
 import { clampParallel, downloads } from './net'
 import {
   assignInstances,
@@ -116,6 +129,7 @@ import type {
   InstanceCreateInput,
   InstancePatch,
   Loader,
+  ModToolAction,
   SearchQuery,
   SkinLibraryEntry
 } from '../shared/types'
@@ -421,6 +435,24 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('instances:worlds', (_event, id: string) => listWorlds(id))
   ipcMain.handle('instances:delete-world', (_event, id: string, folder: string) => deleteWorld(id, folder))
   ipcMain.handle('instances:backup-world', (_event, id: string, folder: string) => backupWorld(id, folder))
+
+  // Mod tools: every operation reports through one progress channel.
+  setModToolEvents((info) => send('modtools:progress', info))
+  ipcMain.handle('modtools:status', (_event, id: string) => modToolStatus(id))
+  ipcMain.handle('modtools:scan', (_event, id: string) => modToolScan(id))
+  ipcMain.handle('modtools:plan', (_event, id: string, action: ModToolAction, options?: PlanOptions) =>
+    planModTools(id, action, options)
+  )
+  ipcMain.handle('modtools:apply', (_event, id: string, planId: string, changeIds: string[]) =>
+    applyModPlan(id, planId, changeIds)
+  )
+  ipcMain.handle('modtools:cancel', (_event, taskId: string) => cancelModTask(taskId))
+  ipcMain.handle('modtools:undo', (_event, id: string, reportId: string) => undoModTools(id, reportId))
+  ipcMain.handle('modtools:history', (_event, id: string) => modToolHistory(id))
+  ipcMain.handle('modtools:pin', (_event, id: string, relPath: string, pinned: boolean) =>
+    setModPinned(id, relPath, pinned)
+  )
+  ipcMain.handle('modtools:clear-caches', () => clearModToolsCache())
 
   ipcMain.handle('content:search', (_event, query: SearchQuery) => searchContent(query))
   ipcMain.handle('content:project', (_event, provider: 'curseforge' | 'modrinth', id: string) =>
