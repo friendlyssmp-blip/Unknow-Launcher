@@ -18,6 +18,7 @@ const api: AppApi = {
   },
   app: {
     info: () => ipcRenderer.invoke('app:info'),
+    perf: () => ipcRenderer.invoke('app:perf'),
     openPath: (kind, target) => ipcRenderer.invoke('app:open-path', kind, target),
     openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
     pickFile: (filters) => ipcRenderer.invoke('app:pick-file', filters),
@@ -42,12 +43,14 @@ const api: AppApi = {
     setActive: (id) => ipcRenderer.invoke('accounts:set-active', id),
     remove: (id) => ipcRenderer.invoke('accounts:remove', id),
     ensureSession: () => ipcRenderer.invoke('accounts:ensure-session'),
+    refreshAll: () => ipcRenderer.invoke('accounts:refresh-all'),
     onDeviceCode: (cb) => on('accounts:device-code', cb),
     onSessionExpired: (cb) => on('accounts:session-expired', cb)
   },
   versions: {
     list: (type) => ipcRenderer.invoke('versions:list', type),
-    loaders: (loader: Loader, mcVersion: string) => ipcRenderer.invoke('versions:loaders', loader, mcVersion)
+    loaders: (loader: Loader, mcVersion: string) => ipcRenderer.invoke('versions:loaders', loader, mcVersion),
+    matrix: (mcVersion: string) => ipcRenderer.invoke('versions:loader-matrix', mcVersion)
   },
   java: {
     detect: () => ipcRenderer.invoke('java:detect'),
@@ -86,6 +89,10 @@ const api: AppApi = {
     rescanContent: (id) => ipcRenderer.invoke('instances:rescan-content', id),
     toggleContent: (id, key, enabled) => ipcRenderer.invoke('instances:toggle-content', id, key, enabled),
     deleteContent: (id, key) => ipcRenderer.invoke('instances:delete-content', id, key),
+    deleteContents: (id, keys) => ipcRenderer.invoke('instances:delete-contents', id, keys),
+    trash: (id) => ipcRenderer.invoke('instances:trash', id),
+    restoreTrash: (id, ids) => ipcRenderer.invoke('instances:restore-trash', id, ids),
+    contentDependents: (id, key) => ipcRenderer.invoke('instances:content-dependents', id, key),
     checkContentUpdates: (id) => ipcRenderer.invoke('instances:check-updates', id),
     updateContent: (id, keys) => ipcRenderer.invoke('instances:update-content', id, keys),
     logs: (id) => ipcRenderer.invoke('instances:logs', id),
@@ -94,7 +101,7 @@ const api: AppApi = {
     screenshots: (id) => ipcRenderer.invoke('instances:screenshots', id),
     deleteScreenshot: (id, path) => ipcRenderer.invoke('instances:delete-screenshot', id, path),
     worlds: (id) => ipcRenderer.invoke('instances:worlds', id),
-    deleteWorld: (id, folder) => ipcRenderer.invoke('instances:delete-world', id, folder),
+    deleteWorld: (id, folder, options) => ipcRenderer.invoke('instances:delete-world', id, folder, options),
     backupWorld: (id, folder) => ipcRenderer.invoke('instances:backup-world', id, folder),
     onLog: (cb) => on('instances:log', cb),
     onPlayEvent: (cb) => on('instances:play-event', cb),
@@ -162,6 +169,7 @@ const api: AppApi = {
     add: (input) => ipcRenderer.invoke('servers:add', input),
     remove: (id) => ipcRenderer.invoke('servers:remove', id),
     ping: (address) => ipcRenderer.invoke('servers:ping', address),
+    pingMany: (addresses: string[]) => ipcRenderer.invoke('servers:ping-many', addresses),
     featured: () => ipcRenderer.invoke('servers:featured')
   },
   skins: {

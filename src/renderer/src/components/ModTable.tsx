@@ -5,6 +5,7 @@ import {
   ChevronDown,
   CircleHelp,
   Download,
+  Ellipsis,
   FileWarning,
   Lock,
   Package,
@@ -13,13 +14,16 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Stethoscope
+  Stethoscope,
+  Trash2
 } from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, EmptyState, IconButton, Modal, Skeleton, Toggle } from './ui'
 import { HealthBar } from './HealthBar'
 import { cn, formatDate } from '../lib/utils'
+import { useVirtualRows } from '../lib/useVirtualRows'
 import type {
+  ContentDependents,
   Instance,
   ModChange,
   ModDiagnosis,
@@ -33,6 +37,10 @@ import type {
 /**
  * The Mods tab reads the mod tools scan, not the older content index: one
  * source of truth for status, updates, pins and the technical detail.
+ *
+ * Deleting is reversible by design: rows go to <instance>/.unknow-trash and the
+ * toast offers Undo. Pinning lives in the row menu and the right-click menu so
+ * the delete button is always visible where the old pin icon used to be.
  */
 
 const STATE_STYLE: Record<ModUpdateState, { label: string; tone: string; icon: React.ReactNode }> = {
@@ -49,6 +57,10 @@ const STATE_STYLE: Record<ModUpdateState, { label: string; tone: string; icon: R
   unknown: { label: 'Unknown', tone: 'text-neutral-400', icon: <CircleHelp size={10} /> }
 }
 
+const ROW_HEIGHT = 58
+
+const GRID = 'grid grid-cols-[26px_minmax(0,1fr)_190px_60px_34px_30px] items-center gap-2'
+
 export function ModTable({ instance, onCountChange }: { instance: Instance; onCountChange?: (count: number) => void }): React.JSX.Element {
   const { toast } = useApp()
   const [report, setReport] = useState<ModUpdateReport | null>(null)
@@ -59,7 +71,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | 'updates' | 'local' | 'pinned'>('all')
   const [plan, setPlan] = useState<ModPlan | null>(null)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [planSelected, setPlanSelected] = useState<Set<string>>(new Set())
   const [planning, setPlanning] = useState(false)
   const [applying, setApplying] = useState(false)
   const [reportResult, setReportResult] = useState<ModToolReport | null>(null)
@@ -77,6 +89,16 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   const [updatingRow, setUpdatingRow] = useState<string | null>(null)
   // Checks in flight: partial rows are only accepted while one is running.
   const activeLoads = useRef(0)
+  // Multi-selection for Delete / Delete key.
+  const [checked, setChecked] = useState<Set<string>>(new Set())
+  // Delete confirmation with reverse dependencies.
+  const [pendingDelete, setPendingDelete] = useState<ModUpdateRow[] | null>(null)
+  const [dependents, setDependents] = useState<ContentDependents | null>(null)
+  const [dependentsLoading, setDependentsLoading] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  // Row menu (kebab) and right-click menu share one anchor.
+  const [menu, setMenu] = useState<{ row: ModUpdateRow; x: number; y: number } | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(
     async (force = false): Promise<void> => {
@@ -88,15 +110,14 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         setError(null)
         onCountChange?.(result.rows.length)
         if (result.error) toast('error', result.error)
-        // Same inventory as the content column: only mods can be pending.
         window.api.instances
           .content(instance.id, 'mod')
           .then((list) =>
             setPendingFiles(new Set(list.filter((entry) => entry.pendingRestart).map((entry) => entry.fileName)))
           )
           .catch(() => setPendingFiles(new Set()))
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Could not check mod updates'
+      } catch (failure) {
+        const message = failure instanceof Error ? failure.message : 'Could not check mod updates'
         setError(message)
         toast('error', message)
       } finally {
@@ -105,31 +126,24 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         setChecking(false)
       }
     },
-    // The instance version and loader are part of the cache key, so a change
-    // re-runs the check automatically.
     [instance.id, instance.mcVersion, instance.loader, onCountChange, toast]
   )
 
-  // Only the identity of the check matters here: onCountChange is an inline
-  // callback and must not restart the network call on every render.
   useEffect(() => {
     setLoading(true)
+    setChecked(new Set())
     void load(false)
   }, [instance.id, instance.mcVersion, instance.loader])
 
-  // The scan streams rows: local metadata first, then one per provider answer.
-  // Without this the table sat on skeletons for the whole network check.
   const countRef = useRef(onCountChange)
   countRef.current = onCountChange
-  // The content index already knows what is on disk. Reporting it before the
-  // provider check starts keeps the counter honest on a big folder instead of
-  // showing 0 (or "No mods installed") for the whole scan.
   useEffect(() => {
     window.api.instances
       .content(instance.id, 'mod')
       .then((list) => countRef.current?.(list.length))
       .catch(() => undefined)
   }, [instance.id])
+
   useEffect(() => {
     const unsubscribe = window.api.modtools.onUpdatesProgress((event) => {
       if (event.instanceId !== instance.id || activeLoads.current === 0) return
@@ -150,9 +164,6 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
     return unsubscribe
   }, [instance.id, instance.mcVersion, instance.loader])
 
-  // A finished install changes the folder: reload instead of blanking the
-  // table (an empty report made the counter and the rows disagree). The
-  // callback lives in a ref so an inline onCountChange cannot resubscribe.
   const loadRef = useRef(load)
   loadRef.current = load
   useEffect(() => {
@@ -168,8 +179,6 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
       if (event.instanceId !== instance.id) return
       reload()
     })
-    // The task bar is the other source: when the last install for this instance
-    // finishes, refresh even if no content event arrived.
     let hadRunning = false
     const unsubscribeTasks = window.api.tasks.onChange((list) => {
       const running = list.some((task) => task.instanceId === instance.id && task.state === 'running')
@@ -199,23 +208,101 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [rows, query, filter])
 
+  const virtual = useVirtualRows(visible.length, { rowHeight: ROW_HEIGHT, containerRef: listRef })
+
+  const toggleChecked = (relPath: string, value: boolean): void => {
+    setChecked((current) => {
+      const next = new Set(current)
+      if (value) next.add(relPath)
+      else next.delete(relPath)
+      return next
+    })
+  }
+
+  const toggleAll = (value: boolean): void => {
+    setChecked(value ? new Set(visible.map((row) => row.relPath)) : new Set())
+  }
+
   const toggleMod = async (row: ModUpdateRow, enabled: boolean): Promise<void> => {
     try {
       await window.api.modtools.toggle(instance.id, row.relPath, enabled)
       setReport((current) =>
         current ? { ...current, rows: current.rows.map((entry) => (entry.relPath === row.relPath ? { ...entry, enabled } : entry)) } : current
       )
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Could not toggle this mod')
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'Could not toggle this mod')
     }
   }
 
   const togglePin = async (row: ModUpdateRow): Promise<void> => {
+    setMenu(null)
     try {
       await window.api.modtools.pin(instance.id, row.relPath, !row.pinned)
+      toast('info', row.pinned ? `${row.name} is no longer pinned` : `${row.name} is pinned`, undefined, 'Mod')
       await load(false)
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Could not pin this mod')
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'Could not pin this mod')
+    }
+  }
+
+  /** Opens the delete confirmation and resolves which mods need the file. */
+  const askDelete = async (targets: ModUpdateRow[]): Promise<void> => {
+    if (!targets.length) return
+    setPendingDelete(targets)
+    setDependents(null)
+    if (targets.length === 1) {
+      setDependentsLoading(true)
+      try {
+        setDependents(await window.api.instances.contentDependents(instance.id, targets[0].relPath))
+      } catch {
+        setDependents(null)
+      } finally {
+        setDependentsLoading(false)
+      }
+    }
+  }
+
+  const confirmDelete = async (): Promise<void> => {
+    if (!pendingDelete) return
+    setDeleting(true)
+    try {
+      const entries = await window.api.instances.deleteContents(
+        instance.id,
+        pendingDelete.map((row) => row.relPath)
+      )
+      const removed = new Set(pendingDelete.map((row) => row.relPath))
+      setReport((current) =>
+        current ? { ...current, rows: current.rows.filter((row) => !removed.has(row.relPath)) } : current
+      )
+      setChecked((current) => new Set([...current].filter((key) => !removed.has(key))))
+      setPendingDelete(null)
+      const label = pendingDelete.length === 1 ? pendingDelete[0].name : `${pendingDelete.length} mods`
+      const ids = entries.map((entry) => entry.id)
+      toast(
+        'success',
+        `${label} moved to the instance trash.`,
+        ids.length
+          ? {
+              label: 'Undo',
+              run: () => {
+                void window.api.instances
+                  .restoreTrash(instance.id, ids)
+                  .then((count) => {
+                    toast('success', `${count} mod${count === 1 ? '' : 's'} restored`)
+                    return load(true)
+                  })
+                  .catch((failure) => toast('error', failure instanceof Error ? failure.message : 'Could not restore the mod'))
+              }
+            }
+          : undefined,
+        'Mod deleted'
+      )
+      // The watcher also reports the removal; reloading keeps counters exact.
+      void load(true)
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'Could not delete this mod')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -224,9 +311,9 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
     try {
       const result = await window.api.modtools.plan(instance.id, 'update')
       setPlan(result)
-      setSelected(new Set(result.changes.filter((change) => change.checked && !change.blocked).map((change) => change.id)))
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Could not prepare the update')
+      setPlanSelected(new Set(result.changes.filter((change) => change.checked && !change.blocked).map((change) => change.id)))
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'Could not prepare the update')
     } finally {
       setPlanning(false)
     }
@@ -236,7 +323,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
     if (!plan) return
     setApplying(true)
     try {
-      const result = await window.api.modtools.apply(instance.id, plan.id, [...selected])
+      const result = await window.api.modtools.apply(instance.id, plan.id, [...planSelected])
       setReportResult(result)
       setPlan(null)
       await load(true)
@@ -247,14 +334,15 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
           ? { label: 'Undo', run: () => void window.api.modtools.undo(instance.id, result.id).then(() => load(true)).catch(() => undefined) }
           : undefined
       )
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'The update failed')
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'The update failed')
     } finally {
       setApplying(false)
     }
   }
 
   const updateSingle = async (row: ModUpdateRow): Promise<void> => {
+    setMenu(null)
     setUpdatingRow(row.relPath)
     try {
       const result = await window.api.modtools.updateOne(instance.id, row.relPath)
@@ -274,8 +362,8 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
             }
           : undefined
       )
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Could not update this mod')
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'Could not update this mod')
     } finally {
       setUpdatingRow(null)
     }
@@ -287,8 +375,8 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
     setDetailLoading(true)
     try {
       setDetail(await window.api.modtools.diagnose(instance.id))
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Could not build the technical detail')
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'Could not build the technical detail')
     } finally {
       setDetailLoading(false)
     }
@@ -302,6 +390,31 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
       `${entry.name} ${entry.fileName} ${entry.modId ?? ''} ${entry.compatibilityDetail}`.toLowerCase().includes(term)
     )
   }, [detail, detailQuery])
+
+  // Delete key with a selection, unless the user is typing somewhere.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent): void => {
+      const target = event.target as HTMLElement | null
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
+      if (event.key !== 'Delete' || !checked.size || pendingDelete) return
+      event.preventDefault()
+      void askDelete(rows.filter((row) => checked.has(row.relPath)))
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [checked, rows, pendingDelete])
+
+  // Clicking anywhere closes the row menu.
+  useEffect(() => {
+    if (!menu) return
+    const close = (): void => setMenu(null)
+    window.addEventListener('mousedown', close)
+    window.addEventListener('resize', close)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('resize', close)
+    }
+  }, [menu])
 
   if (loading) {
     return (
@@ -376,12 +489,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         <Button variant="secondary" size="sm" onClick={() => void openDetail()} title="Why each mod was marked this way">
           <Stethoscope size={12} /> Technical detail
         </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={!updateRows.length || planning}
-          onClick={() => void openPreview()}
-        >
+        <Button variant="primary" size="sm" disabled={!updateRows.length || planning} onClick={() => void openPreview()}>
           {planning ? <RefreshCw size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
           {updateRows.length ? `Update all (${updateRows.length})` : 'All up to date'}
         </Button>
@@ -393,27 +501,58 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         </div>
       ) : null}
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] text-left">
-          <thead>
-            <tr className="border-b border-white/5 text-[10px] uppercase tracking-wider text-neutral-600">
-              <th className="px-4 py-2 font-medium">Name</th>
-              <th className="w-[190px] px-2 py-2 font-medium">Status</th>
-              <th className="w-[70px] px-2 py-2 text-center font-medium">Active</th>
-              <th className="w-[60px] px-2 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((row) => {
+      <div className={cn(GRID, 'border-b border-white/5 px-4 py-2 text-[10px] uppercase tracking-wider text-neutral-600')}>
+        <input
+          type="checkbox"
+          checked={visible.length > 0 && checked.size === visible.length}
+          onChange={(event) => toggleAll(event.target.checked)}
+          className="accent-[rgb(var(--accent))]"
+          aria-label="Select every mod shown"
+        />
+        <span className="font-medium">Name</span>
+        <span className="font-medium">Status</span>
+        <span className="text-center font-medium">Active</span>
+        <span className="text-right font-medium">Delete</span>
+        <span />
+      </div>
+
+      <div ref={listRef} onScroll={virtual.onScroll} className="max-h-[54vh] min-h-[220px] overflow-y-auto">
+        <div style={{ height: virtual.totalHeight, position: 'relative' }}>
+          <div style={{ transform: `translateY(${virtual.paddingTop}px)` }}>
+            {visible.slice(virtual.start, virtual.end).map((row) => {
               const style = STATE_STYLE[row.status]
+              const isChecked = checked.has(row.relPath)
               return (
-                <tr key={row.relPath} className="group border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
-                  <td className="px-4 py-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="checker h-8 w-8 shrink-0 overflow-hidden rounded-md border border-white/10">
-                        {row.iconUrl ? <img src={row.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <div className="h-full w-full" />}
-                      </div>
-                      <div className="min-w-0">
+                <div
+                  key={row.relPath}
+                  style={{ height: ROW_HEIGHT }}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    setMenu({ row, x: event.clientX, y: event.clientY })
+                  }}
+                  className={cn(
+                    GRID,
+                    'border-b border-white/[0.03] px-4 transition-colors hover:bg-white/[0.02]',
+                    isChecked && 'bg-accent/[0.05]'
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={(event) => toggleChecked(row.relPath, event.target.checked)}
+                    className="accent-[rgb(var(--accent))]"
+                    aria-label={`Select ${row.name}`}
+                  />
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="checker h-8 w-8 shrink-0 overflow-hidden rounded-md border border-white/10">
+                      {row.iconUrl ? (
+                        <img src={row.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      ) : (
+                        <div className="h-full w-full" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex min-w-0 items-center gap-1.5">
                         <button
                           onClick={() => setInfo(row)}
                           title="View mod details"
@@ -424,36 +563,42 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                         >
                           {row.name}
                         </button>
-                        <p className="truncate text-[10px] text-neutral-600">
-                          {row.fileName} · {row.version ?? 'no version'}
-                        </p>
-                        {row.compatibility === 'incompatible' && (
-                          <span className="mt-1 inline-flex">
-                            <Badge color="red">Incompatible</Badge>
+                        {row.pinned && (
+                          <span title="Pinned: never updated or removed automatically" className="shrink-0 text-accent">
+                            <Pin size={10} />
                           </span>
                         )}
+                      </div>
+                      <p className="truncate text-[10px] text-neutral-600">
+                        {row.fileName} · {row.version ?? 'no version'}
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {row.compatibility === 'incompatible' && <Badge color="red">Incompatible</Badge>}
                         {row.compatibility === 'unknown' && (
-                          <span className="mt-1 inline-flex" title={row.detail}>
+                          <span title={row.detail}>
                             <Badge color="neutral">Unverified</Badge>
                           </span>
                         )}
                         {pendingFiles.has(row.fileName) && (
-                          <span className="mt-1 inline-flex" title="Restart Minecraft to load this mod.">
+                          <span title="Restart Minecraft to load this mod.">
                             <Badge color="yellow">Pending restart</Badge>
                           </span>
                         )}
                       </div>
                     </div>
-                  </td>
-                  <td className="px-2 py-2">
+                  </div>
+                  <div className="min-w-0">
                     {row.status === 'update' ? (
                       <div className="flex items-center gap-1.5">
                         <button
                           onClick={() => void openPreview()}
-                          className="flex items-center gap-1 text-[10.5px] font-medium text-amber-300 hover:underline"
+                          className="flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-amber-300 hover:underline"
                           title="Review every update before downloading"
                         >
-                          <RefreshCw size={10} /> {row.currentVersion ?? 'installed'} → {row.latestVersion}
+                          <RefreshCw size={10} className="shrink-0" />
+                          <span className="truncate">
+                            {row.currentVersion ?? 'installed'} → {row.latestVersion}
+                          </span>
                         </button>
                         <button
                           onClick={() => void updateSingle(row)}
@@ -462,11 +607,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                           title={`Update ${row.name} now`}
                           aria-label={`Update ${row.name}`}
                         >
-                          {updatingRow === row.relPath ? (
-                            <RefreshCw size={11} className="animate-spin" />
-                          ) : (
-                            <Download size={11} />
-                          )}
+                          {updatingRow === row.relPath ? <RefreshCw size={11} className="animate-spin" /> : <Download size={11} />}
                         </button>
                       </div>
                     ) : (
@@ -477,42 +618,176 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                     <span className="mt-0.5 block truncate text-[9.5px] text-neutral-700" title={row.detail}>
                       {row.status === 'local' ? 'Not on a provider' : row.date ? formatDate(row.date) : row.detail}
                     </span>
-                  </td>
-                  <td className="px-2 py-2 text-center">
-                    <div className="flex justify-center">
-                      <Toggle checked={row.enabled} onChange={(value) => void toggleMod(row, value)} />
-                    </div>
-                  </td>
-                  <td className="px-2 py-2">
+                  </div>
+                  <div className="flex justify-center">
+                    <Toggle checked={row.enabled} onChange={(value) => void toggleMod(row, value)} />
+                  </div>
+                  <div className="flex justify-end">
                     <button
-                      onClick={() => void togglePin(row)}
-                      className={cn(
-                        'rounded p-1.5 transition-colors hover:bg-white/5',
-                        row.pinned ? 'text-accent' : 'text-neutral-600 opacity-0 group-hover:opacity-100'
-                      )}
-                      title={row.pinned ? 'Unpin this mod' : 'Pin this mod (never update or remove it)'}
+                      onClick={() => void askDelete([row])}
+                      className="rounded p-1.5 text-red-400/70 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                      title={`Delete ${row.name}`}
+                      aria-label={`Delete ${row.name}`}
                     >
-                      {row.pinned ? <PinOff size={12} /> : <Pin size={12} />}
+                      <Trash2 size={13} />
                     </button>
-                  </td>
-                </tr>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setMenu({ row, x: event.clientX, y: event.clientY })
+                      }}
+                      className="rounded p-1 text-neutral-600 transition-colors hover:bg-white/5 hover:text-white"
+                      title="More actions"
+                      aria-label={`More actions for ${row.name}`}
+                    >
+                      <Ellipsis size={14} />
+                    </button>
+                  </div>
+                </div>
               )
             })}
-          </tbody>
-        </table>
+          </div>
+        </div>
       </div>
+
       {visible.length === 0 && (
         <p className="py-10 text-center text-xs text-neutral-500">No mods match this search or filter.</p>
       )}
-      <div className="flex items-center justify-between border-t border-white/5 px-4 py-2 text-[10px] text-neutral-600">
-        <span>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/5 px-4 py-2 text-[10px] text-neutral-600">
+        <span className="tabular">
           {rows.length} mods · {updateRows.length} updates · checked {report ? formatDate(report.checkedAt) : '—'}
           {progress && (checking || loading) ? ` · checking ${progress.checked}/${progress.total}` : ''}
         </span>
-        <span className="flex items-center gap-1">
-          <Lock size={10} /> Pinned mods are never updated or removed
-        </span>
+        {checked.size > 0 ? (
+          <span className="flex items-center gap-2">
+            <span className="text-neutral-400">{checked.size} selected</span>
+            <Button
+              size="xs"
+              variant="danger"
+              onClick={() => void askDelete(rows.filter((row) => checked.has(row.relPath)))}
+            >
+              <Trash2 size={10} /> Delete {checked.size}
+            </Button>
+            <button onClick={() => setChecked(new Set())} className="text-[10px] text-neutral-500 hover:text-white">
+              Clear
+            </button>
+          </span>
+        ) : (
+          <span className="flex items-center gap-1">
+            <Lock size={10} /> Pinned mods are never updated automatically
+          </span>
+        )}
       </div>
+
+      {menu && (
+        <div
+          className="fixed z-[60] w-52 overflow-hidden rounded-lg border border-white/10 bg-ink-750 py-1 shadow-2xl"
+          style={{
+            left: Math.min(menu.x, window.innerWidth - 220),
+            top: Math.min(menu.y, window.innerHeight - 220)
+          }}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <button
+            onClick={() => void togglePin(menu.row)}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] text-neutral-300 hover:bg-white/5 hover:text-white"
+          >
+            {menu.row.pinned ? <PinOff size={12} /> : <Pin size={12} />}
+            {menu.row.pinned ? 'Unpin mod' : 'Pin mod'}
+          </button>
+          {menu.row.status === 'update' && (
+            <button
+              onClick={() => void updateSingle(menu.row)}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] text-neutral-300 hover:bg-white/5 hover:text-white"
+            >
+              <Download size={12} /> Update to {menu.row.latestVersion}
+            </button>
+          )}
+          <button
+            onClick={() => {
+              setMenu(null)
+              void toggleMod(menu.row, !menu.row.enabled)
+            }}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] text-neutral-300 hover:bg-white/5 hover:text-white"
+          >
+            <Toggle checked={menu.row.enabled} onChange={() => undefined} /> {menu.row.enabled ? 'Disable' : 'Enable'}
+          </button>
+          <button
+            onClick={() => {
+              const row = menu.row
+              setMenu(null)
+              setInfo(row)
+            }}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] text-neutral-300 hover:bg-white/5 hover:text-white"
+          >
+            <CircleHelp size={12} /> View details
+          </button>
+          <div className="my-1 h-px bg-white/5" />
+          <button
+            onClick={() => {
+              const row = menu.row
+              setMenu(null)
+              void askDelete([row])
+            }}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] text-red-300 hover:bg-red-500/10"
+          >
+            <Trash2 size={12} /> Delete mod
+          </button>
+        </div>
+      )}
+
+      <Modal
+        open={Boolean(pendingDelete)}
+        onClose={() => (deleting ? undefined : setPendingDelete(null))}
+        title={pendingDelete && pendingDelete.length > 1 ? `Delete ${pendingDelete.length} mods` : 'Delete mod'}
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setPendingDelete(null)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button variant="danger" size="sm" onClick={() => void confirmDelete()} disabled={deleting}>
+              {deleting ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />} Move to trash
+            </Button>
+          </div>
+        }
+      >
+        {pendingDelete && (
+          <div className="space-y-3 text-[11.5px] leading-relaxed text-neutral-400">
+            <p>
+              Delete{' '}
+              <span className="font-medium text-neutral-100">
+                {pendingDelete.length === 1 ? pendingDelete[0].name : `${pendingDelete.length} mods`}
+              </span>
+              ? Nothing is lost: the files move to this instance's trash and Undo brings them back.
+            </p>
+            {pendingDelete.length === 1 && dependentsLoading && <p className="text-neutral-500">Checking which mods need it…</p>}
+            {pendingDelete.length === 1 && dependents && dependents.dependents.length > 0 && (
+              <div className="rounded-lg border border-amber-400/25 bg-amber-500/[0.06] px-3 py-2 text-amber-100/80">
+                <p className="flex items-center gap-1.5 font-medium text-amber-200">
+                  <AlertTriangle size={12} />
+                  {dependents.modName || pendingDelete[0].name} is required by {dependents.dependents.length} mod
+                  {dependents.dependents.length === 1 ? '' : 's'}
+                </p>
+                <p className="mt-1 text-amber-100/70">{dependents.dependents.join(', ')}</p>
+              </div>
+            )}
+            {pendingDelete.some((row) => row.pinned) && (
+              <p className="rounded-lg border border-accent/20 bg-accent/[0.06] px-3 py-2 text-accent">
+                This mod is pinned. Pins protect against automatic changes; deleting it is your explicit decision.
+              </p>
+            )}
+            <p className="text-neutral-500">
+              {instance.status === 'running'
+                ? 'Minecraft is running: the file leaves the folder now and the change applies on the next restart.'
+                : 'Fully closes Minecraft first if a file is locked.'}
+            </p>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={Boolean(plan)}
@@ -522,13 +797,13 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         footer={
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10.5px] text-neutral-500">
-              {selected.size} of {plan?.changes.length ?? 0} selected
+              {planSelected.size} of {plan?.changes.length ?? 0} selected
             </span>
             <div className="flex-1" />
             <Button variant="ghost" size="sm" onClick={() => setPlan(null)}>
               Cancel
             </Button>
-            <Button variant="primary" size="sm" disabled={!selected.size || applying} onClick={() => void applyPlan()}>
+            <Button variant="primary" size="sm" disabled={!planSelected.size || applying} onClick={() => void applyPlan()}>
               {applying ? <RefreshCw size={12} className="animate-spin" /> : <ShieldCheck size={12} />} Update
             </Button>
           </div>
@@ -551,9 +826,9 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                   <label key={change.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 hover:bg-white/[0.02]">
                     <input
                       type="checkbox"
-                      checked={selected.has(change.id)}
+                      checked={planSelected.has(change.id)}
                       onChange={() => {
-                        setSelected((current) => {
+                        setPlanSelected((current) => {
                           const next = new Set(current)
                           if (next.has(change.id)) next.delete(change.id)
                           else next.add(change.id)
@@ -722,7 +997,6 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         </p>
       )}
 
-      {/* Clicking a mod opens its details: the same lines the technical detail uses. */}
       <Modal
         open={Boolean(info)}
         onClose={() => setInfo(null)}
@@ -738,11 +1012,13 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => void window.api.app.openExternal(
-                  info.provider === 'modrinth'
-                    ? `https://modrinth.com/project/${info.projectId}`
-                    : `https://www.curseforge.com/minecraft/mc-mods/${info.projectId}`
-                )}
+                onClick={() =>
+                  void window.api.app.openExternal(
+                    info.provider === 'modrinth'
+                      ? `https://modrinth.com/project/${info.projectId}`
+                      : `https://www.curseforge.com/minecraft/mc-mods/${info.projectId}`
+                  )
+                }
               >
                 Open project page
               </Button>

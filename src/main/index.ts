@@ -21,13 +21,14 @@ import {
 } from './instances'
 import { setScreenshotWatchSink, stopAllContentWatches } from './contentWatch'
 import { closeAgentSession } from './agent'
-import { refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
+import { migrateAccountSecrets, refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
 import { migrateGroups } from './groups'
 import { createTray, destroyTray } from './tray'
 import { initUpdater, setBeforeQuitHook, setRunningGamesProbe, setUpdaterSink, verifyPendingUpdate } from './updater'
 import { discordRpc } from './rpc'
 import { logger, mainLog } from './logger'
 import { cleanStaleWatchdogFiles, isWatchdogRun, runWatchdog } from './updateFiles'
+import { startPerfMonitor, watchWindowResponsiveness } from './perf'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -269,6 +270,7 @@ function createWindow(): void {
   })
 
   registerIpc(mainWindow)
+  watchWindowResponsiveness(mainWindow)
 
   const devUrl = process.env.ELECTRON_RENDERER_URL
   if (devUrl) {
@@ -320,6 +322,13 @@ function registerMediaProtocol(): void {
 }
 
 function wireEvents(): void {
+  startPerfMonitor()
+  // Tokens written in plain text by older builds move to the encrypted store
+  // before any of them is used.
+  migrateAccountSecrets()
+  // Waking the PC is the moment a token is most likely to be stale.
+  powerMonitor.on('resume', () => void refreshAllMicrosoftAccounts())
+  powerMonitor.on('unlock-screen', () => void refreshAllMicrosoftAccounts())
   setDownloadSink(() => broadcastDownloads())
   setSessionExpiredSink((account) =>
     send('accounts:session-expired', { id: account.id, username: account.username })

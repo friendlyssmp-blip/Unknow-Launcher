@@ -6,6 +6,8 @@ import { mainLog } from './logger'
 import { assertSkinPng, decodeSkinPng, getOfflineSkinProfile } from './skins'
 import type { Account, DeviceCodeInfo, SkinProfile } from '../shared/types'
 import { DEFAULT_MS_CLIENT_ID } from '../shared/msClientId'
+import { backoffDelay, classifyRefreshFailure, REFRESH_MARGIN_MS } from '../shared/sessionPolicy'
+import { dropRefreshToken, readRefreshToken, saveRefreshToken } from './secrets'
 
 const DEVICE_CODE_URL = 'https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode'
 const TOKEN_URL = 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token'
@@ -14,8 +16,6 @@ const XSTS_URL = 'https://xsts.auth.xboxlive.com/xsts/authorize'
 const MC_LOGIN_URL = 'https://api.minecraftservices.com/authentication/login_with_xbox'
 const MC_PROFILE_URL = 'https://api.minecraftservices.com/minecraft/profile'
 const SCOPE = 'XboxLive.signin XboxLive.offline_access'
-/** Renew this long before the Minecraft token expires so actions never race it. */
-const REFRESH_MARGIN_MS = 120_000
 const REAUTH_MESSAGE = 'Session expired — sign in with Microsoft again.'
 
 export const SESSION_EXPIRED_MESSAGE = REAUTH_MESSAGE
@@ -66,6 +66,14 @@ class TransientError extends Error {
   }
 }
 
+/** The Minecraft service rejected the token; one silent renewal fixes it. */
+class UnauthorizedError extends Error {
+  constructor() {
+    super('The Minecraft session needs to be renewed.')
+    this.name = 'UnauthorizedError'
+  }
+}
+
 export function hasMicrosoftConfig(): boolean {
   return Boolean(resolveClientId())
 }
@@ -99,6 +107,8 @@ function updateAccount(id: string, patch: Partial<Account>): Account | null {
 function markNeedsReauth(account: Account): void {
   const alreadyMarked = Boolean(accountsStore.get().accounts.find((entry) => entry.id === account.id)?.needsReauth)
   updateAccount(account.id, { needsReauth: true, accessToken: undefined, expiresAt: undefined })
+  // A revoked token cannot be retried; keeping it would only fail again.
+  dropRefreshToken(account.id)
   if (!alreadyMarked) expiredSink?.({ ...account, needsReauth: true })
 }
 
@@ -184,20 +194,25 @@ async function fetchMcProfile(accessToken: string): Promise<McProfile> {
   if (response.status === 404) {
     throw new Error('This Microsoft account does not own Minecraft: Java Edition.')
   }
+  if (response.status === 401 || response.status === 403) throw new UnauthorizedError()
   if (!response.ok) throw new Error('Could not load your Minecraft profile.')
   return (await response.json()) as McProfile
 }
 
-function toAccount(profile: McProfile, tokens: TokenResponse, previousId?: string): Account {
+function toAccount(profile: McProfile, tokens: TokenResponse, previousId?: string, msRefreshToken?: string): Account {
   const skin = profile.skins?.find((entry) => entry.state === 'ACTIVE') ?? profile.skins?.[0]
+  const id = previousId ?? profile.id
+  // The refresh token goes straight to the encrypted store; the account file
+  // only keeps the profile, the access token and its expiry.
+  const refresh = msRefreshToken?.trim()
+  if (refresh) saveRefreshToken(id, refresh)
   return {
-    id: previousId ?? profile.id,
+    id,
     type: 'microsoft',
     username: profile.name,
     uuid: profile.id,
     skinUrl: skin?.url,
     accessToken: tokens.access_token,
-    refreshToken: tokens.refresh_token,
     expiresAt: Date.now() + tokens.expires_in * 1000 - 60_000,
     xuid: (tokens as unknown as { xuid?: string }).xuid,
     needsReauth: false
@@ -251,7 +266,7 @@ export async function signInMicrosoft(onDeviceCode: (info: DeviceCodeInfo) => vo
   const xsts = await authorizeXsts(xbl.token)
   const mc = await loginMinecraft(xsts)
   const profile = await fetchMcProfile(mc.access_token)
-  const account = toAccount(profile, { ...mc, refresh_token: tokens.refresh_token })
+  const account = toAccount(profile, mc, undefined, tokens.refresh_token)
 
   const file = accountsStore.get()
   const existing = file.accounts.findIndex((entry) => entry.uuid === account.uuid)
@@ -291,18 +306,11 @@ async function grantRefreshToken(
     }
   }
   const code = String(data.error ?? '')
-  if (code === 'invalid_client' || code === 'unauthorized_client') {
+  const failure = classifyRefreshFailure(response.status, code)
+  if (failure === 'config') {
     throw new Error('Microsoft no longer accepts this launcher build. Update Unknow Launcher and try again.')
   }
-  if (
-    code === 'invalid_grant' ||
-    code === 'interaction_required' ||
-    code === 'consent_required' ||
-    response.status === 400 ||
-    response.status === 401
-  ) {
-    throw new SessionExpiredError()
-  }
+  if (failure === 'reauth') throw new SessionExpiredError()
   throw new TransientError('Microsoft is not responding right now. Your session will renew automatically later.')
 }
 
@@ -312,11 +320,7 @@ async function rebuildSession(account: Account, msAccessToken: string, msRefresh
   const xsts = await authorizeXsts(xbl.token)
   const mc = await loginMinecraft(xsts)
   const profile = await fetchMcProfile(mc.access_token)
-  const updated = toAccount(
-    profile,
-    { ...mc, refresh_token: msRefreshToken ?? account.refreshToken ?? '' },
-    account.id
-  )
+  const updated = toAccount(profile, mc, account.id, msRefreshToken ?? readRefreshToken(account.id))
   const file = accountsStore.get()
   accountsStore.set({
     accounts: file.accounts.map((entry) => (entry.id === account.id ? updated : entry)),
@@ -332,13 +336,19 @@ function tokenIsFresh(account: Account): boolean {
 const refreshInFlight = new Map<string, Promise<Account>>()
 
 async function refreshMicrosoftSession(account: Account): Promise<Account> {
-  if (!account.refreshToken) {
+  // Older builds stored the token in accounts.json; adopt it on first use.
+  const refreshToken = readRefreshToken(account.id) ?? account.refreshToken
+  if (!refreshToken) {
     markNeedsReauth(account)
     throw new SessionExpiredError()
   }
+  if (account.refreshToken) {
+    saveRefreshToken(account.id, account.refreshToken)
+    updateAccount(account.id, { refreshToken: undefined })
+  }
   let tokens: { access_token: string; refresh_token?: string; expires_in: number }
   try {
-    tokens = await grantRefreshToken(account.refreshToken)
+    tokens = await grantRefreshToken(refreshToken)
   } catch (error) {
     if (error instanceof SessionExpiredError) {
       markNeedsReauth(account)
@@ -376,18 +386,55 @@ export async function ensureValidMinecraftSession(accountId?: string): Promise<A
   return task
 }
 
+/** Renews even a still-valid token; used after a Minecraft 401. */
+function forceRefresh(account: Account): Promise<Account> {
+  const pending = refreshInFlight.get(account.id)
+  if (pending) return pending
+  const task = refreshMicrosoftSession(account).finally(() => refreshInFlight.delete(account.id))
+  refreshInFlight.set(account.id, task)
+  return task
+}
+
+/**
+ * Runs one Minecraft call and, if the service rejects the token, renews the
+ * session once and retries. The user never sees a technical session error. Two
+ * simultaneous calls share the same renewal through refreshInFlight.
+ */
+async function withUnauthorizedRetry<T>(account: Account, run: (token: string) => Promise<T>): Promise<T> {
+  try {
+    if (!account.accessToken) throw new UnauthorizedError()
+    return await run(account.accessToken)
+  } catch (error) {
+    if (!(error instanceof UnauthorizedError)) throw error
+    mainLog.info(`Minecraft rejected the token for ${account.username}; renewing once`)
+    const renewed = await forceRefresh(account)
+    if (!renewed.accessToken) throw new SessionExpiredError()
+    return run(renewed.accessToken)
+  }
+}
+
 /** Kept for existing call sites; resolves through the shared session cache. */
 export function refreshAccount(account: Account): Promise<Account> {
   return ensureValidMinecraftSession(account.id)
 }
 
+/** Per-account backoff so an offline machine is not asked every few minutes. */
+const nextAttempt = new Map<string, number>()
+const failures = new Map<string, number>()
+
 /** Refreshes every Microsoft account without blocking startup on failures. */
 export async function refreshAllMicrosoftAccounts(): Promise<void> {
   for (const account of accountsStore.get().accounts) {
     if (account.type !== 'microsoft') continue
+    if (Date.now() < (nextAttempt.get(account.id) ?? 0)) continue
     try {
       await ensureValidMinecraftSession(account.id)
+      nextAttempt.delete(account.id)
+      failures.delete(account.id)
     } catch (error) {
+      const attempt = failures.get(account.id) ?? 0
+      failures.set(account.id, attempt + 1)
+      nextAttempt.set(account.id, Date.now() + backoffDelay(attempt))
       mainLog.warn(`Session check failed for ${account.username}: ${(error as Error).message}`)
     }
   }
@@ -395,12 +442,33 @@ export async function refreshAllMicrosoftAccounts(): Promise<void> {
 
 let maintenanceStarted = false
 
-/** Background keep-alive so tokens never expire while the launcher stays open. */
+/**
+ * Background keep-alive: a token never reaches its expiry while the launcher is
+ * open, and the check after resuming from sleep renews immediately.
+ */
 export function startSessionMaintenance(): void {
   if (maintenanceStarted) return
   maintenanceStarted = true
-  const timer = setInterval(() => void refreshAllMicrosoftAccounts(), 30 * 60 * 1000)
+  const timer = setInterval(() => void refreshAllMicrosoftAccounts(), 5 * 60 * 1000)
   timer.unref?.()
+}
+
+/** Moves tokens written by older builds into the encrypted store. */
+export function migrateAccountSecrets(): void {
+  const file = accountsStore.get()
+  let changed = false
+  const accounts = file.accounts.map((account) => {
+    if (account.type === 'microsoft' && account.refreshToken) {
+      saveRefreshToken(account.id, account.refreshToken)
+      changed = true
+      return { ...account, refreshToken: undefined }
+    }
+    return account
+  })
+  if (changed) {
+    accountsStore.set({ accounts, activeId: file.activeId })
+    mainLog.info('Moved stored refresh tokens to the encrypted account store')
+  }
 }
 
 export function addOfflineAccount(username: string): Account {
@@ -427,6 +495,7 @@ export function setActiveAccount(id: string): Account | null {
 }
 
 export function removeAccount(id: string): void {
+  dropRefreshToken(id)
   const file = accountsStore.get()
   const accounts = file.accounts.filter((entry) => entry.id !== id)
   accountsStore.set({ accounts, activeId: file.activeId === id ? (accounts[0]?.id ?? null) : file.activeId })
@@ -435,7 +504,7 @@ export function removeAccount(id: string): void {
 export async function getSkinProfile(): Promise<SkinProfile> {
   const account = await ensureValidMinecraftSession()
   if (account.type === 'offline') return getOfflineSkinProfile(account)
-  const profile = await fetchMcProfile(account.accessToken!)
+  const profile = await withUnauthorizedRetry(account, (token) => fetchMcProfile(token))
   const skin = profile.skins?.find((entry) => entry.state === 'ACTIVE')
   const url = skin?.url ?? account.skinUrl
   const capes = profile.capes ?? []
@@ -465,26 +534,27 @@ export async function uploadSkin(dataUrl: string, model: 'classic' | 'slim'): Pr
   // Normalizing here means the API always receives a real 64x64 RGBA PNG,
   // even when the library still holds a legacy 64x32 or an HD texture.
   const buffer = decodeSkinPng(dataUrl)
-  const form = new FormData()
-  form.append('variant', model)
-  form.append('file', new Blob([buffer], { type: 'image/png' }), 'skin.png')
-  const response = await fetch(`${MC_PROFILE_URL}/skins`, {
-    method: 'PUT',
-    headers: { Authorization: `Bearer ${account.accessToken}` },
-    body: form
-  })
-  if (!response.ok) {
+  const send = async (token: string): Promise<void> => {
+    const form = new FormData()
+    form.append('variant', model)
+    form.append('file', new Blob([buffer], { type: 'image/png' }), 'skin.png')
+    const response = await fetch(`${MC_PROFILE_URL}/skins`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form
+    })
+    if (response.ok) return
     const detail = await response.text().catch(() => '')
     mainLog.warn(`Skin upload failed (${response.status}): ${detail.slice(0, 300)}`)
-    if (response.status === 401 || response.status === 403) {
-      throw new Error('Minecraft rejected the session. Sign in with Microsoft again and retry.')
-    }
+    if (response.status === 401 || response.status === 403) throw new UnauthorizedError()
     if (response.status === 429) throw new Error('Too many skin changes. Wait a minute and try again.')
     throw new Error(
       `Minecraft rejected this skin (HTTP ${response.status}). The file was converted to 64x64; try another PNG.`
     )
   }
-  const profile = await fetchMcProfile(account.accessToken!)
+  await withUnauthorizedRetry(account, send)
+  const current = await ensureValidMinecraftSession(account.id)
+  const profile = await fetchMcProfile(current.accessToken!)
   const file = accountsStore.get()
   accountsStore.set({
     accounts: file.accounts.map((entry) =>
@@ -499,13 +569,17 @@ export async function uploadSkin(dataUrl: string, model: 'classic' | 'slim'): Pr
 export async function setActiveCape(capeId: string): Promise<void> {
   const account = await ensureValidMinecraftSession()
   if (account.type === 'offline') throw new Error('Capes require a Microsoft account.')
-  const response = await fetch(`${MC_PROFILE_URL}/capes/active`, {
-    method: 'PUT',
-    headers: {
-      Authorization: `Bearer ${account.accessToken}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ capeId })
-  })
-  if (!response.ok) throw new Error('Could not equip that cape.')
+  const send = async (token: string): Promise<void> => {
+    const response = await fetch(`${MC_PROFILE_URL}/capes/active`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ capeId })
+    })
+    if (response.status === 401 || response.status === 403) throw new UnauthorizedError()
+    if (!response.ok) throw new Error('Could not equip that cape.')
+  }
+  await withUnauthorizedRetry(account, send)
 }

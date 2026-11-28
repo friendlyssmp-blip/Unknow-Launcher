@@ -19,6 +19,11 @@ function ServerIcon({ address, icon, className }: { address: string; icon?: stri
   )
   const [attempt, setAttempt] = useState(0)
   const src = candidates[attempt]
+  // Servers without a favicon get their initial over a hue derived from the
+  // address, so every card has a stable identity instead of an empty box.
+  const letter = (host.replace(/^www\./i, '').split('.')[0] || '?').slice(0, 1).toUpperCase()
+  let hash = 0
+  for (const char of address) hash = (hash * 31 + char.charCodeAt(0)) % 360
 
   useEffect(() => {
     setAttempt(0)
@@ -35,7 +40,13 @@ function ServerIcon({ address, icon, className }: { address: string; icon?: stri
           onError={() => setAttempt((current) => current + 1)}
         />
       ) : (
-        <Server size={16} className="text-neutral-600" />
+        <span
+          className="flex h-full w-full items-center justify-center font-display text-[15px] font-semibold text-white/80"
+          style={{ background: `hsl(${hash} 42% 24%)` }}
+          aria-hidden
+        >
+          {letter}
+        </span>
       )}
     </div>
   )
@@ -58,6 +69,7 @@ export function ServersPage(): React.JSX.Element {
   const [category, setCategory] = useState('all')
   const [versionFilter, setVersionFilter] = useState('all')
   const [savingId, setSavingId] = useState<string | null>(null)
+  const [pingProgress, setPingProgress] = useState<{ done: number; total: number } | null>(null)
 
   const load = async (): Promise<void> => {
     setLoading(true)
@@ -70,12 +82,22 @@ export function ServersPage(): React.JSX.Element {
 
   const pingAll = async (saved = servers, featuredList = featured): Promise<void> => {
     const addresses = [...new Set([...saved.map((server) => server.address), ...featuredList.map((server) => server.address)])]
-    await Promise.all(
-      addresses.map(async (addr) => {
-        const result = await window.api.servers.ping(addr)
-        setPings((current) => ({ ...current, [addr]: result as PingState }))
-      })
-    )
+    if (!addresses.length) return
+    // Four at a time, six chunks: the main process caps concurrency too, but
+    // the UI needs a counter, and a cached answer returns instantly.
+    setPingProgress({ done: 0, total: addresses.length })
+    try {
+      for (let index = 0; index < addresses.length; index += 6) {
+        const chunk = addresses.slice(index, index + 6)
+        const answers = await window.api.servers.pingMany(chunk)
+        setPings((current) => ({ ...current, ...(answers as Record<string, PingState>) }))
+        setPingProgress({ done: Math.min(addresses.length, index + chunk.length), total: addresses.length })
+      }
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not reach the server list right now')
+    } finally {
+      setPingProgress(null)
+    }
   }
 
   useEffect(() => {
@@ -179,7 +201,7 @@ export function ServersPage(): React.JSX.Element {
           <span
             className={cn(
               'absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-ink-800',
-              online ? 'bg-emerald-500' : 'bg-red-500'
+              online === true ? 'bg-emerald-500' : online === false ? 'bg-red-500' : 'bg-neutral-600'
             )}
           />
         </div>
@@ -191,7 +213,7 @@ export function ServersPage(): React.JSX.Element {
           </div>
           <p className="truncate text-[10.5px] text-neutral-500">{server.address}</p>
           <p className="truncate text-[10px] text-neutral-600">
-            {online ? ping?.motd || 'Online' : 'Offline or unreachable'}
+            {online === undefined ? 'Checking status…' : online ? ping?.motd || 'Online' : 'No response'}
           </p>
         </div>
         <div className="hidden items-center gap-3 text-[10px] text-neutral-500 sm:flex">
@@ -220,7 +242,9 @@ export function ServersPage(): React.JSX.Element {
           <p className="mt-0.5 text-xs text-neutral-500">Save servers per instance and launch straight into them.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={() => void pingAll()}><RefreshCw size={12} /> Refresh status</Button>
+          <Button variant="secondary" size="sm" onClick={() => void pingAll()} disabled={Boolean(pingProgress)}>
+            <RefreshCw size={12} className={pingProgress ? 'animate-spin' : ''} /> Refresh status
+          </Button>
           <Button variant="primary" size="sm" onClick={() => setAddOpen(true)}><Plus size={13} /> Add server</Button>
         </div>
       </div>
@@ -246,6 +270,19 @@ export function ServersPage(): React.JSX.Element {
       </section>
 
       <section>
+        {pingProgress && (
+          <div className="mb-3 flex items-center gap-2 text-[10.5px] text-neutral-500">
+            <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/5">
+              <span
+                className="block h-full rounded-full bg-accent/70 transition-[width] duration-300"
+                style={{ width: `${Math.round((pingProgress.done / Math.max(1, pingProgress.total)) * 100)}%` }}
+              />
+            </span>
+            <span className="tabular">
+              Checking {pingProgress.done}/{pingProgress.total}
+            </span>
+          </div>
+        )}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-[13px] font-semibold text-neutral-200">
             <Activity size={13} className="text-accent" /> Explore servers
@@ -312,7 +349,13 @@ export function ServersPage(): React.JSX.Element {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-[12px] font-semibold text-neutral-100">{server.name}</p>
-                    {pings[server.address]?.online ? <Wifi size={11} className="text-emerald-400" /> : <WifiOff size={11} className="text-neutral-600" />}
+                    {pings[server.address]?.online === true ? (
+                      <Wifi size={11} className="text-emerald-400" />
+                    ) : pings[server.address]?.online === false ? (
+                      <WifiOff size={11} className="text-red-400/70" />
+                    ) : (
+                      <span className="text-[9px] text-neutral-600">checking</span>
+                    )}
                   </div>
                   <p className="text-[10px] text-neutral-600">{server.address}</p>
                   <p className="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-neutral-500">

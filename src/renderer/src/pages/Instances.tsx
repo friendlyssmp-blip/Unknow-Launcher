@@ -5,6 +5,7 @@ import {
   Import,
   Layers,
   LayoutList,
+  LayoutGrid,
   Plus,
   Search,
   SlidersHorizontal,
@@ -30,7 +31,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<'lastPlayed' | 'name' | 'created' | 'playtime'>('lastPlayed')
   const [loaderFilter, setLoaderFilter] = useState<'all' | Loader>('all')
-  const [view, setView] = useState<'grid' | 'list'>('grid')
+  const [view, setView] = useState<'grid' | 'list' | 'gallery'>('grid')
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [groups, setGroups] = useState<InstanceGroup[]>([])
   const [groupsOpen, setGroupsOpen] = useState(false)
@@ -101,9 +102,11 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
       group: null,
       items: filtered.filter((instance) => !instance.groupIds?.length && !instance.group)
     })
-    // A filtered group with no matches is noise; the unfiltered view keeps all.
-    return groupFilter === 'all' ? result : result.filter((section) => section.items.length > 0)
-  }, [groups, filtered, groupFilter])
+    // Empty groups are hidden (no "Ungrouped 0" block). While a card is being
+    // dragged every section stays visible, because each one is a drop target.
+    if (groupFilter !== 'all') return result.filter((section) => section.items.length > 0)
+    return dragging ? result : result.filter((section) => section.items.length > 0)
+  }, [groups, filtered, groupFilter, dragging])
 
   const toggleGroup = (key: string): void => {
     setCollapsed((current) => {
@@ -220,10 +223,13 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
           <IconButton className="h-6 w-7 rounded" onClick={() => setView('list')} aria-label="List view">
             <LayoutList size={13} className={view === 'list' ? 'text-white' : 'text-neutral-600'} />
           </IconButton>
+          <IconButton className="h-6 w-7 rounded" onClick={() => setView('gallery')} aria-label="Gallery view">
+            <LayoutGrid size={13} className={view === 'gallery' ? 'text-white' : 'text-neutral-600'} />
+          </IconButton>
         </div>
       </div>
 
-      {(groups.length > 0 || groupFilter !== 'all') && (
+      {(groups.length > 1 || groupFilter !== 'all') && (
         <div className="mb-4 flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => setGroupFilter('all')}
@@ -370,6 +376,12 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
                         <InstanceCard key={instance.id} instance={instance} view="grid" />
                       ))}
                     </div>
+                  ) : view === 'gallery' ? (
+                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                      {section.items.map((instance) => (
+                        <InstanceCard key={instance.id} instance={instance} view="grid" />
+                      ))}
+                    </div>
                   ) : (
                     <div className="space-y-1.5">
                       {section.items.map((instance) => (
@@ -377,9 +389,9 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
                       ))}
                     </div>
                   ))}
-                {!isCollapsed && section.items.length === 0 && (
-                  <p className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-center text-[10.5px] text-neutral-600">
-                    No instances here yet. Use Groups to add some.
+                {!isCollapsed && dragging && section.items.length === 0 && (
+                  <p className="rounded-lg border border-dashed border-accent/30 bg-accent/[0.03] px-3 py-4 text-center text-[10.5px] text-accent">
+                    Drop here to move it {group ? `to ${group.name}` : 'out of every group'}.
                   </p>
                 )}
               </section>

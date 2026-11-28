@@ -16,6 +16,7 @@ import {
   addOfflineAccount,
   cancelMicrosoftSignIn,
   ensureValidMinecraftSession,
+  refreshAllMicrosoftAccounts,
   getSkinProfile,
   hasMicrosoftConfig,
   removeAccount,
@@ -37,8 +38,9 @@ import {
   skinEntryTexture
 } from './skins'
 import { detectJava, downloadJava, listRuntimes } from './java'
+import { perfSnapshot } from './perf'
 import { listVersions } from './minecraft'
-import { listLoaderVersions } from './loaders'
+import { listLoaderVersions, loaderMatrix } from './loaders'
 import {
   backupWorld,
   checkContentUpdates,
@@ -46,6 +48,7 @@ import {
   createBackup,
   createInstance,
   deleteContentEntry,
+  deleteContentEntries,
   deleteInstance,
   instanceDeleteInfo,
   purgeInstancePath,
@@ -67,6 +70,7 @@ import {
   listContent,
   listInstances,
   listScreenshots,
+  listTrash,
   listWorlds,
   pendingRestartCount,
   playInstance,
@@ -75,6 +79,7 @@ import {
   readLogs,
   repairInstance,
   restoreBackup,
+  restoreTrash,
   saveInstanceBanner,
   saveInstanceIcon,
   setInstanceGroup,
@@ -90,7 +95,7 @@ import {
   listCategories,
   searchContent
 } from './providers'
-import { addServer, featuredServers, listServers, pingServer, removeServer } from './servers'
+import { addServer, featuredServers, listServers, pingServer, pingServers, removeServer } from './servers'
 import {
   applyModPlan,
   cancelModTask,
@@ -215,6 +220,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.on('window:close', () => win?.close())
   ipcMain.handle('window:is-maximized', () => win?.isMaximized() ?? false)
 
+  ipcMain.handle('app:perf', () => perfSnapshot())
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(),
     platform: `${process.platform} ${os.release()}`,
@@ -324,6 +330,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('accounts:remove', (_event, id: string) => removeAccount(id))
 
   ipcMain.handle('versions:list', (_event, type: 'release' | 'snapshot' | 'all' = 'all') => listVersions(type))
+  ipcMain.handle('versions:loader-matrix', (_event, mcVersion: string) => loaderMatrix(mcVersion))
   ipcMain.handle('versions:loaders', (_event, loader: string, mcVersion: string) =>
     listLoaderVersions(loader as never, mcVersion)
   )
@@ -443,6 +450,38 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('instances:rescan-content', (_event, id: string) => rescanInstanceContent(id))
   ipcMain.handle('instances:toggle-content', (_event, id: string, key: string, enabled: boolean) => toggleContent(id, key, enabled))
   ipcMain.handle('instances:delete-content', (_event, id: string, key: string) => deleteContentEntry(id, key))
+  ipcMain.handle('instances:delete-contents', (_event, id: string, keys: string[]) => deleteContentEntries(id, keys))
+  ipcMain.handle('instances:trash', (_event, id: string) => listTrash(id))
+  ipcMain.handle('instances:restore-trash', (_event, id: string, ids: string[]) => restoreTrash(id, ids))
+  // Reverse dependency lookup for the delete confirmation: the scan already
+  // parses every jar, so no extra reading happens here.
+  ipcMain.handle('instances:content-dependents', async (_event, id: string, key: string) => {
+    try {
+      const scan = await modToolScan(id)
+      const fileName = key.replace(/\.disabled$/i, '')
+      const target = scan.files.find(
+        (file) => file.relPath === key || file.relPath === fileName || file.fileName === key || file.fileName === fileName
+      )
+      if (!target) return { modName: '', dependents: [] }
+      const ids = new Set(
+        [target.meta.modId, ...target.meta.provides, ...(target.meta.nested?.flatMap((nested) => nested.provides) ?? [])].filter(
+          (value): value is string => Boolean(value)
+        )
+      )
+      const dependents = scan.files
+        .filter(
+          (file) =>
+            file.relPath !== target.relPath &&
+            file.meta.depends.some((dependency) => dependency.type !== 'optional' && ids.has(dependency.modId))
+        )
+        .map((file) => file.meta.name ?? file.fileName)
+        .slice(0, 12)
+      return { modName: target.meta.name ?? target.fileName, dependents }
+    } catch (error) {
+      mainLog.warn('Could not check which mods depend on this file', error)
+      return { modName: '', dependents: [] }
+    }
+  })
   ipcMain.handle('instances:check-updates', (_event, id: string) => checkContentUpdates(id))
   ipcMain.handle('instances:update-content', (_event, id: string, keys: string[]) => updateContent(id, keys))
   ipcMain.handle('instances:logs', (_event, id: string) => readLogs(id))
@@ -453,7 +492,9 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     deleteScreenshot(id, screenshotPath)
   )
   ipcMain.handle('instances:worlds', (_event, id: string) => listWorlds(id))
-  ipcMain.handle('instances:delete-world', (_event, id: string, folder: string) => deleteWorld(id, folder))
+  ipcMain.handle('instances:delete-world', (_event, id: string, folder: string, options?: { keepCopy?: boolean }) =>
+    deleteWorld(id, folder, options)
+  )
   ipcMain.handle('instances:backup-world', (_event, id: string, folder: string) => backupWorld(id, folder))
 
   // Mod tools: every operation reports through one progress channel and is
@@ -540,6 +581,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   )
   ipcMain.handle('servers:remove', (_event, id: string) => removeServer(id))
   ipcMain.handle('servers:ping', (_event, address: string) => pingServer(address))
+  ipcMain.handle('servers:ping-many', (_event, addresses: string[]) => pingServers(addresses))
   ipcMain.handle('servers:featured', () => featuredServers())
 
   ipcMain.handle('skins:profile', () => getSkinProfile())
@@ -636,6 +678,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     const account = getActiveAccount()
     return account ? ensureValidMinecraftSession(account.id) : null
   })
+  ipcMain.handle('accounts:refresh-all', () => refreshAllMicrosoftAccounts())
 }
 
 export function broadcastDownloads(): void {

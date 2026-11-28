@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 
 import { AlertTriangle } from 'lucide-react'
 import { useApp } from './store'
@@ -12,16 +12,35 @@ import { CommandPalette } from './components/CommandPalette'
 import { UpdateNotice } from './components/UpdateNotice'
 import { CreateProfileDialog } from './components/CreateProfileDialog'
 import { BackgroundFX } from './components/BackgroundFX'
+import { PerfOverlay } from './components/PerfOverlay'
 import { Intro } from './components/Intro'
 import { HomePage } from './pages/Home'
-import { InstancesPage } from './pages/Instances'
-import { InstancePage } from './pages/InstancePage'
-import { DiscoverPage } from './pages/Discover'
-import { BrowsePage } from './pages/Browse'
-import { ServersPage } from './pages/Servers'
-import { SkinsPage } from './pages/Skins'
-import { DownloadsPage } from './pages/Downloads'
-import { SettingsPage } from './pages/Settings'
+import { Skeleton } from './components/ui'
+
+// Every other screen is a separate chunk: the Home dashboard is the only page
+// needed to paint the first usable frame, and Skins carries the 3D viewer.
+const InstancesPage = lazy(() => import('./pages/Instances').then((module) => ({ default: module.InstancesPage })))
+const InstancePage = lazy(() => import('./pages/InstancePage').then((module) => ({ default: module.InstancePage })))
+const DiscoverPage = lazy(() => import('./pages/Discover').then((module) => ({ default: module.DiscoverPage })))
+const BrowsePage = lazy(() => import('./pages/Browse').then((module) => ({ default: module.BrowsePage })))
+const ServersPage = lazy(() => import('./pages/Servers').then((module) => ({ default: module.ServersPage })))
+const SkinsPage = lazy(() => import('./pages/Skins').then((module) => ({ default: module.SkinsPage })))
+const DownloadsPage = lazy(() => import('./pages/Downloads').then((module) => ({ default: module.DownloadsPage })))
+const SettingsPage = lazy(() => import('./pages/Settings').then((module) => ({ default: module.SettingsPage })))
+
+function PageFallback(): React.JSX.Element {
+  return (
+    <div className="space-y-3 px-6 py-6">
+      <Skeleton className="h-8 w-52" />
+      <Skeleton className="h-40 w-full" />
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <Skeleton className="h-28" />
+        <Skeleton className="h-28" />
+        <Skeleton className="h-28" />
+      </div>
+    </div>
+  )
+}
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null }
@@ -69,6 +88,7 @@ function Shell(): React.JSX.Element {
   const init = useApp((state) => state.init)
   const route = useApp((state) => state.route)
   const settings = useApp((state) => state.settings)
+  const showPerfOverlay = useApp((state) => state.settings?.showPerfOverlay ?? false)
   const navigate = useApp((state) => state.navigate)
   const refreshInstances = useApp((state) => state.refreshInstances)
   const togglePalette = useApp((state) => state.togglePalette)
@@ -161,22 +181,25 @@ function Shell(): React.JSX.Element {
           <TopBar onCreate={() => setCreateOpen(true)} />
           <main className="min-h-0 flex-1 overflow-y-auto">
             <div key={pageKey} className="page-in min-h-full">
-              {route.page === 'home' && <HomePage onCreate={() => setCreateOpen(true)} />}
-              {route.page === 'instances' && <InstancesPage onCreate={() => setCreateOpen(true)} />}
-              {route.page === 'instance' && route.instanceId && (
-                <InstancePage key={route.instanceId} instanceId={route.instanceId} />
-              )}
-              {route.page === 'discover' && <DiscoverPage />}
-              {route.page === 'browse' && <BrowsePage />}
-              {route.page === 'servers' && <ServersPage />}
-              {route.page === 'skins' && <SkinsPage />}
-              {route.page === 'downloads' && <DownloadsPage />}
-              {route.page === 'settings' && <SettingsPage />}
+              <Suspense fallback={<PageFallback />}>
+                {route.page === 'home' && <HomePage onCreate={() => setCreateOpen(true)} />}
+                {route.page === 'instances' && <InstancesPage onCreate={() => setCreateOpen(true)} />}
+                {route.page === 'instance' && route.instanceId && (
+                  <InstancePage key={route.instanceId} instanceId={route.instanceId} />
+                )}
+                {route.page === 'discover' && <DiscoverPage />}
+                {route.page === 'browse' && <BrowsePage />}
+                {route.page === 'servers' && <ServersPage />}
+                {route.page === 'skins' && <SkinsPage />}
+                {route.page === 'downloads' && <DownloadsPage />}
+                {route.page === 'settings' && <SettingsPage />}
+              </Suspense>
             </div>
           </main>
         </div>
       </div>
       <Toasts />
+      {showPerfOverlay && <PerfOverlay />}
       <TaskBar />
       <DownloadsPanel />
       <CommandPalette onCreate={() => setCreateOpen(true)} />

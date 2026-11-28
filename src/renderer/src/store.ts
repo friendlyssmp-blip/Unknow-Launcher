@@ -37,8 +37,11 @@ export interface Toast {
   id: string
   kind: 'info' | 'success' | 'error'
   message: string
+  /** Short bold line above the message; optional. */
+  title?: string
   /** Optional inline action, used by skin auto-apply to offer Undo. */
   action?: { label: string; run: () => void }
+  createdAt: number
 }
 
 interface AppState {
@@ -71,8 +74,9 @@ interface AppState {
   back: () => void
   forward: () => void
   setSettings: (patch: Partial<AppSettings>) => Promise<void>
-  toast: (kind: Toast['kind'], message: string, action?: Toast['action']) => void
+  toast: (kind: Toast['kind'], message: string, action?: Toast['action'], title?: string) => void
   dismissToast: (id: string) => void
+  dismissAllToasts: () => void
   toggleDownloads: (open?: boolean) => void
   toggleTasks: (open?: boolean) => void
   clearTasks: () => Promise<void>
@@ -199,8 +203,12 @@ export const useApp = create<AppState>((set, get) => ({
     window.api.accounts.onDeviceCode(() => undefined)
     window.api.accounts.onSessionExpired(() => {
       // One clear notice, then the account badge asks for a fresh sign-in.
-      get().toast('error', 'Session expired — sign in with Microsoft again.')
+      get().toast('error', 'Your Microsoft session ended. Sign in once to continue.', undefined, 'Session')
       void get().refreshAccounts()
+    })
+    // Back online: renew silently instead of waiting for a call to fail.
+    window.addEventListener('online', () => {
+      void window.api.accounts.refreshAll().then(() => get().refreshAccounts()).catch(() => undefined)
     })
   },
 
@@ -247,13 +255,20 @@ export const useApp = create<AppState>((set, get) => ({
     applyAppearance(settings)
   },
 
-  toast: (kind, message, action) => {
+  toast: (kind, message, action, title) => {
+    // Identical notices are merged instead of stacking the same sentence twice.
+    const duplicate = get().toasts.find(
+      (toast) => toast.kind === kind && toast.message === message && Date.now() - toast.createdAt < 4000
+    )
+    if (duplicate) return
     const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`
-    set({ toasts: [...get().toasts.slice(-3), { id, kind, message, action }] })
-    setTimeout(() => get().dismissToast(id), kind === 'error' ? 6000 : 4000)
+    set({
+      toasts: [...get().toasts, { id, kind, message, action, title, createdAt: Date.now() }].slice(-20)
+    })
   },
 
   dismissToast: (id) => set({ toasts: get().toasts.filter((toast) => toast.id !== id) }),
+  dismissAllToasts: () => set({ toasts: [] }),
   toggleDownloads: (open) => set({ downloadsOpen: open ?? !get().downloadsOpen }),
   toggleTasks: (open) => set({ tasksOpen: open ?? !get().tasksOpen }),
   clearTasks: async () => {

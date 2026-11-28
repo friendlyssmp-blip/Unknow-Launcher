@@ -5,7 +5,6 @@ import {
   Compass,
   Download,
   House,
-  Keyboard,
   LibraryBig,
   Plus,
   Search,
@@ -102,13 +101,6 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
       label: 'Personalize',
       items: [
         { key: 'skins', label: 'Skins', icon: <Shirt size={16} />, active: page === 'skins', onClick: () => navigate({ page: 'skins' }) },
-        {
-          key: 'keybinds',
-          label: 'Keybinds',
-          icon: <Keyboard size={16} />,
-          active: page === 'settings' && route.section === 'keybinds',
-          onClick: () => navigate({ page: 'settings', section: 'keybinds' })
-        }
       ]
     },
     {

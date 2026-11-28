@@ -113,8 +113,10 @@ blocks instance creation; it appears as a skipped item in the progress panel and
 - One search across CurseForge and Modrinth, or each provider on its own, for mods, modpacks, resource packs,
   shaders, data packs and worlds.
 - Official provider marks on results, in the provider switcher and in project details.
-- Discover shows curated rows per content type that follow the selected Minecraft version and loader filters.
-- Browse pre-fills the Minecraft version and loader of the destination instance and shows removable filter chips.
+- Discover is modpacks and servers only: a featured pack that rotates daily, trending, new, recently updated,
+  collections and featured servers with real ping results. Individual mods, packs, shaders and worlds live in Browse.
+- Browse always shows the destination instance with its Minecraft version and loader, plus removable filter chips
+  and an **Install N** batch action for the selected projects.
 - Project details with gallery, description, links, dependencies and a simplified Files tab: releases only by
   default, a **Show beta / alpha** switch, one collapsible section per Minecraft version with small loader chips,
   a **Latest compatible** file on top and everything else behind **Show all**.

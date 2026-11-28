@@ -1858,19 +1858,152 @@ export function toggleContent(instanceId: string, key: string, enabled: boolean)
   markPendingRestart(instanceId, [key])
 }
 
-export function deleteContentEntry(instanceId: string, key: string): void {
-  const items = contentFor(instanceId)
-  const entry = items.find((item) => item.key === key)
-  if (entry) {
-    const file = path.join(instanceRoot(instanceId), entry.relPath)
-    fs.rmSync(file, { force: true })
-    fs.rmSync(`${file}.disabled`, { force: true })
+/* ------------------------------- content trash ------------------------------- */
+
+/**
+ * Deleted files are moved, never unlinked: every removal can be undone from the
+ * toast for as long as the instance lives. The journal keeps the full content
+ * row so a restored mod still knows its provider, version and icon.
+ */
+const TRASH_FOLDER = '.unknow-trash'
+
+interface TrashRecord {
+  id: string
+  at: number
+  kind: 'file' | 'world'
+  storedAs: string
+  relPath: string
+  type: ContentType
+  name: string
+  item?: InstalledContent
+}
+
+function trashRoot(instanceId: string): string {
+  return path.join(instanceRoot(instanceId), TRASH_FOLDER)
+}
+
+function readTrash(instanceId: string): TrashRecord[] {
+  try {
+    const file = path.join(trashRoot(instanceId), 'trash.json')
+    if (!fs.existsSync(file)) return []
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (entry): entry is TrashRecord =>
+        Boolean(entry) && typeof (entry as TrashRecord).id === 'string' && typeof (entry as TrashRecord).storedAs === 'string'
+    )
+  } catch (error) {
+    mainLog.warn(`Could not read the trash journal of ${instanceId}`, error)
+    return []
   }
+}
+
+function writeTrash(instanceId: string, records: TrashRecord[]): void {
+  try {
+    ensureDir(trashRoot(instanceId))
+    const file = path.join(trashRoot(instanceId), 'trash.json')
+    const tmp = `${file}.tmp`
+    fs.writeFileSync(tmp, JSON.stringify(records.slice(0, 300), null, 2), 'utf-8')
+    fs.renameSync(tmp, file)
+  } catch (error) {
+    mainLog.warn(`Could not write the trash journal of ${instanceId}`, error)
+  }
+}
+
+function moveIntoTrash(instanceId: string, source: string, label: string): string | null {
+  try {
+    const folder = path.join(trashRoot(instanceId), 'files')
+    ensureDir(folder)
+    const stored = path.join(folder, `${crypto.randomUUID()}-${label}`)
+    fs.renameSync(source, stored)
+    return path.relative(instanceRoot(instanceId), stored)
+  } catch (error) {
+    mainLog.warn(`Could not move ${label} to the instance trash`, error)
+    return null
+  }
+}
+
+export function listTrash(instanceId: string): TrashRecord[] {
+  return readTrash(instanceId).sort((a, b) => b.at - a.at)
+}
+
+export function deleteContentEntry(instanceId: string, key: string): TrashRecord | null {
+  const items = [...contentFor(instanceId)]
+  const entry = items.find((item) => item.key === key)
+  if (!entry) return null
+  const source = path.join(instanceRoot(instanceId), entry.relPath)
+  const actual = fs.existsSync(source) ? source : `${source}.disabled`
+  let storedAs: string | null = null
+  if (fs.existsSync(actual)) storedAs = moveIntoTrash(instanceId, actual, path.basename(entry.relPath))
   saveContent(
     instanceId,
     items.filter((item) => item.key !== key)
   )
   markPendingRestart(instanceId, [key])
+  if (!storedAs) {
+    mainLog.info(`Removed ${entry.fileName} (was already missing on disk)`)
+    return null
+  }
+  const record: TrashRecord = {
+    id: crypto.randomUUID(),
+    at: Date.now(),
+    kind: 'file',
+    storedAs,
+    relPath: entry.relPath,
+    type: entry.type,
+    name: entry.name,
+    item: entry
+  }
+  writeTrash(instanceId, [record, ...readTrash(instanceId)])
+  mainLog.info(`${entry.fileName} moved to the instance trash; it can be restored`)
+  return record
+}
+
+export function deleteContentEntries(instanceId: string, keys: string[]): TrashRecord[] {
+  const removed: TrashRecord[] = []
+  for (const key of keys) {
+    const record = deleteContentEntry(instanceId, key)
+    if (record) removed.push(record)
+  }
+  return removed
+}
+
+/** Puts trashed files and worlds back and re-registers their content rows. */
+export function restoreTrash(instanceId: string, ids: string[]): number {
+  if (!ids.length) return 0
+  const wanted = new Set(ids)
+  const records = readTrash(instanceId).filter((record) => wanted.has(record.id))
+  let restored = 0
+  for (const record of records) {
+    try {
+      const stored = path.join(instanceRoot(instanceId), record.storedAs)
+      const target = path.join(instanceRoot(instanceId), record.relPath)
+      if (!fs.existsSync(stored)) {
+        mainLog.warn(`The trashed copy of ${record.name} is no longer on disk`)
+        continue
+      }
+      ensureDir(path.dirname(target))
+      if (fs.existsSync(target)) fs.rmSync(target, { recursive: true, force: true })
+      fs.renameSync(stored, target)
+      if (record.kind === 'file' && record.item) {
+        const rows = contentFor(instanceId).filter((entry) => entry.key !== record.item!.key)
+        saveContent(instanceId, [...rows, record.item])
+      }
+      restored += 1
+      mainLog.info(`${record.name} restored from the instance trash`)
+    } catch (error) {
+      mainLog.warn(`Could not restore ${record.name} from the instance trash`, error)
+    }
+  }
+  writeTrash(
+    instanceId,
+    readTrash(instanceId).filter((record) => !wanted.has(record.id))
+  )
+  return restored
+}
+
+export function trashEntry(instanceId: string, id: string): TrashRecord | null {
+  return readTrash(instanceId).find((record) => record.id === id) ?? null
 }
 
 export async function checkContentUpdates(instanceId: string): Promise<InstalledContent[]> {
@@ -2477,8 +2610,39 @@ export function listWorlds(id: string): WorldInfo[] {
     .sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0))
 }
 
-export function deleteWorld(id: string, folder: string): void {
-  fs.rmSync(safeJoin(path.join(instanceRoot(id), 'saves'), folder), { recursive: true, force: true })
+export function deleteWorld(id: string, folder: string, options: { keepCopy?: boolean } = {}): TrashRecord | null {
+  const source = safeJoin(path.join(instanceRoot(id), 'saves'), folder)
+  if (!fs.existsSync(source)) return null
+  // A world is the one thing a player can never get back from a provider, so
+  // the dialog offers a zip copy before the folder leaves the saves directory.
+  if (options.keepCopy) {
+    try {
+      ensureDir(BACKUPS_DIR)
+      const target = path.join(BACKUPS_DIR, `${sanitizeFileName(folder)}-world-${Date.now()}.zip`)
+      const zip = new AdmZip()
+      zip.addLocalFolder(source)
+      zip.writeZip(target)
+      mainLog.info(`World ${folder} copied to ${target} before deletion`)
+    } catch (error) {
+      mainLog.warn(`Could not copy world ${folder} before deleting it`, error)
+      throw new Error('Could not make the safety copy of this world. Nothing was deleted.')
+    }
+  }
+  const storedAs = moveIntoTrash(id, source, folder)
+  if (!storedAs) throw new Error('The world folder is in use. Close Minecraft and try again.')
+  const record: TrashRecord = {
+    id: crypto.randomUUID(),
+    at: Date.now(),
+    kind: 'world',
+    storedAs,
+    relPath: path.join('saves', folder),
+    type: 'world',
+    name: folder
+  }
+  writeTrash(id, [record, ...readTrash(id)])
+  markPendingRestart(id, [])
+  mainLog.info(`World ${folder} moved to the instance trash; it can be restored`)
+  return record
 }
 
 export async function backupWorld(id: string, folder: string): Promise<string> {

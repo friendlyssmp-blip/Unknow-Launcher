@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
-  Check,
   Download,
   Grid2x2,
   List,
@@ -10,6 +9,7 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   X
 } from 'lucide-react'
 import { useApp } from '../store'
@@ -115,13 +115,77 @@ export function ContentBrowser({
   }, [target?.id, type, instance, onInstalled])
 
   const normalizeName = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  // Identity is the project, not the provider: a pack installed from Modrinth is
+  // still "installed" when the same project is listed by CurseForge.
   const installedFor = (hit: SearchHit): InstalledContent | undefined =>
     installed.find(
       (item) =>
         item.type === hit.type &&
-        ((item.slug && hit.slug && item.slug.toLowerCase() === hit.slug.toLowerCase()) ||
+        (item.projectId === hit.id ||
+          (item.slug && hit.slug && item.slug.toLowerCase() === hit.slug.toLowerCase()) ||
           normalizeName(item.name) === normalizeName(hit.name))
     )
+
+  const [removing, setRemoving] = useState<Set<string>>(new Set())
+
+  /** Same safe removal as the instance list: trash first, Undo in the toast. */
+  const removeFromTarget = async (hit: SearchHit, entry: InstalledContent): Promise<void> => {
+    if (!target || removing.has(hit.id)) return
+    setRemoving((current) => new Set(current).add(hit.id))
+    try {
+      const removed = await window.api.instances.deleteContents(target.id, [entry.key])
+      setInstalled(await window.api.instances.content(target.id, type))
+      onInstalled?.()
+      const ids = removed.map((item) => item.id)
+      toast(
+        'success',
+        `${hit.name} removed from ${target.name}.`,
+        ids.length
+          ? {
+              label: 'Undo',
+              run: () => {
+                void window.api.instances
+                  .restoreTrash(target.id, ids)
+                  .then(() => window.api.instances.content(target.id, type))
+                  .then((items) => {
+                    setInstalled(items)
+                    onInstalled?.()
+                  })
+                  .catch(() => undefined)
+              }
+            }
+          : undefined,
+        'Removed'
+      )
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'Could not remove this item')
+    } finally {
+      setRemoving((current) => {
+        const next = new Set(current)
+        next.delete(hit.id)
+        return next
+      })
+    }
+  }
+
+  const updateInTarget = async (hit: SearchHit, entry: InstalledContent): Promise<void> => {
+    if (!target) return
+    setRemoving((current) => new Set(current).add(hit.id))
+    try {
+      const count = await window.api.instances.updateContent(target.id, [entry.key])
+      setInstalled(await window.api.instances.content(target.id, type))
+      onInstalled?.()
+      toast('success', `${count} file${count === 1 ? '' : 's'} updated`)
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'Could not update this item')
+    } finally {
+      setRemoving((current) => {
+        const next = new Set(current)
+        next.delete(hit.id)
+        return next
+      })
+    }
+  }
 
   useEffect(() => {
     if (provider === 'both') {
@@ -338,11 +402,21 @@ export function ContentBrowser({
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {instance ? (
+          {/* The destination is always visible: every action below depends on
+              it, and switching instances is one click away. */}
+          <span className="text-[10px] uppercase tracking-wider text-neutral-600">Install to</span>
+          <Select value={target?.id ?? ''} onChange={(event) => setTargetId(event.target.value)} className="h-7 w-[170px] text-[11px]">
+            {instances.length === 0 && <option value="">No instances</option>}
+            {!target && <option value="">Pick an instance</option>}
+            {instances.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name} · {entry.mcVersion}
+              </option>
+            ))}
+          </Select>
+          {instance && (
             <>
-              {useMc && (
-                <FilterChip label={`Minecraft ${instance.mcVersion}`} onRemove={() => setUseMc(false)} />
-              )}
+              {useMc && <FilterChip label={`Minecraft ${instance.mcVersion}`} onRemove={() => setUseMc(false)} />}
               {useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
                 <FilterChip label={loaderLabel(instance.loader)} onRemove={() => setUseLoader(false)} />
               )}
@@ -357,14 +431,6 @@ export function ContentBrowser({
                 </button>
               )}
             </>
-          ) : (
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] text-neutral-500">Install to:</span>
-              <Select value={target?.id ?? ''} onChange={(event) => setTargetId(event.target.value)} className="h-7 w-[190px] text-[11px]">
-                {instances.length === 0 && <option value="">No instances</option>}
-                {instances.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-              </Select>
-            </div>
           )}
           <div className="flex-1" />
           <span className="flex items-center gap-1 text-[10px] text-neutral-500">
@@ -467,20 +533,38 @@ export function ContentBrowser({
                   <p className="mt-2 line-clamp-2 min-h-[30px] text-[10.5px] leading-relaxed text-neutral-500">{hit.summary}</p>
                   <div className="mt-2 flex-1" />
                   <Button
-                    variant={isInstalled ? 'success' : 'primary'}
+                    variant={isInstalled ? (entry?.updateFileId ? 'secondary' : 'danger') : 'primary'}
                     size="sm"
                     className="w-full"
-                    onClick={() => void install(hit)}
-                    disabled={isInstalling(hit.id) || isInstalled}
+                    onClick={() => {
+                      if (!entry) return void install(hit)
+                      if (entry.updateFileId) return void updateInTarget(hit, entry)
+                      return void removeFromTarget(hit, entry)
+                    }}
+                    disabled={isInstalling(hit.id) || removing.has(hit.id)}
                   >
-                    {isInstalling(hit.id) ? <Spinner size={12} /> : isInstalled ? <Check size={12} /> : <Download size={12} />}
+                    {isInstalling(hit.id) || removing.has(hit.id) ? (
+                      <Spinner size={12} />
+                    ) : isInstalled ? (
+                      entry?.updateFileId ? (
+                        <RefreshCw size={12} />
+                      ) : (
+                        <Trash2 size={12} />
+                      )
+                    ) : (
+                      <Download size={12} />
+                    )}
                     {isInstalling(hit.id)
                       ? 'Installing...'
-                      : isInstalled
-                        ? `Installed (${entry?.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'})`
-                        : hit.type === 'modpack'
-                          ? 'Create instance'
-                          : 'Install'}
+                      : removing.has(hit.id)
+                        ? 'Removing...'
+                        : isInstalled
+                          ? entry?.updateFileId
+                            ? 'Update'
+                            : 'Remove'
+                          : hit.type === 'modpack'
+                            ? 'Create instance'
+                            : 'Install'}
                   </Button>
                 </div>
               )
@@ -541,20 +625,38 @@ export function ContentBrowser({
                     <p className="text-[9.5px] text-neutral-600">updated</p>
                   </div>
                   <Button
-                    variant={isInstalled ? 'success' : 'primary'}
+                    variant={isInstalled ? (entry?.updateFileId ? 'secondary' : 'danger') : 'primary'}
                     size="sm"
                     className="w-[150px] shrink-0 px-2 text-[10.5px]"
-                    onClick={() => void install(hit)}
-                    disabled={isInstalling(hit.id) || isInstalled}
+                    onClick={() => {
+                      if (!entry) return void install(hit)
+                      if (entry.updateFileId) return void updateInTarget(hit, entry)
+                      return void removeFromTarget(hit, entry)
+                    }}
+                    disabled={isInstalling(hit.id) || removing.has(hit.id)}
                   >
-                    {isInstalling(hit.id) ? <Spinner size={12} /> : isInstalled ? <Check size={12} /> : <Download size={12} />}
+                    {isInstalling(hit.id) || removing.has(hit.id) ? (
+                      <Spinner size={12} />
+                    ) : isInstalled ? (
+                      entry?.updateFileId ? (
+                        <RefreshCw size={12} />
+                      ) : (
+                        <Trash2 size={12} />
+                      )
+                    ) : (
+                      <Download size={12} />
+                    )}
                     {isInstalling(hit.id)
                       ? 'Installing'
-                      : isInstalled
-                        ? `Installed (${entry?.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'})`
-                        : hit.type === 'modpack'
-                          ? 'Get'
-                          : 'Install'}
+                      : removing.has(hit.id)
+                        ? 'Removing'
+                        : isInstalled
+                          ? entry?.updateFileId
+                            ? 'Update'
+                            : 'Remove'
+                          : hit.type === 'modpack'
+                            ? 'Get'
+                            : 'Install'}
                   </Button>
                 </div>
               )

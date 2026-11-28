@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
   Boxes,
   Cpu,
   Download,
@@ -7,7 +8,6 @@ import {
   Gauge,
   Globe,
   Info,
-  Keyboard,
   Lock,
   Palette,
   Puzzle,
@@ -43,27 +43,17 @@ const SECTION_ICONS: Record<Section, React.ReactNode> = {
   appearance: <Palette size={14} />,
   java: <Cpu size={14} />,
   game: <Gauge size={14} />,
+  content: <Boxes size={14} />,
   downloads: <Download size={14} />,
   instances: <Boxes size={14} />,
   modtools: <Puzzle size={14} />,
   accounts: <User size={14} />,
   network: <Globe size={14} />,
   privacy: <Shield size={14} />,
-  advanced: <Wrench size={14} />,
+  advanced: <Activity size={14} />,
   updates: <RefreshCw size={14} />,
-  about: <Info size={14} />,
-  keybinds: <Keyboard size={14} />
+  about: <Info size={14} />
 }
-
-const SHORTCUTS: { keys: string; label: string; id: string }[] = [
-  { id: 'keybinds-palette', keys: 'Ctrl K', label: 'Open the command palette (instances, projects and actions)' },
-  { id: 'keybinds-settings-search', keys: 'Ctrl F', label: 'Focus this search bar' },
-  { id: 'keybinds-navigation', keys: 'Alt ←', label: 'Go back one page' },
-  { id: 'keybinds-navigation', keys: 'Alt →', label: 'Go forward one page' },
-  { id: 'keybinds-refresh', keys: 'F5', label: 'Refresh instances and page data' },
-  { id: 'keybinds-refresh', keys: 'Esc', label: 'Close the open dialog or menu' },
-  { id: 'keybinds-refresh', keys: '↑ ↓ Enter', label: 'Move through lists and confirm' }
-]
 
 function Row({
   id,
@@ -364,7 +354,7 @@ export function SettingsPage(): React.JSX.Element {
                   { label: 'Java & memory', section: 'java' },
                   { label: 'Appearance', section: 'appearance' },
                   { label: 'Accounts', section: 'accounts' },
-                  { label: 'Keybinds', section: 'keybinds' }
+                  { label: 'Updates', section: 'updates' }
                 ] as { label: string; section: Section }[]).map((suggestion) => (
                   <button
                     key={suggestion.label}
@@ -418,9 +408,6 @@ export function SettingsPage(): React.JSX.Element {
             <h2 className="mb-1 text-lg font-semibold text-white">General</h2>
             <p className="mb-4 text-xs text-neutral-500">Launcher behavior and startup options.</p>
             <Panel title="Launcher">
-              <Row id="general-language" title="Language" description="English is the only supported language.">
-                <Badge>English</Badge>
-              </Row>
               <Row
                 id="general-after-launch"
                 title="After launching the game"
@@ -682,10 +669,12 @@ export function SettingsPage(): React.JSX.Element {
           </>
         )}
 
-        {section === 'downloads' && (
+        {section === 'content' && (
           <>
-            <h2 className="mb-1 text-lg font-semibold text-white">Downloads</h2>
-            <p className="mb-4 text-xs text-neutral-500">Tune transfer concurrency and manage the cache.</p>
+            <h2 className="mb-1 text-lg font-semibold text-white">Content &amp; downloads</h2>
+            <p className="mb-4 text-xs text-neutral-500">
+              Transfers, storage and the defaults for Clean mods and Update modpack.
+            </p>
             <Panel title="Transfers">
               <Row
                 id="downloads-parallel"
@@ -732,10 +721,9 @@ export function SettingsPage(): React.JSX.Element {
           </>
         )}
 
-        {section === 'instances' && (
+        {section === 'content' && (
           <>
-            <h2 className="mb-1 text-lg font-semibold text-white">Instances</h2>
-            <p className="mb-4 text-xs text-neutral-500">Where instance folders live on disk.</p>
+            <p className="mb-2 mt-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Instances on disk</p>
             <Panel title="Storage">
               <Row id="instances-folder" title="Instances folder" description="New instances are created here. Existing folders are not moved.">
                 <button onClick={() => void pickFolder('instancesDir')} className="max-w-[280px] truncate rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-[10.5px] text-neutral-400 hover:text-white">
@@ -790,12 +778,11 @@ export function SettingsPage(): React.JSX.Element {
           </>
         )}
 
-        {section === 'modtools' && (
+        {section === 'content' && (
           <>
-            <h2 className="mb-1 text-lg font-semibold text-white">Mod tools</h2>
+            <p className="mb-2 mt-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Mod tools</p>
             <p className="mb-4 text-xs text-neutral-500">
-              Defaults for Clean mods and Update modpack. Nothing is ever deleted: removed files go to the instance trash
-              and every run can be undone.
+              Nothing is ever deleted: removed files go to the instance trash and every run can be undone.
             </p>
             <Panel title="Updates">
               <Row
@@ -952,10 +939,12 @@ export function SettingsPage(): React.JSX.Element {
           </>
         )}
 
-        {section === 'network' && (
+        {section === 'privacy' && (
           <>
-            <h2 className="mb-1 text-lg font-semibold text-white">Network</h2>
-            <p className="mb-4 text-xs text-neutral-500">Proxy and connectivity options.</p>
+            <h2 className="mb-1 text-lg font-semibold text-white">Network &amp; privacy</h2>
+            <p className="mb-4 text-xs text-neutral-500">
+              Proxy settings and what stays on this PC. No ads, analytics or crash uploads.
+            </p>
             <Panel id="network-proxy" title="Proxy">
               <Field label="HTTP proxy" hint="Format: http://host:port. Leave empty for a direct connection.">
                 <TextInput value={settings.proxy} onChange={(event) => patch({ proxy: event.target.value })} placeholder="Direct connection" />
@@ -969,8 +958,6 @@ export function SettingsPage(): React.JSX.Element {
 
         {section === 'privacy' && (
           <>
-            <h2 className="mb-1 text-lg font-semibold text-white">Privacy</h2>
-            <p className="mb-4 text-xs text-neutral-500">The launcher has no ads, analytics or third-party trackers.</p>
             <Panel title="Data">
               <Row id="privacy-telemetry" title="No telemetry" description="The launcher has no analytics, ads or crash uploads.">
                 <Badge color="green">Off by design</Badge>
@@ -993,6 +980,13 @@ export function SettingsPage(): React.JSX.Element {
               <Row id="advanced-logs" title="Open logs" description="Main process log file.">
                 <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('logs')}>Open logs</Button>
               </Row>
+              <Row
+                id="advanced-perf"
+                title="Performance overlay"
+                description="FPS, CPU, memory and event-loop lag in the corner. Nothing is uploaded."
+              >
+                <Toggle checked={settings.showPerfOverlay ?? false} onChange={(value) => patch({ showPerfOverlay: value })} />
+              </Row>
             </Panel>
             <Panel title="Reset">
               <Row id="advanced-reset" title="Reset launcher" description="Restores default settings and clears caches. Instances and worlds are kept.">
@@ -1012,28 +1006,27 @@ export function SettingsPage(): React.JSX.Element {
               <div className="space-y-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {update.status === 'checking' && <Spinner size={13} className="text-accent" />}
-                  <Badge
-                    color={
-                      update.status === 'error'
-                        ? 'red'
-                        : update.status === 'available' || update.status === 'downloaded'
-                          ? 'accent'
-                          : 'neutral'
-                    }
-                  >
-                    {update.status === 'checking' ? 'checking' : update.status.replace('-', ' ')}
-                  </Badge>
-                  <span className="text-[11px] text-neutral-400">
-                    Installed v{info?.version ?? update.currentVersion ?? '0.0.0'}
-                    {update.status === 'available' && update.version ? ` · Available v${update.version}` : ''}
-                  </span>
+                  {update.status === 'error' ? (
+                    <Badge color="red">Update check failed</Badge>
+                  ) : update.status === 'downloading' ? (
+                    <Badge color="accent">Downloading {update.percent ?? 0}%</Badge>
+                  ) : update.status === 'downloaded' ? (
+                    <Badge color="green">Ready to install</Badge>
+                  ) : update.status === 'available' ? (
+                    <Badge color="accent">Update available: v{update.version}</Badge>
+                  ) : update.status === 'checking' ? (
+                    <Badge color="neutral">Checking…</Badge>
+                  ) : update.status === 'not-available' ? (
+                    <Badge color="green">Up to date</Badge>
+                  ) : (
+                    <Badge color="neutral">Not checked yet</Badge>
+                  )}
+                  <span className="tabular text-[11px] text-neutral-500">Installed v{info?.version ?? update.currentVersion ?? '0.0.0'}</span>
                 </div>
-                {update.status === 'checking' && <p className="text-[11px] text-neutral-400">Looking for updates…</p>}
-                {update.status === 'not-available' && <p className="text-[11px] text-neutral-400">You're on the latest version.</p>}
-                {update.status === 'available' && (
-                  <p className="text-[11px] font-medium text-accent">Update available — v{update.version}</p>
+                {update.status === 'checking' && <p className="text-[11px] text-neutral-400">Looking for a newer version…</p>}
+                {update.status === 'not-available' && (
+                  <p className="text-[11px] text-neutral-400">You are on the latest version. Nothing to install.</p>
                 )}
-                {update.message && <p className="text-[10.5px] text-neutral-500">{update.message}</p>}
                 {update.status === 'error' && update.failedVersion && (
                   <div className="space-y-2 rounded-lg border border-red-500/25 bg-red-500/5 p-3">
                     <p className="text-[11px] font-medium text-red-300">
@@ -1176,11 +1169,6 @@ export function SettingsPage(): React.JSX.Element {
                 />
               </Row>
             </Panel>
-            <Panel id="updates-channel" title="Release channel">
-              <p className="py-1 text-[10.5px] text-neutral-500">
-                Stable builds from GitHub Releases (friendlyssmp-blip/Unknow-Launcher). Release notes come from each release.
-              </p>
-            </Panel>
           </>
         )}
 
@@ -1249,42 +1237,6 @@ export function SettingsPage(): React.JSX.Element {
           </>
         )}
 
-        {section === 'keybinds' && (
-          <>
-            <h2 className="mb-1 text-lg font-semibold text-white">Keybinds</h2>
-            <p className="mb-4 text-xs text-neutral-500">
-              Every shortcut that works right now. Menus and lists also respond to the keyboard, so the mouse is never
-              required.
-            </p>
-            <Panel id="keybinds-palette" title="Keyboard shortcuts">
-              <div className="grid gap-1.5 py-2 sm:grid-cols-2">
-                {SHORTCUTS.map((shortcut) => (
-                  <div
-                    key={`${shortcut.id}-${shortcut.keys}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-ink-750/60 px-3 py-2"
-                  >
-                    <span className="text-[11.5px] leading-relaxed text-neutral-300">{shortcut.label}</span>
-                    <Kbd>{shortcut.keys}</Kbd>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-            <Panel id="keybinds-settings-search" title="Settings search">
-              <p className="py-1 text-[10.5px] leading-relaxed text-neutral-500">
-                Press <Kbd>Ctrl</Kbd> <Kbd>F</Kbd> to focus the search above the settings list. It matches titles,
-                descriptions and synonyms in English and Spanish, tolerates typos and jumps straight to the option you
-                pick. <Kbd>Enter</Kbd> opens the first result and <Kbd>Esc</Kbd> clears it.
-              </p>
-            </Panel>
-            <Panel id="keybinds-navigation" title="Navigation">
-              <p className="py-1 text-[10.5px] leading-relaxed text-neutral-500">
-                <Kbd>Alt</Kbd> <Kbd>←</Kbd> and <Kbd>Alt</Kbd> <Kbd>→</Kbd> walk the page history, <Kbd>Ctrl</Kbd>{' '}
-                <Kbd>K</Kbd> opens the command palette, and dropping an instance on a group header moves it without the
-                mouse leaving the card. "Move to group" in the instance menu is the keyboard equivalent.
-              </p>
-            </Panel>
-          </>
-        )}
       </div>
 
       <Modal open={msSetupOpen} onClose={() => setMsSetupOpen(false)} title="Microsoft login is not configured" size="sm">

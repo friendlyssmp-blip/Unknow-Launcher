@@ -4,6 +4,7 @@ import { useApp } from '../store'
 import { Button, Field, Modal, ProgressBar, Segmented, Select, Spinner, TextInput } from './ui'
 import { cn, mediaUrl } from '../lib/utils'
 import { LOADER_LOGOS } from '../lib/logos'
+import { suggestionLabel, suggestedLoaders, type LoaderMatrix } from '@shared/loaderMatrix'
 import type { InstanceGroup, Loader, LoaderVersion, VersionSummary } from '@shared/types'
 
 const LOADERS: { value: Loader; label: string; hint: string }[] = [
@@ -18,13 +19,11 @@ const LOADERS: { value: Loader; label: string; hint: string }[] = [
   { value: 'quilt', label: 'Quilt', hint: 'A Fabric-compatible loader focused on extensibility.' }
 ]
 
-/** Same guidance the main process uses when a loader has no builds. */
-function loaderSuggestion(loader: Loader, _mcVersion: string): string {
-  if (loader === 'forge') return 'NeoForge or Fabric'
-  if (loader === 'neoforge') return 'Forge or Fabric'
-  if (loader === 'quilt') return 'Fabric'
-  if (loader === 'fabric') return 'Quilt or NeoForge'
-  return 'another Minecraft version'
+const LAST_CHOICE_KEY = 'unknow.create.lastChoice'
+
+interface LastChoice {
+  mcVersion: string
+  loader: Loader
 }
 
 export function CreateProfileDialog({
@@ -53,6 +52,8 @@ export function CreateProfileDialog({
   const [versions, setVersions] = useState<VersionSummary[]>([])
   const [loadingVersions, setLoadingVersions] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [matrix, setMatrix] = useState<LoaderMatrix | null>(null)
+  const [matrixLoading, setMatrixLoading] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -71,11 +72,23 @@ export function CreateProfileDialog({
       .list('all')
       .then((list) => {
         setVersions(list)
-        const firstRelease = list.find((version) => version.type === 'release')
-        setMcVersion((current) => current || firstRelease?.id || '')
-        const latest = list.find((version) => version.type === 'release')?.id
+        // Remembering the last choice is convenient, but a missing version or a
+        // loader that no longer has builds falls back to the newest release.
+        let remembered: LastChoice | null = null
+        try {
+          const raw = localStorage.getItem(LAST_CHOICE_KEY)
+          if (raw) remembered = JSON.parse(raw) as LastChoice
+        } catch {
+          remembered = null
+        }
+        const rememberedVersion = remembered && list.some((entry) => entry.id === remembered!.mcVersion) ? remembered.mcVersion : ''
+        const latestRelease = list.find((version) => version.type === 'release')?.id ?? ''
+        setMcVersion((current) => current || rememberedVersion || latestRelease)
+        if (remembered && list.some((entry) => entry.id === remembered!.mcVersion)) {
+          setLoader(remembered!.loader)
+        }
         setName((current) => current || `Instance ${instances.length + 1}`)
-        if (!latest) toast('error', 'Could not load the Minecraft version list. Check your connection.')
+        if (!latestRelease) toast('error', 'Could not load the Minecraft version list. Check your connection.')
       })
       .catch(() => toast('error', 'Could not load the Minecraft version list.'))
       .finally(() => setLoadingVersions(false))
@@ -107,7 +120,32 @@ export function CreateProfileDialog({
 
   const selectedLoaderLabel = LOADERS.find((entry) => entry.value === loader)?.label ?? loader
   const selectedGroup = groups.find((entry) => entry.name === group) ?? null
-  const loaderMissing = loader !== 'vanilla' && !loadingLoaders && loaderVersions.length === 0 && Boolean(mcVersion)
+
+  // The matrix is the single source of truth: a loader without builds is
+  // disabled instead of failing after Create is pressed.
+  useEffect(() => {
+    if (!open || !mcVersion) return
+    let active = true
+    setMatrixLoading(true)
+    window.api.versions
+      .matrix(mcVersion)
+      .then((value) => active && setMatrix(value))
+      .catch(() => active && setMatrix(null))
+      .finally(() => active && setMatrixLoading(false))
+    return () => {
+      active = false
+    }
+  }, [open, mcVersion])
+
+  const loaderAvailable = (value: Loader): boolean => {
+    if (value === 'vanilla' || !matrix) return true
+    if (value === 'legacyfabric') return matrix.fabric.available
+    return matrix[value]?.available ?? true
+  }
+
+  const loaderMissing =
+    loader !== 'vanilla' && !matrixLoading && !loadingLoaders && Boolean(mcVersion) && !loaderAvailable(loader)
+  const suggestions = matrix ? suggestedLoaders(matrix) : []
 
   const filteredVersions = useMemo(() => {
     if (versionMode === 'all') return versions
@@ -179,6 +217,11 @@ export function CreateProfileDialog({
         loaderVersion: loader === 'vanilla' ? undefined : loaderVersion || undefined,
         group: group.trim() || undefined
       })
+      try {
+        localStorage.setItem(LAST_CHOICE_KEY, JSON.stringify({ mcVersion, loader } satisfies LastChoice))
+      } catch {
+        // Remembering the choice is a convenience, never a requirement.
+      }
       await refreshInstances()
       toast('success', `${instance.name} is ready`)
       reset()
@@ -436,16 +479,22 @@ export function CreateProfileDialog({
                 <button
                   key={option.value}
                   onClick={() => setLoader(option.value)}
-                  disabled={creating}
+                  disabled={creating || !loaderAvailable(option.value)}
                   aria-pressed={loader === option.value}
+                  aria-disabled={!loaderAvailable(option.value)}
                   aria-label={`${option.label} modloader`}
                   className={cn(
                     'relative flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition-colors',
                     loader === option.value
                       ? 'border-accent/60 bg-accent/[0.07] ring-1 ring-accent/30'
-                      : 'border-white/5 bg-ink-800 hover:border-white/10 hover:bg-ink-750'
+                      : 'border-white/5 bg-ink-800 hover:border-white/10 hover:bg-ink-750',
+                    !loaderAvailable(option.value) && 'cursor-not-allowed opacity-35 hover:border-white/5'
                   )}
-                  title={option.hint}
+                  title={
+                    matrix
+                      ? matrix[option.value === 'legacyfabric' ? 'fabric' : option.value]?.note ?? option.hint
+                      : option.hint
+                  }
                 >
                   <img src={LOADER_LOGOS[option.value]} alt="" className="h-7 w-full max-w-[88px] object-contain object-left" draggable={false} />
                   <span className="text-[11px] font-medium text-neutral-200">{option.label}</span>
@@ -457,8 +506,8 @@ export function CreateProfileDialog({
 
           {loaderMissing && (
             <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-300">
-              {selectedLoaderLabel} has no builds for Minecraft {mcVersion}. Try{' '}
-              {loaderSuggestion(loader, mcVersion)}, or pick another Minecraft version.
+              {selectedLoaderLabel} has no builds for Minecraft {mcVersion}.{' '}
+              {suggestions.length > 1 ? `Try ${suggestionLabel(suggestions)}, or pick another Minecraft version.` : 'Only Vanilla works for this version. Pick another version for mods.'}
             </div>
           )}
 

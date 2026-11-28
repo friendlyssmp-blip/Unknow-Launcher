@@ -116,6 +116,46 @@ export function pingServer(address: string, timeoutMs = 5000): Promise<Partial<S
   })
 }
 
+const pingCache = new Map<string, { at: number; value: Partial<ServerInfo> }>()
+const PING_TTL_OK = 60_000
+const PING_TTL_FAIL = 15_000
+
+/**
+ * Answers for a whole screen at once with a small worker pool. Twenty servers no
+ * longer open twenty sockets at the same time, a dead address cannot hold the
+ * list for five seconds, and repeated views reuse the last answer.
+ */
+export async function pingServers(
+  addresses: string[],
+  timeoutMs = 3000
+): Promise<Record<string, Partial<ServerInfo>>> {
+  const unique = [...new Set(addresses.map((address) => address.trim()).filter(Boolean))]
+  const result: Record<string, Partial<ServerInfo>> = {}
+  let cursor = 0
+  const worker = async (): Promise<void> => {
+    while (cursor < unique.length) {
+      const address = unique[cursor++]
+      const cached = pingCache.get(address)
+      const ttl = cached?.value.online ? PING_TTL_OK : PING_TTL_FAIL
+      if (cached && Date.now() - cached.at < ttl) {
+        result[address] = cached.value
+        continue
+      }
+      const value = await pingServer(address, timeoutMs)
+      pingCache.set(address, { at: Date.now(), value })
+      result[address] = value
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, unique.length) }, worker))
+  return result
+}
+
+/** Clears one address so "Refresh" can ask again immediately. */
+export function forgetServerPing(address?: string): void {
+  if (address) pingCache.delete(address.trim())
+  else pingCache.clear()
+}
+
 export function listServers(instanceId?: string): ServerInfo[] {
   const all = serversStore.get()
   return instanceId ? all.filter((server) => !server.instanceId || server.instanceId === instanceId) : all
@@ -129,6 +169,7 @@ export function addServer(input: { name: string; address: string; instanceId?: s
     instanceId: input.instanceId
   }
   serversStore.set([...serversStore.get(), server])
+  forgetServerPing(server.address)
   return server
 }
 

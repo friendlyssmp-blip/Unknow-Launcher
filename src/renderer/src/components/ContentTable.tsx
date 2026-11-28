@@ -20,7 +20,8 @@ import { ProjectDetailModal } from './ProjectDetailModal'
 import { cn, formatBytes, formatDate } from '../lib/utils'
 import { mergeContentRows, needsAnalysis } from '@shared/contentDiff'
 import { contentLabel } from '@shared/contentTypes'
-import type { ContentDiffEvent, ContentType, InstalledContent, Provider } from '@shared/types'
+import { useVirtualRows } from '../lib/useVirtualRows'
+import type { ContentDependents, ContentDiffEvent, ContentType, InstalledContent, Provider } from '@shared/types'
 
 export function ContentTable({
   instanceId,
@@ -44,6 +45,8 @@ export function ContentTable({
   const [columnsOpen, setColumnsOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<{ keys: string[]; label: string } | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [dependents, setDependents] = useState<ContentDependents | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   // Rows that just appeared (highlighted) and rows fading out.
   const [flash, setFlash] = useState<Set<string>>(new Set())
   const [removing, setRemoving] = useState<Set<string>>(new Set())
@@ -175,6 +178,9 @@ export function ContentTable({
     )
   }, [items, query, filter, sort])
 
+  // Large folders only mount the rows on screen plus a small overscan.
+  const virtual = useVirtualRows(visible.length, { rowHeight: 54, containerRef: listRef })
+
   /** Provider content opens its page; a local file opens its own details. */
   const openInfo = (item: InstalledContent): void => {
     if (!item.projectId.startsWith('local:')) {
@@ -200,19 +206,44 @@ export function ContentTable({
       keys: removable.map((entry) => entry.key),
       label: removable.length === 1 ? removable[0].name : `${removable.length} files`
     })
+    setDependents(null)
+    if (removable.length === 1) {
+      // Mods answer from the scan; other content types simply have none.
+      window.api.instances
+        .contentDependents(instanceId, removable[0].key)
+        .then((result) => setDependents(result.dependents.length ? result : null))
+        .catch(() => setDependents(null))
+    }
   }
 
   const confirmDelete = async (): Promise<void> => {
     if (!pendingDelete) return
     setDeleting(true)
     try {
-      for (const key of pendingDelete.keys) {
-        await window.api.instances.deleteContent(instanceId, key)
-      }
+      const entries = await window.api.instances.deleteContents(instanceId, pendingDelete.keys)
       const keys = new Set(pendingDelete.keys)
       setItems((current) => current.filter((entry) => !keys.has(entry.key)))
       setSelected((current) => new Set([...current].filter((key) => !keys.has(key))))
-      toast('success', `${pendingDelete.label} deleted`)
+      const ids = entries.map((entry) => entry.id)
+      toast(
+        'success',
+        `${pendingDelete.label} moved to the instance trash.`,
+        ids.length
+          ? {
+              label: 'Undo',
+              run: () => {
+                void window.api.instances
+                  .restoreTrash(instanceId, ids)
+                  .then((count) => {
+                    toast('success', `${count} file${count === 1 ? '' : 's'} restored`)
+                    return load(false)
+                  })
+                  .catch((failure) => toast('error', failure instanceof Error ? failure.message : 'Could not restore the file'))
+              }
+            }
+          : undefined,
+        'Removed'
+      )
       setPendingDelete(null)
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Delete failed')
@@ -336,7 +367,7 @@ export function ContentTable({
         </Button>
       </div>
 
-      <div className="overflow-x-auto">
+      <div ref={listRef} onScroll={virtual.onScroll} className="max-h-[54vh] overflow-auto">
         <table className="w-full min-w-[640px] text-left">
           <thead>
             <tr className="border-b border-white/5 text-[10px] uppercase tracking-wider text-neutral-600">
@@ -358,7 +389,12 @@ export function ContentTable({
             </tr>
           </thead>
           <tbody>
-            {visible.map((item) => (
+            {virtual.start > 0 && (
+              <tr aria-hidden>
+                <td colSpan={7} style={{ height: virtual.paddingTop, padding: 0 }} />
+              </tr>
+            )}
+            {visible.slice(virtual.start, virtual.end).map((item) => (
               <tr
                 key={item.key}
                 className={cn(
@@ -477,6 +513,11 @@ export function ContentTable({
                 </td>
               </tr>
             ))}
+            {virtual.end < visible.length && (
+              <tr aria-hidden>
+                <td colSpan={7} style={{ height: (visible.length - virtual.end) * 54, padding: 0 }} />
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -520,9 +561,21 @@ export function ContentTable({
           </div>
         }
       >
-        <p className="text-xs leading-relaxed text-neutral-400">
-          Delete <span className="font-medium text-neutral-200">{pendingDelete?.label}</span>? This cannot be undone.
-        </p>
+        <div className="space-y-2.5 text-xs leading-relaxed text-neutral-400">
+          <p>
+            Delete <span className="font-medium text-neutral-200">{pendingDelete?.label}</span>? The file moves to this
+            instance's trash and Undo brings it back.
+          </p>
+          {dependents && (
+            <div className="rounded-lg border border-amber-400/25 bg-amber-500/[0.06] px-3 py-2 text-amber-100/80">
+              <p className="font-medium text-amber-200">{dependents.modName} is required by {dependents.dependents.length} mod{dependents.dependents.length === 1 ? '' : 's'}</p>
+              <p className="mt-1 text-amber-100/70">{dependents.dependents.join(', ')}</p>
+            </div>
+          )}
+          <p className="text-neutral-500">
+            {type === 'mod' && 'Minecraft can stay open: the change applies on the next restart.'}
+          </p>
+        </div>
       </Modal>
 
       {/* Clicking an installed file opens its project page, so the description,

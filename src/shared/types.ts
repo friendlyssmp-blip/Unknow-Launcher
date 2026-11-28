@@ -158,6 +158,8 @@ export interface AppSettings {
   /** Show the review step before applying a plan (dry-run). */
   modtoolsPreview: boolean
   sidebarPinned: boolean
+  /** Optional corner overlay with FPS, CPU, memory and event-loop lag. */
+  showPerfOverlay: boolean
   window: { width: number; height: number; x?: number; y?: number; maximized?: boolean }
 }
 
@@ -284,6 +286,27 @@ export interface InstalledContent {
   liveApplied?: boolean
   /** Result of the live attempt for this install (never persisted). */
   live?: LiveApply
+}
+
+/** One file or world waiting in the instance trash; restoring puts it back. */
+export interface ContentTrashEntry {
+  id: string
+  at: number
+  kind: 'file' | 'world'
+  /** Path inside the instance of the stored copy. */
+  storedAs: string
+  /** Original path inside the instance. */
+  relPath: string
+  type: ContentType
+  name: string
+  /** Full row snapshot for files, so restoring keeps provider identity. */
+  item?: InstalledContent
+}
+
+/** Reverse dependency lookup shown before a mod is deleted. */
+export interface ContentDependents {
+  modName: string
+  dependents: string[]
 }
 
 /** Emitted when installed files change while the game is running. */
@@ -469,6 +492,19 @@ export interface MCAsset {
   path: string
   sha1: string
   size: number
+}
+
+/** Live health of the main process, shown by the Advanced performance overlay. */
+export interface PerfSnapshot {
+  /** Milliseconds the event loop missed its last tick. */
+  eventLoopLagMs: number
+  peakEventLoopLagMs: number
+  cpuPercent: number
+  rssMb: number
+  heapUsedMb: number
+  uptimeSeconds: number
+  version: string
+  rendererResponsive: boolean
 }
 
 export interface AppInfo {

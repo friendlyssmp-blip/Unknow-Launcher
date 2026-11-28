@@ -284,8 +284,9 @@ export const tokens = {
     accent: '0 12px 34px -16px rgba(139, 92, 246, 0.55)'
   },
   font: {
-    display: "'Bahnschrift', 'Segoe UI Variable Display', 'Inter', 'Segoe UI', system-ui, sans-serif",
-    body: "'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif",
+    // Sora gives headlines and counters their own voice; Inter carries the UI.
+    display: "'Sora Variable', 'Sora', 'Segoe UI', system-ui, sans-serif",
+    body: "'Inter Variable', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif",
     mono: "'JetBrains Mono', 'Cascadia Mono', Consolas, monospace"
   },
   motion: {

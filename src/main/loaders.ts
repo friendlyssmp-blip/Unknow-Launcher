@@ -14,6 +14,7 @@ import {
   parseMcVersion
 } from '../shared/mcVersion'
 import type { Loader, LoaderVersion, ProgressInfo } from '../shared/types'
+import { buildLoaderMatrix, type LoaderMatrix } from '../shared/loaderMatrix'
 
 const FABRIC_API = 'https://meta.fabricmc.net/v2'
 const LEGACY_FABRIC_API = 'https://meta.legacyfabric.net/v2'
@@ -182,6 +183,49 @@ export async function listLoaderVersions(loader: Loader, mcVersion: string): Pro
     mainLog.warn(`Could not load ${loader} versions for Minecraft ${mcVersion}`, error)
     return []
   }
+}
+
+const matrixCache = new Map<string, { at: number; value: LoaderMatrix }>()
+
+/**
+ * One answer per Minecraft version saying which loaders really have builds.
+ * The five metadata services are queried in parallel and cached for ten
+ * minutes, so switching versions back and forth stays instant.
+ */
+export async function loaderMatrix(mcVersion: string): Promise<LoaderMatrix> {
+  const cached = matrixCache.get(mcVersion)
+  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.value
+  const count = async (loader: Loader): Promise<number> => {
+    try {
+      return (await listLoaderVersions(loader, mcVersion)).length
+    } catch {
+      return 0
+    }
+  }
+  const [fabric, legacy, quilt, forge, neoforge] = await Promise.all([
+    count('fabric'),
+    count('legacyfabric'),
+    count('quilt'),
+    count('forge'),
+    count('neoforge')
+  ])
+  const value = buildLoaderMatrix(mcVersion, {
+    // For old versions the Fabric answer already came from Legacy Fabric, so it
+    // must not be counted twice.
+    fabric: isLegacyFabricEra(mcVersion) && legacy > 0 ? 0 : fabric,
+    legacyfabric: legacy,
+    quilt,
+    forge,
+    neoforge
+  })
+  matrixCache.set(mcVersion, { at: Date.now(), value })
+  mainLog.info(
+    `Loader matrix for ${mcVersion}: ${Object.values(value)
+      .filter((entry) => entry.available)
+      .map((entry) => `${entry.label}${entry.legacy ? ' (legacy)' : ''}`)
+      .join(', ')}`
+  )
+  return value
 }
 
 /**

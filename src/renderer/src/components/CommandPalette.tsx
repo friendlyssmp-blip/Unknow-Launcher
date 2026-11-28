@@ -5,7 +5,6 @@ import {
   Compass,
   Download,
   Eraser,
-  Keyboard,
   PackageOpen,
   Plus,
   Search,
@@ -64,8 +63,7 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
           void window.api.updater.check()
           navigate({ page: 'settings', section: 'updates' })
         }
-      },
-      { id: 'keybinds', label: 'Keyboard shortcuts', icon: <Keyboard size={14} />, group: 'Actions', run: () => navigate({ page: 'settings', section: 'keybinds' }) }
+      }
     ]
 
     // Every settings option is searchable from here; picking one opens its

@@ -48,5 +48,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   modtoolsCheckUpdates: true,
   modtoolsPreview: true,
   sidebarPinned: true,
+  showPerfOverlay: false,
   window: { width: 1440, height: 900, maximized: false }
 }

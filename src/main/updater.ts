@@ -520,8 +520,7 @@ async function checkGithubRelease(): Promise<UpdateState> {
     status: 'not-available',
     currentVersion: current,
     version: current,
-    notes: undefined,
-    message: `You are on the latest version.`
+    notes: undefined
   })
   return state
 }
@@ -556,7 +555,7 @@ export function initUpdater(): void {
     void autoDownloadIfEnabled()
   })
   autoUpdater.on('update-not-available', () =>
-    publish({ status: 'not-available', currentVersion: app.getVersion(), percent: undefined, message: 'You are on the latest version.' })
+    publish({ status: 'not-available', currentVersion: app.getVersion(), percent: undefined })
   )
   autoUpdater.on('download-progress', (progress) => {
     publish({

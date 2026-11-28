@@ -70,6 +70,8 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const [logs, setLogs] = useState<LogLine[]>([])
   const [logFilter, setLogFilter] = useState<'all' | 'errors'>('all')
   const [worlds, setWorlds] = useState<WorldInfo[]>([])
+  const [pendingWorld, setPendingWorld] = useState<WorldInfo | null>(null)
+  const [worldCopy, setWorldCopy] = useState(true)
   const [screenshots, setScreenshots] = useState<ScreenshotInfo[]>([])
   const [preview, setPreview] = useState<ScreenshotInfo | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -352,11 +354,35 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
     }
   }
 
-  const deleteWorld = async (world: WorldInfo): Promise<void> => {
-    await window.api.instances.deleteWorld(instanceId, world.folder)
-    setWorlds((current) => current.filter((entry) => entry.folder !== world.folder))
-    setCounts((current) => ({ ...current, worlds: Math.max(0, (current.worlds ?? 1) - 1) }))
-    toast('success', 'World deleted')
+  const deleteWorld = async (world: WorldInfo, keepCopy: boolean): Promise<void> => {
+    try {
+      const entry = await window.api.instances.deleteWorld(instanceId, world.folder, { keepCopy })
+      setWorlds((current) => current.filter((item) => item.folder !== world.folder))
+      setCounts((current) => ({ ...current, worlds: Math.max(0, (current.worlds ?? 1) - 1) }))
+      setPendingWorld(null)
+      toast(
+        'success',
+        keepCopy ? `${world.name} moved to the trash, with a safety copy.` : `${world.name} moved to the instance trash.`,
+        entry
+          ? {
+              label: 'Undo',
+              run: () => {
+                void window.api.instances
+                  .restoreTrash(instanceId, [entry.id])
+                  .then(() => window.api.instances.worlds(instanceId))
+                  .then((list) => {
+                    setWorlds(list)
+                    setCounts((current) => ({ ...current, worlds: list.length }))
+                  })
+                  .catch((error) => toast('error', error instanceof Error ? error.message : 'Could not restore the world'))
+              }
+            }
+          : undefined,
+        'World deleted'
+      )
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not delete this world')
+    }
   }
 
   const backupWorld = async (world: WorldInfo): Promise<void> => {
@@ -678,7 +704,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                       </div>
                       <IconButton onClick={() => void backupWorld(world)} title="Backup world"><ArchiveRestore size={14} /></IconButton>
                       <IconButton onClick={() => void window.api.app.openPath('folder', world.path)} title="Open folder"><FolderOpen size={14} /></IconButton>
-                      <IconButton onClick={() => void deleteWorld(world)} title="Delete world" className="hover:text-red-400"><Trash2 size={14} /></IconButton>
+                      <IconButton onClick={() => setPendingWorld(world)} title="Delete world" className="hover:text-red-400"><Trash2 size={14} /></IconButton>
                     </div>
                   ))}
                 </div>
@@ -700,6 +726,47 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
           )}
         </div>
       )}
+
+      <Modal
+        open={Boolean(pendingWorld)}
+        onClose={() => setPendingWorld(null)}
+        title="Delete world"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setPendingWorld(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" size="sm" onClick={() => pendingWorld && void deleteWorld(pendingWorld, worldCopy)}>
+              <Trash2 size={12} /> Delete world
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs leading-relaxed text-neutral-400">
+          <p>
+            Delete <span className="font-medium text-neutral-100">{pendingWorld?.name}</span>? The folder moves to this
+            instance's trash, so it can still be restored if you change your mind.
+          </p>
+          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-white/5 bg-ink-800 px-3 py-2">
+            <input
+              type="checkbox"
+              checked={worldCopy}
+              onChange={(event) => setWorldCopy(event.target.checked)}
+              className="mt-0.5 accent-[rgb(var(--accent))]"
+            />
+            <span>
+              <span className="block text-[11.5px] font-medium text-neutral-200">Keep a full copy in backups</span>
+              <span className="block text-[10.5px] text-neutral-500">
+                A zip is written before anything moves, so the world survives even if the trash is emptied.
+              </span>
+            </span>
+          </label>
+          {instance.status === 'running' && (
+            <p className="text-amber-200/80">Minecraft is running. Close it first if the folder is locked.</p>
+          )}
+        </div>
+      </Modal>
 
       {tab === 'logs' && (
         <div>

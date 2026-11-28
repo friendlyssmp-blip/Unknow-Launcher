@@ -12,6 +12,7 @@ export type SettingsSectionId =
   | 'appearance'
   | 'java'
   | 'game'
+  | 'content'
   | 'downloads'
   | 'instances'
   | 'modtools'
@@ -21,7 +22,6 @@ export type SettingsSectionId =
   | 'advanced'
   | 'updates'
   | 'about'
-  | 'keybinds'
 
 export interface SettingsSection {
   id: SettingsSectionId
@@ -50,24 +50,56 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     label: 'Java & memory',
     keywords: ['java', 'memory', 'ram', 'heap', 'runtime', 'memoria', 'jvm', 'rendimiento']
   },
-  { id: 'game', label: 'Game defaults', keywords: ['game', 'window', 'resolution', 'juego', 'ventana', 'resolucion', 'pantalla'] },
-  { id: 'downloads', label: 'Downloads', keywords: ['downloads', 'transfer', 'cache', 'descargas', 'cola', 'velocidad'] },
-  { id: 'instances', label: 'Instances', keywords: ['instances', 'folder', 'storage', 'instancias', 'carpeta', 'almacenamiento'] },
+  { id: 'game', label: 'Game', keywords: ['game', 'window', 'resolution', 'juego', 'ventana', 'resolucion', 'pantalla'] },
   {
-    id: 'modtools',
-    label: 'Mod tools',
-    keywords: ['mods', 'clean', 'update', 'modpack', 'duplicates', 'limpiar', 'actualizar', 'mods', 'duplicados', 'dependencias']
+    id: 'content',
+    label: 'Content & downloads',
+    keywords: [
+      'content',
+      'downloads',
+      'mods',
+      'instances',
+      'cache',
+      'clean',
+      'modpack',
+      'descargas',
+      'contenido',
+      'instancias',
+      'mods',
+      'duplicados',
+      'dependencias'
+    ]
   },
   { id: 'accounts', label: 'Accounts', keywords: ['accounts', 'login', 'microsoft', 'offline', 'cuenta', 'cuentas', 'sesion', 'iniciar'] },
-  { id: 'network', label: 'Network', keywords: ['network', 'proxy', 'red', 'conexion'] },
-  { id: 'privacy', label: 'Privacy', keywords: ['privacy', 'telemetry', 'data', 'privacidad', 'datos', 'rastreo'] },
-  { id: 'advanced', label: 'Advanced', keywords: ['advanced', 'debug', 'logs', 'reset', 'avanzado', 'registro', 'reiniciar'] },
+  {
+    id: 'privacy',
+    label: 'Network & privacy',
+    keywords: ['network', 'proxy', 'privacy', 'telemetry', 'data', 'red', 'conexion', 'privacidad', 'datos', 'rastreo']
+  },
+  { id: 'advanced', label: 'Advanced', keywords: ['advanced', 'debug', 'logs', 'reset', 'performance', 'avanzado', 'registro', 'reiniciar'] },
   { id: 'updates', label: 'Updates', keywords: ['updates', 'version', 'actualizaciones', 'actualizar', 'novedades'] },
-  { id: 'about', label: 'About', keywords: ['about', 'credits', 'acerca', 'creditos', 'version'] },
-  { id: 'keybinds', label: 'Keybinds', keywords: ['keybinds', 'shortcuts', 'keys', 'atajos', 'teclas', 'teclado'] }
+  { id: 'about', label: 'About', keywords: ['about', 'credits', 'acerca', 'creditos', 'version'] }
 ]
 
-export const SETTINGS_OPTIONS: SettingsOption[] = [
+// Legacy category ids stay in the type for old routes and are folded into the
+// merged categories below, so search can never land on a category that no
+// longer exists.
+const SECTION_ALIAS: Partial<Record<SettingsSectionId, SettingsSectionId>> = {
+  downloads: 'content',
+  instances: 'content',
+  modtools: 'content',
+  network: 'privacy'
+}
+
+const RETIRED_OPTIONS = new Set([
+  'general-language',
+  'updates-channel',
+  'instances-open',
+  'privacy-telemetry',
+  'privacy-data'
+])
+
+const RAW_OPTIONS: SettingsOption[] = [
   // General
   {
     id: 'general-language',
@@ -521,37 +553,18 @@ export const SETTINGS_OPTIONS: SettingsOption[] = [
     description: 'Who builds the launcher.',
     keywords: ['credits', 'author', 'creditos', 'autor', 'creador']
   },
-
-  // Keybinds
   {
-    id: 'keybinds-palette',
-    section: 'keybinds',
-    title: 'Ctrl + K',
-    description: 'Open the command palette from anywhere.',
-    keywords: ['ctrl k', 'palette', 'search', 'comando', 'buscar', 'paleta', 'tecla']
-  },
-  {
-    id: 'keybinds-settings-search',
-    section: 'keybinds',
-    title: 'Ctrl + F',
-    description: 'Focus the Settings search bar.',
-    keywords: ['ctrl f', 'search settings', 'buscar ajustes', 'tecla', 'atajo']
-  },
-  {
-    id: 'keybinds-navigation',
-    section: 'keybinds',
-    title: 'Alt + Left / Alt + Right',
-    description: 'Go back or forward between pages.',
-    keywords: ['alt', 'back', 'forward', 'atras', 'adelante', 'navegacion']
-  },
-  {
-    id: 'keybinds-refresh',
-    section: 'keybinds',
-    title: 'F5, Esc and arrow keys',
-    description: 'Refresh data, close dialogs and move through lists.',
-    keywords: ['f5', 'esc', 'arrows', 'refrescar', 'cerrar', 'flechas']
+    id: 'advanced-perf',
+    section: 'advanced',
+    title: 'Performance overlay',
+    description: 'Shows FPS, CPU, memory and event-loop lag in the corner.',
+    keywords: ['performance', 'fps', 'cpu', 'ram', 'overlay', 'diagnostico', 'rendimiento', 'lag']
   }
 ]
+
+export const SETTINGS_OPTIONS: SettingsOption[] = RAW_OPTIONS.filter(
+  (option) => !RETIRED_OPTIONS.has(option.id)
+).map((option) => ({ ...option, section: SECTION_ALIAS[option.section] ?? option.section }))
 
 function normalize(value: string): string {
   return value

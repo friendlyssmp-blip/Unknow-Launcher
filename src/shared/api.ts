@@ -1,3 +1,4 @@
+import type { LoaderMatrix } from './loaderMatrix'
 import type {
   Account,
   AppInfo,
@@ -16,6 +17,7 @@ import type {
   InstanceGroup,
   InstancePatch,
   JavaInfo,
+  PerfSnapshot,
   JavaProgress,
   Loader,
   LoaderVersion,
@@ -35,6 +37,8 @@ import type {
   VersionSummary,
   WorldInfo,
   InstalledContent,
+  ContentTrashEntry,
+  ContentDependents,
   ContentType,
   ModDiagnosis,
   ModPlan,
@@ -61,6 +65,8 @@ export interface AppApi {
   }
   app: {
     info(): Promise<AppInfo>
+    /** Main-process health for the optional performance overlay. */
+    perf(): Promise<PerfSnapshot>
     openPath(kind: 'data' | 'instances' | 'runtimes' | 'logs' | 'cache' | 'instance' | 'folder', target?: string): Promise<void>
     openExternal(url: string): Promise<void>
     pickFile(filters?: { name: string; extensions: string[] }[]): Promise<string | null>
@@ -86,6 +92,8 @@ export interface AppApi {
     remove(id: string): Promise<void>
     /** Renews the active session silently before Play or any Minecraft call. */
     ensureSession(): Promise<Account | null>
+    /** Renews every saved Microsoft account, e.g. after the network returns. */
+    refreshAll(): Promise<void>
     onDeviceCode(cb: (info: DeviceCodeInfo) => void): Unsubscribe
     /** Fired once when the refresh token is revoked and a new sign-in is needed. */
     onSessionExpired(cb: (info: { id: string; username: string }) => void): Unsubscribe
@@ -93,6 +101,8 @@ export interface AppApi {
   versions: {
     list(type?: 'release' | 'snapshot' | 'all'): Promise<VersionSummary[]>
     loaders(loader: Loader, mcVersion: string): Promise<LoaderVersion[]>
+    /** Which loaders have builds for this version, from the real metadata. */
+    matrix(mcVersion: string): Promise<LoaderMatrix>
   }
   java: {
     detect(): Promise<JavaInfo[]>
@@ -137,7 +147,14 @@ export interface AppApi {
     /** Forced full rescan behind Refresh; returns how many changes it found. */
     rescanContent(id: string): Promise<number>
     toggleContent(id: string, key: string, enabled: boolean): Promise<void>
-    deleteContent(id: string, key: string): Promise<void>
+    /** Moves one file to .unknow-trash; the row is returned so it can be undone. */
+    deleteContent(id: string, key: string): Promise<ContentTrashEntry | null>
+    deleteContents(id: string, keys: string[]): Promise<ContentTrashEntry[]>
+    trash(id: string): Promise<ContentTrashEntry[]>
+    /** Restores trashed files and worlds, returning how many came back. */
+    restoreTrash(id: string, ids: string[]): Promise<number>
+    /** Mods that declare the selected file as a required dependency. */
+    contentDependents(id: string, key: string): Promise<ContentDependents>
     checkContentUpdates(id: string): Promise<InstalledContent[]>
     updateContent(id: string, keys: string[]): Promise<number>
     logs(id: string): Promise<LogLine[]>
@@ -146,7 +163,7 @@ export interface AppApi {
     screenshots(id: string): Promise<ScreenshotInfo[]>
     deleteScreenshot(id: string, path: string): Promise<void>
     worlds(id: string): Promise<WorldInfo[]>
-    deleteWorld(id: string, folder: string): Promise<void>
+    deleteWorld(id: string, folder: string, options?: { keepCopy?: boolean }): Promise<ContentTrashEntry | null>
     backupWorld(id: string, folder: string): Promise<string>
     onLog(cb: (event: { instanceId: string; line: LogLine }) => void): Unsubscribe
     onPlayEvent(cb: (event: PlayEvent) => void): Unsubscribe
@@ -222,6 +239,8 @@ export interface AppApi {
     add(input: { name: string; address: string; instanceId?: string }): Promise<ServerInfo>
     remove(id: string): Promise<void>
     ping(address: string): Promise<Partial<ServerInfo>>
+    /** Cached, concurrency-limited status for a whole screen. */
+    pingMany(addresses: string[]): Promise<Record<string, Partial<ServerInfo>>>
     featured(): Promise<FeaturedServer[]>
   }
   skins: {

@@ -373,7 +373,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
         >
           <div className={cn('flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
             {icon ? (
-              <AnimatedImage src={icon} className="h-full w-full object-cover" />
+              <AnimatedImage src={icon} className="h-full w-full object-contain p-0.5" />
             ) : (
               <Boxes size={16} className="text-neutral-400" />
             )}
@@ -381,7 +381,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <p className="truncate text-[13px] font-semibold text-neutral-100">{instance.name}</p>
-              <Badge color="neutral">MC {instance.mcVersion}</Badge>
+              <Badge color="neutral" className="border-white/15 bg-ink-900/80 text-neutral-200">MC {instance.mcVersion}</Badge>
               <LoaderBadge instance={instance} />
               {running && (
                 <Badge color="green">
@@ -439,18 +439,24 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
       >
         <div className="tilt-glow" aria-hidden />
         <div className={cn('relative h-[104px] overflow-hidden bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
-          {banner || icon ? (
+          {banner ? (
+            // Banner: centre crop with a bottom gradient, so the chips and the
+            // name stay readable over bright artwork.
             <AnimatedImage
-              src={banner ?? icon}
-              className="h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
+              src={banner}
+              className="h-full w-full object-cover object-center opacity-90 transition-transform duration-500 group-hover:scale-105"
             />
+          ) : icon ? (
+            <div className="absolute inset-0 flex items-center justify-center bg-ink-850">
+              <AnimatedImage src={icon} className="h-16 w-16 object-contain" />
+            </div>
           ) : (
             <div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'radial-gradient(circle at 30% 20%, rgba(255,255,255,0.25), transparent 55%)' }} />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/25 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/20 to-transparent" />
           <div className="absolute left-2.5 top-2.5 flex gap-1">
-            <Badge color="neutral" className="border-black/20 bg-black/55">MC {instance.mcVersion}</Badge>
-            <LoaderBadge instance={instance} className="border-black/20 bg-black/55" />
+            <Badge color="neutral" className="border-white/15 bg-ink-950/85 text-neutral-100 backdrop-blur-sm">MC {instance.mcVersion}</Badge>
+            <LoaderBadge instance={instance} className="border-white/15 bg-ink-950/85" />
           </div>
           {running && (
             <Badge color="green" className="absolute right-2.5 top-2.5 border-black/20 bg-black/65">
@@ -465,9 +471,9 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
         </div>
         <div className="flex flex-1 flex-col p-3">
           <div className="flex items-start gap-2.5">
-            <div className="-mt-8 flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-ink-800 bg-ink-750 shadow-lg">
+            <div className="-mt-8 flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-ink-800 bg-ink-750 p-0.5 shadow-lg">
               {icon ? (
-                <AnimatedImage src={icon} className="h-full w-full object-cover" />
+                <AnimatedImage src={icon} className="h-full w-full object-contain" />
               ) : (
                 <Boxes size={18} className="text-neutral-500" />
               )}
