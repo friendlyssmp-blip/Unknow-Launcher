@@ -117,6 +117,15 @@ const api: AppApi = {
     retry: (id) => ipcRenderer.invoke('downloads:retry', id),
     onUpdate: (cb) => on('downloads:update', cb)
   },
+  groups: {
+    list: () => ipcRenderer.invoke('groups:list'),
+    create: (input) => ipcRenderer.invoke('groups:create', input),
+    update: (id, patch) => ipcRenderer.invoke('groups:update', id, patch),
+    remove: (id) => ipcRenderer.invoke('groups:remove', id),
+    assign: (instanceIds, groupId, assign) => ipcRenderer.invoke('groups:assign', instanceIds, groupId, assign),
+    reorder: (ids) => ipcRenderer.invoke('groups:reorder', ids),
+    setBanner: (id) => ipcRenderer.invoke('groups:set-banner', id)
+  },
   servers: {
     list: (instanceId) => ipcRenderer.invoke('servers:list', instanceId),
     add: (input) => ipcRenderer.invoke('servers:add', input),
@@ -136,6 +145,7 @@ const api: AppApi = {
     setModel: (id, model) => ipcRenderer.invoke('skins:set-model', id, model),
     texture: (id) => ipcRenderer.invoke('skins:texture', id),
     faces: () => ipcRenderer.invoke('skins:faces'),
+    normalize: (dataUrl) => ipcRenderer.invoke('skins:normalize', dataUrl),
     download: (input) => ipcRenderer.invoke('skins:download', input),
     openFile: (id) => ipcRenderer.invoke('skins:open-file', id)
   },

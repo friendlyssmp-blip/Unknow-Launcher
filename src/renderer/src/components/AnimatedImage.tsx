@@ -1,0 +1,98 @@
+import { useEffect, useState } from 'react'
+import { useApp } from '../store'
+import { cn } from '../lib/utils'
+
+/**
+ * Animated GIF/WebP support for instance icons and banners.
+ *
+ * CSS cannot pause a GIF, so "paused" and "reduced" render the first frame on
+ * a canvas once per source. The launcher protocol answers with CORS headers so
+ * that canvas stays untainted. System icons never pass through here: the app
+ * icon remains a static PNG/ICO.
+ */
+
+const posterCache = new Map<string, string>()
+
+function isAnimatedSource(source?: string): boolean {
+  if (!source) return false
+  return /\.(gif|webp)(\?|#|$)/i.test(source) || /^data:image\/(gif|webp)/i.test(source)
+}
+
+function freezeFrame(source: string): Promise<string> {
+  const cached = posterCache.get(source)
+  if (cached) return Promise.resolve(cached)
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.crossOrigin = 'anonymous'
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = image.naturalWidth || 1
+        canvas.height = image.naturalHeight || 1
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('Canvas unavailable')
+        context.drawImage(image, 0, 0)
+        const data = canvas.toDataURL('image/png')
+        posterCache.set(source, data)
+        resolve(data)
+      } catch (error) {
+        reject(error)
+      }
+    }
+    image.onerror = () => reject(new Error('Could not read the image'))
+    image.src = source
+  })
+}
+
+export function AnimatedImage({
+  src,
+  alt,
+  className,
+  style,
+  forceStatic = false,
+  draggable = false
+}: {
+  src?: string
+  alt?: string
+  className?: string
+  style?: React.CSSProperties
+  /** Used for places that must never animate, like the window icon preview. */
+  forceStatic?: boolean
+  draggable?: boolean
+}): React.JSX.Element | null {
+  const mode = useApp((state) => state.settings?.animationMode ?? 'full')
+  const focused = useApp((state) => state.focused)
+  const [hovered, setHovered] = useState(false)
+  const [poster, setPoster] = useState<string | undefined>()
+  const [failed, setFailed] = useState(false)
+
+  const animated = isAnimatedSource(src)
+  const staticNow = animated && (forceStatic || mode === 'paused' || !focused || (mode === 'reduced' && !hovered))
+
+  useEffect(() => {
+    if (!staticNow || !src) return
+    let active = true
+    freezeFrame(src)
+      .then((data) => active && setPoster(data))
+      .catch(() => active && setFailed(true))
+    return () => {
+      active = false
+    }
+  }, [staticNow, src])
+
+  if (!src) return null
+  const showOriginal = !staticNow || failed || !poster
+  return (
+    <img
+      src={showOriginal ? src : poster}
+      alt={alt ?? ''}
+      className={cn(className, staticNow && !poster && !failed && 'opacity-0')}
+      style={style}
+      draggable={draggable}
+      loading="lazy"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onError={() => setFailed(true)}
+    />
+  )
+}

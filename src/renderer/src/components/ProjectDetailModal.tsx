@@ -1,10 +1,34 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Calendar, Download, ExternalLink, FileArchive, Loader2, Package, RefreshCw, Star, X } from 'lucide-react'
+import {
+  Calendar,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  FileArchive,
+  Loader2,
+  Package,
+  RefreshCw,
+  Star,
+  X
+} from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, Modal, Segmented, Select, Skeleton, Spinner } from './ui'
-import { cn, formatBytes, formatDate, formatNumber, sanitizeHtml, simpleMarkdown } from '../lib/utils'
+import { Badge, Button, Modal, Segmented, Select, Skeleton, Spinner, Toggle } from './ui'
+import { ProviderBadge } from './ProviderIcon'
+import { cn, formatBytes, formatDate, formatNumber, loaderLabel, sanitizeHtml, simpleMarkdown } from '../lib/utils'
 import { installToast } from '../lib/live'
+import { compareMcVersions, sortMcVersions } from '@shared/mcVersion'
 import type { ContentFile, InstalledContent, ProjectDetail, Provider } from '@shared/types'
+
+/** Loader tags come from the providers in several spellings. */
+function normalizeLoader(value: string): string {
+  const lower = value.toLowerCase()
+  if (lower.includes('neoforge')) return 'neoforge'
+  if (lower.includes('legacy') && lower.includes('fabric')) return 'legacyfabric'
+  if (lower.includes('fabric')) return 'fabric'
+  if (lower.includes('quilt')) return 'quilt'
+  if (lower.includes('forge')) return 'forge'
+  return lower
+}
 
 export function ProjectDetailModal({
   open,
@@ -29,7 +53,12 @@ export function ProjectDetailModal({
   const [installing, setInstalling] = useState<string | null>(null)
   const [versionFilter, setVersionFilter] = useState('all')
   const [loaderFilter, setLoaderFilter] = useState('all')
+  const [showPrerelease, setShowPrerelease] = useState(false)
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [installed, setInstalled] = useState<InstalledContent[]>([])
+
+  const target = instanceId ? instances.find((entry) => entry.id === instanceId) : undefined
 
   useEffect(() => {
     if (!open || !provider || !projectId) return
@@ -37,6 +66,8 @@ export function ProjectDetailModal({
     setError(null)
     setProject(null)
     setTab('description')
+    setShowPrerelease(false)
+    setExpandedGroups(new Set())
     window.api.content
       .project(provider, projectId)
       .then(setProject)
@@ -69,36 +100,78 @@ export function ProjectDetailModal({
 
   const versions = useMemo(() => {
     if (!project) return []
-    return [...new Set(project.files.flatMap((file) => file.gameVersions))].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+    return sortMcVersions([...new Set(project.files.flatMap((file) => file.gameVersions))])
   }, [project])
 
   const loaders = useMemo(() => {
     if (!project) return []
-    return [...new Set(project.files.flatMap((file) => file.loaders))]
+    const present = new Set(project.files.flatMap((file) => file.loaders.map(normalizeLoader)))
+    return [...present].sort((a, b) => a.localeCompare(b))
   }, [project])
 
-  const filteredFiles = useMemo(() => {
+  // Preselect the open instance's version and loader once, so the first group
+  // is the newest compatible build.
+  useEffect(() => {
+    if (!project || !target) return
+    if (project.files.some((file) => file.gameVersions.includes(target.mcVersion))) setVersionFilter(target.mcVersion)
+    if (
+      target.loader !== 'vanilla' &&
+      project.files.some((file) => file.loaders.map(normalizeLoader).includes(normalizeLoader(target.loader)))
+    ) {
+      setLoaderFilter(normalizeLoader(target.loader))
+    }
+  }, [project, target?.id, target?.mcVersion, target?.loader])
+
+  const visibleFiles = useMemo(() => {
     if (!project) return []
     return project.files
       .filter((file) => {
+        if (!showPrerelease && file.releaseType !== 'release') return false
         if (versionFilter !== 'all' && !file.gameVersions.includes(versionFilter)) return false
-        if (loaderFilter !== 'all' && !file.loaders.includes(loaderFilter)) return false
+        if (loaderFilter !== 'all' && !file.loaders.map(normalizeLoader).includes(loaderFilter)) return false
         return true
       })
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-  }, [project, versionFilter, loaderFilter])
+  }, [project, versionFilter, loaderFilter, showPrerelease])
 
-  // Default the Files tab to the open instance's Minecraft version and loader,
-  // so the first row is the newest compatible build.
-  useEffect(() => {
-    if (!project || !instanceId) return
-    const target = instances.find((entry) => entry.id === instanceId)
-    if (!target) return
-    if (project.files.some((file) => file.gameVersions.includes(target.mcVersion))) setVersionFilter(target.mcVersion)
-    if (target.loader !== 'vanilla' && project.files.some((file) => file.loaders.includes(target.loader))) {
-      setLoaderFilter(target.loader)
+  /** One accordion per Minecraft version instead of a row per loader/version. */
+  const fileGroups = useMemo(() => {
+    const groups = new Map<string, ContentFile[]>()
+    for (const file of visibleFiles) {
+      const key =
+        versionFilter !== 'all'
+          ? versionFilter
+          : [...file.gameVersions].sort((a, b) => compareMcVersions(b, a))[0] ?? 'Unknown'
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key)!.push(file)
     }
-  }, [project, instanceId])
+    return [...groups.entries()].sort(([a], [b]) => compareMcVersions(b, a))
+  }, [visibleFiles, versionFilter])
+
+  // Open the group that matches the instance, otherwise the newest one.
+  useEffect(() => {
+    if (!fileGroups.length) return
+    setOpenGroups((current) => {
+      if (current.size) return current
+      const preferred = target?.mcVersion && fileGroups.some(([version]) => version === target.mcVersion)
+        ? target.mcVersion
+        : fileGroups[0][0]
+      return new Set([preferred])
+    })
+  }, [fileGroups, target?.mcVersion])
+
+  const compatibleFile = (files: ContentFile[]): ContentFile => {
+    if (!target) return files[0]
+    const want = normalizeLoader(target.loader)
+    const match = files.find(
+      (file) =>
+        file.gameVersions.includes(target.mcVersion) &&
+        (target.loader === 'vanilla' || !file.loaders.length || file.loaders.map(normalizeLoader).includes(want))
+    )
+    if (match) return match
+    const byVersion = files.find((file) => file.gameVersions.includes(target.mcVersion))
+    return byVersion ?? files[0]
+  }
 
   const install = async (file?: ContentFile): Promise<void> => {
     if (!provider || !projectId) return
@@ -144,6 +217,59 @@ export function ProjectDetailModal({
 
   const compatibleInstallLabel = project?.type === 'modpack' ? 'Install modpack' : 'Install latest compatible'
 
+  const renderRow = (file: ContentFile, recommended: boolean): React.JSX.Element => {
+    const fileLoaders = [...new Set(file.loaders.map(normalizeLoader))]
+    const requiredDeps = file.dependencies.filter((dependency) => dependency.type === 'required').length
+    return (
+      <div
+        key={file.id}
+        className={cn(
+          'flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-2',
+          recommended ? 'border-accent/25 bg-accent/[0.05]' : 'border-white/5 bg-ink-800/60'
+        )}
+      >
+        <FileArchive size={14} className="shrink-0 text-neutral-500" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <p className="truncate text-[11.5px] font-medium text-neutral-200" title={file.fileName}>
+              {file.name}
+            </p>
+            {recommended && <Badge color="green">Latest compatible</Badge>}
+            {file.releaseType !== 'release' && (
+              <Badge color={file.releaseType === 'beta' ? 'yellow' : 'red'}>{file.releaseType}</Badge>
+            )}
+            {requiredDeps > 0 && <Badge color="blue">{requiredDeps} deps</Badge>}
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9.5px] text-neutral-500">
+            <span className="truncate">{file.fileName}</span>
+            <span>·</span>
+            <span>{formatBytes(file.size)}</span>
+            <span>·</span>
+            <span>{formatDate(file.date)}</span>
+            <span className="flex flex-wrap items-center gap-1">
+              {fileLoaders.length
+                ? fileLoaders.map((loader) => (
+                    <span key={loader} className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[9px] text-neutral-400">
+                      {loaderLabel(loader as never)}
+                    </span>
+                  ))
+                : null}
+            </span>
+          </div>
+        </div>
+        <Button
+          size="xs"
+          variant={recommended ? 'primary' : 'secondary'}
+          onClick={() => void install(file)}
+          disabled={Boolean(installing)}
+        >
+          {installing === file.id ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
+          Install
+        </Button>
+      </div>
+    )
+  }
+
   return (
     <Modal
       open={open}
@@ -154,7 +280,7 @@ export function ProjectDetailModal({
         ) : (
           <span className="flex items-center gap-2">
             {project?.name ?? 'Project'}
-            <Badge color={provider === 'curseforge' ? 'accent' : 'green'}>{provider === 'curseforge' ? 'CurseForge' : 'Modrinth'}</Badge>
+            {provider && <ProviderBadge provider={provider} />}
           </span>
         )
       }
@@ -167,22 +293,26 @@ export function ProjectDetailModal({
             {installedEntry?.liveApplied
               ? 'Applied live in the running game — no restart needed.'
               : installedEntry
-                ? `Already installed from ${installedEntry.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'}. Use the Files tab to pick another version.`
-              : instanceId
-                ? 'Installed into the open instance with automatic dependency resolution.'
-                : project?.type === 'modpack'
-                  ? 'This will create a new instance.'
-                  : 'Open an instance to install this content.'}
+                ? 'Already installed. Use the Files tab to pick another version.'
+                : instanceId
+                  ? 'Installs the newest file matching the instance version and loader, with dependencies resolved.'
+                  : project?.type === 'modpack'
+                    ? 'This will create a new instance.'
+                    : 'Open an instance to install this content.'}
           </span>
           <Button
             variant={installedEntry ? 'success' : 'primary'}
             onClick={() => void install()}
             disabled={!project || Boolean(installing) || Boolean(installedEntry)}
           >
-            {installing === 'latest' || installing === 'pack' ? <Spinner size={14} /> : installedEntry ? <Star size={14} /> : <Download size={14} />}
-            {installedEntry
-              ? `Installed (${installedEntry.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'})`
-              : compatibleInstallLabel}
+            {installing === 'latest' || installing === 'pack' ? (
+              <Spinner size={14} />
+            ) : installedEntry ? (
+              <Star size={14} />
+            ) : (
+              <Download size={14} />
+            )}
+            {installedEntry ? 'Installed' : compatibleInstallLabel}
           </Button>
         </div>
       }
@@ -278,47 +408,114 @@ export function ProjectDetailModal({
                   />
                 </>
               ) : (
-                <div className="space-y-2">
-                  <div className="mb-3 flex flex-wrap gap-2">
-                    <Select value={versionFilter} onChange={(event) => setVersionFilter(event.target.value)} className="h-8 w-auto text-xs">
-                      <option value="all">All Minecraft versions</option>
-                      {versions.map((version) => <option key={version} value={version}>{version}</option>)}
-                    </Select>
-                    <Select value={loaderFilter} onChange={(event) => setLoaderFilter(event.target.value)} className="h-8 w-auto text-xs">
-                      <option value="all">All loaders</option>
-                      {loaders.map((loader) => <option key={loader} value={loader}>{loader}</option>)}
-                    </Select>
-                    <Badge>{filteredFiles.length} files</Badge>
-                  </div>
-                  {filteredFiles.slice(0, 60).map((file, index) => (
-                    <div key={file.id} className="flex items-center gap-3 rounded-lg border border-white/5 bg-ink-800/60 p-2.5">
-                      <FileArchive size={16} className="shrink-0 text-neutral-500" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12px] font-medium text-neutral-200">{file.name}</p>
-                        <p className="mt-0.5 truncate text-[10px] text-neutral-500">
-                          {file.fileName} · {formatBytes(file.size)} · {file.gameVersions.slice(0, 4).join(', ')}
-                          {file.gameVersions.length > 4 ? '...' : ''} · {formatDate(file.date)}
-                        </p>
-                      </div>
-                      {index === 0 && <Badge color="green">Latest</Badge>}
-                      <Badge color={file.releaseType === 'release' ? 'green' : file.releaseType === 'beta' ? 'yellow' : 'red'}>
-                        {file.releaseType}
-                      </Badge>
-                      {file.dependencies.filter((dependency) => dependency.type === 'required').length > 0 && (
-                        <Badge color="blue">{file.dependencies.filter((dependency) => dependency.type === 'required').length} deps</Badge>
-                      )}
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        onClick={() => void install(file)}
-                        disabled={Boolean(installing)}
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[9.5px] uppercase tracking-wider text-neutral-600">Minecraft version</span>
+                      <Select
+                        value={versionFilter}
+                        onChange={(event) => setVersionFilter(event.target.value)}
+                        className="h-8 w-[150px] text-[11.5px]"
                       >
-                        {installing === file.id ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
-                        Install
-                      </Button>
+                        <option value="all">All versions</option>
+                        {versions.map((version) => (
+                          <option key={version} value={version}>
+                            {version}
+                            {target?.mcVersion === version ? ' (instance)' : ''}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[9.5px] uppercase tracking-wider text-neutral-600">Loader</span>
+                      <Select
+                        value={loaderFilter}
+                        onChange={(event) => setLoaderFilter(event.target.value)}
+                        className="h-8 w-[140px] text-[11.5px]"
+                      >
+                        <option value="all">All loaders</option>
+                        {loaders.map((loader) => (
+                          <option key={loader} value={loader}>
+                            {loaderLabel(loader as never)}
+                            {target?.loader && normalizeLoader(target.loader) === loader ? ' (instance)' : ''}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    <div className="flex items-center gap-1.5 pb-1.5">
+                      <Toggle checked={showPrerelease} onChange={setShowPrerelease} />
+                      <span className="text-[11px] text-neutral-400">Show beta / alpha</span>
                     </div>
-                  ))}
-                  {filteredFiles.length === 0 && <p className="py-10 text-center text-xs text-neutral-500">No files match these filters.</p>}
+                    <div className="flex-1" />
+                    <span className="pb-2 text-[10px] text-neutral-600">{visibleFiles.length} files</span>
+                  </div>
+
+                  {fileGroups.length === 0 && (
+                    <p className="py-10 text-center text-xs text-neutral-500">
+                      No files match these filters. Try “Show beta / alpha” or another version.
+                    </p>
+                  )}
+
+                  <div className="space-y-2">
+                    {fileGroups.map(([version, files]) => {
+                      const isOpen = openGroups.has(version)
+                      const isExpanded = expandedGroups.has(version)
+                      const best = compatibleFile(files)
+                      const rows = isExpanded ? files : [best]
+                      const shownLoaders = [...new Set(files.flatMap((file) => file.loaders.map(normalizeLoader)))]
+                      return (
+                        <div key={version} className="overflow-hidden rounded-xl border border-white/5 bg-ink-850/60">
+                          <button
+                            onClick={() =>
+                              setOpenGroups((current) => {
+                                const next = new Set(current)
+                                if (next.has(version)) next.delete(version)
+                                else next.add(version)
+                                return next
+                              })
+                            }
+                            className="flex w-full items-center gap-2 px-3 py-2 text-left"
+                          >
+                            <ChevronDown
+                              size={13}
+                              className={cn('text-neutral-500 transition-transform', !isOpen && '-rotate-90')}
+                            />
+                            <span className="text-[12px] font-semibold text-neutral-200">Minecraft {version}</span>
+                            {target?.mcVersion === version && <Badge color="accent">Your instance</Badge>}
+                            <span className="flex flex-wrap gap-1">
+                              {shownLoaders.map((loader) => (
+                                <span key={loader} className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9px] text-neutral-500">
+                                  {loaderLabel(loader as never)}
+                                </span>
+                              ))}
+                            </span>
+                            <span className="flex-1" />
+                            <span className="text-[10px] text-neutral-600">{files.length} build{files.length === 1 ? '' : 's'}</span>
+                          </button>
+                          {isOpen && (
+                            <div className="space-y-1.5 border-t border-white/[0.04] p-2">
+                              {rows.map((file) => renderRow(file, file.id === best.id))}
+                              {files.length > 1 && (
+                                <button
+                                  onClick={() =>
+                                    setExpandedGroups((current) => {
+                                      const next = new Set(current)
+                                      if (next.has(version)) next.delete(version)
+                                      else next.add(version)
+                                      return next
+                                    })
+                                  }
+                                  className="w-full rounded-md py-1.5 text-center text-[10.5px] font-medium text-accent hover:bg-accent/5"
+                                >
+                                  {isExpanded ? 'Show only the recommended build' : `Show all ${files.length} builds`}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
               )}
             </div>
@@ -335,7 +532,9 @@ export function ProjectDetailModal({
               <div>
                 <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Loaders</p>
                 <div className="flex flex-wrap gap-1">
-                  {project.loaders.map((loader) => <Badge key={loader} color="purple">{loader}</Badge>)}
+                  {[...new Set(project.loaders.map(normalizeLoader))].map((loader) => (
+                    <Badge key={loader} color="purple">{loaderLabel(loader as never)}</Badge>
+                  ))}
                 </div>
               </div>
             )}

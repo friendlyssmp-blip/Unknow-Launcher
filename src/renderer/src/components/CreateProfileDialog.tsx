@@ -8,21 +8,22 @@ import type { Loader, LoaderVersion, VersionSummary } from '@shared/types'
 
 const LOADERS: { value: Loader; label: string; hint: string }[] = [
   { value: 'vanilla', label: 'Vanilla', hint: 'The official Minecraft experience without mods.' },
-  { value: 'fabric', label: 'Fabric', hint: 'Lightweight, fast mod loader with quick version support.' },
-  { value: 'legacyfabric', label: 'Legacy Fabric', hint: 'Fabric for Minecraft 1.13.2 and older, where vanilla Fabric has no builds.' },
+  {
+    value: 'fabric',
+    label: 'Fabric',
+    hint: 'Lightweight, fast mod loader. Old Minecraft versions use its Legacy branch automatically.'
+  },
   { value: 'forge', label: 'Forge', hint: 'The classic mod loader, best for large modpacks.' },
   { value: 'neoforge', label: 'NeoForge', hint: 'A modern fork of Forge for Minecraft 1.20.2 and newer.' },
   { value: 'quilt', label: 'Quilt', hint: 'A Fabric-compatible loader focused on extensibility.' }
 ]
 
 /** Same guidance the main process uses when a loader has no builds. */
-function loaderSuggestion(loader: Loader, mcVersion: string): string {
-  const minor = Number(/^1\.(\d+)/.exec(mcVersion.trim())?.[1] ?? 0)
-  if (loader === 'forge' && minor >= 20) return 'NeoForge or Fabric'
+function loaderSuggestion(loader: Loader, _mcVersion: string): string {
   if (loader === 'forge') return 'NeoForge or Fabric'
   if (loader === 'neoforge') return 'Forge or Fabric'
   if (loader === 'quilt') return 'Fabric'
-  if (loader === 'fabric' || loader === 'legacyfabric') return 'Quilt or NeoForge'
+  if (loader === 'fabric') return 'Quilt or NeoForge'
   return 'another Minecraft version'
 }
 
@@ -310,7 +311,10 @@ export function CreateProfileDialog({
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               <Select value={mcVersion} onChange={(event) => setMcVersion(event.target.value)} disabled={loadingVersions || creating}>
-                <option value="">Select a version</option>
+                {/* Placeholder only: disabled and hidden so it can never be picked or counted. */}
+                <option value="" disabled hidden>
+                  Select a version
+                </option>
                 {filteredVersions.map((version) => (
                   <option key={version.id} value={version.id}>
                     {version.id} {version.type !== 'release' ? `(${version.type.replace('old_', 'legacy ')})` : ''}
@@ -380,7 +384,7 @@ export function CreateProfileDialog({
                 loadingLoaders
                   ? 'Loading available builds...'
                   : loaderVersions.some((entry) => entry.legacy)
-                    ? 'These are Legacy Fabric builds: vanilla Fabric has no release for this Minecraft version.'
+                    ? 'This Minecraft version uses the Fabric Legacy branch automatically. Builds below come from it.'
                     : loaderVersions.find((entry) => entry.version === loaderVersion)?.recommended
                       ? 'Recommended build is preselected.'
                       : 'Pick a build. The latest stable build is a safe default.'
@@ -390,7 +394,7 @@ export function CreateProfileDialog({
                 {loaderVersions.length === 0 && <option value="">No versions available</option>}
                 {loaderVersions.map((entry) => (
                   <option key={entry.version} value={entry.version}>
-                    {entry.version} {entry.legacy ? '(Legacy Fabric)' : ''} {entry.recommended ? '(recommended)' : entry.stable ? '(stable)' : ''}
+                    {entry.version} {entry.recommended ? '(recommended)' : entry.stable ? '(stable)' : ''}
                   </option>
                 ))}
               </Select>

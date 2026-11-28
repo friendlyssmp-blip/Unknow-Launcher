@@ -28,7 +28,12 @@ win:
   # No spaces: GitHub rewrites them to dots in download URLs, which breaks
   # the electron-updater download link built from latest.yml.
   artifactName: Unknow-Launcher-${version}-Setup.${ext}
-  icon: build/icon.png
+  # Multi-size ICO generated from logos/app_logo.png (16-256).
+  icon: build/icon.ico
+mac:
+  icon: build/icon.icns
+linux:
+  icon: build/icons
 # One-click, per-user install. Upgrades reuse the same directory under
 # %LOCALAPPDATA%\Programs and run without the "Choose Installation Options"
 # wizard page that the assisted installer showed on every update.

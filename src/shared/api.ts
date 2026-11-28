@@ -10,6 +10,7 @@ import type {
   ImportResult,
   Instance,
   InstanceCreateInput,
+  InstanceGroup,
   InstancePatch,
   JavaInfo,
   JavaProgress,
@@ -147,6 +148,16 @@ export interface AppApi {
     retry(id: string): Promise<void>
     onUpdate(cb: (tasks: DownloadTask[]) => void): Unsubscribe
   }
+  groups: {
+    list(): Promise<InstanceGroup[]>
+    create(input: { name: string; color?: string; icon?: string }): Promise<InstanceGroup>
+    update(id: string, patch: { name?: string; color?: string; icon?: string | null; banner?: string | null }): Promise<InstanceGroup>
+    /** Removes the group only; its instances become ungrouped. */
+    remove(id: string): Promise<InstanceGroup[]>
+    assign(instanceIds: string[], groupId: string | null, assign?: boolean): Promise<Instance[]>
+    reorder(ids: string[]): Promise<InstanceGroup[]>
+    setBanner(id: string): Promise<InstanceGroup>
+  }
   servers: {
     list(instanceId?: string): Promise<ServerInfo[]>
     add(input: { name: string; address: string; instanceId?: string }): Promise<ServerInfo>
@@ -169,6 +180,8 @@ export interface AppApi {
     texture(id: string): Promise<string | undefined>
     /** Skin textures keyed by account id, for head avatars. */
     faces(): Promise<Record<string, string>>
+    /** Converts legacy 64x32 and HD skins to the 64x64 PNG Minecraft accepts. */
+    normalize(dataUrl: string): Promise<{ dataUrl: string; width: number; height: number; note?: string }>
     /** Saves the previewed skin as a PNG the user picks. */
     download(input: { dataUrl: string; name: string }): Promise<string | null>
     openFile(id: string): Promise<void>

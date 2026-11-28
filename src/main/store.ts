@@ -2,7 +2,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR, ensureDir } from './paths'
 import { DEFAULT_SETTINGS } from '../shared/defaults'
-import type { Account, AppSettings, Instance, InstalledContent, ServerInfo, SkinLibraryEntry } from '../shared/types'
+import type {
+  Account,
+  AppSettings,
+  Instance,
+  InstanceGroup,
+  InstalledContent,
+  ServerInfo,
+  SkinLibraryEntry
+} from '../shared/types'
 
 export class JsonStore<T> {
   private value: T
@@ -73,6 +81,8 @@ export const accountsStore = new JsonStore<AccountsFile>(path.join(DATA_DIR, 'ac
 
 export const instancesStore = new JsonStore<Instance[]>(path.join(DATA_DIR, 'instances.json'), () => [])
 
+export const groupsStore = new JsonStore<InstanceGroup[]>(path.join(DATA_DIR, 'groups.json'), () => [])
+
 export const serversStore = new JsonStore<ServerInfo[]>(path.join(DATA_DIR, 'servers.json'), () => [])
 
 export const skinsStore = new JsonStore<SkinLibraryEntry[]>(path.join(DATA_DIR, 'skins.json'), () => [])
@@ -102,6 +112,7 @@ export function flushAll(): void {
   settingsStore.flush()
   accountsStore.flush()
   instancesStore.flush()
+  groupsStore.flush()
   serversStore.flush()
   skinsStore.flush()
   offlineSkinsStore.flush()

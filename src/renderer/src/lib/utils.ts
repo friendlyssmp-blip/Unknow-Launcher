@@ -1,9 +1,10 @@
 import type { Instance, Loader } from '@shared/types'
 
+// "legacyfabric" is internal only: the UI always calls it Fabric.
 const LOADER_LABELS: Record<Loader, string> = {
   vanilla: 'Vanilla',
   fabric: 'Fabric',
-  legacyfabric: 'Legacy Fabric',
+  legacyfabric: 'Fabric',
   forge: 'Forge',
   neoforge: 'NeoForge',
   quilt: 'Quilt'
@@ -135,14 +136,7 @@ export function totalPlaytime(instances: Instance[]): number {
   return instances.reduce((sum, instance) => sum + instance.playtimeMs, 0)
 }
 
-export function groupInstances(instances: Instance[]): { name: string; items: Instance[] }[] {
-  const groups = new Map<string, Instance[]>()
-  for (const instance of instances) {
-    const key = instance.group?.trim() || 'Ungrouped'
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key)!.push(instance)
-  }
-  return [...groups.entries()]
-    .sort(([a], [b]) => (a === 'Ungrouped' ? 1 : b === 'Ungrouped' ? -1 : a.localeCompare(b)))
-    .map(([name, items]) => ({ name, items }))
+/** Hidden internally when a legacy build forced Legacy Fabric for old MC. */
+export function isLegacyLoader(instance: Instance): boolean {
+  return instance.loader === 'legacyfabric'
 }

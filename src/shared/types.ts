@@ -58,9 +58,12 @@ export interface Instance {
   name: string
   description: string
   icon?: string
-  /** Wide image shown as the card banner. */
+  /** Wide image shown as the card banner (PNG, JPG, GIF or WebP). */
   banner?: string
+  /** Legacy group name, kept in sync with the first entry of groupIds. */
   group?: string
+  /** Groups this instance belongs to; an instance can be in several. */
+  groupIds?: string[]
   mcVersion: string
   loader: Loader
   loaderVersion?: string
@@ -77,11 +80,24 @@ export interface Instance {
   }
 }
 
+export interface InstanceGroup {
+  id: string
+  name: string
+  color: string
+  /** Emoji or one or two characters shown before the name. */
+  icon?: string
+  banner?: string
+  order: number
+  createdAt: number
+}
+
 export interface AppSettings {
   accent: string
   theme: 'dark' | 'midnight' | 'graphite'
   compact: boolean
   animations: boolean
+  /** GIF/WebP banners: full motion, static until hovered, or always static. */
+  animationMode: 'full' | 'reduced' | 'paused'
   afterLaunch: 'keep' | 'minimize' | 'close'
   startWithWindows: boolean
   closeToTray: boolean
@@ -377,6 +393,7 @@ export interface InstancePatch {
   icon?: string
   banner?: string
   group?: string
+  groupIds?: string[]
   mcVersion?: string
   loader?: Loader
   loaderVersion?: string

@@ -21,10 +21,11 @@ import {
   Wrench
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, Field, Modal, ProgressBar, Select, Spinner, TextInput, Toggle } from '../components/ui'
+import { Badge, Button, Field, Modal, ProgressBar, Segmented, Select, Spinner, TextInput, Toggle } from '../components/ui'
 import { MicrosoftSignInModal } from '../components/MicrosoftSignInModal'
 import { SkinFace } from '../components/SkinFace'
 import { cn, formatBytes, simpleMarkdown } from '../lib/utils'
+import brandIcon from '../assets/brand/icon.png'
 import type { AppInfo, DeviceCodeInfo, JavaInfo } from '@shared/types'
 
 type Section =
@@ -288,6 +289,27 @@ export function SettingsPage(): React.JSX.Element {
               <Row title="Animations" description="Hover and page transitions.">
                 <Toggle checked={settings.animations} onChange={(value) => patch({ animations: value })} />
               </Row>
+            </Panel>
+            <Panel title="Animated banners">
+              <Row
+                title="GIF and WebP images"
+                description="Instance and group banners can animate. Paused shows the first frame and saves GPU time."
+              >
+                <Segmented
+                  size="sm"
+                  value={settings.animationMode}
+                  onChange={(value) => patch({ animationMode: value })}
+                  options={[
+                    { value: 'full', label: 'Play' },
+                    { value: 'reduced', label: 'On hover' },
+                    { value: 'paused', label: 'Paused' }
+                  ]}
+                />
+              </Row>
+              <p className="pt-2 text-[10px] leading-relaxed text-neutral-600">
+                Animated images also pause while the launcher window is in the background. Window, taskbar and
+                installer icons are always static PNG/ICO files.
+              </p>
             </Panel>
           </>
         )}
@@ -699,7 +721,7 @@ export function SettingsPage(): React.JSX.Element {
             <p className="mb-4 text-xs text-neutral-500">Version and system information.</p>
             <Panel title="Unknow Launcher">
               <div className="flex items-center gap-3 py-2">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-accent text-xl font-black text-white">U</div>
+                <img src={brandIcon} alt="Unknow Launcher" className="h-14 w-14 rounded-xl object-cover" draggable={false} />
                 <div>
                   <p className="text-base font-semibold text-white">Unknow Launcher</p>
                   <p className="text-[10.5px] text-neutral-500">Version {info?.version ?? '0.1.0'} · MIT License</p>

@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   compact: false,
   animations: true,
+  animationMode: 'full',
   afterLaunch: 'keep',
   startWithWindows: false,
   closeToTray: true,

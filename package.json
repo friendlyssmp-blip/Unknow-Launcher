@@ -1,6 +1,6 @@
 {
   "name": "unknow-launcher",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Unknow Launcher - a modern Minecraft Java Edition launcher",
   "main": "./out/main/index.js",
   "author": "Unknow Launcher",
@@ -20,7 +20,9 @@
     "release": "node scripts/release.mjs",
     "agent:build": "node agent/build.mjs",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "icons": "node scripts/generate-icons.mjs",
+    "provider-icons": "node scripts/gen-provider-icons.mjs"
   },
   "dependencies": {
     "adm-zip": "^0.5.16",

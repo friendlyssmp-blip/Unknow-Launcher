@@ -1,6 +1,6 @@
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 import { cn } from './lib/utils'
-import { AlertTriangle, Boxes } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { useApp } from './store'
 import { TitleBar } from './components/TitleBar'
 import { Sidebar } from './components/Sidebar'
@@ -10,6 +10,8 @@ import { DownloadsPanel } from './components/DownloadsPanel'
 import { CommandPalette } from './components/CommandPalette'
 import { UpdateNotice } from './components/UpdateNotice'
 import { CreateProfileDialog } from './components/CreateProfileDialog'
+import brandIcon from './assets/brand/icon.png'
+import wordmark from './assets/brand/wordmark.png'
 import { HomePage } from './pages/Home'
 import { InstancesPage } from './pages/Instances'
 import { InstancePage } from './pages/InstancePage'
@@ -79,14 +81,13 @@ function Splash(): React.JSX.Element {
       >
         <div className="relative">
           {animated && <div className="splash-motion absolute -inset-6 animate-pulse rounded-[28px] bg-accent/15 blur-2xl" />}
-          <div className="relative flex h-20 w-20 items-center justify-center rounded-[22px] border border-accent/30 bg-gradient-to-br from-accent/30 to-accent/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_50px_-18px_rgb(var(--accent)/0.9)]">
-            <Boxes size={34} className="text-accent" />
+          <div className="relative h-20 w-20 overflow-hidden rounded-[22px] border border-accent/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_50px_-18px_rgb(var(--accent)/0.9)]">
+            <img src={brandIcon} alt="Unknow Launcher" className="h-full w-full object-cover" draggable={false} />
           </div>
           <div className="absolute inset-x-1 -bottom-3 h-[2px] rounded-full bg-accent/60 blur-[2px]" />
         </div>
 
-        <p className="mt-8 text-[17px] font-bold uppercase tracking-[0.32em] text-white">Unknow</p>
-        <p className="mt-1.5 text-[10.5px] uppercase tracking-[0.42em] text-neutral-500">Launcher</p>
+        <img src={wordmark} alt="Unknow Launcher" className="mt-8 h-7 w-auto max-w-[280px] object-contain" draggable={false} />
 
         <div className="mt-8 h-[3px] w-56 overflow-hidden rounded-full bg-white/[0.06]">
           <div

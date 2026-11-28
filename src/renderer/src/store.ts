@@ -24,10 +24,14 @@ export interface Toast {
   id: string
   kind: 'info' | 'success' | 'error'
   message: string
+  /** Optional inline action, used by skin auto-apply to offer Undo. */
+  action?: { label: string; run: () => void }
 }
 
 interface AppState {
   ready: boolean
+  /** False while another window has focus; animated banners pause then. */
+  focused: boolean
   settings: AppSettings | null
   accounts: Account[]
   activeAccount: Account | null
@@ -51,7 +55,7 @@ interface AppState {
   back: () => void
   forward: () => void
   setSettings: (patch: Partial<AppSettings>) => Promise<void>
-  toast: (kind: Toast['kind'], message: string) => void
+  toast: (kind: Toast['kind'], message: string, action?: Toast['action']) => void
   dismissToast: (id: string) => void
   toggleDownloads: (open?: boolean) => void
   togglePalette: (open?: boolean) => void
@@ -75,6 +79,7 @@ let listenersBound = false
 
 export const useApp = create<AppState>((set, get) => ({
   ready: false,
+  focused: document.hasFocus(),
   settings: null,
   accounts: [],
   activeAccount: null,
@@ -110,8 +115,12 @@ export const useApp = create<AppState>((set, get) => ({
       set({ ready: true })
     }
 
-    if (listenersBound) return
-    listenersBound = true
+    if (!listenersBound) {
+      listenersBound = true
+      // Animated banners stop while the launcher is in the background.
+      window.addEventListener('focus', () => set({ focused: true }))
+      window.addEventListener('blur', () => set({ focused: false }))
+    }
 
     window.api.downloads.onUpdate((tasks) => set({ downloads: tasks }))
     window.api.updater.onState((state) => set({ update: state }))
@@ -197,9 +206,9 @@ export const useApp = create<AppState>((set, get) => ({
     applyAppearance(settings)
   },
 
-  toast: (kind, message) => {
+  toast: (kind, message, action) => {
     const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`
-    set({ toasts: [...get().toasts.slice(-3), { id, kind, message }] })
+    set({ toasts: [...get().toasts.slice(-3), { id, kind, message, action }] })
     setTimeout(() => get().dismissToast(id), kind === 'error' ? 6000 : 4000)
   },
 

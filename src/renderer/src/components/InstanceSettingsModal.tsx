@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Cpu, Download, FolderOpen, Image, RefreshCw, Save, Sparkles, Trash2 } from 'lucide-react'
 import { useApp } from '../store'
 import { Button, Field, Modal, Segmented, Select, Spinner, TextArea, TextInput, Toggle } from './ui'
+import { AnimatedImage } from './AnimatedImage'
 import { mediaUrl } from '../lib/utils'
 import type { Instance, JavaInfo, LoaderVersion, VersionSummary } from '@shared/types'
 
@@ -95,8 +96,9 @@ export function InstanceSettingsModal({
     }
     let active = true
     setLoadingLoaders(true)
+    // Legacy Fabric is selected internally; the build list always comes from Fabric.
     window.api.versions
-      .loaders(loader, mcVersion)
+      .loaders(loader === 'legacyfabric' ? 'fabric' : loader, mcVersion)
       .then((list) => {
         if (!active) return
         setLoaderVersions(list)
@@ -288,7 +290,10 @@ export function InstanceSettingsModal({
               className="group relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-ink-800"
             >
               {instance.icon ? (
-                <img src={instance.icon.startsWith('http') ? instance.icon : `unknow://media/${encodeURIComponent(instance.icon)}`} alt="" className="h-full w-full object-cover" />
+                <AnimatedImage
+                  src={instance.icon.startsWith('http') ? instance.icon : mediaUrl(instance.icon)}
+                  className="h-full w-full object-cover"
+                />
               ) : (
                 <Image size={20} className="text-neutral-600" />
               )}
@@ -320,7 +325,7 @@ export function InstanceSettingsModal({
             </div>
             <div className="flex aspect-[16/6] w-full items-center justify-center overflow-hidden rounded-xl border border-white/5 bg-ink-800">
               {instance.banner ? (
-                <img src={mediaUrl(instance.banner)} alt="" className="h-full w-full object-cover" />
+                <AnimatedImage src={mediaUrl(instance.banner)} className="h-full w-full object-cover" />
               ) : (
                 <p className="text-[10px] text-neutral-600">Optional wide image shown at the top of the instance card.</p>
               )}
@@ -341,11 +346,16 @@ export function InstanceSettingsModal({
                   {versionOptions()}
                 </Select>
               </Field>
-              <Field label="Modloader">
-                <Select value={loader} onChange={(event) => { setLoader(event.target.value as typeof loader); setLoaderVersion('') }}>
+              <Field label="Modloader" hint={loader === 'legacyfabric' ? 'Fabric runs its Legacy branch for this Minecraft version.' : undefined}>
+                <Select
+                  value={loader === 'legacyfabric' ? 'fabric' : loader}
+                  onChange={(event) => {
+                    setLoader(event.target.value as typeof loader)
+                    setLoaderVersion('')
+                  }}
+                >
                   <option value="vanilla">Vanilla</option>
                   <option value="fabric">Fabric</option>
-                  <option value="legacyfabric">Legacy Fabric</option>
                   <option value="forge">Forge</option>
                   <option value="neoforge">NeoForge</option>
                   <option value="quilt">Quilt</option>

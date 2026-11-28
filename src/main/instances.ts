@@ -39,6 +39,8 @@ import {
 import { mainLog } from './logger'
 import { closeAgentSession, liveCapabilities, liveLoadMod, openAgentSession, reloadResourcesLive } from './agent'
 import { analyzeContentFile } from './modAnalysis'
+import { createGroup, listGroups } from './groups'
+import { importImage } from './images'
 import type {
   ContentChangeEvent,
   ContentFile,
@@ -514,9 +516,14 @@ export function migrateInstanceFolders(): void {
   mainLog.info(`Renamed ${next.filter((entry) => entry.folder).length} instance folders to match their names`)
 }
 
-/** Vanilla Fabric has no builds before 1.14, so those instances use Legacy Fabric. */
+/**
+ * Vanilla Fabric has no builds before 1.14, so those versions use Legacy
+ * Fabric. It is never shown as a separate loader in the UI.
+ */
 export function effectiveLoader(loader: Loader, mcVersion: string): Loader {
-  return loader === 'fabric' && isLegacyFabricEra(mcVersion) ? 'legacyfabric' : loader
+  if (loader === 'fabric' && isLegacyFabricEra(mcVersion)) return 'legacyfabric'
+  if (loader === 'legacyfabric' && !isLegacyFabricEra(mcVersion)) return 'fabric'
+  return loader
 }
 
 export async function createInstance(input: InstanceCreateInput): Promise<Instance> {
@@ -554,6 +561,14 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
     playtimeMs: 0,
     status: 'idle',
     settings: defaultSettings()
+  }
+  // Resolve the free-text group into a real group so it shows up immediately.
+  const groupName = input.group?.trim()
+  if (groupName) {
+    const existing = listGroups().find((entry) => entry.name.toLowerCase() === groupName.toLowerCase())
+    const group = existing ?? createGroup({ name: groupName })
+    instance.group = group.name
+    instance.groupIds = [group.id]
   }
   persist(instance)
 
@@ -623,6 +638,22 @@ export async function updateInstance(id: string, patch: InstancePatch): Promise<
     ...instance,
     ...patch,
     settings: { ...instance.settings, ...(patch.settings ?? {}) }
+  }
+  // Keep Fabric on the right branch when the Minecraft version changes.
+  updated.loader = effectiveLoader(updated.loader, updated.mcVersion)
+  // "Group" is still edited as free text in some dialogs: resolve it to a real
+  // group so colors, icons and the Groups panel stay authoritative.
+  if (patch.group !== undefined && patch.groupIds === undefined) {
+    const name = patch.group.trim()
+    if (!name) {
+      updated.group = undefined
+      updated.groupIds = []
+    } else {
+      const existing = listGroups().find((entry) => entry.name.toLowerCase() === name.toLowerCase())
+      const group = existing ?? createGroup({ name })
+      updated.group = group.name
+      updated.groupIds = [group.id]
+    }
   }
   // The folder follows the display name, so a rename moves the files with it.
   if (typeof patch.name === 'string' && patch.name.trim() && patch.name.trim() !== instance.name) {
@@ -1084,6 +1115,12 @@ export async function installContent(
 ): Promise<InstalledContent[]> {
   const instance = getInstance(instanceId)
   if (!instance) throw new Error('Instance not found')
+  // Vanilla has no mod loader, so these files could never load.
+  if (instance.loader === 'vanilla' && (type === 'mod' || type === 'shader')) {
+    throw new Error(
+      `Vanilla instances cannot install ${type === 'mod' ? 'mods' : 'shaders'}. Use Fabric, Forge, NeoForge or Quilt for that.`
+    )
+  }
   const project = await getProject(provider, projectId)
   const file = fileId ? await getContentFile(provider, projectId, fileId) : await findCompatibleFile(provider, projectId, instance.mcVersion, instance.loader)
   if (!file) throw new Error('No compatible file was found for this instance.')
@@ -1822,16 +1859,24 @@ export function instanceIconUrl(id: string): string | undefined {
 export function setInstanceGroup(id: string, group: string | null): Instance {
   const instance = getInstance(id)
   if (!instance) throw new Error('Instance not found')
-  const updated = { ...instance, group: group ?? undefined }
+  const name = group?.trim()
+  if (!name) {
+    const updated = { ...instance, group: undefined, groupIds: [] }
+    persist(updated)
+    return updated
+  }
+  const existing = listGroups().find((entry) => entry.name.toLowerCase() === name.toLowerCase())
+  const target = existing ?? createGroup({ name })
+  const updated = { ...instance, group: target.name, groupIds: [target.id] }
   persist(updated)
   return updated
 }
 
+/** Icon and banner accept PNG, JPG and animated GIF/WebP; validation lives in images.ts. */
 export function saveInstanceIcon(id: string, sourcePath: string): Instance {
   const instance = getInstance(id)
   if (!instance) throw new Error('Instance not found')
-  const target = path.join(instanceRoot(id), 'icon.png')
-  fs.copyFileSync(sourcePath, target)
+  const target = importImage(sourcePath, path.join(instanceRoot(id), 'icon'))
   const updated = { ...instance, icon: target }
   persist(updated)
   return updated
@@ -1840,8 +1885,7 @@ export function saveInstanceIcon(id: string, sourcePath: string): Instance {
 export function saveInstanceBanner(id: string, sourcePath: string): Instance {
   const instance = getInstance(id)
   if (!instance) throw new Error('Instance not found')
-  const target = path.join(instanceRoot(id), 'banner.png')
-  fs.copyFileSync(sourcePath, target)
+  const target = importImage(sourcePath, path.join(instanceRoot(id), 'banner'))
   const updated = { ...instance, banner: target }
   persist(updated)
   return updated

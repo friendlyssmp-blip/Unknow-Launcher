@@ -1,3 +1,11 @@
+<p align="center">
+  <img src="docs/app-icon.png" width="96" alt="Unknow Launcher icon" />
+</p>
+
+<p align="center">
+  <img src="logos/unknow_launcher.png" width="460" alt="Unknow Launcher" />
+</p>
+
 # Unknow Launcher
 
 A polished, ad-free Minecraft Java Edition launcher for Windows built with Electron, React, TypeScript and Vite.
@@ -22,7 +30,12 @@ news feed. Additional screenshots for instances, content management and browsing
 ### Instances
 
 - Create, duplicate, rename, group, delete and import instances.
-- Collapsible instance groups, grid/list views, search and sorting.
+- **Groups panel**: name, color, emoji icon and optional animated banner per group; assign any instance to one or
+  more groups with checkboxes, search inside the panel, reorder groups and delete them without touching instances.
+- Collapsible groups with instance counts, quick group filter chips, grid/list views, search and sorting.
+- Instance icons and banners accept PNG, JPG, animated GIF and animated WebP (max 12 MB, validated in the main
+  process). Animated banners pause when the window is unfocused, and Settings → Appearance can keep them paused or
+  play them only on hover. Window/taskbar icons are always static.
 - Per-instance settings: Java path, RAM sliders, JVM args, resolution, fullscreen, environment variables,
   pre/post-launch commands and auto-join server.
 - Change Minecraft version and mod loader for an existing instance.
@@ -38,7 +51,9 @@ news feed. Additional screenshots for instances, content management and browsing
 - Client jar, libraries, native extraction, asset index and objects downloaded with SHA1 verification.
 - Parallel downloads with resume support, retries and a configurable queue (Settings → Downloads, 1–10 at once, default 3).
 - Vanilla, Fabric, Quilt, Forge and NeoForge installed automatically from official meta APIs/installers.
-- **Legacy Fabric** for Minecraft 1.13.2 and older, detected automatically since vanilla Fabric has no builds there.
+- Fabric on Minecraft 1.13.2 and older transparently uses Fabric's Legacy branch (the UI still says **Fabric**).
+- Version parsing understands both `1.21.x` and the 2026 calendar scheme (`26.1`, `26.2.x`), so Forge and NeoForge
+  builds resolve on 26.x too. Loader lookups log the queried URL and how many builds matched to `launcher.log`.
 - Loaders with no build for the picked version are flagged before creating the instance, with a suggested
 alternative loader instead of a broken instance.
 - Starter mods per era: Fabric API + Mod Menu on 1.14+, Legacy Fabric API below that, QFAPI/QSL on Quilt.
@@ -62,7 +77,12 @@ alternative loader instead of a broken instance.
 ### Content: CurseForge + Modrinth
 
 - Unified search for mods, modpacks, resource packs, shaders, data packs and worlds.
-- Provider switcher: CurseForge, Modrinth or both.
+- Official CurseForge and Modrinth marks on results, in the provider switcher and in project details.
+- Files tab grouped by Minecraft version with collapsible sections, loader chips, “Show beta / alpha”, a
+  **Latest compatible** marker and the rest hidden behind “Show all”.
+- **Install** picks the newest file matching the destination instance's version and loader, resolves dependencies
+  and shows download progress; when no instance is selected a quick picker asks where to install instead of failing.
+- Vanilla instances are limited to resource packs, data packs and worlds, in the UI and in the main process.
 - Project details with gallery, description, files/changelogs, dependencies and links.
 - Instance-aware Add Content browser with removable Minecraft/loader filter chips.
 - Dependency resolution, loader/version compatibility filtering and duplicate detection.
@@ -85,7 +105,12 @@ alternative loader instead of a broken instance.
 
 - 3D skin preview with `skinview3d` (walks/idles and rotates), including the equipped cape on the character's back.
 - Upload/change skin and classic/slim model through the Minecraft services API; the preview switches arm width live.
-- Named skin library (save with a name, rename, delete) and **Download skin** to export the preview as a PNG.
+- Choosing or saving a skin applies it immediately (with an **Undo** action in the toast); there is no separate
+  confirmation step.
+- Legacy 64x32 skins are converted to 64x64 and HD sheets are resized without smoothing, always re-encoded as
+  64x64 RGBA PNG before upload or export, with clear validation errors (format, dimensions, 24 KB limit).
+- The 3D scene stays mounted while switching skins or models, so rotation never restarts or jumps.
+- Named skin library (save with a name, rename, delete) and **Download skin** to export exactly a 64x64 PNG.
 - Offline accounts ship their equipped skin through a small resource pack, applied at every launch.
 - Account lists and the sidebar show each account's real skin head instead of initials.
 
@@ -287,6 +312,36 @@ publish:
 - The packaged launcher checks for updates on startup and every four hours.
 - Available updates show a badge in the title bar/sidebar and an **Updates** section in Settings.
 - Release notes are rendered with Markdown, download progress is shown, and **Restart & Install** applies the update.
+
+### Icons, logos and branding
+
+All icons are generated from `logos/app_logo.png` (the “U” mark) with a dependency-free script:
+
+```bash
+npm run icons
+```
+
+It writes:
+
+- `build/icon.png` (1024×1024, used by the window, tray and `extraResources`),
+- `build/icons/{16,24,32,48,64,128,256,512,1024}.png`,
+- `build/icon.ico` — multi-size ICO with 32-bit BMP members for 16/32/48/64/128 and a PNG 256 member,
+- `build/icon.icns` — PNG members for macOS tooling,
+- `src/renderer/src/assets/brand/icon.png` (title bar, sidebar, splash, About),
+- `docs/app-icon.png` and `docs/social-preview.png`.
+
+`electron-builder.yml` points `win.icon` at the ICO and `mac.icon` at the ICNS, so the taskbar, desktop
+shortcut, Start menu entry, installer and executable all use the same static icon. Animated GIF/WebP is only
+accepted for instance and group banners, never for system icons.
+
+The wordmark `logos/unknow_launcher.png` is used inside the app (title bar, sidebar, splash screen, Home hero
+and About). Provider marks live in `logos/CurseForge_logo.svg` and `logos/Modrinth_logo.svg` and are inlined by
+`npm run provider-icons`.
+
+**GitHub side (manual, one time):** GitHub does not read repository files for its avatar or social preview.
+Upload `docs/app-icon.png` under *Settings → General → Social preview* and as the organization/repository avatar,
+and `docs/social-preview.png` as the social preview image. The README header already renders both the icon and
+the wordmark.
 
 ### Standalone updater
 

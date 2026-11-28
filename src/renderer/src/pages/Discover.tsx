@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, Compass, Download, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, SectionHeading, Select, Skeleton } from '../components/ui'
+import { Button, SectionHeading, Select, Skeleton } from '../components/ui'
 import { ProjectDetailModal } from '../components/ProjectDetailModal'
+import { ProviderBadge } from '../components/ProviderIcon'
 import { formatNumber } from '../lib/utils'
 import type { ContentType, Loader, SearchHit, VersionSummary } from '@shared/types'
 
@@ -89,7 +90,6 @@ export function DiscoverPage(): React.JSX.Element {
         >
           <option value="all">All loaders</option>
           <option value="fabric">Fabric</option>
-          <option value="legacyfabric">Legacy Fabric</option>
           <option value="forge">Forge</option>
           <option value="neoforge">NeoForge</option>
           <option value="quilt">Quilt</option>
@@ -138,9 +138,9 @@ export function DiscoverPage(): React.JSX.Element {
                         <div className="min-w-0">
                           <p className="truncate text-[12.5px] font-semibold text-neutral-100">{hit.name}</p>
                           <p className="truncate text-[10px] text-neutral-500">by {hit.author}</p>
-                          <Badge className="mt-1" color={hit.provider === 'curseforge' ? 'accent' : 'green'}>
-                            {hit.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'}
-                          </Badge>
+                          <span className="mt-1 inline-flex">
+                            <ProviderBadge provider={hit.provider} />
+                          </span>
                         </div>
                       </div>
                       <p className="mt-2 line-clamp-2 min-h-[28px] text-[10.5px] leading-relaxed text-neutral-500">{hit.summary}</p>

@@ -6,18 +6,28 @@ import { downloadToFile, fetchJson, fetchWithRetry } from './net'
 import { ensureJava } from './java'
 import { fetchVersionJson } from './minecraft'
 import { mainLog } from './logger'
+import {
+  compareMcVersions,
+  forgeArtifact,
+  legacyMinor,
+  neoForgePrefix,
+  parseMcVersion
+} from '../shared/mcVersion'
 import type { Loader, LoaderVersion, ProgressInfo } from '../shared/types'
 
 const FABRIC_API = 'https://meta.fabricmc.net/v2'
 const LEGACY_FABRIC_API = 'https://meta.legacyfabric.net/v2'
 const QUILT_API = 'https://meta.quiltmc.org/v3'
-const FORGE_METADATA = 'https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml'
+// files.minecraftforge.net serves the website and promotions JSON, but its
+// /maven-metadata.xml now returns 404. The maven host is the canonical one and
+// lists every artifact, including calendar releases such as 26.3-66.1.9.
+const FORGE_METADATA = 'https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml'
 const NEOFORGE_METADATA = 'https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml'
 
 export const LOADER_NAMES: Record<Loader, string> = {
   vanilla: 'Vanilla',
   fabric: 'Fabric',
-  legacyfabric: 'Legacy Fabric',
+  legacyfabric: 'Fabric',
   forge: 'Forge',
   neoforge: 'NeoForge',
   quilt: 'Quilt'
@@ -32,8 +42,7 @@ interface FabricLoaderEntry {
 }
 
 function minorVersion(mcVersion: string): number | null {
-  const match = /^1\.(\d+)/.exec(mcVersion.trim())
-  return match ? Number(match[1]) : null
+  return legacyMinor(mcVersion)
 }
 
 /** Vanilla Fabric never shipped builds before 1.14, so those versions use Legacy Fabric. */
@@ -111,11 +120,17 @@ async function loadForgeVersions(mcVersion: string): Promise<LoaderVersion[]> {
     forgePromos().catch(() => ({}) as Record<string, string>)
   ])
   const all = parseMavenVersions(xml)
+  // Both schemes publish "<minecraft>-<forge>": "1.21.1-52.1.21" and
+  // "26.3-66.1.9" / "26.1.2-64.1.6". The loader version itself never has a
+  // dash, so a plain prefix match is enough for both.
   const matching = all
     .filter((version) => version.startsWith(`${mcVersion}-`))
     .map((version) => version.slice(mcVersion.length + 1))
-    .filter((version) => !version.includes('-'))
-    .reverse()
+    .filter((version) => version && !version.includes('-'))
+    .sort((a, b) => compareMcVersions(b, a))
+  mainLog.info(
+    `Forge builds: queried ${FORGE_METADATA} (${all.length} entries) — ${matching.length} build(s) for Minecraft ${mcVersion}`
+  )
   const latest = promos[`${mcVersion}-latest`]
   const recommended = promos[`${mcVersion}-recommended`]
   return matching.map((version) => ({
@@ -125,23 +140,26 @@ async function loadForgeVersions(mcVersion: string): Promise<LoaderVersion[]> {
   }))
 }
 
-function neoForgePrefix(mcVersion: string): string | null {
-  const match = mcVersion.match(/^1\.(\d+)(?:\.(\d+))?$/)
-  if (!match) return null
-  const minor = Number(match[1])
-  const patch = Number(match[2] ?? 0)
-  if (minor < 20 || (minor === 20 && patch < 2)) return null
-  return `${minor}.${patch}.`
-}
-
 async function loadNeoForgeVersions(mcVersion: string): Promise<LoaderVersion[]> {
   const prefix = neoForgePrefix(mcVersion)
-  if (!prefix) return []
+  if (!prefix) {
+    mainLog.info(`NeoForge builds: Minecraft ${mcVersion} predates NeoForge 1.20.2, nothing to query`)
+    return []
+  }
   const xml = await fetchText(NEOFORGE_METADATA)
-  const versions = parseMavenVersions(xml)
-    .filter((version) => version.startsWith(prefix) && !version.includes('-'))
-    .reverse()
-  return versions.map((version, index) => ({ version, stable: true, recommended: index === 0 }))
+  const all = parseMavenVersions(xml)
+  const stable = all.filter((version) => version.startsWith(prefix) && !version.includes('-'))
+  // Some loader lines only ever published pre-releases; show them instead of “no builds”.
+  const candidates = stable.length ? stable : all.filter((version) => version.startsWith(prefix))
+  const versions = candidates.sort((a, b) => compareMcVersions(b, a))
+  mainLog.info(
+    `NeoForge builds: queried ${NEOFORGE_METADATA} with prefix ${prefix} (${all.length} entries) — ${versions.length} build(s) for Minecraft ${mcVersion}`
+  )
+  return versions.map((version, index) => ({
+    version,
+    stable: !version.includes('-'),
+    recommended: index === 0 && !version.includes('-')
+  }))
 }
 
 export async function listLoaderVersions(loader: Loader, mcVersion: string): Promise<LoaderVersion[]> {
@@ -161,7 +179,7 @@ export async function listLoaderVersions(loader: Loader, mcVersion: string): Pro
         return []
     }
   } catch (error) {
-    mainLog.warn(`Could not load ${loader} versions`, error)
+    mainLog.warn(`Could not load ${loader} versions for Minecraft ${mcVersion}`, error)
     return []
   }
 }
@@ -219,10 +237,13 @@ async function installForge(mcVersion: string, loaderVersion: string, onProgress
   const existing = path.join(VERSIONS_DIR, id, `${id}.json`)
   if (fs.existsSync(existing)) return id
 
-  const jarName = `forge-${mcVersion}-${loaderVersion}-installer.jar`
-  const url = `https://maven.minecraftforge.net/net/minecraftforge/forge/${mcVersion}-${loaderVersion}/${jarName}`
+  // "1.21.1-52.0.0" for legacy releases, "26.1.0.5" for the calendar scheme.
+  const artifact = forgeArtifact(mcVersion, loaderVersion)
+  const jarName = `forge-${artifact}-installer.jar`
+  const url = `https://maven.minecraftforge.net/net/minecraftforge/forge/${artifact}/${jarName}`
   const jarPath = path.join(ensureDir(path.join(RUNTIMES_DIR, 'installers')), jarName)
   onProgress?.({ stage: 'loader', current: 0, total: 1, detail: 'Downloading Forge installer...' })
+  mainLog.info(`Forge installer: ${url}`)
   await downloadToFile(url, jarPath, {
     label: `Forge ${loaderVersion} installer`,
     detail: 'Loader installer',
@@ -244,11 +265,13 @@ async function installForge(mcVersion: string, loaderVersion: string, onProgress
 
 /** Java major Minecraft itself needs, used to run the Forge/NeoForge installer. */
 export function javaMajorFor(mcVersion: string): number {
-  const minor = minorVersion(mcVersion)
-  if (minor === null) return 21
+  const parsed = parseMcVersion(mcVersion)
+  if (!parsed) return 21
+  // Calendar releases (26.x) always target a modern runtime.
+  if (parsed.scheme === 'calendar') return 21
+  const minor = parsed.minor
   if (minor >= 21 || (minor === 20 && /^1\.20\.[5-9]/.test(mcVersion))) return 21
   if (minor >= 17) return 17
-  if (minor === 16) return 8
   return 8
 }
 

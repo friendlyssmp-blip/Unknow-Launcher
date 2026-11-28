@@ -1,20 +1,29 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   ChevronDown,
-  FolderPlus,
   Grid2x2,
   Import,
+  Layers,
   LayoutList,
   Plus,
   Search,
   SlidersHorizontal,
-  Boxes
+  Boxes,
+  Settings2
 } from 'lucide-react'
 import { useApp } from '../store'
 import { InstanceCard } from '../components/InstanceCard'
-import { Button, EmptyState, Field, IconButton, Modal, Select, Skeleton, TextInput } from '../components/ui'
-import { cn, groupInstances, totalPlaytime } from '../lib/utils'
-import type { Instance, Loader } from '@shared/types'
+import { GroupsPanel } from '../components/GroupsPanel'
+import { AnimatedImage } from '../components/AnimatedImage'
+import { Button, EmptyState, IconButton, Select, Skeleton } from '../components/ui'
+import { cn, mediaUrl, totalPlaytime } from '../lib/utils'
+import type { Instance, InstanceGroup, Loader } from '@shared/types'
+
+interface Section {
+  key: string
+  group: InstanceGroup | null
+  items: Instance[]
+}
 
 export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX.Element {
   const { instances, refreshInstances, navigate, toast } = useApp()
@@ -23,10 +32,16 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
   const [loaderFilter, setLoaderFilter] = useState<'all' | Loader>('all')
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
-  const [groupOpen, setGroupOpen] = useState(false)
-  const [groupName, setGroupName] = useState('')
-  const [groupSelection, setGroupSelection] = useState<Set<string>>(new Set())
+  const [groups, setGroups] = useState<InstanceGroup[]>([])
+  const [groupsOpen, setGroupsOpen] = useState(false)
+  const [groupFilter, setGroupFilter] = useState<'all' | 'ungrouped' | string>('all')
   const [importing, setImporting] = useState(false)
+  const [loading, setLoading] = useState(true)
+
+  const loadGroups = async (): Promise<void> => {
+    const [list] = await Promise.all([window.api.groups.list(), refreshInstances()])
+    setGroups(list)
+  }
 
   useEffect(() => {
     // Clear Running badges whose process already exited before this page mounted.
@@ -34,12 +49,34 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
       .reconcile()
       .then(() => refreshInstances())
       .catch(() => undefined)
+    loadGroups()
+      .catch(() => undefined)
+      .finally(() => setLoading(false))
   }, [])
+
+  const inGroup = (instance: Instance, group: InstanceGroup): boolean =>
+    Boolean(instance.groupIds?.includes(group.id)) ||
+    // Groups created before groupIds existed still match by name.
+    (!instance.groupIds?.length && instance.group?.toLowerCase() === group.name.toLowerCase())
 
   const filtered = useMemo(() => {
     let list = instances.filter((instance) => {
-      if (loaderFilter !== 'all' && instance.loader !== loaderFilter) return false
-      if (query && !`${instance.name} ${instance.description} ${instance.group ?? ''}`.toLowerCase().includes(query.toLowerCase())) return false
+      // "Fabric" covers Legacy Fabric, which is implementation detail only.
+      if (loaderFilter !== 'all') {
+        const matches =
+          loaderFilter === 'fabric'
+            ? instance.loader === 'fabric' || instance.loader === 'legacyfabric'
+            : instance.loader === loaderFilter
+        if (!matches) return false
+      }
+      if (query && !`${instance.name} ${instance.description} ${instance.group ?? ''}`.toLowerCase().includes(query.toLowerCase())) {
+        return false
+      }
+      if (groupFilter === 'ungrouped') return !instance.groupIds?.length && !instance.group
+      if (groupFilter !== 'all') {
+        const group = groups.find((entry) => entry.id === groupFilter)
+        if (!group || !inGroup(instance, group)) return false
+      }
       return true
     })
     list = [...list].sort((a, b) => {
@@ -49,15 +86,28 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
       return (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created)
     })
     return list
-  }, [instances, loaderFilter, query, sort])
+  }, [instances, loaderFilter, query, sort, groupFilter, groups])
 
-  const groups = useMemo(() => groupInstances(filtered), [filtered])
+  const sections = useMemo<Section[]>(() => {
+    const result: Section[] = groups.map((group) => ({
+      key: group.id,
+      group,
+      items: filtered.filter((instance) => inGroup(instance, group))
+    }))
+    result.push({
+      key: 'ungrouped',
+      group: null,
+      items: filtered.filter((instance) => !instance.groupIds?.length && !instance.group)
+    })
+    // A filtered group with no matches is noise; the unfiltered view keeps all.
+    return groupFilter === 'all' ? result : result.filter((section) => section.items.length > 0)
+  }, [groups, filtered, groupFilter])
 
-  const toggleGroup = (name: string): void => {
+  const toggleGroup = (key: string): void => {
     setCollapsed((current) => {
       const next = new Set(current)
-      if (next.has(name)) next.delete(name)
-      else next.add(name)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
       return next
     })
   }
@@ -67,7 +117,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
     try {
       const result = await window.api.instances.importFromFile()
       if (result.instances.length) {
-        await refreshInstances()
+        await loadGroups()
         toast('success', result.message)
         navigate({ page: 'instance', instanceId: result.instances[0].id })
       }
@@ -78,21 +128,9 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
     }
   }
 
-  const createGroup = async (): Promise<void> => {
-    if (!groupName.trim()) {
-      toast('error', 'Enter a group name')
-      return
-    }
-    try {
-      for (const id of groupSelection) await window.api.instances.setGroup(id, groupName.trim())
-      await refreshInstances()
-      setGroupOpen(false)
-      setGroupName('')
-      setGroupSelection(new Set())
-      toast('success', `Group "${groupName.trim()}" saved`)
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Could not create group')
-    }
+  const openGroupSettings = (group: InstanceGroup): void => {
+    setGroupFilter(group.id)
+    setGroupsOpen(true)
   }
 
   return (
@@ -102,6 +140,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
           <h1 className="text-xl font-semibold tracking-tight text-white">My Instances</h1>
           <p className="mt-0.5 text-xs text-neutral-500">
             {instances.length} instance{instances.length === 1 ? '' : 's'} · {Math.round(totalPlaytime(instances) / 3_600_000)} hours played
+            {groups.length > 0 ? ` · ${groups.length} group${groups.length === 1 ? '' : 's'}` : ''}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -111,13 +150,13 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
           <Button variant="secondary" size="sm" onClick={() => void importInstance()} disabled={importing}>
             <Import size={13} /> Import
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setGroupOpen(true)}>
-            <FolderPlus size={13} /> Create group
+          <Button variant="secondary" size="sm" onClick={() => setGroupsOpen(true)}>
+            <Layers size={13} /> Groups
           </Button>
         </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-white/5 bg-ink-850 p-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/5 bg-ink-850 p-2">
         <div className="relative min-w-[190px] flex-1">
           <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" />
           <input
@@ -133,7 +172,6 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
             <option value="all">All loaders</option>
             <option value="vanilla">Vanilla</option>
             <option value="fabric">Fabric</option>
-            <option value="legacyfabric">Legacy Fabric</option>
             <option value="forge">Forge</option>
             <option value="neoforge">NeoForge</option>
             <option value="quilt">Quilt</option>
@@ -155,7 +193,50 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
         </div>
       </div>
 
-      {instances.length === 0 ? (
+      {(groups.length > 0 || groupFilter !== 'all') && (
+        <div className="mb-4 flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => setGroupFilter('all')}
+            className={cn(
+              'rounded-md border px-2 py-1 text-[10.5px] transition-colors',
+              groupFilter === 'all'
+                ? 'border-accent/30 bg-accent-soft text-accent'
+                : 'border-white/5 text-neutral-500 hover:text-neutral-200'
+            )}
+          >
+            All groups
+          </button>
+          {groups.map((group) => (
+            <button
+              key={group.id}
+              onClick={() => setGroupFilter(group.id)}
+              className={cn(
+                'flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10.5px] transition-colors',
+                groupFilter === group.id ? 'border-white/20 bg-white/[0.07] text-white' : 'border-white/5 text-neutral-500 hover:text-neutral-200'
+              )}
+            >
+              <span className="h-2 w-2 rounded-full" style={{ background: group.color }} />
+              {group.icon ? `${group.icon} ` : ''}
+              {group.name}
+            </button>
+          ))}
+          <button
+            onClick={() => setGroupFilter('ungrouped')}
+            className={cn(
+              'rounded-md border px-2 py-1 text-[10.5px] transition-colors',
+              groupFilter === 'ungrouped' ? 'border-white/20 bg-white/[0.07] text-white' : 'border-white/5 text-neutral-500 hover:text-neutral-200'
+            )}
+          >
+            Ungrouped
+          </button>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-[168px]" />)}
+        </div>
+      ) : instances.length === 0 ? (
         <EmptyState
           icon={<Boxes size={30} />}
           title="No instances yet"
@@ -172,82 +253,83 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
           }
         />
       ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={<Search size={26} />}
-          title="No matching instances"
-          description="Try clearing the search or loader filter."
-        />
+        <EmptyState icon={<Search size={26} />} title="No matching instances" description="Try clearing the search, group or loader filter." />
       ) : (
         <div className="space-y-5">
-          {groups.map((group) => {
-            const isCollapsed = collapsed.has(group.name)
+          {sections.map((section) => {
+            const isCollapsed = collapsed.has(section.key)
+            const group = section.group
             return (
-              <section key={group.name}>
-                <button
-                  onClick={() => toggleGroup(group.name)}
-                  className="mb-2.5 flex w-full items-center gap-2 text-left"
-                >
-                  <ChevronDown size={14} className={cn('text-neutral-500 transition-transform', isCollapsed && '-rotate-90')} />
-                  <h2 className="text-[13px] font-semibold text-neutral-200">{group.name}</h2>
-                  <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-neutral-500">{group.items.length}</span>
-                  <span className="flex-1 border-t border-white/[0.04]" />
-                </button>
+              <section key={section.key}>
+                <div className="relative mb-2.5 flex items-center gap-2 overflow-hidden rounded-lg">
+                  {group?.banner && (
+                    <AnimatedImage
+                      src={mediaUrl(group.banner)}
+                      alt=""
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20"
+                    />
+                  )}
+                  <button onClick={() => toggleGroup(section.key)} className="relative flex min-w-0 flex-1 items-center gap-2 text-left">
+                    <ChevronDown size={14} className={cn('text-neutral-500 transition-transform', isCollapsed && '-rotate-90')} />
+                    {group ? (
+                      <span
+                        className="flex h-5 w-5 items-center justify-center rounded text-[10px]"
+                        style={{ background: `${group.color}26`, color: group.color }}
+                      >
+                        {group.icon || <span className="h-2 w-2 rounded-full" style={{ background: group.color }} />}
+                      </span>
+                    ) : (
+                      <Layers size={13} className="text-neutral-600" />
+                    )}
+                    <h2 className="truncate text-[13px] font-semibold text-neutral-200" style={group ? { color: group.color } : undefined}>
+                      {group?.name ?? 'Ungrouped'}
+                    </h2>
+                    <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-neutral-500">{section.items.length}</span>
+                    <span className="flex-1 border-t border-white/[0.04]" />
+                  </button>
+                  {group && (
+                    <IconButton
+                      className="relative h-6 w-6"
+                      onClick={() => openGroupSettings(group)}
+                      title={`Edit ${group.name}`}
+                      aria-label={`Edit group ${group.name}`}
+                    >
+                      <Settings2 size={12} />
+                    </IconButton>
+                  )}
+                </div>
                 {!isCollapsed &&
                   (view === 'grid' ? (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                      {group.items.map((instance) => (
+                      {section.items.map((instance) => (
                         <InstanceCard key={instance.id} instance={instance} view="grid" />
                       ))}
                     </div>
                   ) : (
                     <div className="space-y-1.5">
-                      {group.items.map((instance) => (
+                      {section.items.map((instance) => (
                         <InstanceCard key={instance.id} instance={instance} view="list" />
                       ))}
                     </div>
                   ))}
+                {!isCollapsed && section.items.length === 0 && (
+                  <p className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-center text-[10.5px] text-neutral-600">
+                    No instances here yet. Use Groups to add some.
+                  </p>
+                )}
               </section>
             )
           })}
         </div>
       )}
 
-      <Modal open={groupOpen} onClose={() => setGroupOpen(false)} title="Create group" subtitle="Organize instances into collapsible groups." size="sm">
-        <div className="space-y-4">
-          <Field label="Group name">
-            <TextInput value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="PVP" autoFocus />
-          </Field>
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-neutral-300">Add instances (optional)</p>
-            <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-white/5 bg-ink-800 p-1.5">
-              {instances.length === 0 && <p className="p-2 text-[11px] text-neutral-600">No instances yet</p>}
-              {instances.map((instance: Instance) => (
-                <label key={instance.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-[12px] text-neutral-300 hover:bg-white/5">
-                  <input
-                    type="checkbox"
-                    checked={groupSelection.has(instance.id)}
-                    onChange={(event) => {
-                      setGroupSelection((current) => {
-                        const next = new Set(current)
-                        if (event.target.checked) next.add(instance.id)
-                        else next.delete(instance.id)
-                        return next
-                      })
-                    }}
-                    className="accent-[rgb(var(--accent))]"
-                  />
-                  <span className="flex-1 truncate">{instance.name}</span>
-                  <span className="text-[10px] text-neutral-600">MC {instance.mcVersion}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setGroupOpen(false)}>Cancel</Button>
-            <Button variant="primary" onClick={() => void createGroup()}>Create group</Button>
-          </div>
-        </div>
-      </Modal>
+      <GroupsPanel
+        open={groupsOpen}
+        onClose={() => setGroupsOpen(false)}
+        groups={groups}
+        instances={instances}
+        onChanged={loadGroups}
+      />
     </div>
   )
 }

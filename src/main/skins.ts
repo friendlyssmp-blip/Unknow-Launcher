@@ -6,35 +6,27 @@ import { DATA_DIR, ensureDir, instanceDir } from './paths'
 import { offlineSkinsStore, skinsStore } from './store'
 import { fetchWithRetry } from './net'
 import { mainLog } from './logger'
+import { normalizeSkinDataUrl, normalizeSkinPng } from './skinImage'
 import type { Account, Instance, SkinLibraryEntry, SkinProfile } from '../shared/types'
 
 const SKINS_DIR = path.join(DATA_DIR, 'skins')
 const OFFLINE_DIR = path.join(SKINS_DIR, 'offline')
 const PACKS_DIR = path.join(SKINS_DIR, 'packs')
 const PACK_FILE = 'unknow-offline-skin.zip'
-const PNG_SIGNATURE = '89504e470d0a1a0a'
 
 export type SkinModel = 'classic' | 'slim'
 
-/** Decodes and size-checks a PNG so we never write junk into the library. */
+/**
+ * Every skin is normalized to 64x64 RGBA before it reaches the library, the
+ * disk or the Minecraft API. Legacy 64x32 files are converted and HD sheets
+ * are resized without smoothing.
+ */
 export function decodeSkinPng(dataUrl: string): Buffer {
-  const match = /^data:image\/png;base64,(.+)$/i.exec(dataUrl.trim())
-  if (!match) throw new Error('Skins must be PNG images.')
-  const buffer = Buffer.from(match[1], 'base64')
-  assertSkinPng(buffer)
-  return buffer
+  return normalizeSkinDataUrl(dataUrl).buffer
 }
 
-/** Validates PNG signature and the 64x64 / 64x32 player skin dimensions. */
 export function assertSkinPng(buffer: Buffer): void {
-  if (buffer.length < 24 || buffer.subarray(0, 8).toString('hex') !== PNG_SIGNATURE) {
-    throw new Error('That file is not a PNG image.')
-  }
-  const width = buffer.readUInt32BE(16)
-  const height = buffer.readUInt32BE(20)
-  if (width !== 64 || (height !== 64 && height !== 32)) {
-    throw new Error('Skin files must be 64x64 or 64x32 PNGs.')
-  }
+  normalizeSkinPng(buffer)
 }
 
 /** Skin texture for account avatars, cached per remote URL. */
@@ -61,7 +53,7 @@ export async function accountFaceData(account: Account): Promise<string | undefi
   }
 }
 
-/** Writes the texture the preview shows as a PNG on disk. */
+/** Writes exactly the 64x64 PNG Minecraft accepts, never the raw upload. */
 export function saveSkinFile(dataUrl: string, target: string): void {
   fs.writeFileSync(target, decodeSkinPng(dataUrl))
 }

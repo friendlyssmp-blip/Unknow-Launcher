@@ -25,8 +25,21 @@ export function Toasts(): React.JSX.Element {
           ) : (
             <Info size={15} className="mt-0.5 shrink-0 text-accent" />
           )}
-          <p className="flex-1 text-[12px] leading-relaxed text-neutral-200">{toast.message}</p>
-          <button onClick={() => dismissToast(toast.id)} className="text-neutral-600 hover:text-white">
+          <div className="flex-1">
+            <p className="text-[12px] leading-relaxed text-neutral-200">{toast.message}</p>
+            {toast.action && (
+              <button
+                onClick={() => {
+                  toast.action?.run()
+                  dismissToast(toast.id)
+                }}
+                className="mt-1 text-[11px] font-semibold text-accent hover:underline"
+              >
+                {toast.action.label}
+              </button>
+            )}
+          </div>
+          <button onClick={() => dismissToast(toast.id)} className="text-neutral-600 hover:text-white" aria-label="Dismiss">
             <X size={13} />
           </button>
         </div>

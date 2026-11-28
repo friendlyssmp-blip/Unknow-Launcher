@@ -19,13 +19,16 @@ import {
   Trash2
 } from 'lucide-react'
 import { useApp } from '../store'
+import { AnimatedImage } from './AnimatedImage'
 import { Badge, Button, Field, Modal, TextInput } from './ui'
-import { cn, formatPlaytime, instanceIcon, mediaUrl, timeAgo } from '../lib/utils'
+import { cn, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
 import type { Instance } from '@shared/types'
 
 const LOADER_COLORS: Record<string, string> = {
   vanilla: 'from-neutral-500/30 to-neutral-800/10',
   fabric: 'from-amber-400/30 to-amber-900/10',
+  // Legacy Fabric is an implementation detail: same branding as Fabric.
+  legacyfabric: 'from-amber-400/30 to-amber-900/10',
   forge: 'from-red-400/30 to-red-900/10',
   neoforge: 'from-orange-400/30 to-orange-900/10',
   quilt: 'from-fuchsia-400/30 to-fuchsia-900/10'
@@ -42,7 +45,7 @@ const LOADER_BADGE: Record<string, 'neutral' | 'yellow' | 'red' | 'accent' | 'pu
 function LoaderBadge({ instance, className }: { instance: Instance; className?: string }): React.JSX.Element {
   return (
     <Badge color={LOADER_BADGE[instance.loader] ?? 'neutral'} className={cn('capitalize', className)}>
-      {instance.loader}
+      {loaderLabel(instance.loader)}
     </Badge>
   )
 }
@@ -292,7 +295,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
         >
           <div className={cn('flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
             {icon ? (
-              <img src={icon} alt="" className="h-full w-full object-cover" />
+              <AnimatedImage src={icon} className="h-full w-full object-cover" />
             ) : (
               <Boxes size={16} className="text-neutral-400" />
             )}
@@ -350,9 +353,8 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
       >
         <div className={cn('relative h-[104px] overflow-hidden bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
           {banner || icon ? (
-            <img
+            <AnimatedImage
               src={banner ?? icon}
-              alt=""
               className="h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
             />
           ) : (
@@ -378,7 +380,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           <div className="flex items-start gap-2.5">
             <div className="-mt-8 flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-ink-800 bg-ink-750 shadow-lg">
               {icon ? (
-                <img src={icon} alt="" className="h-full w-full object-cover" />
+                <AnimatedImage src={icon} className="h-full w-full object-cover" />
               ) : (
                 <Boxes size={18} className="text-neutral-500" />
               )}

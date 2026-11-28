@@ -5,6 +5,7 @@ import { cn } from '../lib/utils'
 import { SkinFace } from './SkinFace'
 import { Modal, Button, Kbd } from './ui'
 import discordLogo from '../assets/logos/Discord_logo.svg'
+import brandIcon from '../assets/brand/icon.png'
 
 function GithubMark({ className }: { className?: string }): React.JSX.Element {
   return (
@@ -60,9 +61,14 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
 
   return (
     <aside className="relative z-30 flex w-[78px] shrink-0 flex-col items-center border-r border-white/5 bg-ink-850 py-2">
-      <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-accent/25 bg-gradient-to-br from-accent/25 to-accent/5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
-        <Boxes size={18} className="text-accent" />
-      </div>
+      <button
+        onClick={() => navigate({ page: 'home' })}
+        className="mb-3 flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-accent/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+        title="Unknow Launcher"
+        aria-label="Unknow Launcher home"
+      >
+        <img src={brandIcon} alt="" className="h-full w-full object-cover" draggable={false} />
+      </button>
 
       <div className="flex w-full flex-1 flex-col gap-0.5 px-2">
         <NavButton label="Home" active={page === 'home'} onClick={() => navigate({ page: 'home' })}>

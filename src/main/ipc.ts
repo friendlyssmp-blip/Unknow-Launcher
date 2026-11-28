@@ -88,6 +88,16 @@ import {
 import { addServer, featuredServers, listServers, pingServer, removeServer } from './servers'
 import { clampParallel, downloads } from './net'
 import {
+  assignInstances,
+  createGroup,
+  deleteGroup,
+  listGroups,
+  reorderGroups,
+  saveGroupBanner,
+  updateGroup
+} from './groups'
+import { normalizeSkinDataUrl } from './skinImage'
+import {
   applyUpdateInterval,
   checkForUpdates,
   downloadUpdate,
@@ -216,7 +226,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     if (!win) return null
     const result = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
     })
     if (result.canceled || !result.filePaths[0]) return null
     // Allow the picked file to be previewed before it is copied into the instance.
@@ -348,7 +358,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     if (!win) throw new Error('Window unavailable')
     const result = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
     })
     if (result.canceled) throw new Error('No image selected')
     return saveInstanceIcon(id, result.filePaths[0])
@@ -357,10 +367,37 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     if (!win) throw new Error('Window unavailable')
     const result = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
     })
     if (result.canceled) throw new Error('No image selected')
     return saveInstanceBanner(id, result.filePaths[0])
+  })
+
+  ipcMain.handle('groups:list', () => listGroups())
+  ipcMain.handle('groups:create', (_event, input: { name: string; color?: string; icon?: string }) =>
+    createGroup(input)
+  )
+  ipcMain.handle(
+    'groups:update',
+    (_event, id: string, patch: { name?: string; color?: string; icon?: string | null; banner?: string | null }) =>
+      updateGroup(id, patch)
+  )
+  ipcMain.handle('groups:remove', (_event, id: string) => deleteGroup(id))
+  ipcMain.handle('groups:assign', (_event, ids: string[], groupId: string | null, assign?: boolean) =>
+    assignInstances(ids, groupId, assign ?? true)
+  )
+  ipcMain.handle('groups:reorder', (_event, ids: string[]) => reorderGroups(ids))
+  ipcMain.handle('groups:set-banner', async (_event, id: string) => {
+    if (!win) throw new Error('Window unavailable')
+    const result = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [
+        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] },
+        { name: 'Animated', extensions: ['gif', 'webp'] }
+      ]
+    })
+    if (result.canceled) throw new Error('No image selected')
+    return saveGroupBanner(id, result.filePaths[0])
   })
   ipcMain.handle('instances:suggested-ram', (_event, id: string) => suggestedRam(id))
   ipcMain.handle('instances:content', (_event, id: string, type: ContentType) => listContent(id, type))
@@ -455,6 +492,16 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     return accountSkinLibrary(getActiveAccount())
   })
   ipcMain.handle('skins:texture', (_event, id: string) => skinEntryTexture(id))
+  // Converts legacy 64x32 and HD sheets before the UI uploads anything.
+  ipcMain.handle('skins:normalize', (_event, dataUrl: string) => {
+    const normalized = normalizeSkinDataUrl(dataUrl)
+    return {
+      dataUrl: normalized.dataUrl,
+      width: normalized.width,
+      height: normalized.height,
+      note: normalized.note
+    }
+  })
   ipcMain.handle('skins:faces', async () => {
     const entries = await Promise.all(
       accountsStore.get().accounts.map(async (account) => [account.id, await accountFaceData(account)] as const)

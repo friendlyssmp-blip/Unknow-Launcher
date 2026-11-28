@@ -13,9 +13,10 @@ import {
   X
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, Select, Skeleton, Spinner, TextInput } from './ui'
+import { Badge, Button, Modal, ProgressBar, Select, Skeleton, Spinner } from './ui'
 import { ProjectDetailModal } from './ProjectDetailModal'
-import { cn, formatDate, formatNumber } from '../lib/utils'
+import { CurseForgeIcon, ModrinthIcon, ProviderBadge } from './ProviderIcon'
+import { cn, formatDate, formatNumber, loaderLabel, mediaUrl } from '../lib/utils'
 import { installToast } from '../lib/live'
 import type { ContentType, Instance, InstalledContent, Provider, ProviderFilter, SearchHit } from '@shared/types'
 
@@ -50,9 +51,17 @@ export function ContentBrowser({
   onInstalled?: () => void
   compact?: boolean
 }): React.JSX.Element {
-  const { instances, toast, refreshInstances, navigate } = useApp()
+  const { instances, toast, refreshInstances, navigate, progress } = useApp()
+  const [targetId, setTargetId] = useState<string | undefined>(instance?.id ?? instances[0]?.id)
+  const target = instance ?? instances.find((entry) => entry.id === targetId) ?? instances[0]
+  // A vanilla destination cannot load mods or shaders at all, with or without
+  // an `instance` prop (the Browse page installs into a picked target).
+  const vanilla = (instance ?? target)?.loader === 'vanilla'
+  const allowedTypes = vanilla ? TYPES.filter((entry) => ['resourcepack', 'datapack', 'world'].includes(entry.value)) : TYPES
   const [provider, setProvider] = useState<ProviderFilter>('both')
-  const [type, setType] = useState<ContentType>(instance ? initialType : initialType)
+  const [type, setType] = useState<ContentType>(
+    vanilla && (initialType === 'mod' || initialType === 'shader') ? 'resourcepack' : initialType
+  )
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
   const [sort, setSort] = useState('popularity')
@@ -70,11 +79,14 @@ export function ContentBrowser({
   const [installing, setInstalling] = useState<string | null>(null)
   const [installed, setInstalled] = useState<InstalledContent[]>([])
   const [detail, setDetail] = useState<{ provider: Provider; id: string } | null>(null)
-  const [targetId, setTargetId] = useState<string | undefined>(instance?.id ?? instances[0]?.id)
+  // Shown instead of failing when no instance is selected yet.
+  const [picker, setPicker] = useState<{ hit: SearchHit; fileId?: string } | null>(null)
   const requestId = useRef(0)
   const sentinel = useRef<HTMLDivElement>(null)
 
-  const target = instance ?? instances.find((entry) => entry.id === targetId) ?? instances[0]
+  useEffect(() => {
+    if (vanilla && (type === 'mod' || type === 'shader' || type === 'modpack')) setType('resourcepack')
+  }, [vanilla, type])
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 320)
@@ -159,6 +171,32 @@ export function ContentBrowser({
     return () => observer.disconnect()
   }, [results.length, total, loading, loadingMore])
 
+  /** Downloads the newest file matching the destination's version and loader. */
+  const installInto = async (hit: SearchHit, dest: Instance, fileId?: string): Promise<void> => {
+    setInstalling(hit.id)
+    try {
+      const installedNow = await window.api.content.install(
+        dest.id,
+        hit.provider,
+        hit.type === 'world' ? 'world' : hit.type,
+        hit.id,
+        fileId
+      )
+      if (dest.id === target?.id) {
+        const items = await window.api.instances.content(dest.id, type)
+        setInstalled(items)
+      }
+      const primary = installedNow.find((entry) => entry.projectId === hit.id)
+      const result = installToast(hit.name, primary?.live)
+      toast(result.kind, result.message)
+      onInstalled?.()
+    } catch (reason) {
+      toast('error', reason instanceof Error ? reason.message : 'Install failed')
+    } finally {
+      setInstalling(null)
+    }
+  }
+
   const install = async (hit: SearchHit, fileId?: string): Promise<void> => {
     if (hit.type === 'modpack') {
       setInstalling(hit.id)
@@ -174,30 +212,16 @@ export function ContentBrowser({
       }
       return
     }
+    // Ask which instance to use instead of failing with an error toast.
     if (!target) {
-      toast('error', 'Create or select an instance before installing content.')
+      if (!instances.length) {
+        toast('info', 'Create an instance first, then install this content.')
+        return
+      }
+      setPicker({ hit, fileId })
       return
     }
-    setInstalling(hit.id)
-    try {
-      const installedNow = await window.api.content.install(
-        target.id,
-        hit.provider,
-        hit.type === 'world' ? 'world' : hit.type,
-        hit.id,
-        fileId
-      )
-      const items = await window.api.instances.content(target.id, type)
-      setInstalled(items)
-      const primary = installedNow.find((entry) => entry.projectId === hit.id)
-      const result = installToast(hit.name, primary?.live)
-      toast(result.kind, result.message)
-      onInstalled?.()
-    } catch (reason) {
-      toast('error', reason instanceof Error ? reason.message : 'Install failed')
-    } finally {
-      setInstalling(null)
-    }
+    await installInto(hit, target, fileId)
   }
 
   const typeSupportsLoader = type === 'mod' || type === 'modpack' || type === 'datapack'
@@ -212,18 +236,21 @@ export function ContentBrowser({
               <button
                 key={value}
                 onClick={() => setProvider(value)}
+                title={value === 'both' ? 'CurseForge + Modrinth' : undefined}
                 className={cn(
-                  'rounded-md px-2.5 py-1.5 text-[11px] font-medium capitalize transition-colors',
+                  'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors',
                   provider === value ? 'bg-ink-600 text-white shadow-sm' : 'text-neutral-500 hover:text-neutral-200'
                 )}
               >
-                {value === 'curseforge' ? 'CurseForge' : value === 'modrinth' ? 'Modrinth' : 'Both'}
+                {value === 'curseforge' && <CurseForgeIcon size={12} className="text-[#f16436]" />}
+                {value === 'modrinth' && <ModrinthIcon size={12} className="text-[#1bd96a]" />}
+                {value === 'both' ? 'Both' : value === 'curseforge' ? 'CurseForge' : 'Modrinth'}
               </button>
             ))}
           </div>
 
-          <Select value={type} onChange={(event) => setType(event.target.value as ContentType)} className="h-8 w-[140px] text-[11.5px]">
-            {TYPES.filter((entry) => !instance || entry.value !== 'modpack').map((entry) => (
+          <Select value={type} onChange={(event) => setType(event.target.value as ContentType)} className="h-8 w-[140px] text-[11.5]">
+            {allowedTypes.filter((entry) => !instance || entry.value !== 'modpack').map((entry) => (
               <option key={entry.value} value={entry.value}>{entry.label}</option>
             ))}
           </Select>
@@ -281,7 +308,7 @@ export function ContentBrowser({
                 <FilterChip label={`Minecraft ${instance.mcVersion}`} onRemove={() => setUseMc(false)} />
               )}
               {useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
-                <FilterChip label={instance.loader} onRemove={() => setUseLoader(false)} />
+                <FilterChip label={loaderLabel(instance.loader)} onRemove={() => setUseLoader(false)} />
               )}
               {!useMc && (
                 <button onClick={() => setUseMc(true)} className="rounded-md border border-dashed border-white/10 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-200">
@@ -290,7 +317,7 @@ export function ContentBrowser({
               )}
               {!useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
                 <button onClick={() => setUseLoader(true)} className="rounded-md border border-dashed border-white/10 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-200">
-                  + {instance.loader}
+                  + {loaderLabel(instance.loader)}
                 </button>
               )}
             </>
@@ -314,6 +341,27 @@ export function ContentBrowser({
         {warning && !error && (
           <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-500/[0.06] px-3 py-2 text-[11px] text-amber-200/90">
             <AlertTriangle size={12} /> {warning}
+          </div>
+        )}
+        {vanilla && (
+          <div className="mb-3 flex items-start gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-neutral-400">
+            <AlertTriangle size={12} className="mt-0.5 shrink-0 text-neutral-500" />
+            Vanilla does not support mods or shaders. Use Fabric, Forge, NeoForge or Quilt for those; resource packs,
+            data packs and worlds install normally.
+          </div>
+        )}
+        {installing && progress && (!progress.instanceId || progress.instanceId === target?.id) && (
+          <div className="mb-3 rounded-lg border border-accent/20 bg-accent/[0.05] px-3 py-2">
+            <div className="flex items-center justify-between gap-3 text-[11px]">
+              <span className="flex min-w-0 items-center gap-2 text-neutral-300">
+                <Spinner size={11} className="shrink-0 text-accent" />
+                <span className="truncate">{progress.detail ?? progress.stage}</span>
+              </span>
+              <span className="shrink-0 text-neutral-500">
+                {Math.round((progress.current / Math.max(1, progress.total)) * 100)}%
+              </span>
+            </div>
+            <ProgressBar className="mt-2" value={progress.current} max={Math.max(1, progress.total)} />
           </div>
         )}
         {error ? (
@@ -362,7 +410,7 @@ export function ContentBrowser({
                       <p className="truncate text-[12.5px] font-semibold text-neutral-100">{hit.name}</p>
                       <p className="truncate text-[10.5px] text-neutral-500">by {hit.author}</p>
                       <div className="mt-1 flex items-center gap-1">
-                        <Badge color={hit.provider === 'curseforge' ? 'accent' : 'green'}>{hit.provider === 'curseforge' ? 'CF' : 'MR'}</Badge>
+                        <ProviderBadge provider={hit.provider} compact />
                         <span className="text-[10px] text-neutral-600">{formatNumber(hit.downloads)}</span>
                       </div>
                     </div>
@@ -407,7 +455,7 @@ export function ContentBrowser({
                     <div className="flex items-center gap-2">
                       <p className="truncate text-[12.5px] font-semibold text-neutral-100">{hit.name}</p>
                       <span className="text-[10px] text-neutral-600">by {hit.author}</span>
-                      <Badge color={hit.provider === 'curseforge' ? 'accent' : 'green'}>{hit.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'}</Badge>
+                      <ProviderBadge provider={hit.provider} />
                     </div>
                     <p className="mt-0.5 line-clamp-1 text-[11px] text-neutral-500">{hit.summary}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -470,6 +518,49 @@ export function ContentBrowser({
           onInstalled?.()
         }}
       />
+
+      <Modal
+        open={Boolean(picker)}
+        onClose={() => setPicker(null)}
+        title="Install to which instance?"
+        subtitle={picker ? `${picker.hit.name} installs the newest file that matches the instance's version and loader.` : undefined}
+        size="sm"
+      >
+        <div className="space-y-1.5">
+          {instances.map((entry) => (
+            <button
+              key={entry.id}
+              onClick={() => {
+                const current = picker
+                setPicker(null)
+                setTargetId(entry.id)
+                if (current) void installInto(current.hit, entry, current.fileId)
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg border border-white/5 bg-ink-800 px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-ink-750"
+            >
+              <div className="checker h-9 w-9 shrink-0 overflow-hidden rounded-md border border-white/10">
+                {entry.icon ? (
+                  <img src={mediaUrl(entry.icon)} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <Package size={14} className="m-auto mt-2.5 text-neutral-600" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12px] font-medium text-neutral-200">{entry.name}</p>
+                <p className="text-[10px] text-neutral-500">
+                  Minecraft {entry.mcVersion} · {loaderLabel(entry.loader)}
+                </p>
+              </div>
+              {entry.loader === 'vanilla' && picker && (picker.hit.type === 'mod' || picker.hit.type === 'shader') && (
+                <Badge color="yellow">No loader</Badge>
+              )}
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-[10.5px] leading-relaxed text-neutral-600">
+          Dependencies required by the file are installed automatically.
+        </p>
+      </Modal>
     </div>
   )
 }

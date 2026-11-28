@@ -19,6 +19,7 @@ import { useApp } from '../store'
 import { Badge, Button, SectionHeading, Skeleton, Spinner } from '../components/ui'
 import { ProjectDetailModal } from '../components/ProjectDetailModal'
 import { cn, formatNumber, formatPlaytime, instanceIcon, timeAgo, totalPlaytime } from '../lib/utils'
+import wordmark from '../assets/brand/wordmark.png'
 import type { SearchHit } from '@shared/types'
 
 interface NewsItem {
@@ -90,9 +91,12 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
         />
         <div className="relative flex flex-wrap items-center justify-between gap-5">
           <div className="max-w-xl">
-            <Badge color="accent" className="mb-2">
-              <Sparkles size={10} /> Unknow Launcher
-            </Badge>
+            <img
+              src={wordmark}
+              alt="Unknow Launcher"
+              className="mb-3 h-6 w-auto max-w-[240px] object-contain object-left"
+              draggable={false}
+            />
             <h1 className="text-2xl font-semibold tracking-tight text-white">
               {greeting}{activeAccount ? `, ${activeAccount.username}` : ''}
             </h1>

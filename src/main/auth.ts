@@ -462,9 +462,9 @@ export async function uploadSkin(dataUrl: string, model: 'classic' | 'slim'): Pr
   if (account.type === 'offline') {
     throw new Error('Offline accounts use the local skin library instead of the Minecraft skin service.')
   }
+  // Normalizing here means the API always receives a real 64x64 RGBA PNG,
+  // even when the library still holds a legacy 64x32 or an HD texture.
   const buffer = decodeSkinPng(dataUrl)
-  if (buffer.length > 24 * 1024) throw new Error('Skin files must be smaller than 24 KB.')
-  assertSkinPng(buffer)
   const form = new FormData()
   form.append('variant', model)
   form.append('file', new Blob([buffer], { type: 'image/png' }), 'skin.png')
@@ -473,7 +473,17 @@ export async function uploadSkin(dataUrl: string, model: 'classic' | 'slim'): Pr
     headers: { Authorization: `Bearer ${account.accessToken}` },
     body: form
   })
-  if (!response.ok) throw new Error('Minecraft rejected this skin file. Use a valid 64x64 PNG.')
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '')
+    mainLog.warn(`Skin upload failed (${response.status}): ${detail.slice(0, 300)}`)
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Minecraft rejected the session. Sign in with Microsoft again and retry.')
+    }
+    if (response.status === 429) throw new Error('Too many skin changes. Wait a minute and try again.')
+    throw new Error(
+      `Minecraft rejected this skin (HTTP ${response.status}). The file was converted to 64x64; try another PNG.`
+    )
+  }
   const profile = await fetchMcProfile(account.accessToken!)
   const file = accountsStore.get()
   accountsStore.set({

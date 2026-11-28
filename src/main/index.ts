@@ -15,6 +15,7 @@ import {
   startRunningMonitor
 } from './instances'
 import { refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
+import { migrateGroups } from './groups'
 import { createTray, destroyTray } from './tray'
 import { initUpdater, setUpdaterSink } from './updater'
 import { discordRpc } from './rpc'
@@ -224,7 +225,17 @@ function registerMediaProtocol(): void {
           return target === normalized || target.startsWith(`${normalized}${path.sep}`)
         })
       if (!allowed) return new Response('Forbidden', { status: 403 })
-      return await net.fetch(pathToFileURL(resolved).toString())
+      const response = await net.fetch(pathToFileURL(resolved).toString())
+      // CORS keeps the renderer canvas untainted, so paused GIFs can show their
+      // first frame instead of animating forever.
+      return new Response(await response.arrayBuffer(), {
+        status: response.status,
+        headers: {
+          'Content-Type': response.headers.get('content-type') ?? 'application/octet-stream',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-cache'
+        }
+      })
     } catch {
       return new Response('Not found', { status: 404 })
     }
@@ -293,6 +304,8 @@ async function bootstrap(): Promise<void> {
   // Folders from older builds still use the raw id; rename them once, after
   // adoption, so a live game's folder is never moved.
   migrateInstanceFolders()
+  // Groups saved as plain names by older builds become real, editable groups.
+  migrateGroups()
   startRunningMonitor()
   initUpdater()
   createWindow()

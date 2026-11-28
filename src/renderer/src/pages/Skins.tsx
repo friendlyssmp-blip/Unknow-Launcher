@@ -19,7 +19,11 @@ import type { SkinLibraryEntry, SkinProfile } from '@shared/types'
 
 type SkinModel = 'classic' | 'slim'
 
-/** Renders the texture in a real WebGL viewer; textures arrive as data URLs. */
+/**
+ * Renders the texture in a real WebGL viewer. The scene is created once and
+ * only the texture/geometry changes afterwards, so switching skins or model
+ * never recreates the renderer or resets the rotation angle.
+ */
 function SkinPreview({
   texture,
   model,
@@ -40,31 +44,27 @@ function SkinPreview({
     resetCape: () => void
   } | null>(null)
   const [failed, setFailed] = useState(false)
-  const [ready, setReady] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const [rotating, setRotating] = useState(true)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (!texture || !canvasRef.current) return
     let disposed = false
     setFailed(false)
-    setReady(false)
+    setMounted(false)
     import('skinview3d')
-      .then(async (mod) => {
+      .then((mod) => {
         if (disposed || !canvasRef.current) return
         try {
           const viewer = new mod.SkinViewer({ canvas: canvasRef.current, width: 300, height: 360 })
           viewer.animation = new mod.IdleAnimation()
           viewer.autoRotate = true
+          viewer.autoRotateSpeed = 0.8
           viewer.controls.enablePan = false
           viewer.controls.minDistance = 40
           viewer.controls.maxDistance = 120
           viewerRef.current = viewer as unknown as typeof viewerRef.current
-          // Loading the texture after the viewer exists keeps init order predictable.
-          await viewer.loadSkin(texture, { model: model === 'slim' ? 'slim' : 'default' })
-          if (cape) await viewer.loadCape(cape, { backEquipment: 'cape' })
-          else viewer.resetCape()
-          if (!disposed) setReady(true)
+          setMounted(true)
         } catch {
           if (!disposed) setFailed(true)
         }
@@ -75,7 +75,27 @@ function SkinPreview({
       viewerRef.current?.dispose()
       viewerRef.current = null
     }
-  }, [texture, model, cape, attempt])
+  }, [attempt])
+
+  // Texture updates only: the camera, rotation and animation stay untouched.
+  useEffect(() => {
+    const viewer = viewerRef.current
+    if (!viewer || !mounted || !texture) return
+    let active = true
+    viewer
+      .loadSkin(texture, { model: model === 'slim' ? 'slim' : 'default' })
+      .catch(() => active && setFailed(true))
+    return () => {
+      active = false
+    }
+  }, [texture, model, mounted])
+
+  useEffect(() => {
+    const viewer = viewerRef.current
+    if (!viewer || !mounted) return
+    if (cape) void viewer.loadCape(cape, { backEquipment: 'cape' }).catch(() => undefined)
+    else viewer.resetCape()
+  }, [cape, mounted])
 
   useEffect(() => {
     if (viewerRef.current) viewerRef.current.autoRotateSpeed = rotating ? 0.8 : 0
@@ -108,14 +128,14 @@ function SkinPreview({
     <div className="relative h-[360px] w-full">
       <canvas
         ref={canvasRef}
-        className={cn('mx-auto h-[360px] w-[300px] transition-opacity', ready ? 'opacity-100' : 'opacity-0')}
+        className={cn('mx-auto h-[360px] w-[300px] transition-opacity', mounted ? 'opacity-100' : 'opacity-0')}
       />
-      {!ready && (
+      {!mounted && (
         <div className="absolute inset-0 flex items-center justify-center">
           <Spinner size={20} className="text-accent" />
         </div>
       )}
-      {ready && (
+      {mounted && (
         <button
           onClick={() => setRotating((value) => !value)}
           className="absolute bottom-1 right-1 rounded-md bg-black/40 px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-black/60"
@@ -178,6 +198,7 @@ export function SkinsPage(): React.JSX.Element {
   const [saveOpen, setSaveOpen] = useState(false)
   const [saveName, setSaveName] = useState('')
   const [downloading, setDownloading] = useState(false)
+  const [validating, setValidating] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const isOffline = activeAccount?.type === 'offline'
@@ -234,20 +255,98 @@ export function SkinsPage(): React.JSX.Element {
           : 'Current Minecraft skin'
         : 'No skin selected'
 
+  const applyToMinecraftData = async (dataUrl: string, skinModel: SkinModel): Promise<void> => {
+    const previousTexture = profile?.textureDataUrl
+    const previousModel = profile?.model ?? 'classic'
+    await window.api.skins.upload(dataUrl, skinModel)
+    await load(true)
+    toast(
+      'success',
+      'Skin applied to Minecraft',
+      previousTexture
+        ? {
+            label: 'Undo',
+            run: () => {
+              void window.api.skins
+                .upload(previousTexture, previousModel)
+                .then(() => load(true))
+                .catch((error: unknown) =>
+                  toast('error', error instanceof Error ? error.message : 'Could not restore the previous skin')
+                )
+            }
+          }
+        : undefined
+    )
+  }
+
+  const saveAndEquip = async (dataUrl: string, skinModel: SkinModel, name: string): Promise<void> => {
+    const previous = library.find((entry) => entry.equipped) ?? null
+    const saved = await window.api.skins.save({ name, model: skinModel, dataUrl })
+    setLibrary(saved)
+    const newest = saved[0]
+    if (newest) setLibrary(await window.api.skins.equip(newest.id))
+    setPending(null)
+    setSelectedId(null)
+    await load(true)
+    toast(
+      'success',
+      'Skin equipped — applied next time you play',
+      previous
+        ? {
+            label: 'Undo',
+            run: () => {
+              void window.api.skins.equip(previous.id).then(() => load(true)).catch(() => undefined)
+            }
+          }
+        : undefined
+    )
+  }
+
+  /** Choosing a skin applies it right away: no extra confirmation step. */
+  const autoApply = async (dataUrl: string, skinModel: SkinModel, name: string): Promise<void> => {
+    setBusy(true)
+    try {
+      if (isOffline) await saveAndEquip(dataUrl, skinModel, name)
+      else await applyToMinecraftData(dataUrl, skinModel)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not apply this skin')
+      void refreshAccounts()
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const pickFile = (event: React.ChangeEvent<HTMLInputElement>): void => {
     const file = event.target.files?.[0]
+    event.target.value = ''
     if (!file) return
-    if (!file.type.includes('png')) {
-      toast('error', 'Skins must be PNG files (64x64 or 64x32).')
+    if (!file.type.includes('png') && !/\.png$/i.test(file.name)) {
+      toast('error', 'Skins must be PNG files. Export your skin as a 64x64 PNG.')
       return
     }
+    setValidating(true)
     const reader = new FileReader()
     reader.onload = () => {
-      setPending(String(reader.result))
-      setSelectedId(null)
+      void (async () => {
+        try {
+          // The main process converts 64x32 and HD sheets to 64x64 RGBA.
+          const normalized = await window.api.skins.normalize(String(reader.result))
+          setPending(normalized.dataUrl)
+          setSelectedId(null)
+          if (normalized.note) toast('info', normalized.note)
+          await autoApply(normalized.dataUrl, model, selectedEntry?.name ?? `Skin ${library.length + 1}`)
+        } catch (error) {
+          toast('error', error instanceof Error ? error.message : 'That image is not a valid skin')
+        } finally {
+          setValidating(false)
+        }
+      })()
+    }
+    reader.onerror = () => {
+      setValidating(false)
+      toast('error', 'Could not read that file.')
     }
     reader.readAsDataURL(file)
-    event.target.value = ''
   }
 
   const openSave = (): void => {
@@ -262,14 +361,24 @@ export function SkinsPage(): React.JSX.Element {
   const confirmSave = async (): Promise<void> => {
     if (!pending) return
     const name = saveName.trim() || `Skin ${library.length + 1}`
+    const dataUrl = pending
     setBusy(true)
     try {
-      const saved = await window.api.skins.save({ name, model, dataUrl: pending })
+      const saved = await window.api.skins.save({ name, model, dataUrl })
       setLibrary(saved)
       setPending(null)
       setSaveOpen(false)
       await load(true)
-      toast('success', `Saved “${name}” to My Skins`)
+      if (isOffline) {
+        // The saved entry is what gets equipped, so nothing is uploaded.
+        const newest = saved[0]
+        if (newest) setLibrary(await window.api.skins.equip(newest.id))
+        await load(true)
+        toast('success', `Saved “${name}” and equipped`)
+      } else {
+        // Saving also applies, exactly like choosing a file does.
+        await applyToMinecraftData(dataUrl, model)
+      }
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Could not save this skin')
     } finally {
@@ -318,65 +427,14 @@ export function SkinsPage(): React.JSX.Element {
     }
     setBusy(true)
     try {
-      await window.api.skins.upload(entry.dataUrl, entry.model)
+      await applyToMinecraftData(entry.dataUrl, entry.model)
       setSelectedId(null)
-      await load(true)
-      toast('success', 'Skin updated on Minecraft')
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Could not apply this skin')
       void refreshAccounts()
     } finally {
       setBusy(false)
     }
-  }
-
-  const apply = async (): Promise<void> => {
-    if (isOffline) {
-      if (pending) {
-        setBusy(true)
-        try {
-          const saved = await window.api.skins.save({ name: `Skin ${library.length + 1}`, model, dataUrl: pending })
-          const newest = saved[0]
-          if (newest) await window.api.skins.equip(newest.id)
-          setPending(null)
-          setSelectedId(null)
-          await load(true)
-          toast('success', 'Skin equipped — applied next time you play')
-        } catch (error) {
-          toast('error', error instanceof Error ? error.message : 'Could not equip this skin')
-        } finally {
-          setBusy(false)
-        }
-        return
-      }
-      if (selectedEntry) {
-        await equip(selectedEntry)
-        return
-      }
-      toast('info', 'Choose a skin file or pick one from My Skins.')
-      return
-    }
-
-    if (pending) {
-      setBusy(true)
-      try {
-        await window.api.skins.upload(pending, model)
-        setPending(null)
-        await load(true)
-        toast('success', 'Skin updated on Minecraft')
-      } catch (error) {
-        toast('error', error instanceof Error ? error.message : 'Could not update your skin')
-        void refreshAccounts()
-      } finally {
-        setBusy(false)
-      }
-      return
-    }
-    if (selectedEntry) {
-      await applyToMinecraft(selectedEntry)
-      return
-    }
-    toast('info', 'Choose a skin file first.')
   }
 
   const changeModel = async (value: SkinModel): Promise<void> => {
@@ -392,11 +450,11 @@ export function SkinsPage(): React.JSX.Element {
     try {
       const updated = await window.api.skins.setModel(target.id, value)
       setLibrary(updated)
-      if (isOffline) await load(true)
-      toast(
-        'success',
-        isOffline ? 'Model updated for this skin' : 'Model saved — upload the skin again to change it on Minecraft'
-      )
+      await load(true)
+      // Microsoft skins carry the model with the upload, so re-apply it now.
+      const texture = isOffline ? undefined : await window.api.skins.texture(target.id).catch(() => undefined)
+      if (texture) await applyToMinecraftData(texture, value)
+      else toast('success', isOffline ? 'Model updated for this skin' : 'Model saved')
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Could not update the model')
     }
@@ -437,8 +495,7 @@ export function SkinsPage(): React.JSX.Element {
 
   const modelHint = isOffline
     ? 'Saved with the skin. Local skins follow the model you pick here.'
-    : 'Applied the next time you upload a skin. Existing skins keep their model.'
-  const applyLabel = isOffline ? 'Equip' : 'Apply to Minecraft'
+    : 'Changing the model applies it right away on Microsoft accounts.'
 
   return (
     <div className="px-6 py-5">
@@ -490,8 +547,15 @@ export function SkinsPage(): React.JSX.Element {
               <p className="mt-0.5 text-[10.5px] text-neutral-500">{statusLabel}</p>
 
               <div className="mt-3 flex gap-2">
-                <Button variant="primary" size="sm" className="flex-1" onClick={() => fileRef.current?.click()}>
-                  <UploadCloud size={12} /> Choose skin
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={busy || validating}
+                >
+                  {validating || busy ? <Spinner size={12} /> : <UploadCloud size={12} />}
+                  {validating ? 'Checking image...' : 'Choose skin'}
                 </Button>
                 <Button variant="secondary" size="sm" onClick={openSave} disabled={busy || !pending}>
                   <Save size={12} /> Save
@@ -499,20 +563,12 @@ export function SkinsPage(): React.JSX.Element {
               </div>
               <div className="mt-2 flex gap-2">
                 <Button
-                  variant="success"
-                  size="sm"
-                  className="flex-1"
-                  onClick={() => void apply()}
-                  disabled={busy || (!pending && !selectedEntry)}
-                >
-                  {busy ? <Spinner size={12} /> : <Check size={12} />} {applyLabel}
-                </Button>
-                <Button
                   variant="secondary"
                   size="sm"
+                  className="flex-1"
                   onClick={() => void downloadSkin()}
                   disabled={downloading || !texture}
-                  title="Save the previewed skin as a PNG file"
+                  title="Save the previewed skin as a 64x64 PNG file"
                 >
                   {downloading ? <Spinner size={12} /> : <Download size={12} />} Download skin
                 </Button>
@@ -532,10 +588,14 @@ export function SkinsPage(): React.JSX.Element {
               <input ref={fileRef} type="file" accept="image/png" className="hidden" onChange={pickFile} />
 
               <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-neutral-600">
-                <ImageIcon size={11} className="mt-0.5 shrink-0" />
+                <Check size={11} className="mt-0.5 shrink-0 text-emerald-500" />
                 {isOffline
-                  ? 'Local skins are shipped with the game when you press Play and apply on supported versions (1.6+). Servers may still show the default skin.'
-                  : 'PNG only, 64x64 or 64x32. Slim skins need the narrow arm layout.'}
+                  ? 'Choosing a skin equips it immediately. Local skins ship with the game when you press Play; servers may still show the default skin.'
+                  : 'Choosing a skin applies it immediately. 64x32 and HD files are converted to the 64x64 PNG Minecraft requires.'}
+              </p>
+              <p className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-neutral-600">
+                <ImageIcon size={11} className="mt-0.5 shrink-0" />
+                PNG only. Slim skins need the narrow arm layout.
               </p>
             </div>
 

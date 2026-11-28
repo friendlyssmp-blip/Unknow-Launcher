@@ -30,6 +30,7 @@ import { useApp } from '../store'
 import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, Select, Skeleton, Spinner, Toggle } from '../components/ui'
 import { ContentTable } from '../components/ContentTable'
 import { BrowseModal } from '../components/BrowseModal'
+import { AnimatedImage } from '../components/AnimatedImage'
 import { InstanceSettingsModal } from '../components/InstanceSettingsModal'
 import { cn, formatBytes, formatDate, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
 import type { ContentType, InstalledContent, Instance, LogLine, ScreenshotInfo, WorldInfo } from '@shared/types'
@@ -41,6 +42,9 @@ const CONTENT_TABS: { type: ContentType | 'worlds'; label: string }[] = [
   { type: 'shader', label: 'Shaders' },
   { type: 'worlds', label: 'Worlds' }
 ]
+
+/** Vanilla has no loader, so only packs and worlds can be installed. */
+const VANILLA_TABS: (ContentType | 'worlds')[] = ['resourcepack', 'datapack', 'worlds']
 
 export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.Element {
   const { instances, refreshInstances, navigate, toast, progress, route } = useApp()
@@ -79,6 +83,11 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
     if (route.action === 'browse') setBrowseOpen(true)
     if (route.action === 'settings') setSettingsOpen(true)
   }, [route.action, route.instanceId, route.page, instanceId])
+
+  useEffect(() => {
+    if (!instance || instance.loader !== 'vanilla') return
+    if (contentTab === 'mod' || contentTab === 'shader') setContentTab('resourcepack')
+  }, [instance?.loader, contentTab])
 
   useEffect(() => {
     if (!menuPos) return
@@ -326,14 +335,16 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   }
 
   const icon = instanceIcon(instance)
+  const contentTabs = CONTENT_TABS.filter(
+    (entry) => instance.loader !== 'vanilla' || VANILLA_TABS.includes(entry.type)
+  )
 
   return (
     <div className="pb-8">
       <div className="relative overflow-hidden border-b border-white/5 bg-gradient-to-br from-ink-750 via-ink-850 to-ink-900">
         {(instance.banner || icon) && (
-          <img
+          <AnimatedImage
             src={mediaUrl(instance.banner) ?? icon}
-            alt=""
             className="absolute inset-0 h-full w-full object-cover opacity-[0.12] blur-2xl"
           />
         )}
@@ -344,15 +355,17 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
 
           <div className="flex flex-wrap items-start gap-4">
             <div className="h-[74px] w-[74px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-accent/25 to-ink-700 shadow-xl">
-              {icon ? <img src={icon} alt="" className="h-full w-full object-cover" /> : <Boxes size={26} className="m-auto mt-6 text-neutral-500" />}
+              {icon ? <AnimatedImage src={icon} className="h-full w-full object-cover" /> : <Boxes size={26} className="m-auto mt-6 text-neutral-500" />}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-semibold tracking-tight text-white">{instance.name}</h1>
                 <Badge color="neutral">Minecraft {instance.mcVersion}</Badge>
-                <Badge color={instance.loader === 'fabric' ? 'yellow' : instance.loader === 'forge' ? 'red' : instance.loader === 'neoforge' ? 'accent' : 'purple'}>
-                  {loaderLabel(instance.loader)} {instance.loaderVersion}
-                </Badge>
+                <span title={instance.loader === 'legacyfabric' ? 'This version uses Legacy Fabric under the hood.' : undefined}>
+                  <Badge color={instance.loader === 'fabric' || instance.loader === 'legacyfabric' ? 'yellow' : instance.loader === 'forge' ? 'red' : instance.loader === 'neoforge' ? 'accent' : 'purple'}>
+                    {loaderLabel(instance.loader)} {instance.loaderVersion}
+                  </Badge>
+                </span>
                 {instance.group && <Badge color="blue">{instance.group}</Badge>}
                 {instance.modpack && <Badge color="green">Modpack</Badge>}
               </div>
@@ -498,8 +511,15 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               </Button>
             </div>
           )}
+          {instance.loader === 'vanilla' && (
+            <div className="mx-5 mt-3 flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-neutral-400">
+              <AlertTriangle size={13} className="mt-0.5 shrink-0 text-neutral-500" />
+              Vanilla does not support mods or shaders. Resource packs, data packs and worlds work as usual; use Fabric,
+              Forge, NeoForge or Quilt for anything else.
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-1 border-b border-white/5 px-5 py-2">
-            {CONTENT_TABS.map((entry) => (
+            {contentTabs.map((entry) => (
               <button
                 key={entry.type}
                 onClick={() => setContentTab(entry.type)}
