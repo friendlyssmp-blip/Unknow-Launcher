@@ -1,8 +1,10 @@
-<!-- unreleased -->
-Undo now restores the Content tab too, Cancel actually stops a scan, and an update built on an approximate project match asks for confirmation before it replaces a jar.
+<!-- 0.4.2 -->
+Unknow Launcher 0.4.2 makes updating with a game open safe: the setup no longer closes Minecraft while it replaces the launcher, and the new build adopts the instance that was already running. It also ships the mod-tools fixes — Undo restores the Content tab too, Cancel actually stops a scan, and an update built on an approximate project match asks for confirmation before it replaces a jar.
 
 ## Fixed
 
+- **Installing an update no longer closes Minecraft.** The setup closed the launcher with `taskkill /F /T /IM "Unknow Launcher.exe"`; `/T` ends the named process *and its children*, and the game is spawned as a child of the launcher, so updating the launcher stopped every open instance. `build/installer.nsh` now closes only the launcher image (no `/T`), the detached JVM keeps running, and the restarted launcher re-adopts it (`reconcileRunningGames`), so the Running badge and the game console come back where they were.
+- **The pre-update cleanup logs the games it keeps alive.** `setBeforeQuitHook` writes every running instance it leaves open before `quitAndInstall`, so a support log shows whether a game was preserved during an update.
 - **Undo restores the Content rows, not only the jars.** The journal kept the files and the trash, but the index describing them was rewritten during the operation and never put back: a reverted update kept the new version and project in the Content tab (and a reverted removal had lost its row). `restoreContentRows` in `src/main/instances.ts` puts the rows captured in `applyChange` back.
 - **Cancel stops the scan.** The dialog offered a Cancel button that aborted a task whose signal the scanner never read, so the click did nothing while hashing and the provider lookups ran to the end. `scanInstanceMods` takes an `AbortSignal` and checks it at every phase boundary, including the hashing worker and the update batch.
 - **An approximate project match is no longer installed by one click.** The name lookup marks its result `confidence: 'name'` with "confirm it before updating", but nothing asked: the row button and "Update all" replaced the jar with a build of a project that only *looks* like the mod. Those changes are planned unchecked with the reason in the review, and the row now says "approximate match".
@@ -10,7 +12,7 @@ Undo now restores the Content tab too, Cancel actually stops a scan, and an upda
 
 ## Tests
 
-- `npm test` runs 71 checks. The new ones verify that undo restores the Content row of a replaced jar, that a cancelled scan rejects with "Cancelled" while a live signal still reads every mod, and that an approximate match is marked in the row and not preselected.
+- `npm test` runs 71 checks. The new ones verify that undo restores the Content row of a replaced jar, that a cancelled scan rejects with "Cancelled" while a live signal still reads every mod, and that an approximate match is marked in the row and not preselected. The installer hook is NSIS and has no Node test: the 0.4.2 setup itself is the check that it closes only the launcher.
 
 ---
 

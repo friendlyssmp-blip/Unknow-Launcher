@@ -38,14 +38,20 @@
 
 ; Runs before the old files are uninstalled: a launcher left open (or hidden in
 ; the tray) holds its .exe/.dll files and makes the uninstall fail.
+;
+; Never pass /T here. The launcher spawns Minecraft (java.exe) as a child
+; process, so /T walks that tree and kills the running game along with the
+; launcher. Only the launcher image is closed, the detached JVM keeps running
+; and the new build adopts it on start (reconcileRunningGames).
 !macro customCheckAppRunning
-  !insertmacro unknowLog "[app] closing running instances of ${APP_EXECUTABLE_FILENAME}"
+  !insertmacro unknowLog "[app] closing running instances of ${APP_EXECUTABLE_FILENAME} (game processes are left running)"
   DetailPrint "Closing Unknow Launcher so its files can be replaced..."
-  nsExec::Exec 'taskkill /F /T /IM "${APP_EXECUTABLE_FILENAME}"'
+  nsExec::Exec 'taskkill /F /IM "${APP_EXECUTABLE_FILENAME}"'
   Pop $R0
   !insertmacro unknowLog "[app] launcher taskkill exit: $R0"
-  ; The standalone updater also copies files into the install folder.
-  nsExec::Exec 'taskkill /F /T /IM "UnknowLauncher-Updater.exe"'
+  ; The standalone updater also copies files into the install folder. It has no
+  ; children of its own, so closing it by name is enough.
+  nsExec::Exec 'taskkill /F /IM "UnknowLauncher-Updater.exe"'
   Pop $R0
   Sleep 1200
 !macroend

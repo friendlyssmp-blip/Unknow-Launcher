@@ -305,6 +305,16 @@ function wireEvents(): void {
   // file watchers and shortcuts so nothing keeps the .exe or asar open.
   setBeforeQuitHook(async () => {
     mainLog.info('Preparing the install folder before updating')
+    // Games are detached processes: the setup only closes the launcher image
+    // (never its process tree), so these stay open and are adopted at startup.
+    const running = listInstances().filter((instance) => instance.status === 'running')
+    if (running.length) {
+      mainLog.info(
+        `Keeping ${running.length} running game(s) alive across the update: ${running
+          .map((instance) => instance.name)
+          .join(', ')}`
+      )
+    }
     try {
       downloads.clear()
     } catch (error) {

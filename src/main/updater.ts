@@ -61,7 +61,8 @@ async function quitAndInstallSafely(): Promise<void> {
     logger.warn('Pre-update cleanup failed', error)
   }
   try {
-    // Silent install, then start the launcher again.
+    // Silent install, then start the launcher again. The setup closes only the
+    // launcher process (no process tree), so a running game is never stopped.
     autoUpdater.quitAndInstall(true, true)
   } catch (error) {
     logger.error('quitAndInstall failed', error)
