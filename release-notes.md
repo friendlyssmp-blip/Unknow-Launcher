@@ -1,3 +1,19 @@
+<!-- 0.4.4 -->
+Unknow Launcher 0.4.4 fixes the Content counters: opening an instance no longer reports 0 mods (or 0 packs) while the files are right there in the folder.
+
+## Fixed
+
+- **An instance no longer opens saying "0 mods".** `loadCounts` in `src/renderer/src/pages/InstancePage.tsx` skipped the mods bucket on purpose, so the number only appeared after the Mods tab finished its provider check — seconds on a 60-mod folder, never if that check failed. Every content counter is now filled from the content index first and the Mods tab overrides it with the scanned number when the check ends.
+- **One counter cannot wipe another.** The same function replaced the whole map, so a folder diff arriving during a scan dropped the mods number it had just learned; counters are merged now.
+- **The Mods tab reports the on-disk count while it checks.** It asks the content index for the real number before the network scan starts, so the badge and the table stop claiming the folder is empty.
+- **A failed mod read says so.** When the scan rejects, the tab shows "Could not read the mods" with the reason and a **Retry** button instead of the empty "No mods installed" state.
+
+## Tests
+
+- `npm test` runs 82 checks, unchanged: the counters are renderer state, covered by the build and the typecheck rather than the Node suite.
+
+---
+
 <!-- 0.4.3 -->
 Unknow Launcher 0.4.3 makes the self-update trustworthy: the setup is verified before the launcher closes, a failed attempt is explained with its setup log on the next start, and a detached watchdog reopens the launcher when the installer finishes without starting it. It also includes the 0.4.2 mod-tools fixes, so users coming from 0.4.0 get them in the same update.
 

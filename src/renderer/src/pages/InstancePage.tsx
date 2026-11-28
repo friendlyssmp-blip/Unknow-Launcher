@@ -158,15 +158,18 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       window.api.instances.worlds(instanceId)
     ]).then((results) => {
       const next: Record<string, number> = {}
-      const keys = ['datapack', 'resourcepack', 'shader']
+      // Every badge, mods included, is filled from the content index first, so
+      // an instance never opens saying "0 mods" while the folder has 60. The
+      // Mods tab overrides the number with its own scan when that finishes.
+      const keys = ['mod', 'datapack', 'resourcepack', 'shader']
       results.forEach((result, index) => {
         if (result.status !== 'fulfilled') return
-        // The Mods tab owns its own count: it comes from the same scan as the
-        // rows, so the badge can never say 8 while the list shows 4.
-        if (index >= 1 && index < 4) next[keys[index - 1]] = (result.value as InstalledContent[]).length
+        if (index < 4) next[keys[index]] = (result.value as InstalledContent[]).length
         if (index === 4) next.worlds = (result.value as WorldInfo[]).length
       })
-      setCounts(next)
+      // Merged, not replaced: a folder diff must not wipe the number the Mods
+      // tab already reported.
+      setCounts((current) => ({ ...current, ...next }))
       if (results[4]?.status === 'fulfilled') setWorlds(results[4].value as WorldInfo[])
     })
     window.api.instances

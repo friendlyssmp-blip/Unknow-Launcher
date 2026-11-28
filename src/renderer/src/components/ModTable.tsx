@@ -53,6 +53,8 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   const { toast } = useApp()
   const [report, setReport] = useState<ModUpdateReport | null>(null)
   const [loading, setLoading] = useState(true)
+  // A failed read is not "no mods": the tab says why and offers a retry.
+  const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | 'updates' | 'local' | 'pinned'>('all')
@@ -83,6 +85,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
       try {
         const result = await window.api.modtools.updates(instance.id, force)
         setReport(result)
+        setError(null)
         onCountChange?.(result.rows.length)
         if (result.error) toast('error', result.error)
         // Same inventory as the content column: only mods can be pending.
@@ -93,7 +96,9 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
           )
           .catch(() => setPendingFiles(new Set()))
       } catch (error) {
-        toast('error', error instanceof Error ? error.message : 'Could not check mod updates')
+        const message = error instanceof Error ? error.message : 'Could not check mod updates'
+        setError(message)
+        toast('error', message)
       } finally {
         activeLoads.current = Math.max(0, activeLoads.current - 1)
         setLoading(false)
@@ -116,6 +121,15 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   // Without this the table sat on skeletons for the whole network check.
   const countRef = useRef(onCountChange)
   countRef.current = onCountChange
+  // The content index already knows what is on disk. Reporting it before the
+  // provider check starts keeps the counter honest on a big folder instead of
+  // showing 0 (or "No mods installed") for the whole scan.
+  useEffect(() => {
+    window.api.instances
+      .content(instance.id, 'mod')
+      .then((list) => countRef.current?.(list.length))
+      .catch(() => undefined)
+  }, [instance.id])
   useEffect(() => {
     const unsubscribe = window.api.modtools.onUpdatesProgress((event) => {
       if (event.instanceId !== instance.id || activeLoads.current === 0) return
@@ -300,6 +314,20 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   }
 
   if (!rows.length) {
+    if (error) {
+      return (
+        <EmptyState
+          icon={<FileWarning size={26} />}
+          title="Could not read the mods"
+          description={`${error} The jars are still on disk; retry the scan.`}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void load(true)} disabled={checking}>
+              <RefreshCw size={12} /> Retry
+            </Button>
+          }
+        />
+      )
+    }
     return (
       <EmptyState
         icon={<Package size={26} />}
