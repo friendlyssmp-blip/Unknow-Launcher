@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   resolutionWidth: 1280,
   resolutionHeight: 720,
   fullscreen: false,
-  parallelDownloads: 3,
+  parallelDownloads: 4,
   cacheDir: null,
   instancesDir: null,
   proxy: '',

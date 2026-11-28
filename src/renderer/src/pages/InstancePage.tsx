@@ -153,11 +153,13 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       window.api.instances.worlds(instanceId)
     ]).then((results) => {
       const next: Record<string, number> = {}
-      const keys = ['mod', 'datapack', 'resourcepack', 'shader']
+      const keys = ['datapack', 'resourcepack', 'shader']
       results.forEach((result, index) => {
         if (result.status !== 'fulfilled') return
-        if (index < 4) next[keys[index]] = (result.value as InstalledContent[]).length
-        else next.worlds = (result.value as WorldInfo[]).length
+        // The Mods tab owns its own count: it comes from the same scan as the
+        // rows, so the badge can never say 8 while the list shows 4.
+        if (index >= 1 && index < 4) next[keys[index - 1]] = (result.value as InstalledContent[]).length
+        if (index === 4) next.worlds = (result.value as WorldInfo[]).length
       })
       setCounts(next)
       if (results[4]?.status === 'fulfilled') setWorlds(results[4].value as WorldInfo[])

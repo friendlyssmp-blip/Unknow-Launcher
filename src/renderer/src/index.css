@@ -346,6 +346,78 @@ textarea:focus {
   animation: update-glow 2.2s ease-in-out infinite;
 }
 
+/* Task panel: cards slide in, leave softly when their 5 s are over. */
+@keyframes task-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.task-panel-in {
+  animation: task-panel-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes task-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.task-card-in {
+  animation: task-card-in 180ms ease-out;
+}
+
+@keyframes task-card-out {
+  from {
+    opacity: 1;
+    max-height: 120px;
+  }
+  to {
+    opacity: 0;
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    transform: translateX(12px);
+  }
+}
+
+.task-card-out {
+  overflow: hidden;
+  animation: task-card-out 220ms ease-in forwards;
+}
+
+/* Health bar segments grow from the left so a change is visible, not abrupt. */
+@keyframes health-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.health-segment {
+  transform-origin: left center;
+  animation: health-grow 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-animations='false'] .task-panel-in,
+[data-animations='false'] .task-card-in,
+[data-animations='false'] .task-card-out,
+[data-animations='false'] .health-segment {
+  animation: none !important;
+}
+
 [data-animations='false'] .update-glow {
   animation: none;
   box-shadow: 0 0 0 1px rgb(var(--accent) / 0.4);

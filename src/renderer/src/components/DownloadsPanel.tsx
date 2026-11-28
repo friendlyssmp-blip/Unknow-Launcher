@@ -90,7 +90,7 @@ export function DownloadsPanel(): React.JSX.Element | null {
   const active = downloads.filter(isActive)
   const downloading = downloads.filter((task) => task.state === 'downloading').length
   const queued = downloads.filter((task) => task.state === 'queued').length
-  const parallelLimit = settings?.parallelDownloads ?? 3
+  const parallelLimit = settings?.parallelDownloads ?? 4
   const finished = downloads.filter((task) => !isActive(task))
   const visible = filter === 'active' ? active : filter === 'done' ? downloads.filter((task) => task.state === 'done') : downloads
 

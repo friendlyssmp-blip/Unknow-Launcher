@@ -612,7 +612,7 @@ export function SettingsPage(): React.JSX.Element {
                 <input
                   type="range"
                   min={1}
-                  max={10}
+                  max={8}
                   step={1}
                   value={settings.parallelDownloads}
                   onChange={(event) => patch({ parallelDownloads: Number(event.target.value) })}
@@ -622,10 +622,10 @@ export function SettingsPage(): React.JSX.Element {
                 <input
                   type="number"
                   min={1}
-                  max={10}
+                  max={8}
                   value={settings.parallelDownloads}
                   onChange={(event) =>
-                    patch({ parallelDownloads: Math.min(10, Math.max(1, Math.round(Number(event.target.value)))) })
+                    patch({ parallelDownloads: Math.min(8, Math.max(1, Math.round(Number(event.target.value)))) })
                   }
                   className="h-8 w-14 rounded-lg border border-ink-600 bg-ink-800 px-2 text-center text-[11.5px] text-neutral-200 focus:border-accent/60"
                   aria-label="Parallel downloads value"

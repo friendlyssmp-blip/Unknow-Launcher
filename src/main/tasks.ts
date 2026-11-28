@@ -24,11 +24,21 @@ interface InternalTask extends TaskSnapshot {
   controller: AbortController
   lastEmit: number
   emitTimer: NodeJS.Timeout | null
+  /** Last progress event; used to detect a task that stopped reporting. */
+  lastUpdateAt: number
 }
 
 const MAX_TASKS = 60
 const MAX_LOG_LINES = 400
 const EMIT_MS = 100
+/**
+ * A pipeline reports several phases (loader, game files, mods) through the same
+ * key. Reusing the card for a short window keeps one operation to one card;
+ * without this every phase pushed a duplicate "Preparing Instance".
+ */
+const REUSE_MS = 90 * 1000
+/** No progress for this long while "running" means something is stuck. */
+const STALL_MS = 150 * 1000
 
 class TaskService {
   private tasks = new Map<string, InternalTask>()
@@ -77,7 +87,8 @@ class TaskService {
       logs: [],
       controller: new AbortController(),
       lastEmit: 0,
-      emitTimer: null
+      emitTimer: null,
+      lastUpdateAt: Date.now()
     }
     this.tasks.set(id, task)
     this.trim()
@@ -98,6 +109,7 @@ class TaskService {
   update(id: string, patch: Partial<TaskSnapshot>): void {
     const task = this.tasks.get(id)
     if (!task || task.state === 'done' || task.state === 'cancelled') return
+    task.lastUpdateAt = Date.now()
     if (patch.percent !== undefined && Number.isFinite(patch.percent)) {
       const next = Math.max(0, Math.min(100, Math.round(patch.percent)))
       // Monotonic while running: a late event must not move the bar backwards.
@@ -172,6 +184,7 @@ class TaskService {
     task.state = failed ? 'error' : 'done'
     task.detail = detail ?? task.detail
     task.endedAt = Date.now()
+    task.lastUpdateAt = task.endedAt
     task.etaSeconds = undefined
     task.speed = 0
     if (!failed) {
@@ -192,6 +205,7 @@ class TaskService {
     task.state = 'cancelled'
     task.detail = 'Cancelled'
     task.endedAt = Date.now()
+    task.lastUpdateAt = task.endedAt
     task.etaSeconds = undefined
     task.controller.abort()
     mainLog.info(`Task cancelled: ${task.title}`)
@@ -231,9 +245,14 @@ class TaskService {
   /**
    * Mirrors the download manager into tasks without replacing it: the manager
    * keeps retries and its own queue, tasks only present a unified view.
+   *
+   * Content transfers (mods, packs) are folded into the instance operation that
+   * started them instead of adding one card per file: the Downloads page still
+   * lists every transfer with its own progress.
    */
   syncDownloads(downloads: DownloadTask[]): void {
     for (const download of downloads) {
+      if (download.kind === 'mod' || download.kind === 'asset') continue
       const externalId = `download:${download.id}`
       const existing = this.external.get(externalId)
       const active = download.state === 'queued' || download.state === 'downloading'
@@ -284,14 +303,38 @@ class TaskService {
     info: ProgressInfo
   ): void {
     const existing = this.external.get(seed.key)
+    const previous = existing ? this.tasks.get(existing) : undefined
+    // A finished task that is part of the same operation (a new phase) is
+    // reopened instead of spawning a second card with the same title.
+    const reusable =
+      previous &&
+      (previous.state === 'running' ||
+        ((previous.state === 'done' || previous.state === 'error' || previous.state === 'cancelled') &&
+          Date.now() - (previous.endedAt ?? previous.startedAt) < REUSE_MS))
+
     if (info.done) {
-      if (existing) this.finish(existing, info.detail, info.failed)
-      this.external.delete(seed.key)
+      if (existing && previous?.state === 'running') this.finish(existing, info.detail, info.failed)
       return
     }
-    const id =
-      existing ??
-      this.create({
+
+    let id: string
+    if (existing && reusable) {
+      id = existing
+      if (previous!.state !== 'running') {
+        // New phase of the same operation: start from zero again.
+        previous!.state = 'running'
+        previous!.endedAt = undefined
+        previous!.error = undefined
+        previous!.percent = undefined
+        previous!.etaSeconds = undefined
+        previous!.startedAt = Date.now()
+        previous!.lastUpdateAt = Date.now()
+        previous!.controller = new AbortController()
+        mainLog.info(`Task phase: ${seed.title}${info.detail ? ` — ${info.detail}` : ''}`)
+        this.emit(true)
+      }
+    } else {
+      id = this.create({
         title: seed.title,
         kind: seed.kind,
         instanceId: seed.instanceId,
@@ -299,6 +342,7 @@ class TaskService {
         cancelable: false,
         total: info.total || seed.total
       })
+    }
     this.external.set(seed.key, id)
     this.appendLog(id, `${info.stage}: ${info.detail ?? ''}`)
     this.progress(id, {
@@ -308,10 +352,65 @@ class TaskService {
     })
   }
 
+  /**
+   * A download or install that silently stopped reporting would keep the
+   * spinner forever. Mark it as an error with a readable reason once, so the
+   * bar can be dismissed and the log explains what happened.
+   */
+  sweepStalled(now = Date.now(), thresholdMs = STALL_MS): number {
+    let changed = 0
+    for (const task of this.tasks.values()) {
+      if (task.state !== 'running') continue
+      if (task.kind === 'launch') continue
+      if (now - task.lastUpdateAt < thresholdMs) continue
+      task.state = 'error'
+      task.error = `No progress for ${Math.round(thresholdMs / 1000)} s. Check the log or retry.`
+      task.detail = task.error
+      task.endedAt = now
+      task.etaSeconds = undefined
+      task.speed = 0
+      task.logs.push(`${new Date().toISOString()} watchdog: ${task.error}`)
+      changed += 1
+      mainLog.warn(`Task stalled: ${task.title} (${task.id})`)
+    }
+    if (changed) this.emit(true)
+    return changed
+  }
+
+  /** Finishes every running task of one instance, used by destructive flows. */
+  finishInstance(instanceId: string, detail?: string, failed = false): void {
+    for (const task of this.tasks.values()) {
+      if (task.state !== 'running' || task.instanceId !== instanceId) continue
+      this.finish(task.id, detail, failed)
+    }
+  }
+
   private snapshot(task: InternalTask): TaskSnapshot {
-    const { logs: _logs, controller: _controller, lastEmit: _lastEmit, emitTimer: _timer, ...rest } = task
+    const {
+      logs: _logs,
+      controller: _controller,
+      lastEmit: _lastEmit,
+      emitTimer: _timer,
+      lastUpdateAt: _lastUpdateAt,
+      ...rest
+    } = task
     return { ...rest }
   }
+
+  /** Background check for tasks that stopped reporting without finishing. */
+  startWatchdog(): void {
+    if (this.watchdog) return
+    this.watchdog = setInterval(() => {
+      try {
+        this.sweepStalled()
+      } catch (error) {
+        mainLog.warn('Task watchdog failed', error)
+      }
+    }, 15 * 1000)
+    this.watchdog.unref?.()
+  }
+
+  private watchdog: NodeJS.Timeout | null = null
 
   private trim(): void {
     if (this.tasks.size <= MAX_TASKS) return

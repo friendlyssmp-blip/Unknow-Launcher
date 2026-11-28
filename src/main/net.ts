@@ -7,8 +7,10 @@ import { mainLog } from './logger'
 import { settingsStore } from './store'
 
 export const PARALLEL_MIN = 1
-export const PARALLEL_MAX = 10
-export const PARALLEL_DEFAULT = 3
+export const PARALLEL_MAX = 8
+export const PARALLEL_DEFAULT = 4
+/** Hosts only allow a couple of connections each; more just queues anyway. */
+export const PER_HOST_LIMIT = 2
 
 /** Keeps the stored value inside the supported range. */
 export function clampParallel(value: unknown): number {
@@ -29,6 +31,9 @@ class DownloadManager {
   /** Content transfers currently holding a slot. */
   private active = 0
   private waiters: (() => void)[] = []
+  /** Active transfers per host, so one provider is never hammered. */
+  private hosts = new Map<string, number>()
+  private hostWaiters = new Map<string, (() => void)[]>()
 
   /** Content downloads allowed at once; game files keep their own pools. */
   limit(): number {
@@ -39,17 +44,41 @@ class DownloadManager {
     return this.active
   }
 
-  /** Waits for a slot. Every successful call must be followed by release(). */
-  async acquire(): Promise<void> {
-    if (this.active < this.limit()) {
+  /**
+   * Waits for a slot. Every successful call must be followed by release().
+   * Host is optional so older callers keep the previous behaviour.
+   */
+  async acquire(host?: string): Promise<void> {
+    if (this.active >= this.limit()) {
+      await new Promise<void>((resolve) => this.waiters.push(resolve))
+    } else {
       this.active += 1
-      return
     }
-    await new Promise<void>((resolve) => this.waiters.push(resolve))
+    if (!host) return
+    const current = this.hosts.get(host) ?? 0
+    if (current >= PER_HOST_LIMIT) {
+      await new Promise<void>((resolve) => {
+        const list = this.hostWaiters.get(host) ?? []
+        list.push(resolve)
+        this.hostWaiters.set(host, list)
+      })
+    }
+    this.hosts.set(host, (this.hosts.get(host) ?? 0) + 1)
   }
 
-  release(): void {
+  release(host?: string): void {
     this.active = Math.max(0, this.active - 1)
+    if (host) {
+      const current = Math.max(0, (this.hosts.get(host) ?? 1) - 1)
+      if (current === 0) this.hosts.delete(host)
+      else this.hosts.set(host, current)
+      const waiting = this.hostWaiters.get(host)
+      if (waiting?.length) {
+        const next = waiting.shift()!
+        if (!waiting.length) this.hostWaiters.delete(host)
+        next()
+      }
+    }
     this.pump()
   }
 
@@ -263,11 +292,19 @@ export async function downloadToFile(url: string, dest: string, options: Downloa
   // (mods, packs, resource packs) shares one queue capped by the setting.
   const kind = options.kind ?? 'other'
   const queued = kind !== 'game' && kind !== 'library' && kind !== 'java'
-  if (queued) await downloads.acquire()
+  let host: string | undefined
+  if (queued) {
+    try {
+      host = new URL(url).host
+    } catch {
+      host = undefined
+    }
+    await downloads.acquire(host)
+  }
   try {
     await transferToFile(url, dest, options, taskId)
   } finally {
-    if (queued) downloads.release()
+    if (queued) downloads.release(host)
   }
 }
 

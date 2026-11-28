@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -15,7 +15,8 @@ import {
   Stethoscope
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Skeleton, Toggle } from './ui'
+import { Badge, Button, EmptyState, IconButton, Modal, Skeleton, Toggle } from './ui'
+import { HealthBar } from './HealthBar'
 import { cn, formatDate } from '../lib/utils'
 import type {
   Instance,
@@ -91,12 +92,37 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
     void load(false)
   }, [instance.id, instance.mcVersion, instance.loader])
 
+  // A finished install changes the folder: reload instead of blanking the
+  // table (an empty report made the counter and the rows disagree). The
+  // callback lives in a ref so an inline onCountChange cannot resubscribe.
+  const loadRef = useRef(load)
+  loadRef.current = load
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const reload = (): void => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = null
+        void loadRef.current(true)
+      }, 350)
+    }
     const unsubscribe = window.api.instances.onContentChange((event) => {
       if (event.instanceId !== instance.id) return
-      setReport(null)
+      reload()
     })
-    return unsubscribe
+    // The task bar is the other source: when the last install for this instance
+    // finishes, refresh even if no content event arrived.
+    let hadRunning = false
+    const unsubscribeTasks = window.api.tasks.onChange((list) => {
+      const running = list.some((task) => task.instanceId === instance.id && task.state === 'running')
+      if (hadRunning && !running) reload()
+      hadRunning = running
+    })
+    return () => {
+      if (timer) clearTimeout(timer)
+      unsubscribe()
+      unsubscribeTasks()
+    }
   }, [instance.id])
 
   const rows = report?.rows ?? []
@@ -448,10 +474,10 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
               <Badge color="red">{detail.summary.incompatible} incompatible</Badge>
               <Badge color="neutral">{detail.summary.unknown} unverified</Badge>
               <Badge color="yellow">{detail.summary.missing} missing deps</Badge>
-              <div className="flex-1" />
-              <span className="text-[10px] text-neutral-500">Health {detail.summary.health}%</span>
-              <ProgressBar className="w-24" value={detail.summary.health} max={100} color={detail.summary.health >= 75 ? 'green' : 'accent'} />
+              <Badge color="red">{detail.summary.broken} broken</Badge>
+              <Badge color="red">{detail.summary.duplicates} duplicates</Badge>
             </div>
+            <HealthBar summary={detail.summary} />
             <div className="relative">
               <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" />
               <input

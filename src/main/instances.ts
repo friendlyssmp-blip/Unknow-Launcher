@@ -1361,7 +1361,150 @@ async function applyLive(instance: Instance, entries: InstalledContent[]): Promi
   markPendingRestart(instance.id, pendingKeys)
 }
 
+/**
+ * Content installs can run in parallel (one per project, shared per instance),
+ * so the instance task must not be finished by whichever download happens to
+ * end first. A counter keeps the task running until the last install is done
+ * and then emits the single explicit `done` the bar needs.
+ */
+const installActivity = new Map<string, number>()
+const installInFlight = new Map<string, Promise<InstalledContent[]>>()
+const exclusiveOperations = new Map<string, string>()
+
+/** Number of installs currently running for an instance. */
+export function activeInstalls(instanceId: string): number {
+  return installActivity.get(instanceId) ?? 0
+}
+
+/** Label of the destructive operation holding this instance, if any. */
+export function exclusiveOperation(instanceId: string): string | undefined {
+  return exclusiveOperations.get(instanceId)
+}
+
+function beginInstall(instanceId: string, detail?: string): void {
+  const count = (installActivity.get(instanceId) ?? 0) + 1
+  installActivity.set(instanceId, count)
+  notifyContentProgress({
+    stage: 'content',
+    current: 0,
+    total: 1,
+    detail: detail ?? 'Starting the install...',
+    instanceId
+  })
+  if (count > 1) mainLog.info(`${count} installs running at once for instance ${instanceId}`)
+}
+
+function endInstall(instanceId: string, detail: string, failed = false): void {
+  const count = Math.max(0, (installActivity.get(instanceId) ?? 1) - 1)
+  if (count > 0) {
+    installActivity.set(instanceId, count)
+    return
+  }
+  installActivity.delete(instanceId)
+  // The explicit end: without this the task sat at 100% with a spinner.
+  notifyContentProgress({
+    stage: 'content',
+    current: 1,
+    total: 1,
+    detail,
+    done: true,
+    failed,
+    instanceId
+  })
+}
+
+/**
+ * Clean mods, Update all, migration and pack updates need the folder to
+ * themselves. Running installs finish first; new ones wait with a clear log.
+ */
+export async function beginExclusiveOperation(instanceId: string, label: string): Promise<void> {
+  const deadline = Date.now() + 2 * 60 * 1000
+  const waitingForInstalls = (): number => installActivity.get(instanceId) ?? 0
+  let announced = false
+  while (exclusiveOperations.has(instanceId) || waitingForInstalls() > 0) {
+    if (Date.now() > deadline) {
+      throw new Error('Downloads are still running for this instance. Try again in a moment.')
+    }
+    if (!announced && waitingForInstalls() > 0) {
+      announced = true
+      mainLog.info(`${label}: waiting for ${waitingForInstalls()} install(s) in instance ${instanceId}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  exclusiveOperations.set(instanceId, label)
+  mainLog.info(`${label} now has exclusive access to instance ${instanceId}`)
+}
+
+export function endExclusiveOperation(instanceId: string): void {
+  if (exclusiveOperations.delete(instanceId)) {
+    mainLog.info(`Instance ${instanceId} is available for downloads again`)
+  }
+}
+
+/** Installs wait while a destructive operation owns the instance. */
+async function waitForExclusive(instanceId: string): Promise<void> {
+  const deadline = Date.now() + 2 * 60 * 1000
+  let announced = false
+  while (exclusiveOperations.has(instanceId)) {
+    if (Date.now() > deadline) throw new Error('Another mod operation is still running for this instance.')
+    if (!announced) {
+      announced = true
+      mainLog.info(`Install queued for instance ${instanceId}: waiting for ${exclusiveOperations.get(instanceId)}`)
+      notifyContentProgress({
+        stage: 'content',
+        current: 0,
+        total: 1,
+        detail: `Waiting for ${exclusiveOperations.get(instanceId)} to finish...`,
+        instanceId
+      })
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+}
+
+/**
+ * Public entry point. Two installs of the same project and file share one
+ * download; different projects (or versions) run at the same time.
+ */
 export async function installContent(
+  instanceId: string,
+  provider: 'curseforge' | 'modrinth',
+  type: ContentType,
+  projectId: string,
+  fileId?: string
+): Promise<InstalledContent[]> {
+  const key = `${instanceId}|${provider}|${type}|${projectId}|${fileId ?? 'latest'}`
+  const running = installInFlight.get(key)
+  if (running) {
+    mainLog.info(`Install of ${provider} ${projectId} is already running; sharing it instead of downloading twice`)
+    return running
+  }
+  const promise = (async () => {
+    await waitForExclusive(instanceId)
+    beginInstall(instanceId, `Installing ${projectId}...`)
+    let doneDetail = 'Install finished'
+    let failed = false
+    try {
+      const result = await installContentNow(instanceId, provider, type, projectId, fileId)
+      doneDetail = 'Installs finished'
+      return result
+    } catch (error) {
+      failed = true
+      doneDetail = error instanceof Error ? error.message : 'Install failed'
+      throw error
+    } finally {
+      endInstall(instanceId, doneDetail, failed)
+    }
+  })()
+  installInFlight.set(key, promise)
+  try {
+    return await promise
+  } finally {
+    installInFlight.delete(key)
+  }
+}
+
+async function installContentNow(
   instanceId: string,
   provider: 'curseforge' | 'modrinth',
   type: ContentType,
@@ -1440,6 +1583,7 @@ export async function installContent(
   } else {
     markPendingRestart(instanceId, touched.map((item) => item.key))
   }
+  // No `done` here: the install counter decides when the whole batch finished.
   notifyContentProgress({ stage: 'content', current: 1, total: 1, detail: `${project.name} installed`, instanceId })
   return items.filter((item) => item.type === type)
 }

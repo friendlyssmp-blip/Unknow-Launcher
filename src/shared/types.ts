@@ -603,6 +603,30 @@ export interface ModFileInfo {
   flags: ModFlag[]
 }
 
+/**
+ * Exactly one bucket per mod. The UI bar, the percentage and the Clean mods
+ * summary are all built from these counts, so they can never disagree.
+ * `healthy`, `local` and `pinned` are "no problem" buckets; the rest are not.
+ */
+export type ModHealthCategory =
+  | 'healthy'
+  | 'outdated'
+  | 'incompatible'
+  | 'unverified'
+  | 'missing_deps'
+  | 'broken'
+  | 'duplicate'
+  | 'local'
+  | 'pinned'
+
+/** One mod that lowers the health score, with the reason the UI lists. */
+export interface ModHealthIssue {
+  name: string
+  fileName: string
+  category: ModHealthCategory
+  reason: string
+}
+
 export interface ModScanSummary {
   total: number
   duplicates: number
@@ -613,13 +637,20 @@ export interface ModScanSummary {
   conflicts: number
   local: number
   pinned: number
-  /** Mods with no problem flags. Health is healthy / total. */
+  /** Mods with no problem: healthy + local + pinned. Matches `health`. */
   healthy: number
   /** Mods whose Minecraft support could not be verified. */
   unknown: number
   upToDate: number
-  /** 0-100, healthy mods over the total. */
-  health: number
+  /** One count per category; their sum is always `total`. */
+  categories: Record<ModHealthCategory, number>
+  /** Mods that lower the score, in the order the categories are listed. */
+  issues: ModHealthIssue[]
+  /**
+   * 0-100: (healthy + local + pinned) / total. `undefined` with no mods, so the
+   * UI can show "—" instead of a fake 0% or 100%.
+   */
+  health?: number
 }
 
 /** One row of the "Ver detalle técnico" view. */

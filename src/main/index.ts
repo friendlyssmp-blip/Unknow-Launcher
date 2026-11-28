@@ -369,6 +369,8 @@ async function bootstrap(): Promise<void> {
   clearOrphanLaunchStates()
   // Tasks left "running" by a crash or a closed window cannot report again.
   tasks.clearOrphans()
+  // A stalled install is marked as an error instead of spinning forever.
+  tasks.startWatchdog()
   // A game launched before an update restart is still alive: adopt it and
   // clear any Running badge whose process is gone.
   reconcileRunningGames()

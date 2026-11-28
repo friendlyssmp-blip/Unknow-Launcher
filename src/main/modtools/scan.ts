@@ -5,6 +5,8 @@ import type {
   ModDependency,
   ModFileInfo,
   ModFlag,
+  ModHealthCategory,
+  ModHealthIssue,
   ModScanResult,
   ModScanSummary,
   ModSource
@@ -176,7 +178,7 @@ export async function scanInstanceMods(
     file.flags = flagsFor(file)
   }
 
-  const summary = summarize(files)
+  const summary = summarizeMods(files)
 
   // Persist what was learned so the next scan skips the network.
   const mods = { ...manifests.mods }
@@ -200,7 +202,10 @@ export async function scanInstanceMods(
   writeManifest(root, { ...manifests, mods })
 
   mainLog.info(
-    `Mod scan for ${instance.name}: ${summary.total} mods, ${summary.duplicates} duplicates, ${summary.outdated} outdated, ${summary.incompatible} incompatible, ${summary.unknown} unknown, health ${summary.health}`
+    `Mod scan for ${instance.name}: ${summary.total} mods, ${summary.duplicates} duplicates, ${summary.outdated} outdated, ${summary.incompatible} incompatible, ${summary.unknown} unknown, health ${summary.health ?? '—'}`
+  )
+  mainLog.info(
+    `Health buckets for ${instance.name}: ${HEALTH_ORDER.map((category) => `${category}=${summary.categories[category]}`).join(', ')}`
   )
 
   return {
@@ -397,35 +402,140 @@ function markDependencies(files: ModFileInfo[]): void {
   }
 }
 
-/** Health is healthy mods over the total, as the review screen states it. */
-function summarize(files: ModFileInfo[]): ModScanSummary {
-  const healthy = files.filter((file) => !isUnhealthy(file)).length
-  const summary: ModScanSummary = {
+/** Presentation order of the health buckets: problems first, then the rest. */
+export const HEALTH_ORDER: ModHealthCategory[] = [
+  'incompatible',
+  'missing_deps',
+  'broken',
+  'duplicate',
+  'outdated',
+  'unverified',
+  'local',
+  'pinned',
+  'healthy'
+]
+
+/** Buckets that do not lower the score. */
+export const HEALTH_OK: ModHealthCategory[] = ['healthy', 'local', 'pinned']
+
+/**
+ * Exactly one category per mod, in priority order. Real problems win over
+ * "just outdated", a pin wins over an update nobody wants, and the default is
+ * `healthy` so a mod can never fall outside every bucket.
+ *
+ * `unverified` is only "no information", so it is shown in grey and counted
+ * separately; it never makes a mod look broken.
+ */
+export function classifyMod(file: ModFileInfo): ModHealthCategory {
+  if (file.broken) return 'broken'
+  if (file.duplicateOf) return 'duplicate'
+  if (file.compatibility === 'incompatible') return 'incompatible'
+  if (file.conflicts.length) return 'broken'
+  if (file.missing.length) return 'missing_deps'
+  // A pinned mod is left alone on purpose: its lock is not a problem.
+  if (file.pinned) return 'pinned'
+  if (file.flags.includes('outdated') || isOutdated(file)) return 'outdated'
+  if (file.compatibility === 'unknown') return 'unverified'
+  if (!file.source || file.source.confidence === 'none') return 'local'
+  return 'healthy'
+}
+
+/** Human sentence for the "why is this not 100%?" list. */
+export function healthReason(file: ModFileInfo, category: ModHealthCategory): string {
+  switch (category) {
+    case 'incompatible':
+      return file.incompatible ?? file.compatibilityDetail ?? 'Incompatible with this instance.'
+    case 'missing_deps':
+      return `Missing ${file.missing.map((dependency) => dependency.modId).join(', ')}.`
+    case 'broken':
+      return file.broken ?? file.conflicts[0]?.reason ?? 'The jar could not be read or conflicts with another mod.'
+    case 'duplicate':
+      return `Duplicate of ${file.duplicateOf}.`
+    case 'outdated':
+      return file.latest ? `Update available: ${file.latest.versionName}.` : 'A newer build is available.'
+    case 'unverified':
+      return 'No Minecraft version evidence in the jar.'
+    case 'local':
+      return 'Local file: not published on CurseForge or Modrinth.'
+    case 'pinned':
+      return 'Pinned: never updated or removed automatically.'
+    default:
+      return 'No problems found.'
+  }
+}
+
+/**
+ * Health = mods without problems / total. `categories` always sums to `total`:
+ * a mismatch is a bug in classifyMod, so it is logged and repaired instead of
+ * silently distorting the percentage (the old 3-of-4 = 75% display).
+ */
+export function summarizeMods(files: ModFileInfo[]): ModScanSummary {
+  const categories = Object.fromEntries(HEALTH_ORDER.map((category) => [category, 0])) as Record<
+    ModHealthCategory,
+    number
+  >
+  const issues: ModHealthIssue[] = []
+  for (const file of files) {
+    const category = classifyMod(file)
+    categories[category] += 1
+    if (!HEALTH_OK.includes(category)) {
+      issues.push({
+        name: file.meta.name ?? file.fileName,
+        fileName: file.fileName,
+        category,
+        reason: healthReason(file, category)
+      })
+    }
+  }
+
+  const counted = HEALTH_ORDER.reduce((total, category) => total + categories[category], 0)
+  if (counted !== files.length) {
+    // Never let a classification bug hide inside the percentage.
+    mainLog.error(
+      `Health invariant broken: ${counted} classified vs ${files.length} mods. ` +
+        files
+          .filter((file) => !HEALTH_ORDER.includes(classifyMod(file)))
+          .map((file) => file.fileName)
+          .join(', ')
+    )
+    const missing = files.length - counted
+    if (missing > 0) {
+      categories.unverified += missing
+      mainLog.error(`${missing} mod(s) had no bucket and were counted as unverified.`)
+    }
+  }
+
+  const withoutProblems = HEALTH_ORDER.filter((category) => HEALTH_OK.includes(category)).reduce(
+    (total, category) => total + categories[category],
+    0
+  )
+  const ordered = [...issues].sort((a, b) => {
+    const rank = (category: ModHealthCategory): number => {
+      const problem = ['incompatible', 'missing_deps', 'broken', 'duplicate']
+      return problem.includes(category) ? 0 : category === 'outdated' ? 1 : 2
+    }
+    return rank(a.category) - rank(b.category) || a.name.localeCompare(b.name)
+  })
+
+  return {
     total: files.length,
     duplicates: files.filter((file) => file.duplicateOf).length,
-    outdated: files.filter((file) => file.flags.includes('outdated')).length,
+    outdated: files.filter((file) => file.flags.includes('outdated') || isOutdated(file)).length,
     incompatible: files.filter((file) => file.compatibility === 'incompatible').length,
     broken: files.filter((file) => file.broken).length,
     missing: files.reduce((total, file) => total + file.missing.length, 0),
     conflicts: files.reduce((total, file) => total + file.conflicts.length, 0),
     local: files.filter((file) => !file.source || file.source.confidence === 'none').length,
     pinned: files.filter((file) => file.pinned).length,
-    healthy,
+    // UI badge: every mod without a problem, so local and pinned count here.
+    // `categories.healthy` stays the pure "published and fine" bucket.
+    healthy: withoutProblems,
     unknown: files.filter((file) => file.compatibility === 'unknown').length,
     upToDate: files.filter((file) => file.flags.includes('up-to-date')).length,
-    health: files.length ? Math.round((healthy / files.length) * 100) : 100
+    categories,
+    issues: ordered,
+    health: files.length ? Math.round((withoutProblems / files.length) * 100) : undefined
   }
-  return summary
-}
-
-function isUnhealthy(file: ModFileInfo): boolean {
-  return Boolean(
-    file.broken ||
-      file.duplicateOf ||
-      file.compatibility === 'incompatible' ||
-      file.conflicts.length ||
-      file.missing.length
-  )
 }
 
 /**

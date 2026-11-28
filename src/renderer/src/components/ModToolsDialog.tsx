@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, Field, Modal, ProgressBar, Select, Spinner, TextInput, Toggle } from './ui'
+import { HealthBar } from './HealthBar'
 import { cn, loaderLabel } from '../lib/utils'
 import type {
   Instance,
@@ -443,12 +444,7 @@ export function ModToolsDialog({
             <Badge color="purple">{summary?.incompatible ?? 0} incompatible</Badge>
             <Badge color="neutral">{summary?.local ?? 0} local</Badge>
             <div className="flex-1" />
-            <span className="text-[10px] text-neutral-500">Health {summary?.health ?? 0}%</span>
-            <ProgressBar
-              className="w-24"
-              value={summary?.health ?? 0}
-              color={(summary?.health ?? 0) >= 75 ? 'green' : 'accent'}
-            />
+            <HealthBar summary={summary} compact showLegend={false} className="w-56" />
           </div>
 
           {plan.action === 'update-pack' && plan.packs && plan.packs.length > 1 && (

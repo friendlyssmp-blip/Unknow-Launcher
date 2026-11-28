@@ -50,7 +50,17 @@ export function ProjectDetailModal({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<'description' | 'versions'>('description')
-  const [installing, setInstalling] = useState<string | null>(null)
+  // Per-file installs: a second version can be queued while the first one
+  // downloads, and only the row that started shows the spinner.
+  const [installing, setInstalling] = useState<Set<string>>(new Set())
+  const isInstalling = (key: string): boolean => installing.has(key)
+  const markInstalling = (key: string, active: boolean): void =>
+    setInstalling((current) => {
+      const next = new Set(current)
+      if (active) next.add(key)
+      else next.delete(key)
+      return next
+    })
   const [versionFilter, setVersionFilter] = useState('all')
   const [loaderFilter, setLoaderFilter] = useState('all')
   const [showPrerelease, setShowPrerelease] = useState(false)
@@ -177,7 +187,8 @@ export function ProjectDetailModal({
     if (!provider || !projectId) return
     if (!instanceId) {
       if (project?.type === 'modpack') {
-        setInstalling(file?.id ?? 'pack')
+        if (isInstalling('pack')) return
+        markInstalling('pack', true)
         try {
           const instance = await window.api.content.installModpack(provider, projectId, file?.id)
           await useApp.getState().refreshInstances()
@@ -187,14 +198,16 @@ export function ProjectDetailModal({
         } catch (reason) {
           toast('error', reason instanceof Error ? reason.message : 'Modpack install failed')
         } finally {
-          setInstalling(null)
+          markInstalling('pack', false)
         }
         return
       }
       toast('error', 'Open an instance first to install this content.')
       return
     }
-    setInstalling(file?.id ?? 'latest')
+    const key = file?.id ?? 'latest'
+    if (isInstalling(key)) return
+    markInstalling(key, true)
     try {
       const installedNow = await window.api.content.install(
         instanceId,
@@ -211,7 +224,7 @@ export function ProjectDetailModal({
     } catch (reason) {
       toast('error', reason instanceof Error ? reason.message : 'Install failed')
     } finally {
-      setInstalling(null)
+      markInstalling(key, false)
     }
   }
 
@@ -261,10 +274,10 @@ export function ProjectDetailModal({
           size="xs"
           variant={recommended ? 'primary' : 'secondary'}
           onClick={() => void install(file)}
-          disabled={Boolean(installing)}
+          disabled={isInstalling(file.id)}
         >
-          {installing === file.id ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
-          Install
+          {isInstalling(file.id) ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
+          {isInstalling(file.id) ? 'Installing…' : 'Install'}
         </Button>
       </div>
     )
@@ -303,9 +316,9 @@ export function ProjectDetailModal({
           <Button
             variant={installedEntry ? 'success' : 'primary'}
             onClick={() => void install()}
-            disabled={!project || Boolean(installing) || Boolean(installedEntry)}
+            disabled={!project || isInstalling('latest') || isInstalling('pack') || Boolean(installedEntry)}
           >
-            {installing === 'latest' || installing === 'pack' ? (
+            {isInstalling('latest') || isInstalling('pack') ? (
               <Spinner size={14} />
             ) : installedEntry ? (
               <Star size={14} />

@@ -8,9 +8,11 @@ import { ensureDir } from '../paths'
 import { downloadToFile } from '../net'
 import { mainLog } from '../logger'
 import {
+  beginExclusiveOperation,
   createInstance,
   deleteContentEntry,
   deleteInstance,
+  endExclusiveOperation,
   getInstance,
   installContent,
   instanceRoot,
@@ -314,6 +316,8 @@ export async function applyModPlan(
   const controller = new AbortController()
   const taskId = plan.taskId
   tasks.set(taskId, controller)
+  // Destructive work owns the folder: installs already running finish first.
+  await beginExclusiveOperation(instanceId, `Mod tools ${plan.action}`)
 
   try {
     progress(taskId, instanceId, 'apply', { stage: 'snapshot', current: 0, total: 1, detail: 'Saving a snapshot...' })
@@ -438,6 +442,7 @@ export async function applyModPlan(
     throw error
   } finally {
     tasks.delete(taskId)
+    endExclusiveOperation(instanceId)
   }
 }
 

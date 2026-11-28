@@ -88,7 +88,8 @@ const imports = (file) => `'${path.join(projectRoot, file).replace(/\\/g, '/')}'
 fs.writeFileSync(
   ENTRY,
   `
-export { scanInstanceMods, diagnoseScan, isOutdated, availableIds } from ${imports('src/main/modtools/scan.ts')}
+export { scanInstanceMods, diagnoseScan, isOutdated, availableIds, classifyMod, summarizeMods, HEALTH_ORDER } from ${imports('src/main/modtools/scan.ts')}
+export { tasks } from ${imports('src/main/tasks.ts')}
 export { rangeVerdict, satisfiesRange, mcCompatibility, loaderAccepts, mcTargetMatches } from ${imports('src/main/modtools/versions.ts')}
 export { parseModFile } from ${imports('src/main/modtools/metadata.ts')}
 export { planClean } from ${imports('src/main/modtools/clean.ts')}
@@ -495,12 +496,216 @@ describe('problem detection', () => {
   })
 
   test('health counts healthy mods over the total', async () => {
-    // summarize() is internal; a broken jar covers the same rule.
     const broken = instanceFolder('broken')
     fs.writeFileSync(path.join(broken, 'mods', 'broken.jar'), 'not a zip')
     const scanResult = await scan(broken)
     assert.equal(scanResult.summary.total, 1)
     assert.equal(scanResult.summary.healthy, 0)
     assert.equal(scanResult.summary.health, 0)
+    assert.equal(scanResult.summary.categories.broken, 1)
+  })
+})
+
+/* ------------------------------- health score ------------------------------ */
+
+describe('health buckets', () => {
+  /** Minimal ModFileInfo with a source and no problems. */
+  function modFile(overrides = {}) {
+    const fileName = overrides.fileName ?? 'mod.jar'
+    return {
+      relPath: `mods/${fileName}`,
+      fileName,
+      enabled: true,
+      sizeBytes: 10,
+      modified: 1,
+      meta: {
+        modId: 'mod',
+        name: overrides.name ?? 'Mod',
+        version: '1.0',
+        loaders: ['fabric'],
+        mcVersions: ['26.3'],
+        provides: [],
+        depends: [],
+        breaks: []
+      },
+      pinned: false,
+      copyCount: 1,
+      missing: [],
+      conflicts: [],
+      flags: ['up-to-date'],
+      compatibility: 'compatible',
+      source: { provider: 'modrinth', projectId: 'p', versionId: 'v1', confidence: 'hash' },
+      ...overrides
+    }
+  }
+
+  const total = (summary) =>
+    mods.HEALTH_ORDER.reduce((count, category) => count + summary.categories[category], 0)
+
+  test('four up-to-date mods are 100% and fully green', () => {
+    const summary = mods.summarizeMods([
+      modFile({ fileName: 'a.jar' }),
+      modFile({ fileName: 'b.jar' }),
+      modFile({ fileName: 'c.jar' }),
+      modFile({ fileName: 'd.jar' })
+    ])
+    assert.equal(summary.total, 4)
+    assert.equal(summary.health, 100)
+    assert.equal(summary.categories.healthy, 4)
+    assert.equal(summary.categories.outdated, 0)
+    assert.equal(total(summary), summary.total)
+    assert.deepEqual(summary.issues, [])
+  })
+
+  test('three mods plus one outdated is 75% with one amber bucket', () => {
+    const outdated = modFile({
+      fileName: 'old.jar',
+      name: 'Sodium',
+      flags: ['outdated'],
+      latest: {
+        provider: 'modrinth',
+        projectId: 'p',
+        versionId: 'v2',
+        versionName: '2.0',
+        fileName: 'sodium.jar',
+        releaseType: 'release',
+        date: '2026-01-01',
+        sha1: 'bbb'
+      }
+    })
+    const summary = mods.summarizeMods([
+      modFile({ fileName: 'a.jar' }),
+      modFile({ fileName: 'b.jar' }),
+      modFile({ fileName: 'c.jar' }),
+      outdated
+    ])
+    assert.equal(summary.health, 75)
+    assert.equal(summary.categories.outdated, 1)
+    assert.equal(summary.categories.healthy, 3)
+    assert.equal(total(summary), 4)
+    assert.equal(summary.issues.length, 1)
+    assert.match(summary.issues[0].reason, /Update available/)
+  })
+
+  test('three mods plus one incompatible is 75% with a red bucket', () => {
+    const summary = mods.summarizeMods([
+      modFile({ fileName: 'a.jar' }),
+      modFile({ fileName: 'b.jar' }),
+      modFile({ fileName: 'c.jar' }),
+      modFile({
+        fileName: 'bad.jar',
+        name: 'Ancient',
+        compatibility: 'incompatible',
+        incompatible: 'Built for 1.21, this instance is 26.3.',
+        compatibilityDetail: 'Built for 1.21, this instance is 26.3.'
+      })
+    ])
+    assert.equal(summary.health, 75)
+    assert.equal(summary.categories.incompatible, 1)
+    assert.equal(total(summary), 4)
+  })
+
+  test('three mods plus one unverified is 75% with a grey bucket', () => {
+    const summary = mods.summarizeMods([
+      modFile({ fileName: 'a.jar' }),
+      modFile({ fileName: 'b.jar' }),
+      modFile({ fileName: 'c.jar' }),
+      modFile({ fileName: 'mystery.jar', name: 'Mystery', compatibility: 'unknown' })
+    ])
+    assert.equal(summary.health, 75)
+    assert.equal(summary.categories.unverified, 1)
+    assert.equal(total(summary), 4)
+  })
+
+  test('a mod with no recognisable state still lands in exactly one bucket', () => {
+    const sparse = { ...modFile({ fileName: 'weird.jar' }), compatibility: undefined, source: undefined, flags: [] }
+    const category = mods.classifyMod(sparse)
+    assert.ok(mods.HEALTH_ORDER.includes(category))
+    assert.equal(category, 'local')
+    const summary = mods.summarizeMods([sparse, modFile({ fileName: 'a.jar' })])
+    assert.equal(total(summary), summary.total)
+    assert.equal(summary.categories.local, 1)
+  })
+
+  test('local and pinned mods do not lower the score', () => {
+    const summary = mods.summarizeMods([
+      modFile({ fileName: 'a.jar' }),
+      modFile({ fileName: 'local.jar', source: undefined }),
+      modFile({ fileName: 'pinned.jar', pinned: true })
+    ])
+    assert.equal(summary.health, 100)
+    assert.equal(summary.categories.local, 1)
+    assert.equal(summary.categories.pinned, 1)
+    assert.equal(total(summary), 3)
+  })
+
+  test('no mods shows no percentage instead of 0 or 100', () => {
+    const summary = mods.summarizeMods([])
+    assert.equal(summary.total, 0)
+    assert.equal(summary.health, undefined)
+    assert.equal(total(summary), 0)
+  })
+
+  test('the golden Fabric folder sums to its total', async () => {
+    const result = await scan(goldenFolder('health-golden'), makeInstance())
+    assert.equal(total(result.summary), result.summary.total)
+    assert.equal(result.summary.health, 100)
+  })
+})
+
+/* ---------------------------------- tasks ---------------------------------- */
+
+describe('task service', () => {
+  test('four downloads of one operation produce one card, not four', () => {
+    const before = mods.tasks.list().length
+    mods.tasks.syncDownloads(
+      ['Sodium', 'Text Placeholder API', 'Mod Menu', 'Fabric API'].map((label, index) => ({
+        id: `dl-${Date.now()}-${index}`,
+        label,
+        kind: 'mod',
+        state: 'downloading',
+        total: 100,
+        received: 50,
+        speed: 10,
+        createdAt: Date.now()
+      }))
+    )
+    assert.equal(mods.tasks.list().length, before, 'content transfers must not add cards')
+  })
+
+  test('finish always reaches done at 100%', () => {
+    const id = mods.tasks.create({ title: 'Installing mods', kind: 'mods', instanceId: 'task-a' })
+    mods.tasks.progress(id, { current: 1, total: 4, detail: 'Installing Sodium...' })
+    mods.tasks.finish(id, '4 mods installed')
+    const task = mods.tasks.get(id)
+    assert.equal(task.state, 'done')
+    assert.equal(task.percent, 100)
+    assert.ok(task.endedAt)
+  })
+
+  test('a new phase reuses the finished card instead of duplicating it', () => {
+    const key = 'instance:phase-test'
+    mods.tasks.trackProgress(
+      { key, title: 'Preparing Instance 1', kind: 'launch', instanceId: 'phase-1' },
+      { stage: 'loader', current: 1, total: 1, detail: 'Loader ready' }
+    )
+    const first = mods.tasks.list().find((task) => task.instanceId === 'phase-1')
+    assert.ok(first)
+    mods.tasks.trackProgress({ key, title: 'Preparing Instance 1', kind: 'launch', instanceId: 'phase-1' }, { stage: 'done', current: 1, total: 1, done: true, detail: 'Ready' })
+    mods.tasks.trackProgress(
+      { key, title: 'Preparing Instance 1', kind: 'launch', instanceId: 'phase-1' },
+      { stage: 'content', current: 0, total: 4, detail: 'Downloading mods' }
+    )
+    const cards = mods.tasks.list().filter((task) => task.instanceId === 'phase-1')
+    assert.equal(cards.length, 1, 'one operation must stay one card')
+    assert.equal(cards[0].state, 'running')
+  })
+
+  test('a task that stops reporting is marked as failed by the watchdog', () => {
+    const id = mods.tasks.create({ title: 'Stuck install', kind: 'mods', instanceId: 'stuck' })
+    mods.tasks.sweepStalled(Date.now() + 10 * 60 * 1000, 150 * 1000)
+    const task = mods.tasks.get(id)
+    assert.equal(task.state, 'error')
+    assert.match(task.error, /No progress/)
   })
 })

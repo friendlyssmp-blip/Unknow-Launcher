@@ -76,7 +76,19 @@ export function ContentBrowser({
   const [error, setError] = useState<string | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
   const [view, setView] = useState<'list' | 'grid'>('list')
-  const [installing, setInstalling] = useState<string | null>(null)
+  // One entry per project, so starting an install never disables the others.
+  const [installing, setInstalling] = useState<Set<string>>(new Set())
+  // Multi-select: queue several projects with one click, then keep browsing
+  // while they download in the background.
+  const [selection, setSelection] = useState<Set<string>>(new Set())
+  const isInstalling = (id: string): boolean => installing.has(id)
+  const markInstalling = (id: string, active: boolean): void =>
+    setInstalling((current) => {
+      const next = new Set(current)
+      if (active) next.add(id)
+      else next.delete(id)
+      return next
+    })
   const [installed, setInstalled] = useState<InstalledContent[]>([])
   const [detail, setDetail] = useState<{ provider: Provider; id: string } | null>(null)
   // Shown instead of failing when no instance is selected yet.
@@ -173,7 +185,8 @@ export function ContentBrowser({
 
   /** Downloads the newest file matching the destination's version and loader. */
   const installInto = async (hit: SearchHit, dest: Instance, fileId?: string): Promise<void> => {
-    setInstalling(hit.id)
+    if (isInstalling(hit.id)) return
+    markInstalling(hit.id, true)
     try {
       const installedNow = await window.api.content.install(
         dest.id,
@@ -193,13 +206,14 @@ export function ContentBrowser({
     } catch (reason) {
       toast('error', reason instanceof Error ? reason.message : 'Install failed')
     } finally {
-      setInstalling(null)
+      markInstalling(hit.id, false)
     }
   }
 
   const install = async (hit: SearchHit, fileId?: string): Promise<void> => {
     if (hit.type === 'modpack') {
-      setInstalling(hit.id)
+      if (isInstalling(hit.id)) return
+      markInstalling(hit.id, true)
       try {
         const created = await window.api.content.installModpack(hit.provider, hit.id)
         await refreshInstances()
@@ -208,7 +222,7 @@ export function ContentBrowser({
       } catch (reason) {
         toast('error', reason instanceof Error ? reason.message : 'Modpack install failed')
       } finally {
-        setInstalling(null)
+        markInstalling(hit.id, false)
       }
       return
     }
@@ -222,6 +236,24 @@ export function ContentBrowser({
       return
     }
     await installInto(hit, target, fileId)
+  }
+
+  /** Installs every selected project at once (each one is its own download). */
+  const installSelected = async (): Promise<void> => {
+    if (!target) {
+      toast('info', 'Pick an instance before installing several projects.')
+      return
+    }
+    const chosen = results.filter(
+      (hit) => selection.has(`${hit.provider}:${hit.id}`) && hit.type !== 'modpack'
+    )
+    if (!chosen.length) {
+      toast('info', 'Modpacks create their own instance; install those one by one.')
+      return
+    }
+    setSelection(new Set())
+    toast('info', `Installing ${chosen.length} projects in parallel...`)
+    await Promise.allSettled(chosen.map((hit) => installInto(hit, target)))
   }
 
   const typeSupportsLoader = type === 'mod' || type === 'modpack' || type === 'datapack'
@@ -338,6 +370,19 @@ export function ContentBrowser({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        {selection.size > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-accent/25 bg-accent/[0.06] px-3 py-2">
+            <span className="text-[11px] font-medium text-neutral-200">{selection.size} selected</span>
+            <span className="text-[10px] text-neutral-500">They download in parallel, up to your limit.</span>
+            <div className="flex-1" />
+            <Button variant="ghost" size="xs" onClick={() => setSelection(new Set())}>
+              Clear
+            </Button>
+            <Button variant="primary" size="sm" disabled={!target} onClick={() => void installSelected()}>
+              <Download size={12} /> Install {selection.size} selected
+            </Button>
+          </div>
+        )}
         {warning && !error && (
           <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-500/[0.06] px-3 py-2 text-[11px] text-amber-200/90">
             <AlertTriangle size={12} /> {warning}
@@ -350,7 +395,7 @@ export function ContentBrowser({
             data packs and worlds install normally.
           </div>
         )}
-        {installing && progress && (!progress.instanceId || progress.instanceId === target?.id) && (
+        {installing.size > 0 && progress && (!progress.instanceId || progress.instanceId === target?.id) && (
           <div className="mb-3 rounded-lg border border-accent/20 bg-accent/[0.05] px-3 py-2">
             <div className="flex items-center justify-between gap-3 text-[11px]">
               <span className="flex min-w-0 items-center gap-2 text-neutral-300">
@@ -422,10 +467,10 @@ export function ContentBrowser({
                     size="sm"
                     className="w-full"
                     onClick={() => void install(hit)}
-                    disabled={Boolean(installing) || isInstalled}
+                    disabled={isInstalling(hit.id) || isInstalled}
                   >
-                    {installing === hit.id ? <Spinner size={12} /> : isInstalled ? <Check size={12} /> : <Download size={12} />}
-                    {installing === hit.id
+                    {isInstalling(hit.id) ? <Spinner size={12} /> : isInstalled ? <Check size={12} /> : <Download size={12} />}
+                    {isInstalling(hit.id)
                       ? 'Installing...'
                       : isInstalled
                         ? `Installed (${entry?.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'})`
@@ -448,6 +493,22 @@ export function ContentBrowser({
                   key={key}
                   className="group flex items-center gap-3 rounded-xl border border-transparent bg-ink-800/50 px-3 py-2.5 transition-colors hover:border-white/5 hover:bg-ink-800"
                 >
+                  {hit.type !== 'modpack' && (
+                    <input
+                      type="checkbox"
+                      checked={selection.has(key)}
+                      onChange={() =>
+                        setSelection((current) => {
+                          const next = new Set(current)
+                          if (next.has(key)) next.delete(key)
+                          else next.add(key)
+                          return next
+                        })
+                      }
+                      className="h-3.5 w-3.5 shrink-0 accent-[rgb(var(--accent))]"
+                      aria-label={`Select ${hit.name}`}
+                    />
+                  )}
                   <button onClick={() => setDetail({ provider: hit.provider, id: hit.id })} className="checker h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10">
                     {hit.iconUrl ? <img src={hit.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package size={17} className="m-auto mt-3 text-neutral-600" />}
                   </button>
@@ -480,10 +541,10 @@ export function ContentBrowser({
                     size="sm"
                     className="w-[150px] shrink-0 px-2 text-[10.5px]"
                     onClick={() => void install(hit)}
-                    disabled={Boolean(installing) || isInstalled}
+                    disabled={isInstalling(hit.id) || isInstalled}
                   >
-                    {installing === hit.id ? <Spinner size={12} /> : isInstalled ? <Check size={12} /> : <Download size={12} />}
-                    {installing === hit.id
+                    {isInstalling(hit.id) ? <Spinner size={12} /> : isInstalled ? <Check size={12} /> : <Download size={12} />}
+                    {isInstalling(hit.id)
                       ? 'Installing'
                       : isInstalled
                         ? `Installed (${entry?.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'})`
