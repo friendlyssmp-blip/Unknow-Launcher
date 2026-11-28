@@ -36,6 +36,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Attach release notes
+        shell: bash
+        run: gh release edit "${{ github.ref_name }}" --notes-file release-notes.md --title "Unknow Launcher ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Attach the standalone updater
         shell: bash
         run: gh release upload "${{ github.ref_name }}" "tools/updater/dist/UnknowLauncher-Updater.exe" --clobber
