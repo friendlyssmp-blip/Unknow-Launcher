@@ -446,6 +446,10 @@ export interface ProgressInfo {
   current: number
   total: number
   detail?: string
+  /** Final event for a task: the UI clears the bar instead of leaving it stuck. */
+  done?: boolean
+  /** The finished task failed; the detail is shown as an error. */
+  failed?: boolean
 }
 
 export type JavaProgress = ProgressInfo

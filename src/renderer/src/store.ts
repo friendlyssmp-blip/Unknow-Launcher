@@ -125,6 +125,15 @@ export const useApp = create<AppState>((set, get) => ({
     window.api.downloads.onUpdate((tasks) => set({ downloads: tasks }))
     window.api.updater.onState((state) => set({ update: state }))
     window.api.content.onProgress((progress) => {
+      // "done" is the explicit end of a task: hide the bar and report the result
+      // instead of leaving the last installer message on screen forever.
+      if (progress.done) {
+        set({ progress: null })
+        const message = progress.detail?.trim()
+        if (message) get().toast(progress.failed ? 'error' : 'success', message)
+        void get().refreshInstances().catch(() => undefined)
+        return
+      }
       set({ progress })
       if (progress.current >= progress.total) {
         setTimeout(() => {
@@ -133,6 +142,9 @@ export const useApp = create<AppState>((set, get) => ({
       }
     })
     window.api.instances.onPlayEvent((event: PlayEvent) => {
+      // The launch flow owns the progress bar; once the game is up (or gone) it
+      // must never keep showing a build step.
+      if (['running', 'exited', 'crashed'].includes(event.status)) set({ progress: null })
       set({
         instances: get().instances.map((instance) =>
           instance.id === event.instanceId

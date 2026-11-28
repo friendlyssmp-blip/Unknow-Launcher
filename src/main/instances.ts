@@ -412,6 +412,37 @@ function setStatus(id: string, status: Instance['status']): void {
 }
 
 /**
+ * Always closes a progress task. Without this the last "Running Forge
+ * installer..." event stays on screen forever, because no further progress is
+ * reported once the child process exits.
+ */
+function finishProgress(instanceId: string, detail?: string, failed = false): void {
+  progressSink({ stage: 'done', current: 1, total: 1, detail, done: true, failed, instanceId })
+}
+
+/**
+ * Startup only: a status left mid-launch (or mid-install) by a crash or a
+ * closed window is stale once no game process exists. Games that survived the
+ * restart are adopted afterwards by reconcileRunningGames().
+ */
+export function clearOrphanLaunchStates(): Instance[] {
+  const stale: Instance['status'][] = ['preparing', 'downloading', 'launching']
+  let changed = false
+  const next = instancesStore.get().map((instance) => {
+    if (!stale.includes(instance.status)) return instance
+    const game = runningProcesses.get(instance.id)
+    if (game?.alive() || launchingInstances.has(instance.id)) return instance
+    changed = true
+    return { ...instance, status: 'idle' as const }
+  })
+  if (changed) {
+    instancesStore.set(next)
+    mainLog.info('Cleared launch state left behind by a previous session')
+  }
+  return next
+}
+
+/**
  * Folder names follow the display name (windows-safe, no trailing dots).
  * The instance id stays in metadata so renaming never breaks IPC.
  */
@@ -577,6 +608,7 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
 
   let loaderReady = loader === 'vanilla'
   if (loader !== 'vanilla') {
+    const label = `${loaderDisplayName(loader)} ${loaderVersion}`.trim()
     try {
       progressSink({
         stage: 'loader',
@@ -589,13 +621,20 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
         progressSink({ ...progress, instanceId: id })
       )
       loaderReady = true
+      finishProgress(id, `${label} installed`)
     } catch (error) {
       mainLog.warn(`Loader install failed for ${instance.name}`, error)
+      const message = error instanceof Error ? error.message : 'Loader install failed'
+      finishProgress(id, `${label} could not be installed: ${message}`, true)
     }
   }
 
   // Fabric-family loaders get the starter set their era actually supports.
-  if (loaderReady && !input.skipStarterMods) await installStarterMods(instance)
+  if (loaderReady && !input.skipStarterMods) {
+    const skipped = await installStarterMods(instance)
+    // One truthful toast instead of mods that silently never arrive.
+    if (skipped.length) finishProgress(id, `${loaderDisplayName(loader)} ready — ${skipped.join('; ')}`)
+  }
   return instance
 }
 
@@ -617,8 +656,9 @@ export function starterModsFor(loader: Loader, mcVersion: string): string[] {
     : ['fabric-api', 'modmenu']
 }
 
-async function installStarterMods(instance: Instance): Promise<void> {
+async function installStarterMods(instance: Instance): Promise<string[]> {
   const slugs = starterModsFor(instance.loader, instance.mcVersion)
+  const skipped: string[] = []
   for (const slug of slugs) {
     try {
       const project = await getProject('modrinth', slug)
@@ -626,15 +666,10 @@ async function installStarterMods(instance: Instance): Promise<void> {
     } catch (error) {
       // One missing recommendation must never block instance creation.
       mainLog.warn(`Starter mod ${slug} could not be installed`, error)
-      progressSink({
-        stage: 'content',
-        current: 1,
-        total: 1,
-        detail: `Skipped ${slug}: ${error instanceof Error ? error.message : 'install failed'}`,
-        instanceId: instance.id
-      })
+      skipped.push(`${slug} was skipped`)
     }
   }
+  return skipped
 }
 
 export async function updateInstance(id: string, patch: InstancePatch): Promise<Instance> {
@@ -695,8 +730,10 @@ export async function updateInstance(id: string, patch: InstancePatch): Promise<
         progressSink({ ...progress, instanceId: id })
       )
       if (loaderVersion !== updated.loaderVersion) persist({ ...updated, loaderVersion })
+      finishProgress(id, `${loaderDisplayName(updated.loader)} ${loaderVersion ?? ''} ready`.trim())
     } catch (error) {
       mainLog.warn('Could not install loader after version change', error)
+      finishProgress(id, error instanceof Error ? error.message : 'Loader install failed', true)
     }
   }
   return getInstance(id)!
@@ -939,6 +976,8 @@ export async function playInstance(id: string): Promise<void> {
       await installLoader(instance.mcVersion, loader, loaderVersion, (progress) =>
         progressSink({ ...progress, instanceId: id })
       )
+      // The loader step is over; the game download reports its own stages.
+      finishProgress(id)
     }
 
     const versionJson = await resolveVersion(
@@ -1042,6 +1081,8 @@ export async function playInstance(id: string): Promise<void> {
     closeAgentSession(id)
     setStatus(id, 'crashed')
     const message = error instanceof Error ? error.message : 'Launch failed'
+    // Clears the stuck progress bar and surfaces the reason as an error toast.
+    finishProgress(id, message, true)
     playSink({ instanceId: id, status: 'crashed', message })
     throw error
   }
@@ -1098,6 +1139,8 @@ export async function repairInstance(id: string): Promise<void> {
     await createBackup(id)
   } finally {
     setStatus(id, 'idle')
+    // Repair can stop at a loader message too; always close the progress task.
+    finishProgress(id)
   }
 }
 

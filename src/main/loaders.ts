@@ -184,29 +184,50 @@ export async function listLoaderVersions(loader: Loader, mcVersion: string): Pro
   }
 }
 
-function runInstaller(javaPath: string, jarPath: string, installDir: string): Promise<void> {
+/**
+ * Runs a Forge/NeoForge installer and always settles. The exit code, signal and
+ * tail of the output are logged so a stuck or failed install is diagnosable
+ * from launcher.log, and 'close' (not 'exit') is used so stdout is complete.
+ */
+function runInstaller(javaPath: string, jarPath: string, installDir: string, label = 'Loader'): Promise<void> {
   return new Promise((resolve, reject) => {
     ensureDir(installDir)
     const profilesFile = path.join(installDir, 'launcher_profiles.json')
     if (!fs.existsSync(profilesFile)) {
       fs.writeFileSync(profilesFile, JSON.stringify({ profiles: {}, settings: {}, version: 3 }, null, 2))
     }
+    const started = Date.now()
+    mainLog.info(`Running ${label} installer: ${path.basename(jarPath)} (java ${javaPath})`)
     const child = spawn(javaPath, ['-jar', jarPath, '--installClient', installDir], { windowsHide: true })
     let output = ''
+    let settled = false
+    const settle = (finish: () => void): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      finish()
+    }
     child.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()))
     child.stderr?.on('data', (chunk: Buffer) => (output += chunk.toString()))
     const timer = setTimeout(() => {
+      mainLog.warn(`${label} installer timed out after 10 minutes; killing the process`)
       child.kill()
-      reject(new Error('Loader installer timed out. Check your Java installation.'))
+      settle(() => reject(new Error(`${label} installer timed out. Check your Java installation and try again.`)))
     }, 10 * 60 * 1000)
     child.on('error', (error) => {
-      clearTimeout(timer)
-      reject(error)
+      mainLog.warn(`${label} installer could not start`, error)
+      settle(() => reject(error))
     })
-    child.on('exit', (code) => {
-      clearTimeout(timer)
-      if (code === 0) resolve()
-      else reject(new Error(`Loader installer failed (exit ${code}).\n${output.slice(-1200)}`))
+    child.on('close', (code, signal) => {
+      const seconds = ((Date.now() - started) / 1000).toFixed(1)
+      mainLog.info(
+        `${label} installer finished with exit code ${code ?? 'null'}${signal ? ` (signal ${signal})` : ''} after ${seconds}s`
+      )
+      if (output.trim()) mainLog.info(`${label} installer output (tail):\n${output.slice(-2000)}`)
+      settle(() => {
+        if (code === 0) resolve()
+        else reject(new Error(`${label} installer failed (exit ${code ?? signal}).\n${output.slice(-1200)}`))
+      })
     })
   })
 }
@@ -252,7 +273,7 @@ async function installForge(mcVersion: string, loaderVersion: string, onProgress
 
   const java = await ensureJava(javaMajorFor(mcVersion), null)
   onProgress?.({ stage: 'loader', current: 0, total: 1, detail: 'Running Forge installer...' })
-  await runInstaller(java.path, jarPath, installDir())
+  await runInstaller(java.path, jarPath, installDir(), 'Forge')
 
   const installed = path.join(VERSIONS_DIR, id, `${id}.json`)
   if (!fs.existsSync(installed)) {
@@ -309,7 +330,7 @@ async function installNeoForge(mcVersion: string, loaderVersion: string, onProgr
 
   const java = await ensureJava(javaMajorFor(mcVersion), null)
   onProgress?.({ stage: 'loader', current: 0, total: 1, detail: 'Running NeoForge installer...' })
-  await runInstaller(java.path, jarPath, installDir())
+  await runInstaller(java.path, jarPath, installDir(), 'NeoForge')
 
   const fallback = findInstalledForge(mcVersion, 'neoforge')
   if (!fallback) throw new Error('NeoForge installer finished but no version file was found.')

@@ -10,6 +10,7 @@ import { detectJava } from './java'
 import {
   setInstanceEvents,
   getInstance,
+  clearOrphanLaunchStates,
   migrateInstanceFolders,
   reconcileRunningGames,
   startRunningMonitor
@@ -344,6 +345,9 @@ async function bootstrap(): Promise<void> {
   }
 
   wireEvents()
+  // A crash or a forced close leaves "preparing"/"launching" behind with no
+  // process; drop those before adopting games that really survived.
+  clearOrphanLaunchStates()
   // A game launched before an update restart is still alive: adopt it and
   // clear any Running badge whose process is gone.
   reconcileRunningGames()
