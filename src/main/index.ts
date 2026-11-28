@@ -27,6 +27,7 @@ import { createTray, destroyTray } from './tray'
 import { initUpdater, setBeforeQuitHook, setRunningGamesProbe, setUpdaterSink, verifyPendingUpdate } from './updater'
 import { discordRpc } from './rpc'
 import { logger, mainLog } from './logger'
+import { cleanStaleWatchdogFiles, isWatchdogRun, runWatchdog } from './updateFiles'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -72,6 +73,18 @@ function loadEnvFile(): void {
 }
 
 loadEnvFile()
+
+/**
+ * Headless relaunch guard: the same binary, started with --watchdog-run. It
+ * waits for the setup with native checks and exits on its own, so it never has
+ * a window, a tray icon or the single-instance lock.
+ */
+const watchdogMode = isWatchdogRun(process.argv)
+if (watchdogMode) {
+  void runWatchdog(process.argv)
+    .catch((error) => console.warn('The relaunch guard stopped early', error))
+    .finally(() => app.exit(0))
+}
 
 let fatalDialogShown = false
 
@@ -405,6 +418,14 @@ function wireEvents(): void {
 
 async function bootstrap(): Promise<void> {
   ensureBaseDirs()
+  // A batch guard left by an older build, a lock whose process is gone or an
+  // expired state are the only things that could still spawn a console.
+  try {
+    const removed = cleanStaleWatchdogFiles(app.getPath('userData'))
+    if (removed.length) mainLog.info(`Removed stale update guard files: ${removed.join(', ')}`)
+  } catch (error) {
+    mainLog.warn('Could not clean the update guard files', error)
+  }
   const settings = settingsStore.get()
   setInstancesDir(settings.instancesDir)
   setCacheDir(settings.cacheDir)
@@ -472,7 +493,7 @@ async function bootstrap(): Promise<void> {
   }
 }
 
-app.whenReady().then(async () => {
+if (!watchdogMode) app.whenReady().then(async () => {
   if (!(await acquireSingleInstanceLock())) {
     mainLog.info('Another Unknow Launcher is already running; leaving it in charge')
     app.quit()

@@ -9,7 +9,7 @@ import { LOGS_DIR } from './paths'
 import { settingsStore } from './store'
 import { tasks } from './tasks'
 import {
-  buildWatchdogScript,
+  armWatchdog,
   isUpdateStillPending,
   parsePendingUpdate,
   readTail,
@@ -90,10 +90,6 @@ function runningGames(): string[] {
 
 function attemptFile(): string {
   return path.join(app.getPath('userData'), 'update-attempt.json')
-}
-
-function watchdogFile(): string {
-  return path.join(app.getPath('userData'), 'update-watchdog.cmd')
 }
 
 function setupLogFile(): string {
@@ -198,26 +194,33 @@ function rememberAttempt(target: string): void {
 
 /**
  * Detached relaunch guard: the setup replaces the launcher files, so anything
- * running from the install folder would lock them. The watchdog lives in user
- * data, waits for this process to die and starts the launcher again if the
- * installer finished without doing it.
+ * running from the install folder would lock them. The guard is the launcher
+ * binary in headless mode, not a generated batch: it never opens a console and
+ * waits with native process checks instead of listing processes through a
+ * shell.
  */
-function startWatchdog(): void {
+function armRelaunchGuard(target: string, setupPid: number): void {
   if (process.platform !== 'win32') return
   try {
-    const file = watchdogFile()
-    fs.writeFileSync(file, buildWatchdogScript(process.execPath), 'utf-8')
-    const child = spawn('cmd.exe', ['/c', file], { detached: true, stdio: 'ignore', windowsHide: true })
-    child.on('error', (error) => logger.warn('The update watchdog could not start', error))
-    child.unref()
-    logger.info('Update watchdog armed; it reopens the launcher if the setup does not')
+    const decision = armWatchdog({
+      launcherPid: process.pid,
+      exePath: process.execPath,
+      setupPid,
+      target,
+      userData: app.getPath('userData'),
+      logsDir: LOGS_DIR,
+      host: process.execPath
+    })
+    if (decision.arm) logger.info('Relaunch guard armed; it reopens the launcher if the setup does not')
+    else logger.info(`Relaunch guard skipped: ${decision.reason ?? 'not needed'}`)
   } catch (error) {
-    logger.warn('Could not arm the update watchdog', error)
+    logger.warn('Could not arm the relaunch guard', error)
   }
 }
 
-function spawnInstaller(file: string): boolean {
-  if (process.platform !== 'win32') return false
+/** Returns the setup pid so the guard can wait for that exact process. */
+function spawnInstaller(file: string): number {
+  if (process.platform !== 'win32') return 0
   try {
     // Visible progress (no /S): a failing setup must not look like a crash.
     const child = spawn(file, ['--updated', '--force-run'], {
@@ -229,13 +232,13 @@ function spawnInstaller(file: string): boolean {
     child.unref()
     if (child.pid === undefined) {
       logger.error('The update installer did not start')
-      return false
+      return 0
     }
     logger.info(`Update installer started (pid ${child.pid}): ${file}`)
-    return true
+    return child.pid
   } catch (error) {
     logger.error('The update installer could not be spawned', error)
-    return false
+    return 0
   }
 }
 
@@ -297,9 +300,10 @@ async function quitAndInstallSafely(): Promise<void> {
 
     rememberAttempt(target)
     await runBeforeQuit()
-    startWatchdog()
+    const setupPid = verified.file ? spawnInstaller(verified.file) : 0
+    armRelaunchGuard(target, setupPid)
 
-    if (verified.file && spawnInstaller(verified.file)) {
+    if (setupPid > 0) {
       // The setup owns the restart now. Releasing the lock lets the new build
       // start even if this process lingers for a moment.
       app.releaseSingleInstanceLock()

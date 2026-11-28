@@ -3,8 +3,8 @@
  *
  * The helpers behind the self-update are plain Node code, so they are bundled
  * with esbuild and tested here: the attempt marker, the version comparison, the
- * installer verification and the relaunch watchdog script. No installer runs
- * and nothing touches the network.
+ * installer verification and the relaunch guard. No installer runs and
+ * nothing touches the network.
  *
  *   npm test
  */
@@ -100,25 +100,81 @@ describe('installer verification', () => {
   })
 })
 
-describe('relaunch watchdog', () => {
+describe('relaunch guard', () => {
   const exe = 'C:\\Users\\me\\AppData\\Local\\Programs\\unknow-launcher\\Unknow Launcher.exe'
+  const request = {
+    launcherPid: 1234,
+    exePath: exe,
+    setupPid: 4321,
+    target: '0.5.5',
+    userData: path.join(work, 'user-data'),
+    logsDir: path.join(work, 'user-data', 'logs'),
+    host: exe
+  }
 
-  test('starts the installed launcher and deletes itself', () => {
-    const script = updater.buildWatchdogScript(exe)
-    assert.match(script, /start "" "%EXE%"/)
-    assert.match(script, /del "%~f0"/)
-    assert.ok(script.includes(exe.replace(/%/g, '%%')))
+  test('round-trips the request without a shell', () => {
+    assert.deepEqual(updater.parseWatchdogArgs(['app', updater.WATCHDOG_FLAG, updater.serializeWatchdogRequest(request)]), request)
+    assert.equal(updater.isWatchdogRun(['app', updater.WATCHDOG_FLAG]), true)
+    assert.equal(updater.isWatchdogRun(['app']), false)
   })
 
-  test('never closes a process tree or a game', () => {
-    const script = updater.buildWatchdogScript(exe)
-    assert.ok(!/taskkill/i.test(script))
-    assert.ok(!/java/i.test(script))
+  test('ignores an incomplete or invalid request', () => {
+    assert.equal(updater.parseWatchdogArgs([updater.WATCHDOG_FLAG]), null)
+    assert.equal(updater.parseWatchdogArgs([updater.WATCHDOG_FLAG, '{not json']), null)
+    assert.equal(updater.parseWatchdogArgs([updater.WATCHDOG_FLAG, JSON.stringify({ ...request, target: 'latest' })]), null)
+    assert.equal(updater.parseWatchdogArgs([updater.WATCHDOG_FLAG, JSON.stringify({ ...request, launcherPid: 0 })]), null)
   })
 
-  test('escapes a percent sign so batch does not expand it', () => {
-    const script = updater.buildWatchdogScript('C:\\100%\\launcher.exe')
-    assert.ok(script.includes('C:\\100%%\\launcher.exe'))
+  test('one guard per update and never a second relaunch of the same version', () => {
+    const now = 1_700_000_000_000
+    assert.deepEqual(updater.decideWatchdog(null, null, '0.5.5', now), { arm: true })
+
+    const live = updater.decideWatchdog(null, { pid: 99, target: '0.5.5', at: now - 1000 }, '0.5.5', now, () => true)
+    assert.equal(live.arm, false)
+    assert.match(live.reason, /already waiting/)
+
+    const dead = updater.decideWatchdog(null, { pid: 99, target: '0.5.5', at: now - 1000 }, '0.5.5', now, () => false)
+    assert.equal(dead.arm, true)
+
+    const already = updater.decideWatchdog({ target: '0.5.5', at: now - 1000, launched: true }, null, '0.5.5', now)
+    assert.equal(already.arm, false)
+
+    const expired = updater.decideWatchdog(
+      { target: '0.5.5', at: now - updater.WATCHDOG_STATE_WINDOW - 1, launched: true },
+      null,
+      '0.5.5',
+      now
+    )
+    assert.equal(expired.arm, true)
+
+    const other = updater.decideWatchdog({ target: '0.5.4', at: now - 1000, launched: true }, null, '0.5.5', now)
+    assert.equal(other.arm, true)
+  })
+
+  test('checks a pid natively, without listing processes', () => {
+    assert.equal(updater.isProcessAlive(process.pid), true)
+    assert.equal(updater.isProcessAlive(0), false)
+    assert.equal(updater.isProcessAlive(999999999), false)
+  })
+
+  test('startup removes the old batch guard and a dead lock', () => {
+    const dir = path.join(work, 'stale')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'update-watchdog.cmd'), '@echo off\r\n:loop\r\ngoto loop\r\n')
+    fs.writeFileSync(
+      path.join(dir, 'update-watchdog.lock'),
+      JSON.stringify({ pid: 999999999, target: '0.5.4', at: Date.now() })
+    )
+    const removed = updater.cleanStaleWatchdogFiles(dir)
+    assert.ok(removed.includes('update-watchdog.cmd'))
+    assert.ok(removed.includes('update-watchdog.lock'))
+    assert.equal(fs.existsSync(path.join(dir, 'update-watchdog.cmd')), false)
+  })
+
+  test('nothing in the guard goes through a shell or a visible console', () => {
+    const source = fs.readFileSync(path.join(projectRoot, 'src/main/updateFiles.ts'), 'utf-8')
+    assert.ok(!/tasklist|find \/I|cmd\.exe|timeout \/t|\bstart ""/i.test(source))
+    assert.equal(updater.buildWatchdogScript, undefined)
   })
 })
 

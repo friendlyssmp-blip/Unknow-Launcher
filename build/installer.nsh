@@ -54,6 +54,11 @@
 ; Runs before the old files are uninstalled: a launcher left open (or hidden in
 ; the tray) holds its .exe/.dll files and makes the uninstall fail.
 ;
+; This runs exactly once, with no loop: a clean close first, a bounded wait, a
+; forced close of the launcher image, and a single Retry/Cancel dialog if it is
+; somehow still alive. Every external command goes through nsExec, which never
+; shows a console window.
+;
 ; Never pass /T here. The launcher spawns Minecraft (java.exe) as a child
 ; process, so /T walks that tree and kills the running game along with the
 ; launcher. Only the launcher image is closed, the detached JVM keeps running
@@ -61,14 +66,36 @@
 !macro customCheckAppRunning
   !insertmacro unknowLog "[app] closing running instances of ${APP_EXECUTABLE_FILENAME} (game processes are left running)"
   DetailPrint "Closing Unknow Launcher so its files can be replaced..."
+  ; 1. Clean close: the launcher releases its watchers and settings on quit.
+  nsExec::Exec 'taskkill /IM "${APP_EXECUTABLE_FILENAME}"'
+  Pop $R0
+  !insertmacro unknowLog "[app] graceful close exit: $R0"
+  Sleep 1500
+  ; 2. Forced close of the launcher image only (never its process tree).
   nsExec::Exec 'taskkill /F /IM "${APP_EXECUTABLE_FILENAME}"'
   Pop $R0
-  !insertmacro unknowLog "[app] launcher taskkill exit: $R0"
+  !insertmacro unknowLog "[app] forced close exit: $R0"
   ; The standalone updater also copies files into the install folder. It has no
   ; children of its own, so closing it by name is enough.
   nsExec::Exec 'taskkill /F /IM "UnknowLauncher-Updater.exe"'
   Pop $R0
   Sleep 1200
+  ; 3. One check and, at most, one dialog. The image name is exact, so the
+  ;    running setup can never match this query.
+  nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /NH | find /I "${APP_EXECUTABLE_FILENAME}"'
+  Pop $R0
+  Pop $R1
+  ${If} $R0 == 0
+    !insertmacro unknowLog "[app] launcher still running after the forced close"
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Unknow Launcher is still open, so its files cannot be replaced.$\r$\nClose it from the tray and press Retry." IDRETRY unknowGuardRetry
+    !insertmacro unknowLog "[app] cancelled: the launcher is still running"
+    Abort
+    unknowGuardRetry:
+    nsExec::Exec 'taskkill /F /IM "${APP_EXECUTABLE_FILENAME}"'
+    Pop $R0
+    !insertmacro unknowLog "[app] retry close exit: $R0"
+    Sleep 1200
+  ${EndIf}
 !macroend
 
 ; Replaces the default "uninstall failed, quit" behaviour. $R0 holds the exit

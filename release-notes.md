@@ -1,3 +1,19 @@
+<!-- 0.5.5 -->
+Unknow Launcher 0.5.5 ends the console windows that repeated after an update. The relaunch guard no longer is a batch script that polls for processes through a shell.
+
+## Fixed
+
+- **No more `find` console windows.** The guard that waited for the launcher to close and for the setup to finish was a generated `.cmd` built from `tasklist | find` and `timeout`: a detached batch cannot hold those waits, so it spun, reopened the launcher before the setup had replaced its files, and each relaunch armed another guard. The guard is now the launcher binary itself in a headless mode (`--watchdog-run`), which uses native process checks, opens no console and never runs a shell.
+- **Guards wait for the right process.** It now waits for the launcher pid and for the exact setup pid that was started, both with a time limit, instead of matching any window titled `Setup.exe`.
+- **One guard per update.** A lock file records the waiting guard and a state file records the version it reopened, so two updates in a row cannot start two guards and the same version is never reopened in a loop.
+- **Bounded, always ending.** Every wait has a maximum; when it is reached the guard writes the reason to `watchdog.log` and exits instead of retrying.
+- **Startup cleanup.** The leftover `.cmd` guard from older builds, dead locks and expired states are removed on start.
+- **Installer close sequence.** The setup now tries a clean close first, waits, forces the launcher image closed (never its process tree, so Minecraft keeps running) and, only if it is still open, shows a single Retry/Cancel dialog instead of looping.
+
+## Tests
+
+- `npm test` (85 checks), `npm run typecheck`, `npm run lint` and `npm run build` pass. The new checks cover the guard request, one-guard-per-version, native pid detection, stale-file cleanup and that no shell command remains in the guard.
+- The real install cycle and the NSIS dialog were not run from this environment.
 <!-- 0.5.4 -->
 Unknow Launcher 0.5.4 keeps the whole interface in English, restores the orange CurseForge marks and trims the memory the launcher holds while it runs.
 
