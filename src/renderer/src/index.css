@@ -767,17 +767,17 @@ textarea:focus {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Intro: the wordmark is assembled letter by letter from the real PNG. */
+/* Intro: the title is assembled letter by letter from the individual PNGs. */
 @keyframes intro-letter {
   0% {
     opacity: 0;
-    transform: translateY(26px) rotate(-4deg) scale(0.86);
-    filter: blur(8px) brightness(1.5);
+    transform: translateY(34px) rotate(-5deg) scale(0.72);
+    filter: blur(9px) brightness(1.45);
   }
-  62% {
+  64% {
     opacity: 1;
-    transform: translateY(-3px) rotate(0.6deg) scale(1.02);
-    filter: blur(0) brightness(1.15);
+    transform: translateY(-3px) rotate(0.8deg) scale(1.03);
+    filter: blur(0) brightness(1.12);
   }
   100% {
     opacity: 1;
@@ -785,9 +785,28 @@ textarea:focus {
     filter: blur(0) brightness(1);
   }
 }
-.intro-letter {
-  animation: intro-letter 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.intro-letter--animated {
+  animation: intro-letter 460ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
   will-change: transform, opacity, filter;
+}
+
+/* The flash each letter leaves as it settles on the baseline. */
+@keyframes intro-spark {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  35% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+.intro-spark {
+  background: radial-gradient(circle, rgb(var(--accent) / 0.55), transparent 68%);
+  animation: intro-spark 520ms ease-out both;
 }
 
 @keyframes intro-line {
@@ -810,19 +829,19 @@ textarea:focus {
 
 @keyframes intro-sweep {
   0% {
-    transform: translateX(-120%) skewX(-12deg);
+    transform: translateX(-160%) skewX(-12deg);
     opacity: 0;
   }
-  20% {
+  18% {
     opacity: 1;
   }
   100% {
-    transform: translateX(120%) skewX(-12deg);
+    transform: translateX(420%) skewX(-12deg);
     opacity: 0;
   }
 }
 .intro-sweep {
-  animation: intro-sweep 900ms ease-in-out both;
+  animation: intro-sweep 820ms ease-in-out both;
 }
 
 @keyframes intro-glow {
@@ -837,21 +856,33 @@ textarea:focus {
   }
 }
 .intro-glow {
-  animation: intro-glow 1.6s ease-in-out infinite;
+  animation: intro-glow 1.4s ease-in-out 2 both;
 }
 
-.intro-exit {
-  transition: opacity 260ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1), filter 260ms ease;
+/* The logo leaves towards the sidebar header, then the whole intro fades. */
+.intro-logo {
+  transition: transform 320ms cubic-bezier(0.4, 0, 0.2, 1), opacity 300ms ease;
+}
+.intro-logo--leaving {
   opacity: 0;
-  transform: translateY(-8px) scale(0.92);
-  filter: blur(6px);
+  transform: translateY(-10px) scale(0.9);
+}
+@media (min-width: 900px) {
+  .intro-logo--leaving {
+    transform: translate3d(calc(-50vw + 150px), -34vh, 0) scale(0.22);
+  }
+}
+.intro-exit {
+  transition: opacity 260ms ease;
+  opacity: 0;
 }
 
 /* One switch turns every decorative animation off. */
 [data-animations='false'] .page-in,
 [data-animations='false'] .list-in,
 [data-animations='false'] .empty-float,
-[data-animations='false'] .intro-letter,
+[data-animations='false'] .intro-letter--animated,
+[data-animations='false'] .intro-spark,
 [data-animations='false'] .intro-line,
 [data-animations='false'] .intro-sweep,
 [data-animations='false'] .intro-glow,
@@ -866,7 +897,8 @@ textarea:focus {
   .page-in,
   .list-in,
   .empty-float,
-  .intro-letter,
+  .intro-letter--animated,
+  .intro-spark,
   .intro-line,
   .intro-sweep,
   .intro-glow,

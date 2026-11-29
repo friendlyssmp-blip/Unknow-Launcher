@@ -419,11 +419,23 @@ export function SettingsPage(): React.JSX.Element {
                   <option value="close">Close to tray</option>
                 </Select>
               </Row>
+              <Row
+                id="general-close-to-tray"
+                title="When the launcher closes"
+                description="Stay in the background to finish downloads, or exit completely."
+              >
+                <Select
+                  value={settings.closeToTray ? 'background' : 'close'}
+                  onChange={(event) => patch({ closeToTray: event.target.value === 'background' })}
+                  className="h-8 w-[168px] text-[11px]"
+                  aria-label="When the launcher closes"
+                >
+                  <option value="background">Stay in background</option>
+                  <option value="close">Close completely</option>
+                </Select>
+              </Row>
               <Row id="general-start-with-windows" title="Start with Windows" description="Open the launcher when you sign in.">
                 <Toggle checked={settings.startWithWindows} onChange={(value) => patch({ startWithWindows: value })} />
-              </Row>
-              <Row id="general-close-to-tray" title="Close to tray" description="Keep downloads running when the window closes.">
-                <Toggle checked={settings.closeToTray} onChange={(value) => patch({ closeToTray: value })} />
               </Row>
             </Panel>
           </>

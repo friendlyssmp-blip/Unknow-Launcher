@@ -1,0 +1,23 @@
+{
+  "baseline": 1024,
+  "height": 1024,
+  "wordGap": 0.28,
+  "kerning": {
+    "LA": -0.02,
+    "AU": -0.015,
+    "UN": -0.01
+  },
+  "letters": {
+    "A": { "file": "a.png", "width": 680, "height": 1023 },
+    "C": { "file": "c.png", "width": 680, "height": 1024 },
+    "E": { "file": "e.png", "width": 680, "height": 1024 },
+    "H": { "file": "h.png", "width": 680, "height": 1023 },
+    "K": { "file": "k.png", "width": 680, "height": 1023 },
+    "L": { "file": "l.png", "width": 595, "height": 1024 },
+    "N": { "file": "n.png", "width": 765, "height": 1024 },
+    "O": { "file": "o.png", "width": 680, "height": 1023 },
+    "R": { "file": "r.png", "width": 680, "height": 1023 },
+    "U": { "file": "app_logo.png", "width": 679, "height": 1023 },
+    "W": { "file": "w.png", "width": 925, "height": 1024 }
+  }
+}

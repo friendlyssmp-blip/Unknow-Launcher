@@ -125,9 +125,20 @@ const RAW_OPTIONS: SettingsOption[] = [
   {
     id: 'general-close-to-tray',
     section: 'general',
-    title: 'Close to tray',
-    description: 'Keep downloads running when the window closes.',
-    keywords: ['tray', 'close', 'background', 'bandeja', 'segundo plano', 'cerrar']
+    title: 'When the launcher closes',
+    description: 'Stay in the background to finish downloads, or exit completely.',
+    keywords: [
+      'tray',
+      'close',
+      'exit',
+      'quit',
+      'background',
+      'bandeja',
+      'segundo plano',
+      'cerrar',
+      'salir',
+      'fondo'
+    ]
   },
 
   // Appearance
