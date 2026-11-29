@@ -510,7 +510,7 @@ export function focusInstanceContent(id: string | null): void {
 }
 
 /** Forced full rescan behind the Refresh button (ignores the debounce). */
-export function rescanInstanceContent(id: string): number {
+export async function rescanInstanceContent(id: string): Promise<number> {
   const instance = getInstance(id)
   if (!instance) return 0
   focusInstanceContent(id)

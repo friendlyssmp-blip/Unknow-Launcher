@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import AdmZip from 'adm-zip'
 import { RUNTIMES_DIR, ensureDir } from './paths'
 import { downloadToFile, fetchJson } from './net'
@@ -43,13 +43,40 @@ function javaExeFor(home: string): string | null {
   return fs.existsSync(exe) ? exe : null
 }
 
-function findJavaIn(root: string, depth = 2): string[] {
+/**
+ * Runs a short helper process without blocking the main process. Java prints
+ * its version on stderr, and a helper may exit non-zero with useful output, so
+ * both streams are kept and a failure resolves empty instead of throwing.
+ */
+function runHelper(file: string, args: string[], timeout: number): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      file,
+      args,
+      { encoding: 'utf-8', timeout, windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        if (error && !stdout && !stderr) {
+          resolve({ stdout: '', stderr: '' })
+          return
+        }
+        resolve({ stdout: stdout ?? '', stderr: stderr ?? '' })
+      }
+    )
+  })
+}
+
+/**
+ * Walks a Java install root. Every read goes through the thread pool: this runs
+ * at startup and while the Settings page lists runtimes, and the old walk could
+ * freeze the window for hundreds of milliseconds.
+ */
+async function findJavaIn(root: string, depth = 2): Promise<string[]> {
   const found: string[] = []
-  const walk = (dir: string, level: number): void => {
+  const walk = async (dir: string, level: number): Promise<void> => {
     if (level > depth) return
     let entries: fs.Dirent[]
     try {
-      entries = fs.readdirSync(dir, { withFileTypes: true })
+      entries = await fs.promises.readdir(dir, { withFileTypes: true })
     } catch {
       return
     }
@@ -60,17 +87,19 @@ function findJavaIn(root: string, depth = 2): string[] {
     for (const entry of entries) {
       if (!entry.isDirectory()) continue
       if (entry.name === 'node_modules' || entry.name === '.git') continue
-      walk(path.join(dir, entry.name), level + 1)
+      await walk(path.join(dir, entry.name), level + 1)
     }
   }
-  walk(root, 0)
+  await walk(root, 0)
   return found
 }
 
-export function readJavaVersion(exe: string): { version: string; major: number; vendor?: string } | null {
+export async function readJavaVersion(
+  exe: string
+): Promise<{ version: string; major: number; vendor?: string } | null> {
   try {
-    const result = spawnSync(exe, ['-version'], { encoding: 'utf-8', timeout: 10000, windowsHide: true })
-    const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
+    const { stdout, stderr } = await runHelper(exe, ['-version'], 10000)
+    const output = `${stdout}\n${stderr}`
     const match = output.match(/version "([^"]+)"/)
     if (!match) return null
     const version = match[1]
@@ -83,7 +112,7 @@ export function readJavaVersion(exe: string): { version: string; major: number; 
   }
 }
 
-function registryJavaHomes(): string[] {
+async function registryJavaHomes(): Promise<string[]> {
   const homes: string[] = []
   const keys = [
     'HKLM\\SOFTWARE\\JavaSoft\\JDK',
@@ -92,17 +121,15 @@ function registryJavaHomes(): string[] {
     'HKLM\\SOFTWARE\\JavaSoft\\Java Runtime Environment',
     'HKLM\\SOFTWARE\\WOW6432Node\\JavaSoft\\JDK'
   ]
-  for (const key of keys) {
-    const result = spawnSync('reg', ['query', key, '/s', '/v', 'JavaHome'], {
-      encoding: 'utf-8',
-      timeout: 5000,
-      windowsHide: true
-    })
-    if (result.status === 0 && result.stdout) {
-      for (const line of result.stdout.split(/\r?\n/)) {
-        const match = line.match(/JavaHome\s+REG_SZ\s+(.+)$/)
-        if (match) homes.push(match[1].trim())
-      }
+  // The queries run side by side: five `reg` calls in a row blocked the main
+  // process long enough to be visible as a stutter.
+  const outputs = await Promise.all(
+    keys.map(async (key) => (await runHelper('reg', ['query', key, '/s', '/v', 'JavaHome'], 5000)).stdout)
+  )
+  for (const stdout of outputs) {
+    for (const line of stdout.split(/\r?\n/)) {
+      const match = line.match(/JavaHome\s+REG_SZ\s+(.+)$/)
+      if (match) homes.push(match[1].trim())
     }
   }
   return homes
@@ -122,14 +149,14 @@ export async function detectJava(): Promise<JavaInfo[]> {
     if (fs.existsSync(exe)) candidates.add(exe)
   }
 
-  for (const home of registryJavaHomes()) {
+  for (const home of await registryJavaHomes()) {
     const exe = javaExeFor(home)
     if (exe) candidates.add(exe)
   }
 
   for (const root of JAVA_CANDIDATE_ROOTS) {
     if (!fs.existsSync(root)) continue
-    for (const exe of findJavaIn(root, 3)) candidates.add(exe)
+    for (const exe of await findJavaIn(root, 3)) candidates.add(exe)
   }
 
   const results: JavaInfo[] = []
@@ -138,7 +165,7 @@ export async function detectJava(): Promise<JavaInfo[]> {
     const normalized = path.resolve(exe).toLowerCase()
     if (seen.has(normalized)) continue
     seen.add(normalized)
-    const info = readJavaVersion(exe)
+    const info = await readJavaVersion(exe)
     if (!info) continue
     results.push({
       path: exe,
@@ -184,9 +211,9 @@ export async function downloadJava(
   const archivePath = path.join(RUNTIMES_DIR, pkg.name)
   const extractDir = path.join(RUNTIMES_DIR, `temurin-${major}`)
 
-  const existing = findJavaIn(extractDir, 3)
+  const existing = await findJavaIn(extractDir, 3)
   if (existing.length) {
-    const info = readJavaVersion(existing[0])
+    const info = await readJavaVersion(existing[0])
     if (info && info.major === major) {
       return { path: existing[0], major, version: info.version, vendor: 'Eclipse Temurin', source: 'downloaded' }
     }
@@ -217,9 +244,9 @@ export async function downloadJava(
   zip.extractAllTo(extractDir, true)
   fs.rmSync(archivePath, { force: true })
 
-  const exes = findJavaIn(extractDir, 4)
+  const exes = await findJavaIn(extractDir, 4)
   if (!exes.length) throw new Error('Java executable not found after extraction')
-  const info = readJavaVersion(exes[0])
+  const info = await readJavaVersion(exes[0])
   if (!info) throw new Error('Downloaded Java is not runnable')
   mainLog.info(`Installed Java ${info.version} at ${exes[0]}`)
   onProgress?.({ stage: 'java', current: 1, total: 1, detail: `Java ${major} ready` })
@@ -238,7 +265,7 @@ export async function ensureJava(
   onProgress?: (info: JavaProgress) => void
 ): Promise<JavaInfo> {
   if (preferredPath && fs.existsSync(preferredPath)) {
-    const info = readJavaVersion(preferredPath)
+    const info = await readJavaVersion(preferredPath)
     if (info) {
       return { path: preferredPath, major: info.major, version: info.version, vendor: info.vendor, source: 'custom' }
     }

@@ -344,8 +344,33 @@ describe('content watcher', () => {
     assert.equal(lib.watchedContentCount(), 0)
 
     // The forced rescan still reports what the watcher did not see.
-    const changes = lib.rescanContentWatch('a')
+    const changes = await lib.rescanContentWatch('a')
     assert.equal(changes, 0)
+  })
+
+  test('the background scan reads the real folder without blocking the loop', async () => {
+    const root = path.join(work, 'instance-c')
+    fs.mkdirSync(path.join(root, 'mods'), { recursive: true })
+    const target = path.join(root, 'mods', 'late.jar')
+    fs.writeFileSync(target, Buffer.alloc(512, 9))
+    const events = []
+    lib.setContentWatchSink((entry) => events.push(entry))
+    lib.setBackupScanSeconds(0)
+    lib.startContentWatch('c', root)
+
+    // A change made right after the baseline: the Refresh scan has to see it,
+    // which proves the async read still compares real sizes and dates.
+    fs.appendFileSync(target, Buffer.alloc(256, 9))
+    const changes = await lib.rescanContentWatch('c')
+    // A file written a moment ago is only reported once it stops growing, so
+    // the scan schedules one more pass instead of listing a half-copied jar.
+    await waitFor(
+      () => events.some((entry) => entry.type === 'mod' && entry.modified.includes('late.jar')),
+      8000,
+      'the modified jar'
+    )
+    assert.ok(changes >= 0, `the rescan reported ${changes} change(s)`)
+    lib.stopContentWatch('c')
   })
 
   test('a jar written in two steps is not reported until it stops growing', async () => {

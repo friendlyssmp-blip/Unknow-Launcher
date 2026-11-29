@@ -74,6 +74,8 @@ const SETTLE_MS = 800
 const SETTLE_RETRY_MS = 250
 const MAX_SETTLE_RETRIES = 20
 const START_STAGGER_MS = 600
+/** Files whose size and date are read together while a folder is scanned. */
+const STAT_BATCH = 64
 
 interface WatchState {
   instanceId: string
@@ -83,6 +85,8 @@ interface WatchState {
   snapshots: Map<string, FileSnapshot>
   timer: NodeJS.Timeout | null
   backup: NodeJS.Timeout | null
+  /** The scan that owns the snapshots right now, if any. */
+  scanning: Promise<number> | null
   retries: number
   closed: boolean
 }
@@ -94,10 +98,21 @@ let backupSeconds = 0
 
 /* ------------------------------- snapshots ------------------------------- */
 
+/** Entries a folder snapshot cares about: no temp files, right type only. */
+function folderEntries(entries: fs.Dirent[], spec: FolderSpec): fs.Dirent[] {
+  return entries.filter((entry) => {
+    if (isIgnoredName(entry.name) || !spec.pattern.test(entry.name)) return false
+    return spec.dirsOnly ? entry.isDirectory() : entry.isFile()
+  })
+}
+
 /**
  * Reads one folder into a name → stamp snapshot. Hidden files, download
  * leftovers and the launcher trash are skipped; a missing folder is simply
  * empty (the parent watcher will notice when it appears).
+ *
+ * This form runs once, when the watcher starts, before any handle is attached.
+ * Everything on a timer uses `snapshotFolderAsync`.
  */
 export function snapshotFolder(dir: string, spec: FolderSpec): FileSnapshot {
   const snapshot: FileSnapshot = {}
@@ -110,21 +125,57 @@ export function snapshotFolder(dir: string, spec: FolderSpec): FileSnapshot {
     }
     return snapshot
   }
-  for (const entry of entries) {
-    const name = entry.name
-    if (isIgnoredName(name) || !spec.pattern.test(name)) continue
+  for (const entry of folderEntries(entries, spec)) {
     if (spec.dirsOnly) {
-      if (!entry.isDirectory()) continue
-      snapshot[name] = { size: 0, mtimeMs: 0 }
+      snapshot[entry.name] = { size: 0, mtimeMs: 0 }
       continue
     }
-    if (!entry.isFile()) continue
     try {
-      const stat = fs.statSync(path.join(dir, name))
-      snapshot[name] = { size: stat.size, mtimeMs: stat.mtimeMs }
+      const stat = fs.statSync(path.join(dir, entry.name))
+      snapshot[entry.name] = { size: stat.size, mtimeMs: stat.mtimeMs }
     } catch {
       // Locked or deleted between readdir and stat: it appears next scan.
     }
+  }
+  return snapshot
+}
+
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve))
+}
+
+/**
+ * Same snapshot, read through the thread pool. The backup scan and every
+ * watcher event go through here: a folder with hundreds of mods used to block
+ * the main process for the whole read, which is what made the idle launcher
+ * stutter.
+ */
+async function snapshotFolderAsync(dir: string, spec: FolderSpec): Promise<FileSnapshot> {
+  const snapshot: FileSnapshot = {}
+  let entries: fs.Dirent[]
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      mainLog.warn(`Could not read ${dir} for the content watcher`, error)
+    }
+    return snapshot
+  }
+  const wanted = folderEntries(entries, spec)
+  if (spec.dirsOnly) {
+    for (const entry of wanted) snapshot[entry.name] = { size: 0, mtimeMs: 0 }
+    return snapshot
+  }
+  for (let index = 0; index < wanted.length; index += STAT_BATCH) {
+    const batch = wanted.slice(index, index + STAT_BATCH)
+    const stats = await Promise.all(
+      batch.map((entry) => fs.promises.stat(path.join(dir, entry.name)).catch(() => null))
+    )
+    stats.forEach((stat, position) => {
+      // A file locked or deleted between readdir and stat appears next scan.
+      if (stat) snapshot[batch[position].name] = { size: stat.size, mtimeMs: stat.mtimeMs }
+    })
+    await yieldToEventLoop()
   }
   return snapshot
 }
@@ -136,7 +187,7 @@ function schedule(state: WatchState, delay = DEBOUNCE_MS): void {
   if (state.timer) clearTimeout(state.timer)
   state.timer = setTimeout(() => {
     state.timer = null
-    scan(state, 'watcher')
+    void scan(state, 'watcher')
   }, delay)
   state.timer.unref?.()
 }
@@ -186,19 +237,39 @@ function freshWrite(diff: ReturnType<typeof diffSnapshots>, next: FileSnapshot):
 /**
  * Compares every folder with its last snapshot and emits one event per type.
  * Called by the debounce, the backup timer and the forced Refresh.
+ *
+ * One scan at a time, but never dropped: reading the folders is asynchronous
+ * now, so a watcher event can land while another scan is running. That event is
+ * queued behind it instead of being swallowed, which is what keeps a file that
+ * was still being copied from disappearing until the next backup scan.
  */
-function scan(state: WatchState, source: DiffSource): number {
+function scan(state: WatchState, source: DiffSource): Promise<number> {
+  if (state.closed) return Promise.resolve(0)
+  const run = (): Promise<number> => (state.closed ? Promise.resolve(0) : runScan(state, source))
+  const next = state.scanning ? state.scanning.then(run, run) : run()
+  state.scanning = next
+  void next
+    .catch(() => undefined)
+    .then(() => {
+      if (state.scanning === next) state.scanning = null
+    })
+  return next
+}
+
+async function runScan(state: WatchState, source: DiffSource): Promise<number> {
   if (state.closed) return 0
   const pending: { spec: FolderSpec; next: FileSnapshot; diff: ReturnType<typeof diffSnapshots> }[] = []
   let settling = false
 
   for (const spec of ALL_FOLDERS) {
+    if (state.closed) return 0
     const dir = path.join(state.root, spec.folder)
-    const next = snapshotFolder(dir, spec)
+    const next = await snapshotFolderAsync(dir, spec)
     const previous = state.snapshots.get(spec.folder) ?? {}
     const diff = diffSnapshots(previous, next)
     if (freshWrite(diff, next)) settling = true
     pending.push({ spec, next, diff })
+    await yieldToEventLoop()
   }
 
   // A copy in progress: keep the old snapshot and look again shortly, so a
@@ -257,7 +328,7 @@ function refreshBackupTimer(state: WatchState): void {
     state.backup = null
   }
   if (state.instanceId !== focusId || backupSeconds <= 0) return
-  state.backup = setInterval(() => scan(state, 'backup'), backupSeconds * 1000)
+  state.backup = setInterval(() => void scan(state, 'backup'), backupSeconds * 1000)
   state.backup.unref?.()
 }
 
@@ -275,6 +346,7 @@ export function startContentWatch(instanceId: string, root: string): void {
     snapshots: new Map(),
     timer: null,
     backup: null,
+    scanning: null,
     retries: 0,
     closed: false
   }
@@ -386,10 +458,10 @@ function startQueued(instanceId: string): void {
  * any difference the watcher had missed, which is how watcher failures get
  * visible in launcher.log.
  */
-export function rescanContentWatch(instanceId: string): number {
+export async function rescanContentWatch(instanceId: string): Promise<number> {
   const state = watches.get(instanceId)
   if (!state) return 0
-  const changes = scan(state, 'rescan')
+  const changes = await scan(state, 'rescan')
   if (changes > 0) {
     mainLog.warn(`Refresh found ${changes} change(s) the watcher had not reported in ${instanceId}`)
   } else {

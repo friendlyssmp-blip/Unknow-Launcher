@@ -17,10 +17,16 @@ export function createTray(win: BrowserWindow, onQuit: () => void): void {
   tray = new Tray(image.resize({ width: 16, height: 16 }))
   tray.setToolTip('Unknow Launcher')
 
+  let shown = ''
   const rebuild = (): void => {
     const recent = [...listInstances()]
       .sort((a, b) => (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created))
       .slice(0, 5)
+    // The tray only needs a new menu when the list it shows changed: rebuilding
+    // it every half minute was work nobody could see.
+    const signature = recent.map((instance) => `${instance.id}:${instance.name}:${instance.lastPlayed ?? instance.created}`).join('|')
+    if (signature === shown) return
+    shown = signature
     const menu = Menu.buildFromTemplate([
       {
         label: 'Show Unknow Launcher',
@@ -58,7 +64,8 @@ export function createTray(win: BrowserWindow, onQuit: () => void): void {
     win.show()
     win.focus()
   })
-  setInterval(rebuild, 30000)
+  const refresh = setInterval(rebuild, 30000)
+  refresh.unref?.()
   mainLog.info('Tray icon created')
 }
 

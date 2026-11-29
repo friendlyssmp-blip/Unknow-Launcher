@@ -456,10 +456,24 @@ const RUNNING_FILE = path.join(DATA_DIR, 'running-games.json')
 
 type RunningRecord = Record<string, { pid: number; startedAt: number }>
 
+/**
+ * The running monitor asks for this every four seconds, so the file is only
+ * read again when its date changed. Reading it on every tick was idle disk
+ * traffic the user could feel.
+ */
+let runningCache: { mtimeMs: number; records: RunningRecord } | null = null
+
 function readRunningRecords(): RunningRecord {
   try {
-    if (!fs.existsSync(RUNNING_FILE)) return {}
-    return JSON.parse(fs.readFileSync(RUNNING_FILE, 'utf-8')) as RunningRecord
+    if (!fs.existsSync(RUNNING_FILE)) {
+      runningCache = null
+      return {}
+    }
+    const mtimeMs = fs.statSync(RUNNING_FILE).mtimeMs
+    if (runningCache && runningCache.mtimeMs === mtimeMs) return runningCache.records
+    const records = JSON.parse(fs.readFileSync(RUNNING_FILE, 'utf-8')) as RunningRecord
+    runningCache = { mtimeMs, records }
+    return records
   } catch {
     return {}
   }
@@ -468,19 +482,20 @@ function readRunningRecords(): RunningRecord {
 function writeRunningRecords(records: RunningRecord): void {
   try {
     fs.writeFileSync(RUNNING_FILE, JSON.stringify(records, null, 2))
+    runningCache = null
   } catch (error) {
     mainLog.warn('Could not persist the running game list', error)
   }
 }
 
 export function rememberRunningGame(instanceId: string, pid: number): void {
-  const records = readRunningRecords()
+  const records = { ...readRunningRecords() }
   records[instanceId] = { pid, startedAt: Date.now() }
   writeRunningRecords(records)
 }
 
 export function forgetRunningGame(instanceId: string): void {
-  const records = readRunningRecords()
+  const records = { ...readRunningRecords() }
   if (!(instanceId in records)) return
   delete records[instanceId]
   writeRunningRecords(records)
