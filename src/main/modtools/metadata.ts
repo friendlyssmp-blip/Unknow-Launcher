@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
+import { mainLog } from '../logger'
 import type { Loader, ModDependency, ModMetadata, ModNested } from '../../shared/types'
 
 /**
@@ -82,7 +83,7 @@ export function parseModFile(filePath: string, loader: Loader): ParsedModFile {
 
   const iconPath = pickIcon(zip, meta.iconInZip, meta.modId)
   const iconUrl = iconPath ? readIcon(zip, iconPath) : undefined
-  const nested = readNestedJars(zip)
+  const nested = readNestedJars(zip, fileName)
   const broken =
     !meta.modId && !meta.version
       ? 'No loader metadata was found inside this jar.'
@@ -255,6 +256,12 @@ function fromMcmodInfo(raw: Record<string, unknown>): ModMetadata {
 
 const NESTED_MAX = 128
 const NESTED_BYTES = 16 * 1024 * 1024
+/**
+ * Total bytes read from the inner jars of one mod. Fabric API nests dozens of
+ * small jars, but a pack can embed hundreds of megabytes; reading them all was
+ * a direct path to the launcher running out of memory during a scan.
+ */
+const NESTED_BUDGET_BYTES = 24 * 1024 * 1024
 
 /**
  * Fabric API and friends ship dozens of jars inside META-INF/jars. Their ids
@@ -262,8 +269,9 @@ const NESTED_BYTES = 16 * 1024 * 1024
  * has to read them or every Fabric API user looks like it has 9 missing mods.
  * The inner zips are read in memory and never extracted.
  */
-function readNestedJars(zip: AdmZip): ModNested[] {
+function readNestedJars(zip: AdmZip, fileName: string): ModNested[] {
   const nested: ModNested[] = []
+  let budget = NESTED_BUDGET_BYTES
   let entries: AdmZip.IZipEntry[]
   try {
     entries = zip
@@ -276,7 +284,15 @@ function readNestedJars(zip: AdmZip): ModNested[] {
   for (const entry of entries) {
     try {
       if (entry.header.size > NESTED_BYTES) continue
-      const inner = new AdmZip(entry.getData())
+      if (entry.header.size > budget) {
+        mainLog.warn(
+          `${fileName}: stopped reading nested jars after ${Math.round(NESTED_BUDGET_BYTES / (1024 * 1024))} MB`
+        )
+        break
+      }
+      const data = entry.getData()
+      budget -= data.length
+      const inner = new AdmZip(data)
       const fabric = readJson(inner, 'fabric.mod.json')
       const quilt = fabric ? null : readJson(inner, 'quilt.mod.json')
       const parsed = fabric ? nestedFromFabric(fabric) : quilt ? nestedFromQuilt(quilt) : null

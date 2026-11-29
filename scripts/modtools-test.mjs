@@ -882,6 +882,39 @@ describe('streamed update rows', () => {
   })
 })
 
+/* --------------------------- responsive scanning --------------------------- */
+
+describe('responsive scanning', () => {
+  test('the scan hands the event loop back while it reads jars', async () => {
+    const root = instanceFolder('responsive-scan')
+    for (let index = 0; index < 12; index += 1) {
+      writeJar(path.join(root, 'mods', `mod-${index}.jar`), {
+        'fabric.mod.json': fabricMeta({ id: `mod-${index}`, version: '1.0.0' })
+      })
+    }
+
+    let finished = false
+    let timerRan = false
+    const scanning = scan(root).then((result) => {
+      finished = true
+      return result
+    })
+    // A timer is a later phase of the event loop: it can only run if reading
+    // the folder gives the thread back instead of parsing every jar in a row.
+    await new Promise((resolve) =>
+      setTimeout(() => {
+        timerRan = true
+        resolve()
+      }, 0)
+    )
+    assert.equal(timerRan, true)
+    assert.equal(finished, false, 'the scan must let timers run before it finishes')
+
+    const result = await scanning
+    assert.equal(result.files.length, 12)
+  })
+})
+
 /* ------------------------------ cancellation ------------------------------ */
 
 describe('cancelling a scan', () => {

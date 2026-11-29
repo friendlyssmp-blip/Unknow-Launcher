@@ -144,6 +144,9 @@ export async function hashFiles(
       mainLog.warn(`Could not hash ${file}`, error)
     }
     tick()
+    // No worker available: hashing here is CPU work too, so the window gets a
+    // turn between two jars instead of waiting for the whole folder.
+    await new Promise((resolve) => setImmediate(resolve))
   }
   return output
 }

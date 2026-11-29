@@ -167,7 +167,33 @@ export function modToolStatus(instanceId: string): ModToolStatus {
   }
 }
 
-export async function modToolScan(instanceId: string): Promise<ModScanResult> {
+/**
+ * Scans in flight, keyed by instance and by whether the run checks updates.
+ * Two callers asking for the same work used to read the whole mods folder at
+ * the same time, which is what made the window stutter while content changed.
+ */
+const runningScans = new Map<string, Promise<ModScanResult>>()
+const runningChecks = new Map<string, Promise<ModUpdateReport>>()
+
+function track<T>(map: Map<string, Promise<T>>, key: string, work: Promise<T>): Promise<T> {
+  const tracked = work.finally(() => {
+    if (map.get(key) === tracked) map.delete(key)
+  })
+  map.set(key, tracked)
+  return tracked
+}
+
+function sharedScan(key: string, start: () => Promise<ModScanResult>): Promise<ModScanResult> {
+  const running = runningScans.get(key)
+  if (running) {
+    mainLog.info(`Joined the running mod scan (${key})`)
+    return running
+  }
+  return track(runningScans, key, start())
+}
+
+/** One read of the folder, with the progress events the scan already reports. */
+async function scanModsOnce(instanceId: string): Promise<ModScanResult> {
   const instance = requireInstance(instanceId)
   const taskId = crypto.randomUUID()
   const controller = new AbortController()
@@ -187,39 +213,40 @@ export async function modToolScan(instanceId: string): Promise<ModScanResult> {
   }
 }
 
+export function modToolScan(instanceId: string): Promise<ModScanResult> {
+  return sharedScan(`${instanceId}|local`, () => scanModsOnce(instanceId))
+}
+
 /** "Ver detalle técnico": one entry per mod, with the evidence behind it. */
 export async function modToolDiagnose(instanceId: string): Promise<ModDiagnosis> {
-  const instance = requireInstance(instanceId)
-  const taskId = crypto.randomUUID()
-  const controller = new AbortController()
-  tasks.set(taskId, controller)
-  try {
-    const scan = await scanInstanceMods(
-      instance,
-      instanceRoot(instanceId),
-      currentSettings(),
-      (info) => progress(taskId, instanceId, 'scan', info),
-      undefined,
-      controller.signal
-    )
-    return diagnoseScan(scan)
-  } finally {
-    tasks.delete(taskId)
-    finish(taskId, instanceId, 'scan')
-  }
+  return diagnoseScan(await sharedScan(`${instanceId}|local`, () => scanModsOnce(instanceId)))
 }
 
 /**
  * Status for the Mods tab. Automatic checks reuse the cached result until its
- * TTL expires; the refresh button forces a new one.
+ * TTL expires; the refresh button forces a new one. A forced check that lands
+ * while another one is running joins it instead of starting a second scan.
  */
-export async function modToolUpdatesCheck(instanceId: string, force = false): Promise<ModUpdateReport> {
+export function modToolUpdatesCheck(instanceId: string, force = false): Promise<ModUpdateReport> {
+  const key = `${instanceId}|updates`
+  const running = runningChecks.get(key)
+  if (running) {
+    mainLog.info(`Joined the running mod update check (${key})`)
+    return running
+  }
+  return track(runningChecks, key, checkModsOnce(instanceId, force))
+}
+
+async function checkModsOnce(instanceId: string, force: boolean): Promise<ModUpdateReport> {
   const instance = requireInstance(instanceId)
   const settings = { ...currentSettings(), modtoolsCheckUpdates: true }
   return modToolUpdates(
     instance,
     settings,
-    (onProgress, onFiles) => scanInstanceMods(instance, instanceRoot(instanceId), settings, onProgress, onFiles),
+    (onProgress, onFiles) =>
+      sharedScan(`${instanceId}|updates`, () =>
+        scanInstanceMods(instance, instanceRoot(instanceId), settings, onProgress, onFiles)
+      ),
     force,
     (partial) => {
       if (!updateSink) return

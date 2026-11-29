@@ -59,6 +59,18 @@ function abortIfCancelled(signal?: AbortSignal): void {
 
 const MOD_PATTERN = /\.jar(\.disabled)?$/i
 
+/** Milliseconds between progress reports while the folder is read. */
+const PROGRESS_MS = 200
+
+/**
+ * Reading a jar is CPU work in the main process. One turn of the event loop
+ * between two files keeps IPC, timers and the window alive, so a large mods
+ * folder no longer freezes the launcher for seconds.
+ */
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve))
+}
+
 export async function scanInstanceMods(
   instance: Instance,
   root: string,
@@ -86,7 +98,10 @@ export async function scanInstanceMods(
   const toHash: string[] = []
   const manifests = readManifest(root, instance.id)
 
-  for (const fileName of names) {
+  let lastReport = Date.now()
+  for (let index = 0; index < names.length; index += 1) {
+    abortIfCancelled(signal)
+    const fileName = names[index]
     const relPath = path.join('mods', fileName).replace(/\\/g, '/')
     const full = path.join(modsDir, fileName)
     let stat: fs.Stats | null = null
@@ -115,6 +130,17 @@ export async function scanInstanceMods(
     if (cached) entry.hashes = cached
     else toHash.push(full)
     files.push(entry)
+
+    if (Date.now() - lastReport >= PROGRESS_MS) {
+      lastReport = Date.now()
+      onProgress?.({
+        stage: 'scan',
+        current: index + 1,
+        total: Math.max(1, names.length),
+        detail: `Reading mod files (${index + 1}/${names.length})...`
+      })
+    }
+    await yieldToEventLoop()
   }
 
   // Sources already in the manifest are instant; hashing and the network are
@@ -236,7 +262,9 @@ export async function scanInstanceMods(
         total: Math.max(1, identifiable.length),
         detail: `Checking builds (${checked.size}/${identifiable.length})...`
       })
-      if (Date.now() - lastEmit > 250) flush()
+      // Every flush copies the whole list to the renderer: on a big folder a
+      // faster drip was pure IPC traffic and memory churn.
+      if (Date.now() - lastEmit > 800) flush()
     })
     flush()
   }

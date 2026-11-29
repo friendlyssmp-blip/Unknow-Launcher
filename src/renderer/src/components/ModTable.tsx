@@ -89,6 +89,9 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   const [updatingRow, setUpdatingRow] = useState<string | null>(null)
   // Checks in flight: partial rows are only accepted while one is running.
   const activeLoads = useRef(0)
+  // An install or update rewrites the folder in bursts; the table waits for it
+  // to finish instead of rescanning the mods on every file it writes.
+  const taskRunning = useRef(false)
   // Multi-selection for Delete / Delete key.
   const [checked, setChecked] = useState<Set<string>>(new Set())
   // Delete confirmation with reverse dependencies.
@@ -173,15 +176,17 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
       timer = setTimeout(() => {
         timer = null
         void loadRef.current(true)
-      }, 350)
+      }, 800)
     }
     const unsubscribe = window.api.instances.onContentChange((event) => {
       if (event.instanceId !== instance.id) return
+      if (taskRunning.current) return
       reload()
     })
     let hadRunning = false
     const unsubscribeTasks = window.api.tasks.onChange((list) => {
       const running = list.some((task) => task.instanceId === instance.id && task.state === 'running')
+      taskRunning.current = running
       if (hadRunning && !running) reload()
       hadRunning = running
     })

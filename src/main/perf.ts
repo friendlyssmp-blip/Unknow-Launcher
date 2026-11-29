@@ -18,6 +18,12 @@ let lastCpuSample = 0
 let rendererResponsive = true
 
 const LOOP_WARNING_MS = 100
+/** How long a frozen window gets to recover before the interface is reloaded. */
+const RECOVER_TIMEOUT_MS = 12000
+/** Above this lag the main process is the one blocking, not the renderer. */
+const MAIN_BUSY_MS = 500
+/** Reloading is a last resort: it throws away the page the user was on. */
+const MAX_RELOADS = 2
 
 export function startPerfMonitor(): void {
   if (timer) return
@@ -70,20 +76,39 @@ export function perfSnapshot(): PerfSnapshot {
  */
 export function watchWindowResponsiveness(win: BrowserWindow): void {
   let recoverTimer: NodeJS.Timeout | null = null
+  let reloads = 0
+
+  const recover = (): void => {
+    recoverTimer = null
+    if (win.isDestroyed() || rendererResponsive) return
+    // A blocked main process cannot answer the window either: reloading it
+    // only loses the page and does not fix the freeze, so wait it out.
+    if (lagMs > MAIN_BUSY_MS) {
+      mainLog.warn(
+        `The window is still unresponsive, but the main process is ${lagMs} ms behind; waiting instead of reloading`
+      )
+      recoverTimer = setTimeout(recover, RECOVER_TIMEOUT_MS)
+      recoverTimer.unref?.()
+      return
+    }
+    if (reloads >= MAX_RELOADS) {
+      mainLog.error(`The window is still unresponsive after ${reloads} reload(s); leaving it to the user`)
+      return
+    }
+    reloads += 1
+    mainLog.warn(`The launcher window is still frozen; reloading the interface (attempt ${reloads}/${MAX_RELOADS})`)
+    try {
+      win.webContents.reload()
+    } catch (error) {
+      mainLog.error('Could not reload the frozen window', error)
+    }
+  }
+
   win.on('unresponsive', () => {
     rendererResponsive = false
     mainLog.warn('The launcher window stopped responding; waiting for it to recover')
     if (recoverTimer) clearTimeout(recoverTimer)
-    recoverTimer = setTimeout(() => {
-      if (!win.isDestroyed() && rendererResponsive === false) {
-        mainLog.warn('The launcher window is still frozen; reloading the interface')
-        try {
-          win.webContents.reload()
-        } catch (error) {
-          mainLog.error('Could not reload the frozen window', error)
-        }
-      }
-    }, 8000)
+    recoverTimer = setTimeout(recover, RECOVER_TIMEOUT_MS)
     recoverTimer.unref?.()
   })
   win.on('responsive', () => {
