@@ -1,12 +1,17 @@
 import crypto from 'node:crypto'
 import type { AppSettings, Instance, ModChange, ModPlan, ModScanResult } from '../../shared/types'
 import { isOutdated, resolveBuild } from './scan'
-import { resolveConflicts, resolveDependencies } from './resolve'
 import { pool } from '../net'
 
 /**
  * Turns a scan into the "Clean mods" plan. Nothing here touches the disk: the
  * plan is the dry-run the user reviews, and applying it is a separate step.
+ *
+ * Clean mods answers one question — which jars are redundant? — so it only
+ * looks at duplicates and at files a newer build already replaces. Mods that
+ * are incompatible, broken or missing a dependency are reported by the scan,
+ * "Solve incompatible mods" and the technical detail instead: removing them
+ * here made a cleaning action decide which mods the player wanted.
  */
 
 export interface PlanContext {
@@ -22,7 +27,7 @@ function newId(prefix: string): string {
 }
 
 export async function planClean(ctx: PlanContext): Promise<ModPlan> {
-  const { scan, settings, instance } = ctx
+  const { scan, instance } = ctx
   const changes: ModChange[] = []
   const unresolved: string[] = []
   const handled = new Set<string>()
@@ -47,6 +52,7 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
       })
       continue
     }
+    const kept = scan.files.find((entry) => entry.fileName === file.duplicateOf)
     changes.push({
       id: newId('dupe'),
       kind: 'remove',
@@ -57,66 +63,15 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
       relPath: file.relPath,
       iconUrl: file.iconUrl,
       fromVersion: file.meta.version,
-      reason: `Duplicate of ${file.duplicateOf}; keeping the newest copy.`,
+      reason: kept?.meta.version
+        ? `Another copy of this mod is installed (${kept.meta.version} kept).`
+        : `Duplicate of ${file.duplicateOf}; keeping the newest copy.`,
       checked: true
     })
     handled.add(file.relPath)
   }
 
-  // 2. Incompatible with this loader or Minecraft version. Only a definite
-  // verdict is ever preselected: "unknown" stays visible and untouched.
-  for (const file of scan.files) {
-    if (file.compatibility !== 'incompatible' || handled.has(file.relPath)) continue
-    // A mod the launcher installed and that is up to date is never removed on
-    // a compatibility guess. The two reasons are different and the message used
-    // to say "pinned" for both of them.
-    if (file.pinned) {
-      unresolved.push(`${file.fileName} is incompatible but pinned, so it was left alone.`)
-      continue
-    }
-    if (file.flags.includes('up-to-date')) {
-      unresolved.push(
-        `${file.fileName} is incompatible, but the launcher installed this build and it is up to date, so it was left alone.`
-      )
-      continue
-    }
-    changes.push({
-      id: newId('incompatible'),
-      kind: 'remove',
-      action: 'clean',
-      category: 'incompatible',
-      name: file.meta.name ?? file.fileName,
-      fileName: file.fileName,
-      relPath: file.relPath,
-      iconUrl: file.iconUrl,
-      fromVersion: file.meta.version,
-      reason: file.incompatible ?? file.compatibilityDetail ?? 'Incompatible with this instance.',
-      checked: true
-    })
-    handled.add(file.relPath)
-  }
-
-  // 3. Broken jars are never deleted on their own; the user decides.
-  for (const file of scan.files) {
-    if (!file.broken || handled.has(file.relPath)) continue
-    changes.push({
-      id: newId('broken'),
-      kind: 'remove',
-      action: 'clean',
-      category: 'broken',
-      name: file.meta.name ?? file.fileName,
-      fileName: file.fileName,
-      relPath: file.relPath,
-      iconUrl: file.iconUrl,
-      fromVersion: file.meta.version,
-      reason: file.broken,
-      checked: false,
-      blocked: 'Broken files are only reported; confirm the removal yourself.'
-    })
-    handled.add(file.relPath)
-  }
-
-  // 4. Outdated builds, decided by build identity (version id / SHA-1), never
+  // 2. Outdated builds, decided by build identity (version id / SHA-1), never
   // by comparing the provider's display name with the jar's version.
   const outdated = scan.files.filter(
     (file) => !handled.has(file.relPath) && !file.pinned && file.latest && isOutdated(file)
@@ -160,23 +115,14 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
     handled.add(file.relPath)
   }
 
-  // 5. Dependencies and conflicts.
-  if (settings.modtoolsAutoResolve) {
-    const dependencies = await resolveDependencies(instance, scan, settings)
-    changes.push(...dependencies.changes)
-    unresolved.push(...dependencies.unresolved)
-    const conflicts = await resolveConflicts(instance, scan, settings)
-    changes.push(...conflicts.changes)
-    unresolved.push(...conflicts.unresolved)
-  } else {
-    for (const file of scan.files) {
-      for (const dependency of file.missing) {
-        unresolved.push(`${file.meta.name ?? file.fileName} needs ${dependency.modId}, which is not installed.`)
-      }
-      for (const conflict of file.conflicts) {
-        unresolved.push(`${file.meta.name ?? file.fileName}: ${conflict.reason}`)
-      }
+  for (const file of scan.files) {
+    if (file.duplicateOf || handled.has(file.relPath)) continue
+    if (file.compatibility === 'incompatible') {
+      unresolved.push(
+        `${file.meta.name ?? file.fileName} does not support this Minecraft version. Use “Solve incompatible mods” to remove it.`
+      )
     }
+    if (file.broken) unresolved.push(`${file.meta.name ?? file.fileName}: ${file.broken}`)
   }
 
   const summary = {
@@ -185,8 +131,7 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
     add: changes.filter((change) => change.kind === 'add' && change.checked).length,
     keep: Math.max(
       0,
-      scan.files.length -
-        changes.filter((change) => change.kind === 'remove' && change.checked).length
+      scan.files.length - changes.filter((change) => change.kind === 'remove' && change.checked).length
     )
   }
 

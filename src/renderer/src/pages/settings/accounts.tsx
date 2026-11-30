@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react'
-import { ExternalLink, Shield, User } from 'lucide-react'
+import { ExternalLink, RefreshCw, Shield, Trash2, User } from 'lucide-react'
 import { useApp } from '../../store'
 import { Badge, Button, Field, Modal, TextInput } from '../../components/ui'
 import { MicrosoftSignInModal } from '../../components/MicrosoftSignInModal'
 import { SkinFace } from '../../components/SkinFace'
 import { Panel, Row, SectionHeader, type SectionProps } from './parts'
-import type { DeviceCodeInfo } from '@shared/types'
+import { cn, formatDate } from '../../lib/utils'
+import type { Account, DeviceCodeInfo } from '@shared/types'
 
+/**
+ * Accounts as cards: a face, the provider, the UUID the server sees and the
+ * session state, with one button per action. Removing an account is permanent,
+ * so it always asks first.
+ */
 export function AccountsSection(_props: SectionProps): React.JSX.Element {
   const { accounts, activeAccount, faces, refreshAccounts, toast } = useApp()
   const [msConfigured, setMsConfigured] = useState<boolean | null>(null)
@@ -15,6 +21,9 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
   const [offlineOpen, setOfflineOpen] = useState(false)
   const [offlineName, setOfflineName] = useState('')
   const [setupOpen, setSetupOpen] = useState(false)
+  const [pendingRemove, setPendingRemove] = useState<Account | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const [refreshingId, setRefreshingId] = useState<string | null>(null)
 
   useEffect(() => {
     window.api.accounts
@@ -72,12 +81,31 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
     }
   }
 
-  const remove = async (id: string): Promise<void> => {
+  const refreshOne = async (account: Account): Promise<void> => {
+    setRefreshingId(account.id)
     try {
-      await window.api.accounts.remove(id)
+      await window.api.accounts.refreshAccount(account.id)
       await refreshAccounts()
+      toast('success', `${account.username}'s session is up to date`)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'The session could not be renewed.')
+    } finally {
+      setRefreshingId(null)
+    }
+  }
+
+  const confirmRemove = async (): Promise<void> => {
+    if (!pendingRemove) return
+    setRemoving(true)
+    try {
+      await window.api.accounts.remove(pendingRemove.id)
+      await refreshAccounts()
+      toast('info', `${pendingRemove.username} was removed from this PC`)
+      setPendingRemove(null)
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'That account could not be removed.')
+    } finally {
+      setRemoving(false)
     }
   }
 
@@ -109,42 +137,88 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
         </div>
       )}
 
-      <Panel id="accounts-list" title="Signed in">
-        <div className="space-y-1.5 py-2">
-          {accounts.length === 0 && <p className="text-[11px] text-neutral-600">No accounts yet.</p>}
-          {accounts.map((account) => (
-            <div
-              key={account.id}
-              className="flex items-center gap-2 rounded-lg border border-white/[0.05] bg-ink-750/60 px-3 py-2"
-            >
-              <SkinFace texture={faces[account.id]} size={28} label={account.username} className="rounded bg-ink-700" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[11.5px] text-neutral-200">{account.username}</p>
-                <p className="text-[9.5px] text-neutral-600">
-                  {account.type === 'microsoft' ? 'Microsoft' : 'Offline'}
-                </p>
-              </div>
-              {activeAccount?.id === account.id ? (
-                <Badge color="accent">Active</Badge>
-              ) : (
-                <Button variant="ghost" size="xs" onClick={() => void activate(account.id)}>
-                  Use
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => void remove(account.id)}
-                className="text-red-400"
-                aria-label={`Remove ${account.username}`}
-              >
-                Remove
-              </Button>
-            </div>
-          ))}
-        </div>
+      <Panel id="accounts-list" title="Signed in" description={`${accounts.length} account${accounts.length === 1 ? '' : 's'} on this PC`}>
+        {accounts.length === 0 ? (
+          <p className="py-3 text-[11px] text-neutral-600">No accounts yet. Add one below to play online.</p>
+        ) : (
+          <div className="grid gap-2 py-2 sm:grid-cols-2">
+            {accounts.map((account) => {
+              const active = activeAccount?.id === account.id
+              return (
+                <div
+                  key={account.id}
+                  className={cn(
+                    'flex flex-col gap-2.5 rounded-xl border p-3 transition-colors',
+                    active ? 'border-accent/40 bg-accent/[0.06]' : 'border-white/[0.06] bg-ink-750/50 hover:border-white/10'
+                  )}
+                >
+                  <div className="flex items-center gap-3">
+                    <SkinFace
+                      texture={faces[account.id]}
+                      size={44}
+                      label={account.username}
+                      className="rounded-lg bg-ink-700"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-[12.5px] font-medium text-neutral-100">{account.username}</p>
+                        {active && <Badge color="accent">Active</Badge>}
+                        {account.needsReauth && <Badge color="red">Sign in again</Badge>}
+                      </div>
+                      <p className="truncate text-[9.5px] uppercase tracking-wider text-neutral-600">
+                        {account.type === 'microsoft' ? 'Microsoft' : 'Offline'}
+                      </p>
+                      <p className="truncate font-mono text-[9.5px] text-neutral-700">{account.uuid || 'no UUID yet'}</p>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-neutral-600">
+                    {account.type === 'microsoft'
+                      ? account.expiresAt
+                        ? `Session valid until ${formatDate(account.expiresAt)}`
+                        : 'Microsoft session'
+                      : 'Offline profile — no Microsoft services'}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {!active && (
+                      <Button size="xs" variant="secondary" onClick={() => void activate(account.id)}>
+                        Use
+                      </Button>
+                    )}
+                    {account.type === 'microsoft' && (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        disabled={refreshingId === account.id}
+                        onClick={() => void refreshOne(account)}
+                        title="Renew this account's session"
+                      >
+                        <RefreshCw size={10} className={refreshingId === account.id ? 'animate-spin' : ''} /> Refresh
+                      </Button>
+                    )}
+                    <div className="flex-1" />
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="text-red-400/80 hover:text-red-300"
+                      onClick={() => setPendingRemove(account)}
+                      aria-label={`Remove ${account.username}`}
+                    >
+                      <Trash2 size={10} /> Remove
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 pt-2">
-          <Button variant="primary" size="sm" onClick={() => void addMicrosoft()} id="accounts-add-microsoft" data-setting-id="accounts-add-microsoft">
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => void addMicrosoft()}
+            id="accounts-add-microsoft"
+            data-setting-id="accounts-add-microsoft"
+          >
             <User size={12} /> Add Microsoft account
           </Button>
           {msConfigured === false && <Badge color="yellow">Not configured</Badge>}
@@ -163,6 +237,35 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
           <Badge color="green">Device code</Badge>
         </Row>
       </Panel>
+
+      <Modal
+        open={Boolean(pendingRemove)}
+        onClose={() => (removing ? undefined : setPendingRemove(null))}
+        title="Remove account"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setPendingRemove(null)} disabled={removing}>
+              Cancel
+            </Button>
+            <Button variant="danger" size="sm" onClick={() => void confirmRemove()} disabled={removing}>
+              {removing ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />} Remove account
+            </Button>
+          </div>
+        }
+      >
+        {pendingRemove && (
+          <div className="space-y-2 text-[11.5px] leading-relaxed text-neutral-400">
+            <p>
+              Remove <span className="font-medium text-neutral-100">{pendingRemove.username}</span> from this PC?
+            </p>
+            <p className="text-neutral-500">
+              The stored tokens are deleted and the account stops being available for Play. You can sign in again with
+              Microsoft at any time.
+            </p>
+          </div>
+        )}
+      </Modal>
 
       <Modal open={setupOpen} onClose={() => setSetupOpen(false)} title="Microsoft login is not configured" size="sm">
         <div className="space-y-3 text-[11px] leading-relaxed text-neutral-400">

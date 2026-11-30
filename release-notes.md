@@ -1,38 +1,32 @@
-<!-- 0.7.0 -->
-Unknow Launcher 0.7.0 replaces the settings screen, adds a Storage section that shows what the launcher keeps on disk, and moves the interface from violet to a midnight blue identity lit by a moon and stars.
-
-## Added
-
-- **Storage.** A new settings section measures the disk usage of the launcher and splits it into nine categories: instances, shared game files, Java runtimes, caches, backups, logs, trash, the app itself and everything else. The bar is segmented, every instance is listed with its size, sortable by name or size and expandable to its own folders, and each row can open its folder or clean only its caches.
-- **Clean up with a preview.** Selecting categories shows exactly what will be deleted, how many files and how many bytes, before anything is removed. Emptying the trash and pruning old backups follow the backup limit you set.
-- **A scan you can watch.** The measurement runs on its own worker thread and reports its phase and the instance it is reading ("Scanning instances 3/12"), so the window keeps answering clicks and animations. A scan can be cancelled, and the last result is cached with the date of the last scan so reopening the section is instant.
-- **Storage details that matter.** Symlinks and hardlinks are counted once, protected folders are never touched, and a folder that refuses to be read is reported in a list of skipped paths instead of failing the scan. Locations are listed with a warning when they live inside OneDrive, where cleaning is slower and files may be locked.
-- **Settings, rebuilt.** The old single-file screen was replaced by eleven sections — General, Appearance, Java & memory, Game, Content & downloads, Storage, Accounts, Network, Advanced, Updates and About — with a consistent layout, a section index, real loading and error states, and human-readable messages instead of stack traces.
-- **Search that understands what you meant.** The settings search indexes all 64 options with synonyms in English and Spanish and tolerates accents and small typos, so "memoria", "ram", "aspecto" or "descargas" land on the right option. Settings also appear in the Ctrl+K palette.
-- **Reset per option and per section.** Every option has its own reset, each section can be restored in one step, and a discrete "Saved" indicator confirms each write without a modal.
-- **Export and Import.** Settings can be written to a file and read back, with the same validation the launcher applies to its own settings file.
-- **Background controls.** Moon, star density, star brightness, background intensity, a static background and pausing the animation while a game is running are all real options now, and they apply live.
-
-## Changed
-
-- **New identity.** The violet palette is gone: the interface is midnight blue over near-black, with `#04060D` as background, `#4C7DFF` as accent and four presets — Midnight, Deep Ocean, Obsidian and Custom. Every gradient, badge, group colour and loader badge follows the new tokens, and switching presets repaints the window immediately.
-- **A background worth looking at.** The moon sits in the top right, partially outside the window, with halos and craters, slow drift and parallax. Three layers of stars, cross stars, constellations and meteors every five to thirteen seconds, blue auroras and a vignette finish it. Only transform and opacity are animated, and "Reduce motion" turns the movement off.
-- **Settings on disk are versioned.** The file is now schema version 2. A file written by an older build is migrated on read: retired keys are dropped, values are clamped to their ranges, and old theme ids (violeta, magenta, medianoche, orquidea, ultravioleta) become their blue equivalents instead of showing a violet window.
-- **Groups keep working.** Colours saved while the launcher was violet are remapped to the nearest blue on read, so no group turns magenta after the update.
-- **Readable text.** The muted text colour was raised to a 5.6:1 contrast ratio against elevated surfaces; the dimmer tone is now only used for decoration and disabled labels.
-- **The proxy is actually used.** The proxy field used to be stored and ignored. It is now applied to the default session at startup and whenever the value changes.
-
-## Removed
-
-- **Two settings that did nothing.** `autoBackup` and `autoUpdate` duplicated `maxBackups` and `autoInstallUpdates` and were never read. The backup limit is kept and is now exposed in Storage, next to the backups it controls.
+<!-- 0.7.1 -->
+Unknow Launcher 0.7.1 fixes the two things that made the Mods tab feel broken — deleting a mod and updating it — and rebuilds the list, the cleaning review, the accounts screen and the reset buttons around them.
 
 ## Fixed
 
-- Colour conversion returned lowercase hex, so a repainted accent could disagree with the stored token; it now always returns uppercase.
-- Migrating a violet theme kept the violet accent on top of the blue surfaces, which produced a mixed palette; the accent is now migrated with the theme.
+- **Deleting a mod deletes it.** The table sent the file path (`mods/example.jar`) while the index was searched by provider key (`modrinth:example`), so no row matched, nothing moved to the trash and the row came back on the next scan with a success toast on top. A deletion now resolves a key, a path or a bare file name, moves the jar into the instance trash first and only then drops the row.
+- **A locked jar is reported, not swallowed.** The move now retries a file Windows still holds and fails loudly. Before, the failure was logged and the index row was deleted anyway, so the mod silently disappeared from the table while staying on disk. Every path of a multi-delete reports its own result, and only the files that really reached the trash leave the list.
+- **Update and Update all finish.** The mod tools take exclusive ownership of the instance while they run, and the install path they called waited for that same lock: every provider replacement and every dependency install stalled for two minutes and came back as "Another mod operation is still running" with an empty result. The internal install now runs inside the lock it already holds.
+- **Icons load.** Extracted icons are copied once into `cache/mod-icons` and served through the launcher protocol instead of sending almost 2 MB of base64 in every progress flush of a 70-mod instance. Jars whose declared icon is larger than the limit (EclipseUI, 3d Skin Layers) and any icon that fails to load now draw a generated tile with the mod's initial instead of an empty checker square.
+- **Duplicates with dirty version separators.** Files are joined by provider project, by the mod id inside the jar or by the file name without its version, so `0.167.0-26.3` and `0.167.0+26.3` are one build and not two strangers.
+
+## Added
+
+- **Solve incompatible mods.** One action lists only the mods that definitely do not support this Minecraft version or loader, applies the removal through the same snapshot, trash and Undo as every other mod operation, and can launch the game afterwards. When that game closes, the mods are checked again and the dialog returns with whatever still does not fit.
+
+## Changed
+
+- **The Mods list is a list of cards.** Each row carries its icon, name, file and version, the status and the actions, with a checked state that reads at a glance.
+- **A floating bar for the selection.** Selecting mods brings up a bar at the bottom of the list with Enable, Disable, Delete and Clear, so the actions follow the user instead of sitting in a footer below the fold.
+- **Clean mods only removes redundant files.** It now covers duplicates and builds a newer version already replaces. Incompatible mods, broken jars and missing dependencies are still reported, but never preselected for removal: cleaning the folder is not the same decision as deciding which mods the player wants.
+- **Accounts are cards.** Face, provider, UUID and session state in one place, with a per-account Refresh that renews that session and a confirmation before removing an account.
+- **Resets ask twice, always.** Every reset — one option, one section, caches, storage — arms a red confirm button that stays disabled for two seconds. A stray click no longer restores defaults.
+
+## Removed
+
+- **Reset launcher.** The settings row, its Ctrl+K entry, the IPC handler and the preload method are gone. Per-option and per-section resets remain, now behind the double confirmation above.
 
 ## Tests
 
-- `npm test` now runs 130 checks, including three new suites: one walks every renderer and main-process source for violet identity colours, one exercises the settings schema and its migration, and one covers the storage model (category order, totals, deduplication and the OneDrive warning).
-- `npm run typecheck`, `npm run lint` and `npm run build` pass, and the storage worker is emitted to `out/main/storage/worker.js`.
-- The new background was not watched on a desktop session from this environment and idle CPU was not measured, so the animation budget is unverified; the visual result should be checked on a real window before the release is announced.
+- `npm test` runs 131 checks, including a new one that proves two dirty spellings of the same build are detected as one duplicate, and an updated one that proves Clean mods leaves an incompatible mod alone and points at the new action instead.
+- `npm run typecheck`, `npm run lint` and `npm run build` pass.
+- The release was not driven from this environment: the window, the mod list, the accounts cards and the two new confirmations were not viewed, and the delete, update and fix flows were not exercised against a real instance or a running game. Those paths are covered by the code and the scanner tests only, so they should be checked on a real window before the update is announced.

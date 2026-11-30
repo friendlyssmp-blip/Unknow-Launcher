@@ -1635,12 +1635,13 @@ async function waitForExclusive(instanceId: string): Promise<void> {
  * Public entry point. Two installs of the same project and file share one
  * download; different projects (or versions) run at the same time.
  */
-export async function installContent(
+async function runInstall(
   instanceId: string,
   provider: 'curseforge' | 'modrinth',
   type: ContentType,
   projectId: string,
-  fileId?: string
+  fileId: string | undefined,
+  waitForLock: boolean
 ): Promise<InstalledContent[]> {
   const key = `${instanceId}|${provider}|${type}|${projectId}|${fileId ?? 'latest'}`
   const running = installInFlight.get(key)
@@ -1649,7 +1650,7 @@ export async function installContent(
     return running
   }
   const promise = (async () => {
-    await waitForExclusive(instanceId)
+    if (waitForLock) await waitForExclusive(instanceId)
     beginInstall(instanceId, `Installing ${projectId}...`)
     let doneDetail = 'Install finished'
     let failed = false
@@ -1671,6 +1672,31 @@ export async function installContent(
   } finally {
     installInFlight.delete(key)
   }
+}
+
+export function installContent(
+  instanceId: string,
+  provider: 'curseforge' | 'modrinth',
+  type: ContentType,
+  projectId: string,
+  fileId?: string
+): Promise<InstalledContent[]> {
+  return runInstall(instanceId, provider, type, projectId, fileId, true)
+}
+
+/**
+ * Mod tools already own the instance while they run. Waiting for that same
+ * exclusive lock deadlocked every dependency install and provider replacement
+ * for two minutes, then reported "Another mod operation is still running".
+ */
+export function installContentDuringOperation(
+  instanceId: string,
+  provider: 'curseforge' | 'modrinth',
+  type: ContentType,
+  projectId: string,
+  fileId?: string
+): Promise<InstalledContent[]> {
+  return runInstall(instanceId, provider, type, projectId, fileId, false)
 }
 
 async function installContentNow(
@@ -1910,38 +1936,84 @@ function writeTrash(instanceId: string, records: TrashRecord[]): void {
   }
 }
 
-function moveIntoTrash(instanceId: string, source: string, label: string): string | null {
-  try {
-    const folder = path.join(trashRoot(instanceId), 'files')
-    ensureDir(folder)
-    const stored = path.join(folder, `${crypto.randomUUID()}-${label}`)
-    fs.renameSync(source, stored)
-    return path.relative(instanceRoot(instanceId), stored)
-  } catch (error) {
-    mainLog.warn(`Could not move ${label} to the instance trash`, error)
-    return null
+/** Windows keeps a jar locked for a moment after the game closes. */
+const TRASH_RETRIES = 6
+const TRASH_RETRY_MS = 150
+
+/**
+ * Moves a file into the instance trash. It throws when the file cannot leave
+ * its folder: swallowing the error used to delete the index row of a jar that
+ * was still on disk, so the mod came back on the next scan and the delete
+ * looked broken.
+ */
+async function moveIntoTrash(instanceId: string, source: string, label: string): Promise<string> {
+  const folder = path.join(trashRoot(instanceId), 'files')
+  ensureDir(folder)
+  const stored = path.join(folder, `${crypto.randomUUID()}-${label}`)
+  let last: unknown = null
+  for (let attempt = 0; attempt < TRASH_RETRIES; attempt++) {
+    try {
+      fs.renameSync(source, stored)
+      return path.relative(instanceRoot(instanceId), stored)
+    } catch (error) {
+      last = error
+      const code = (error as NodeJS.ErrnoException).code
+      if (!code || !['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes(code)) break
+      await new Promise((resolve) => setTimeout(resolve, TRASH_RETRY_MS))
+    }
   }
+  mainLog.warn(`Could not move ${label} to the instance trash`, last)
+  throw new Error(`“${label}” is in use and could not be moved to the trash. Close Minecraft and try again.`)
+}
+
+function normalizeRel(value: string): string {
+  return value.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
+}
+
+/**
+ * The Mods tab works with file paths while the Content tab works with keys, so
+ * a deletion has to resolve either of them (and a bare file name) to one row.
+ * Matching only by key was why deleting from the mods table did nothing.
+ */
+function findContentEntry(items: InstalledContent[], identifier: string): InstalledContent | undefined {
+  const direct = items.find((item) => item.key === identifier)
+  if (direct) return direct
+  const wanted = normalizeRel(identifier)
+  const bare = path.posix.basename(wanted).replace(/\.disabled$/, '')
+  return (
+    items.find((item) => normalizeRel(item.relPath) === wanted) ??
+    items.find((item) => normalizeRel(item.fileName) === wanted) ??
+    items.find((item) => normalizeRel(item.fileName).replace(/\.disabled$/, '') === bare)
+  )
 }
 
 export function listTrash(instanceId: string): TrashRecord[] {
   return readTrash(instanceId).sort((a, b) => b.at - a.at)
 }
 
-export function deleteContentEntry(instanceId: string, key: string): TrashRecord | null {
+export async function deleteContentEntry(instanceId: string, identifier: string): Promise<TrashRecord | null> {
   const items = [...contentFor(instanceId)]
-  const entry = items.find((item) => item.key === key)
-  if (!entry) return null
-  const source = path.join(instanceRoot(instanceId), entry.relPath)
-  const actual = fs.existsSync(source) ? source : `${source}.disabled`
-  let storedAs: string | null = null
-  if (fs.existsSync(actual)) storedAs = moveIntoTrash(instanceId, actual, path.basename(entry.relPath))
-  saveContent(
-    instanceId,
-    items.filter((item) => item.key !== key)
-  )
-  markPendingRestart(instanceId, [key])
+  const entry = findContentEntry(items, identifier)
+  const looksLikePath = /[\\/]/.test(identifier)
+  const relPath = entry?.relPath ?? (looksLikePath ? identifier.replace(/\\/g, '/') : null)
+  if (!entry && !relPath) return null
+
+  const root = instanceRoot(instanceId)
+  const source = path.join(root, relPath ?? '')
+  const actual = fs.existsSync(source) ? source : fs.existsSync(`${source}.disabled`) ? `${source}.disabled` : null
+  // The file leaves the folder first. If Windows keeps it locked the call
+  // throws and the row stays where it is, so the table never loses a mod that
+  // is still installed.
+  const storedAs = actual ? await moveIntoTrash(instanceId, actual, path.basename(actual)) : null
+  if (entry) {
+    saveContent(
+      instanceId,
+      items.filter((item) => item.key !== entry.key)
+    )
+    markPendingRestart(instanceId, [entry.key])
+  }
   if (!storedAs) {
-    mainLog.info(`Removed ${entry.fileName} (was already missing on disk)`)
+    mainLog.info(`Removed ${entry?.fileName ?? relPath} from the index (already missing on disk)`)
     return null
   }
   const record: TrashRecord = {
@@ -1949,23 +2021,54 @@ export function deleteContentEntry(instanceId: string, key: string): TrashRecord
     at: Date.now(),
     kind: 'file',
     storedAs,
-    relPath: entry.relPath,
-    type: entry.type,
-    name: entry.name,
+    relPath: entry?.relPath ?? relPath ?? '',
+    type: entry?.type ?? 'mod',
+    name: entry?.name ?? path.posix.basename(relPath ?? ''),
     item: entry
   }
   writeTrash(instanceId, [record, ...readTrash(instanceId)])
-  mainLog.info(`${entry.fileName} moved to the instance trash; it can be restored`)
+  mainLog.info(`${record.name} moved to the instance trash; it can be restored`)
   return record
 }
 
-export function deleteContentEntries(instanceId: string, keys: string[]): TrashRecord[] {
+export async function deleteContentEntries(instanceId: string, keys: string[]): Promise<TrashRecord[]> {
   const removed: TrashRecord[] = []
   for (const key of keys) {
-    const record = deleteContentEntry(instanceId, key)
+    const record = await deleteContentEntry(instanceId, key)
     if (record) removed.push(record)
   }
   return removed
+}
+
+/**
+ * Delete for the Mods tab: every path reports its own outcome, so one locked
+ * jar cannot hide behind a success toast for the other nine.
+ */
+export async function deleteModFiles(
+  instanceId: string,
+  relPaths: string[]
+): Promise<{ trashed: TrashRecord[]; failed: { relPath: string; error: string }[] }> {
+  const trashed: TrashRecord[] = []
+  const failed: { relPath: string; error: string }[] = []
+  const root = instanceRoot(instanceId)
+  for (const relPath of relPaths) {
+    try {
+      const record = await deleteContentEntry(instanceId, relPath)
+      if (record) {
+        trashed.push(record)
+        continue
+      }
+      // Not in the index: the operation is only done if the jar really left.
+      const normalized = relPath.replace(/\\/g, '/')
+      const candidates = [path.join(root, normalized), `${path.join(root, normalized)}.disabled`]
+      if (candidates.some((candidate) => fs.existsSync(candidate))) {
+        failed.push({ relPath, error: 'The file is still on disk.' })
+      }
+    } catch (error) {
+      failed.push({ relPath, error: error instanceof Error ? error.message : 'The file could not be removed.' })
+    }
+  }
+  return { trashed, failed }
 }
 
 /** Puts trashed files and worlds back and re-registers their content rows. */
@@ -2610,7 +2713,11 @@ export function listWorlds(id: string): WorldInfo[] {
     .sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0))
 }
 
-export function deleteWorld(id: string, folder: string, options: { keepCopy?: boolean } = {}): TrashRecord | null {
+export async function deleteWorld(
+  id: string,
+  folder: string,
+  options: { keepCopy?: boolean } = {}
+): Promise<TrashRecord | null> {
   const source = safeJoin(path.join(instanceRoot(id), 'saves'), folder)
   if (!fs.existsSync(source)) return null
   // A world is the one thing a player can never get back from a provider, so
@@ -2628,8 +2735,12 @@ export function deleteWorld(id: string, folder: string, options: { keepCopy?: bo
       throw new Error('Could not make the safety copy of this world. Nothing was deleted.')
     }
   }
-  const storedAs = moveIntoTrash(id, source, folder)
-  if (!storedAs) throw new Error('The world folder is in use. Close Minecraft and try again.')
+  let storedAs: string
+  try {
+    storedAs = await moveIntoTrash(id, source, folder)
+  } catch {
+    throw new Error('The world folder is in use. Close Minecraft and try again.')
+  }
   const record: TrashRecord = {
     id: crypto.randomUUID(),
     at: Date.now(),

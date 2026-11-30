@@ -515,14 +515,6 @@ const RAW_OPTIONS: SettingsOption[] = [
     description: 'Shows FPS, CPU, memory and event-loop lag in the corner.',
     keywords: ['performance', 'fps', 'cpu', 'ram', 'overlay', 'diagnostico', 'rendimiento', 'lag']
   },
-  {
-    id: 'advanced-reset',
-    section: 'advanced',
-    title: 'Reset launcher',
-    description: 'Restore defaults and clear caches; instances are kept.',
-    keywords: ['reset', 'factory', 'restore', 'reiniciar', 'restablecer', 'fabrica']
-  },
-
   // Updates
   {
     id: 'updates-check',

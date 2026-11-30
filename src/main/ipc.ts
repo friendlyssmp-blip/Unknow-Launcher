@@ -49,6 +49,7 @@ import {
   createInstance,
   deleteContentEntry,
   deleteContentEntries,
+  deleteModFiles,
   deleteInstance,
   instanceDeleteInfo,
   purgeInstancePath,
@@ -105,6 +106,7 @@ import {
   modToolScan,
   modToolStatus,
   modToolUpdatesCheck,
+  planIncompatibleMods,
   planModTools,
   setModEnabled,
   setModPinned,
@@ -312,15 +314,6 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     fs.mkdirSync(cacheDir(), { recursive: true })
   })
 
-  ipcMain.handle('app:reset', async () => {
-    settingsStore.set({ ...settingsStore.get(), ...(await import('../shared/defaults')).DEFAULT_SETTINGS })
-    settingsStore.flush()
-    fs.rmSync(cacheDir(), { recursive: true, force: true })
-    fs.mkdirSync(cacheDir(), { recursive: true })
-    app.relaunch()
-    app.exit(0)
-  })
-
   // Merge defaults so settings saved by older builds still expose new fields.
   ipcMain.handle('settings:get', () => ({
     ...DEFAULT_SETTINGS,
@@ -515,6 +508,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('instances:toggle-content', (_event, id: string, key: string, enabled: boolean) => toggleContent(id, key, enabled))
   ipcMain.handle('instances:delete-content', (_event, id: string, key: string) => deleteContentEntry(id, key))
   ipcMain.handle('instances:delete-contents', (_event, id: string, keys: string[]) => deleteContentEntries(id, keys))
+  ipcMain.handle('instances:delete-mods', (_event, id: string, relPaths: string[]) => deleteModFiles(id, relPaths))
   ipcMain.handle('instances:trash', (_event, id: string) => listTrash(id))
   ipcMain.handle('instances:restore-trash', (_event, id: string, ids: string[]) => restoreTrash(id, ids))
   // Reverse dependency lookup for the delete confirmation: the scan already
@@ -578,6 +572,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('modtools:plan', (_event, id: string, action: ModToolAction, options?: PlanOptions) =>
     planModTools(id, action, options)
   )
+  ipcMain.handle('modtools:plan-incompatible', (_event, id: string) => planIncompatibleMods(id))
   ipcMain.handle('modtools:apply', (_event, id: string, planId: string, changeIds: string[]) =>
     applyModPlan(id, planId, changeIds)
   )
@@ -743,6 +738,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     return account ? ensureValidMinecraftSession(account.id) : null
   })
   ipcMain.handle('accounts:refresh-all', () => refreshAllMicrosoftAccounts())
+  ipcMain.handle('accounts:refresh-account', (_event, id: string) => ensureValidMinecraftSession(id))
 }
 
 export function broadcastDownloads(): void {

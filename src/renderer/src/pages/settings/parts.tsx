@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { AppSettings } from '@shared/types'
@@ -9,6 +10,84 @@ export interface SectionProps {
   /** Restores one option to its default value. */
   reset: (key: keyof AppSettings) => void
   goTo: (section: SettingsSectionId, focus?: string) => void
+}
+
+/**
+ * Reset asks twice, always. The first click arms a red confirm button that
+ * stays disabled for two seconds, so a slider or a toggle never loses its
+ * value to a stray click next to it.
+ */
+function ResetAction({
+  label,
+  onReset,
+  variant
+}: {
+  label: string
+  onReset: () => void
+  variant: 'icon' | 'text'
+}): React.JSX.Element {
+  const [armed, setArmed] = useState(false)
+  const [left, setLeft] = useState(2)
+
+  useEffect(() => {
+    if (!armed) return
+    setLeft(2)
+    const started = Date.now()
+    const timer = setInterval(() => {
+      setLeft(Math.max(0, 2 - Math.floor((Date.now() - started) / 1000)))
+    }, 150)
+    return () => clearInterval(timer)
+  }, [armed])
+
+  if (!armed) {
+    return variant === 'icon' ? (
+      <button
+        type="button"
+        onClick={() => setArmed(true)}
+        title="Reset to default"
+        aria-label={`Reset ${label} to default`}
+        className="rounded-md p-1 text-neutral-700 opacity-0 transition-opacity hover:text-accent focus-visible:opacity-100 group-hover:opacity-100"
+      >
+        <RotateCcw size={12} />
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={() => setArmed(true)}
+        className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] text-neutral-600 transition-colors hover:text-accent"
+      >
+        <RotateCcw size={10} /> Reset
+      </button>
+    )
+  }
+
+  return (
+    <span className="flex items-center gap-1.5">
+      <button
+        type="button"
+        disabled={left > 0}
+        onClick={() => {
+          setArmed(false)
+          onReset()
+        }}
+        className={cn(
+          'rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors',
+          left > 0
+            ? 'cursor-not-allowed bg-red-500/10 text-red-300/40'
+            : 'bg-red-500/20 text-red-200 hover:bg-red-500/30'
+        )}
+      >
+        {left > 0 ? `Reset in ${left}s` : 'Confirm reset'}
+      </button>
+      <button
+        type="button"
+        onClick={() => setArmed(false)}
+        className="text-[10px] text-neutral-500 hover:text-white"
+      >
+        Cancel
+      </button>
+    </span>
+  )
 }
 
 /**
@@ -40,17 +119,7 @@ export function Row({
       </div>
       <div className="flex items-center gap-2">
         {children}
-        {onReset && (
-          <button
-            type="button"
-            onClick={onReset}
-            title="Reset to default"
-            aria-label={`Reset ${title} to default`}
-            className="rounded-md p-1 text-neutral-700 opacity-0 transition-opacity hover:text-accent focus-visible:opacity-100 group-hover:opacity-100"
-          >
-            <RotateCcw size={12} />
-          </button>
-        )}
+        {onReset && <ResetAction label={title} onReset={onReset} variant="icon" />}
       </div>
     </div>
   )
@@ -79,15 +148,7 @@ export function Panel({
           <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-500">{title}</h3>
           {description && <p className="mt-1 text-[11px] leading-relaxed text-neutral-600">{description}</p>}
         </div>
-        {onReset && (
-          <button
-            type="button"
-            onClick={onReset}
-            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] text-neutral-600 transition-colors hover:text-accent"
-          >
-            <RotateCcw size={10} /> Reset
-          </button>
-        )}
+        {onReset && <ResetAction label={title} onReset={onReset} variant="text" />}
       </div>
       <div className="mt-1">{children}</div>
     </section>

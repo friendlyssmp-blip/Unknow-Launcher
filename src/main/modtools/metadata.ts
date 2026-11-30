@@ -1,15 +1,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import AdmZip from 'adm-zip'
 import { mainLog } from '../logger'
+import { cacheDir } from '../paths'
 import type { Loader, ModDependency, ModMetadata, ModNested } from '../../shared/types'
 
 /**
  * One normalized view of the metadata every loader ships in its own format.
  *
  * The jar is opened as a zip and never extracted: the icon, when declared, is
- * read into memory and returned as a data URL so the renderer can show it
- * straight from the archive.
+ * copied once into the icon cache and served through the launcher protocol. An
+ * instance with 70 mods used to send almost 2 MB of base64 on every scan.
  */
 
 const ICON_LIMIT = 256 * 1024
@@ -419,6 +421,29 @@ function pickIcon(zip: AdmZip, declared: string | undefined, modId: string | und
   return undefined
 }
 
+/**
+ * Writes the icon bytes once and returns a protocol URL. The renderer loads it
+ * lazily and the file is reused by every later scan, so the update report never
+ * carries image data.
+ */
+function cacheIcon(entryName: string, data: Buffer): string | undefined {
+  const ext = path.extname(entryName).slice(1).toLowerCase()
+  if (!MIME[ext]) return undefined
+  try {
+    const folder = path.join(cacheDir(), 'mod-icons')
+    const hash = crypto.createHash('sha1').update(data).digest('hex').slice(0, 24)
+    const target = path.join(folder, `${hash}.${ext}`)
+    if (!fs.existsSync(target)) {
+      fs.mkdirSync(folder, { recursive: true })
+      fs.writeFileSync(target, data)
+    }
+    return `unknow://media/${encodeURIComponent(target)}`
+  } catch (error) {
+    mainLog.warn(`Could not cache the icon ${entryName}`, error)
+    return undefined
+  }
+}
+
 function readIcon(zip: AdmZip, entryName: string): string | undefined {
   const entry = zip.getEntry(entryName)
   if (!entry) return undefined
@@ -426,10 +451,7 @@ function readIcon(zip: AdmZip, entryName: string): string | undefined {
     const data = entry.getData()
     // A huge "icon" is usually a banner or a texture atlas; skip it.
     if (!data.length || data.length > ICON_LIMIT) return undefined
-    const ext = path.extname(entryName).slice(1).toLowerCase()
-    const mime = MIME[ext]
-    if (!mime) return undefined
-    return `data:${mime};base64,${data.toString('base64')}`
+    return cacheIcon(entryName, data)
   } catch {
     return undefined
   }

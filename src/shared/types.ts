@@ -365,6 +365,12 @@ export interface InstalledContent {
   live?: LiveApply
 }
 
+/** Outcome of a deletion, one entry per requested file. */
+export interface ContentDeleteResult {
+  trashed: ContentTrashEntry[]
+  failed: { relPath: string; error: string }[]
+}
+
 /** One file or world waiting in the instance trash; restoring puts it back. */
 export interface ContentTrashEntry {
   id: string

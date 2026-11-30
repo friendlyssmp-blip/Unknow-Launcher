@@ -450,7 +450,7 @@ describe('problem detection', () => {
     assert.equal(plan.changes.filter((change) => change.kind === 'remove').length, 0)
   })
 
-  test('a real incompatibility is detected and preselected for removal', async () => {
+  test('a real incompatibility is detected and Clean mods leaves it alone', async () => {
     const root = instanceFolder('incompatible')
     writeJar(path.join(root, 'mods', 'old.jar'), {
       'fabric.mod.json': fabricMeta({ id: 'ancient', name: 'Ancient', minecraft: '>=1.21- <1.22-' })
@@ -460,9 +460,22 @@ describe('problem detection', () => {
     assert.equal(result.summary.incompatible, 1)
     assert.match(result.files[0].incompatible, /excludes 26\.3/)
     const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'bad' })
-    const removal = plan.changes.find((change) => change.category === 'incompatible')
-    assert.ok(removal)
-    assert.equal(removal.checked, true)
+    // Cleaning removes redundancy, never a mod that simply does not fit.
+    assert.equal(plan.changes.filter((change) => change.category === 'incompatible').length, 0)
+    assert.ok(plan.unresolved.some((line) => /Solve incompatible mods/.test(line)))
+  })
+
+  test('two dirty spellings of the same build are one duplicate', async () => {
+    const root = instanceFolder('dirty-versions')
+    writeJar(path.join(root, 'mods', 'zeta-0.167.0-26.3.jar'), {
+      'fabric.mod.json': fabricMeta({ id: 'zeta', name: 'Zeta', version: '0.167.0-26.3' })
+    })
+    writeJar(path.join(root, 'mods', 'zeta-0.167.0+26.3.jar'), { 'assets/zeta/note.txt': 'no manifest' })
+    const instance = makeInstance()
+    const result = await scan(root, instance)
+    assert.equal(result.summary.duplicates, 1, result.files.map((file) => `${file.fileName}:${file.duplicateOf ?? '-'}`).join(', '))
+    const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'dirty' })
+    assert.equal(plan.changes.filter((change) => change.category === 'duplicate').length, 1)
   })
 
   test('a duplicate is flagged and only the extra copy is removed', async () => {

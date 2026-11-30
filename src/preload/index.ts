@@ -26,7 +26,6 @@ const api: AppApi = {
     pickImage: () => ipcRenderer.invoke('app:pick-image'),
     showItemInFolder: (path) => ipcRenderer.invoke('app:show-item', path),
     relaunch: () => ipcRenderer.invoke('app:relaunch'),
-    resetLauncher: () => ipcRenderer.invoke('app:reset'),
     clearCache: () => ipcRenderer.invoke('app:clear-cache')
   },
   settings: {
@@ -53,6 +52,7 @@ const api: AppApi = {
     remove: (id) => ipcRenderer.invoke('accounts:remove', id),
     ensureSession: () => ipcRenderer.invoke('accounts:ensure-session'),
     refreshAll: () => ipcRenderer.invoke('accounts:refresh-all'),
+    refreshAccount: (id) => ipcRenderer.invoke('accounts:refresh-account', id),
     onDeviceCode: (cb) => on('accounts:device-code', cb),
     onSessionExpired: (cb) => on('accounts:session-expired', cb)
   },
@@ -99,6 +99,7 @@ const api: AppApi = {
     toggleContent: (id, key, enabled) => ipcRenderer.invoke('instances:toggle-content', id, key, enabled),
     deleteContent: (id, key) => ipcRenderer.invoke('instances:delete-content', id, key),
     deleteContents: (id, keys) => ipcRenderer.invoke('instances:delete-contents', id, keys),
+    deleteMods: (id, relPaths) => ipcRenderer.invoke('instances:delete-mods', id, relPaths),
     trash: (id) => ipcRenderer.invoke('instances:trash', id),
     restoreTrash: (id, ids) => ipcRenderer.invoke('instances:restore-trash', id, ids),
     contentDependents: (id, key) => ipcRenderer.invoke('instances:content-dependents', id, key),
@@ -123,6 +124,7 @@ const api: AppApi = {
     status: (instanceId) => ipcRenderer.invoke('modtools:status', instanceId),
     scan: (instanceId) => ipcRenderer.invoke('modtools:scan', instanceId),
     plan: (instanceId, action, options) => ipcRenderer.invoke('modtools:plan', instanceId, action, options),
+    planIncompatible: (instanceId) => ipcRenderer.invoke('modtools:plan-incompatible', instanceId),
     apply: (instanceId, planId, changeIds) => ipcRenderer.invoke('modtools:apply', instanceId, planId, changeIds),
     cancel: (taskId) => ipcRenderer.invoke('modtools:cancel', taskId),
     undo: (instanceId, reportId) => ipcRenderer.invoke('modtools:undo', instanceId, reportId),

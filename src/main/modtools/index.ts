@@ -14,7 +14,7 @@ import {
   deleteInstance,
   endExclusiveOperation,
   getInstance,
-  installContent,
+  installContentDuringOperation,
   instanceRoot,
   listContent,
   listInstances,
@@ -353,6 +353,58 @@ export async function planModTools(
   }
 }
 
+/**
+ * "Solve incompatible mods": a review with only the files that definitely do
+ * not support this Minecraft version or loader. Applying it uses the same
+ * snapshot, trash and Undo as every other mod tools operation.
+ */
+export async function planIncompatibleMods(instanceId: string): Promise<ModPlan> {
+  const plan = await planModTools(instanceId, 'clean')
+  const changes: ModChange[] = []
+  const unresolved: string[] = []
+  for (const file of plan.scan.files) {
+    if (file.compatibility !== 'incompatible' || file.duplicateOf) continue
+    if (file.pinned) {
+      unresolved.push(`${file.meta.name ?? file.fileName} is incompatible but pinned, so it was left alone.`)
+      continue
+    }
+    if (file.flags.includes('up-to-date')) {
+      unresolved.push(
+        `${file.meta.name ?? file.fileName} is incompatible, but the launcher installed this exact build, so it was left alone.`
+      )
+      continue
+    }
+    changes.push({
+      id: `solve-${crypto.randomUUID().slice(0, 8)}`,
+      kind: 'remove',
+      action: 'clean',
+      category: 'incompatible',
+      name: file.meta.name ?? file.fileName,
+      fileName: file.fileName,
+      relPath: file.relPath,
+      iconUrl: file.iconUrl,
+      fromVersion: file.meta.version,
+      reason: file.incompatible ?? file.compatibilityDetail ?? 'This mod does not support this instance.',
+      checked: true
+    })
+  }
+  const solvePlan: ModPlan = {
+    ...plan,
+    id: crypto.randomUUID(),
+    changes,
+    unresolved,
+    summary: {
+      remove: changes.length,
+      replace: 0,
+      add: 0,
+      keep: Math.max(0, plan.scan.files.length - changes.length)
+    }
+  }
+  plans.set(solvePlan.id, solvePlan)
+  mainLog.info(`Solve incompatible mods for ${instanceId}: ${changes.length} file(s) to remove`)
+  return solvePlan
+}
+
 export function cancelModTask(taskId: string): void {
   tasks.get(taskId)?.abort()
 }
@@ -557,7 +609,7 @@ async function applyChange(
     if (entry) {
       // Remember the row before deleting it: Undo restores the jar and the row.
       journal.content?.push({ ...entry })
-      deleteContentEntry(instanceId, entry.key)
+      await deleteContentEntry(instanceId, entry.key)
     }
     report.removed.push({ fileName: change.fileName ?? change.name, name: change.name, detail: change.reason })
     return
@@ -573,7 +625,7 @@ async function applyChange(
     if (entry) journal.content?.push({ ...entry })
     // A provider update keeps its content row and rewrites it after the
     // download, so the Content tab keeps the project, icon and new version.
-    if (!change.projectId && entry) deleteContentEntry(instanceId, entry.key)
+    if (!change.projectId && entry) await deleteContentEntry(instanceId, entry.key)
   }
 
   if (change.category === 'override') {
@@ -614,7 +666,13 @@ async function applyChange(
       }
       journal.created.push(relPath)
     } else if (change.projectId && change.versionId) {
-      await installContent(targetInstanceId, change.provider ?? 'modrinth', 'mod', change.projectId, change.versionId)
+      await installContentDuringOperation(
+        targetInstanceId,
+        change.provider ?? 'modrinth',
+        'mod',
+        change.projectId,
+        change.versionId
+      )
     } else {
       throw new Error('No download is available for this change.')
     }

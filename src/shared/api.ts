@@ -40,6 +40,7 @@ import type {
   VersionSummary,
   WorldInfo,
   InstalledContent,
+  ContentDeleteResult,
   ContentTrashEntry,
   ContentDependents,
   ContentType,
@@ -77,7 +78,6 @@ export interface AppApi {
     pickImage(): Promise<string | null>
     showItemInFolder(path: string): Promise<void>
     relaunch(): Promise<void>
-    resetLauncher(): Promise<void>
     clearCache(): Promise<void>
   }
   settings: {
@@ -111,6 +111,8 @@ export interface AppApi {
     ensureSession(): Promise<Account | null>
     /** Renews every saved Microsoft account, e.g. after the network returns. */
     refreshAll(): Promise<void>
+    /** Renews one account's session and returns the fresh profile. */
+    refreshAccount(id: string): Promise<Account>
     onDeviceCode(cb: (info: DeviceCodeInfo) => void): Unsubscribe
     /** Fired once when the refresh token is revoked and a new sign-in is needed. */
     onSessionExpired(cb: (info: { id: string; username: string }) => void): Unsubscribe
@@ -167,6 +169,8 @@ export interface AppApi {
     /** Moves one file to .unknow-trash; the row is returned so it can be undone. */
     deleteContent(id: string, key: string): Promise<ContentTrashEntry | null>
     deleteContents(id: string, keys: string[]): Promise<ContentTrashEntry[]>
+    /** Deletes files by path and reports each outcome, for the Mods tab. */
+    deleteMods(id: string, relPaths: string[]): Promise<ContentDeleteResult>
     trash(id: string): Promise<ContentTrashEntry[]>
     /** Restores trashed files and worlds, returning how many came back. */
     restoreTrash(id: string, ids: string[]): Promise<number>
@@ -197,6 +201,8 @@ export interface AppApi {
     scan(instanceId: string): Promise<ModScanResult>
     /** Dry-run: returns the review list, never touches the mods folder. */
     plan(instanceId: string, action: ModToolAction, options?: Partial<ModPlanTarget>): Promise<ModPlan>
+    /** Review with only the mods that are incompatible with this instance. */
+    planIncompatible(instanceId: string): Promise<ModPlan>
     apply(instanceId: string, planId: string, changeIds: string[]): Promise<ModToolReport>
     cancel(taskId: string): Promise<void>
     undo(instanceId: string, reportId: string): Promise<ModToolReport>

@@ -403,17 +403,98 @@ async function latestBuild(
   }
 }
 
-/** Keeps the newest build of each mod id and flags the rest. */
+/**
+ * The same mod is often saved twice with different separators — 0.167.0-26.3
+ * and 0.167.0+26.3 — so copies are grouped by the file name without its
+ * version, not by the raw name.
+ */
+function fileFamily(fileName: string): string {
+  const base = fileName.replace(/\.jar(\.disabled)?$/i, '').toLowerCase()
+  const cut = base.search(/[-_+ ]v?\d/)
+  return (cut > 0 ? base.slice(0, cut) : base).replace(/[-_+ ]+$/, '') || base
+}
+
+/**
+ * Two jars of a family that declare different mod ids are different mods, so
+ * they are never treated as copies of each other. A jar without metadata joins
+ * the biggest group of its family.
+ */
+function splitByIdentity(list: ModFileInfo[]): ModFileInfo[][] {
+  const ids = new Set(
+    list.map((file) => file.meta.modId?.toLowerCase()).filter((id): id is string => Boolean(id))
+  )
+  if (ids.size < 2) return [list]
+  const buckets = new Map<string, ModFileInfo[]>()
+  for (const file of list) {
+    const id = file.meta.modId?.toLowerCase() ?? ''
+    const bucket = buckets.get(id) ?? []
+    bucket.push(file)
+    buckets.set(id, bucket)
+  }
+  const loose = buckets.get('') ?? []
+  buckets.delete('')
+  if (loose.length) {
+    const target = [...buckets.values()].sort((a, b) => b.length - a.length)[0]
+    target.push(...loose)
+  }
+  return [...buckets.values()]
+}
+
+/**
+ * Keeps the newest build of each mod and flags the rest. Files are joined by
+ * any identity they share: the provider project, the mod id inside the jar or
+ * the file name without its version. That last key is what pairs the two dirty
+ * spellings of one build (0.167.0-26.3 and 0.167.0+26.3), while the mod id
+ * still pairs copies saved under a different file name.
+ */
 function markDuplicates(files: ModFileInfo[]): void {
-  const groups = new Map<string, ModFileInfo[]>()
+  const parent = new Map<ModFileInfo, ModFileInfo>()
+  const find = (file: ModFileInfo): ModFileInfo => {
+    let current = file
+    let root = parent.get(current) ?? current
+    while (root !== current) {
+      current = root
+      root = parent.get(current) ?? current
+    }
+    return root
+  }
+  const union = (a: ModFileInfo, b: ModFileInfo): void => {
+    const rootA = find(a)
+    const rootB = find(b)
+    if (rootA !== rootB) parent.set(rootB, rootA)
+  }
+
+  const byKey = new Map<string, ModFileInfo>()
   for (const file of files) {
-    const key = (file.meta.modId ?? file.fileName.replace(/\.jar(\.disabled)?$/i, '')).toLowerCase()
-    const list = groups.get(key) ?? []
+    parent.set(file, file)
+    const project = file.source && file.source.confidence !== 'none' ? file.source.projectId : undefined
+    const keys = [
+      project ? `p:${project.toLowerCase()}` : null,
+      file.meta.modId ? `m:${file.meta.modId.toLowerCase()}` : null,
+      `f:${fileFamily(file.fileName)}`
+    ].filter((key): key is string => Boolean(key))
+    for (const key of keys) {
+      const seen = byKey.get(key)
+      if (seen) union(seen, file)
+      else byKey.set(key, file)
+    }
+  }
+
+  const groups = new Map<ModFileInfo, ModFileInfo[]>()
+  for (const file of files) {
+    const root = find(file)
+    const list = groups.get(root) ?? []
     list.push(file)
-    groups.set(key, list)
+    groups.set(root, list)
   }
   for (const list of groups.values()) {
-    if (list.length < 2) continue
+    for (const group of splitByIdentity(list)) flagDuplicates(group)
+  }
+}
+
+function flagDuplicates(list: ModFileInfo[]): void {
+  if (list.length < 2) return
+  {
     const sorted = [...list].sort((a, b) => {
       const byVersion = compareVersions(b.meta.version ?? '0', a.meta.version ?? '0')
       if (byVersion !== 0) return byVersion

@@ -11,6 +11,8 @@ import {
   Package,
   Pin,
   PinOff,
+  Play,
+  Sparkles,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -57,9 +59,48 @@ const STATE_STYLE: Record<ModUpdateState, { label: string; tone: string; icon: R
   unknown: { label: 'Unknown', tone: 'text-neutral-400', icon: <CircleHelp size={10} /> }
 }
 
-const ROW_HEIGHT = 58
+const ROW_HEIGHT = 72
 
-const GRID = 'grid grid-cols-[26px_minmax(0,1fr)_190px_60px_34px_30px] items-center gap-2'
+const GRID = 'grid grid-cols-[22px_minmax(0,1fr)_176px_54px_28px_26px] items-center gap-3'
+
+/** A jar without a usable icon still needs a face in the list. */
+const ICON_TONES = [
+  'from-sky-500/40 to-indigo-600/30',
+  'from-emerald-500/40 to-teal-600/30',
+  'from-amber-500/40 to-orange-600/30',
+  'from-fuchsia-500/40 to-purple-600/30',
+  'from-rose-500/40 to-red-600/30'
+]
+
+function ModIcon({ row, size = 34 }: { row: ModUpdateRow; size?: number }): React.JSX.Element {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [row.iconUrl])
+  const label = (row.name || row.fileName).trim().charAt(0).toUpperCase() || '?'
+  const tone = ICON_TONES[(row.name.length + (row.modId?.length ?? 0)) % ICON_TONES.length]
+  return (
+    <div
+      className="shrink-0 overflow-hidden rounded-lg border border-white/10 bg-ink-750"
+      style={{ width: size, height: size }}
+    >
+      {row.iconUrl && !failed ? (
+        <img
+          src={row.iconUrl}
+          alt=""
+          className="h-full w-full object-cover"
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <div
+          className={cn('flex h-full w-full items-center justify-center bg-gradient-to-br font-semibold text-white/75', tone)}
+          style={{ fontSize: Math.round(size * 0.4) }}
+        >
+          {label}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function ModTable({ instance, onCountChange }: { instance: Instance; onCountChange?: (count: number) => void }): React.JSX.Element {
   const { toast } = useApp()
@@ -87,8 +128,21 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   const [progress, setProgress] = useState<{ checked: number; total: number } | null>(null)
   // Row whose own "Update" button is downloading.
   const [updatingRow, setUpdatingRow] = useState<string | null>(null)
+  // "Solve incompatible mods": review, apply and relaunch loop.
+  const [solvePlan, setSolvePlan] = useState<ModPlan | null>(null)
+  const [solveSelected, setSolveSelected] = useState<Set<string>>(new Set())
+  const [solveBusy, setSolveBusy] = useState(false)
+  const [solveLaunch, setSolveLaunch] = useState(true)
+  // Set while a game started from the fixer runs, so its exit rescans.
+  const fixLaunch = useRef(false)
   // Checks in flight: partial rows are only accepted while one is running.
   const activeLoads = useRef(0)
+  // The newest load wins: an older answer never overwrites a fresher table.
+  const loadSeq = useRef(0)
+  const mounted = useRef(true)
+  // One counter for the tab: the scan decides it, never a second index.
+  const countRef = useRef(onCountChange)
+  countRef.current = onCountChange
   // An install or update rewrites the folder in bursts; the table waits for it
   // to finish instead of rescanning the mods on every file it writes.
   const taskRunning = useRef(false)
@@ -106,46 +160,51 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   const load = useCallback(
     async (force = false): Promise<void> => {
       activeLoads.current += 1
+      const requestId = ++loadSeq.current
       if (force) setChecking(true)
       try {
         const result = await window.api.modtools.updates(instance.id, force)
+        // A slow answer from an older instance or an older check is dropped.
+        if (requestId !== loadSeq.current || !mounted.current) return
         setReport(result)
         setError(null)
         onCountChange?.(result.rows.length)
         if (result.error) toast('error', result.error)
         window.api.instances
           .content(instance.id, 'mod')
-          .then((list) =>
+          .then((list) => {
+            if (!mounted.current) return
             setPendingFiles(new Set(list.filter((entry) => entry.pendingRestart).map((entry) => entry.fileName)))
-          )
+          })
           .catch(() => setPendingFiles(new Set()))
       } catch (failure) {
+        if (requestId !== loadSeq.current || !mounted.current) return
         const message = failure instanceof Error ? failure.message : 'Could not check mod updates'
         setError(message)
         toast('error', message)
       } finally {
         activeLoads.current = Math.max(0, activeLoads.current - 1)
-        setLoading(false)
-        setChecking(false)
+        if (mounted.current) {
+          setLoading(false)
+          setChecking(false)
+          setProgress(null)
+        }
       }
     },
     [instance.id, instance.mcVersion, instance.loader, onCountChange, toast]
   )
 
   useEffect(() => {
+    mounted.current = true
     setLoading(true)
     setChecked(new Set())
     void load(false)
+    return () => {
+      mounted.current = false
+    }
+    // The loader stays out of the dependencies: `onCountChange` is inline in the
+    // page, so following it would rescan on every render.
   }, [instance.id, instance.mcVersion, instance.loader])
-
-  const countRef = useRef(onCountChange)
-  countRef.current = onCountChange
-  useEffect(() => {
-    window.api.instances
-      .content(instance.id, 'mod')
-      .then((list) => countRef.current?.(list.length))
-      .catch(() => undefined)
-  }, [instance.id])
 
   useEffect(() => {
     const unsubscribe = window.api.modtools.onUpdatesProgress((event) => {
@@ -199,6 +258,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
 
   const rows = report?.rows ?? []
   const updateRows = rows.filter((row) => row.status === 'update')
+  const incompatibleRows = rows.filter((row) => row.compatibility === 'incompatible')
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase()
@@ -229,12 +289,20 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   }
 
   const toggleMod = async (row: ModUpdateRow, enabled: boolean): Promise<void> => {
+    const previous = row.enabled
+    // Optimistic, with the real answer written back: a locked jar used to leave
+    // the switch flipped while the file never changed.
+    setReport((current) =>
+      current ? { ...current, rows: current.rows.map((entry) => (entry.relPath === row.relPath ? { ...entry, enabled } : entry)) } : current
+    )
     try {
       await window.api.modtools.toggle(instance.id, row.relPath, enabled)
-      setReport((current) =>
-        current ? { ...current, rows: current.rows.map((entry) => (entry.relPath === row.relPath ? { ...entry, enabled } : entry)) } : current
-      )
     } catch (failure) {
+      setReport((current) =>
+        current
+          ? { ...current, rows: current.rows.map((entry) => (entry.relPath === row.relPath ? { ...entry, enabled: previous } : entry)) }
+          : current
+      )
       toast('error', failure instanceof Error ? failure.message : 'Could not toggle this mod')
     }
   }
@@ -269,45 +337,112 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
 
   const confirmDelete = async (): Promise<void> => {
     if (!pendingDelete) return
+    const targets = pendingDelete
     setDeleting(true)
     try {
-      const entries = await window.api.instances.deleteContents(
+      const result = await window.api.instances.deleteMods(
         instance.id,
-        pendingDelete.map((row) => row.relPath)
+        targets.map((row) => row.relPath)
       )
-      const removed = new Set(pendingDelete.map((row) => row.relPath))
+      // Only the files that really reached the trash leave the table.
+      const removed = new Set(result.trashed.map((entry) => entry.relPath.replace(/\\/g, '/')).map((path) => path.toLowerCase()))
       setReport((current) =>
-        current ? { ...current, rows: current.rows.filter((row) => !removed.has(row.relPath)) } : current
-      )
-      setChecked((current) => new Set([...current].filter((key) => !removed.has(key))))
-      setPendingDelete(null)
-      const label = pendingDelete.length === 1 ? pendingDelete[0].name : `${pendingDelete.length} mods`
-      const ids = entries.map((entry) => entry.id)
-      toast(
-        'success',
-        `${label} moved to the instance trash.`,
-        ids.length
+        current
           ? {
-              label: 'Undo',
-              run: () => {
-                void window.api.instances
-                  .restoreTrash(instance.id, ids)
-                  .then((count) => {
-                    toast('success', `${count} mod${count === 1 ? '' : 's'} restored`)
-                    return load(true)
-                  })
-                  .catch((failure) => toast('error', failure instanceof Error ? failure.message : 'Could not restore the mod'))
-              }
+              ...current,
+              rows: current.rows.filter((row) => !removed.has(row.relPath.replace(/\\/g, '/').toLowerCase()))
             }
-          : undefined,
-        'Mod deleted'
+          : current
       )
+      setChecked((current) => new Set([...current].filter((key) => !removed.has(key.replace(/\\/g, '/').toLowerCase()))))
+      setPendingDelete(null)
+      const label = targets.length === 1 ? targets[0].name : `${targets.length} mods`
+      const ids = result.trashed.map((entry) => entry.id)
+      if (ids.length) {
+        toast(
+          'success',
+          `${label} moved to the instance trash.`,
+          {
+            label: 'Undo',
+            run: () => {
+              void window.api.instances
+                .restoreTrash(instance.id, ids)
+                .then((count) => {
+                  toast('success', `${count} mod${count === 1 ? '' : 's'} restored`)
+                  return load(true)
+                })
+                .catch((failure) => toast('error', failure instanceof Error ? failure.message : 'Could not restore the mod'))
+            }
+          },
+          'Mod deleted'
+        )
+      }
+      for (const failure of result.failed) {
+        const row = targets.find((entry) => entry.relPath === failure.relPath)
+        toast('error', `${row?.name ?? failure.relPath}: ${failure.error}`)
+      }
       // The watcher also reports the removal; reloading keeps counters exact.
       void load(true)
     } catch (failure) {
       toast('error', failure instanceof Error ? failure.message : 'Could not delete this mod')
     } finally {
       setDeleting(false)
+    }
+  }
+
+  const toggleMany = async (enabled: boolean): Promise<void> => {
+    const targets = rows.filter((row) => checked.has(row.relPath) && row.enabled !== enabled)
+    for (const row of targets) await toggleMod(row, enabled)
+  }
+
+  const openSolve = useCallback(async (): Promise<void> => {
+    setSolveBusy(true)
+    try {
+      const result = await window.api.modtools.planIncompatible(instance.id)
+      setSolvePlan(result)
+      setSolveSelected(new Set(result.changes.filter((change) => change.checked && !change.blocked).map((change) => change.id)))
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'Could not prepare the fix')
+    } finally {
+      setSolveBusy(false)
+    }
+  }, [instance.id, toast])
+
+  /** Applies the fix, then relaunches: the game is the real test. */
+  const applySolve = async (): Promise<void> => {
+    if (!solvePlan) return
+    const launch = solveLaunch
+    setSolveBusy(true)
+    try {
+      const result = await window.api.modtools.apply(instance.id, solvePlan.id, [...solveSelected])
+      setSolvePlan(null)
+      setReportResult(result)
+      await load(true)
+      toast(
+        result.failed.length ? 'error' : 'success',
+        result.failed.length
+          ? `${result.failed.length} mod(s) could not be removed`
+          : `${result.removed.length} incompatible mod${result.removed.length === 1 ? '' : 's'} moved to the trash`,
+        result.canUndo
+          ? {
+              label: 'Undo',
+              run: () =>
+                void window.api.modtools
+                  .undo(instance.id, result.id)
+                  .then(() => load(true))
+                  .catch(() => undefined)
+            }
+          : undefined,
+        'Mods fixed'
+      )
+      if (launch && !result.failed.length) {
+        fixLaunch.current = true
+        await window.api.instances.play(instance.id)
+      }
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'The fix could not be applied')
+    } finally {
+      setSolveBusy(false)
     }
   }
 
@@ -409,6 +544,37 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
     return () => window.removeEventListener('keydown', handler)
   }, [checked, rows, pendingDelete])
 
+  // The fix loop: when a game started by the fixer ends, the mods are checked
+  // again and the dialog comes back if something still does not fit.
+  const openSolveRef = useRef(openSolve)
+  openSolveRef.current = openSolve
+  useEffect(() => {
+    const unsubscribe = window.api.instances.onPlayEvent((event) => {
+      if (event.instanceId !== instance.id || !fixLaunch.current) return
+      if (event.status !== 'exited' && event.status !== 'crashed') return
+      fixLaunch.current = false
+      void (async () => {
+        const fresh = await window.api.modtools.updates(instance.id, true)
+        if (!mounted.current) return
+        setReport(fresh)
+        const left = fresh.rows.filter((row) => row.compatibility === 'incompatible')
+        if (left.length) {
+          toast(
+            'info',
+            `${left.length} mod${left.length === 1 ? '' : 's'} still do not support this version.`,
+            { label: 'Fix again', run: () => void openSolveRef.current() },
+            'Still incompatible'
+          )
+        } else {
+          toast('success', 'No incompatible mods left.', undefined, 'Mods fixed')
+        }
+      })().catch((failure) =>
+        toast('error', failure instanceof Error ? failure.message : 'Could not check the mods after the game closed')
+      )
+    })
+    return unsubscribe
+  }, [instance.id, toast])
+
   // Clicking anywhere closes the row menu.
   useEffect(() => {
     if (!menu) return
@@ -494,6 +660,16 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         <Button variant="secondary" size="sm" onClick={() => void openDetail()} title="Why each mod was marked this way">
           <Stethoscope size={12} /> Technical detail
         </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!incompatibleRows.length || solveBusy || instance.status === 'running'}
+          onClick={() => void openSolve()}
+          title="Remove the mods that do not support this version, then launch again"
+        >
+          {solveBusy ? <RefreshCw size={12} className="animate-spin" /> : <Sparkles size={12} />}
+          Solve incompatible{incompatibleRows.length ? ` (${incompatibleRows.length})` : ''}
+        </Button>
         <Button variant="primary" size="sm" disabled={!updateRows.length || planning} onClick={() => void openPreview()}>
           {planning ? <RefreshCw size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
           {updateRows.length ? `Update all (${updateRows.length})` : 'All up to date'}
@@ -506,7 +682,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         </div>
       ) : null}
 
-      <div className={cn(GRID, 'border-b border-white/5 px-4 py-2 text-[10px] uppercase tracking-wider text-neutral-600')}>
+      <div className={cn(GRID, 'mx-3 rounded-lg px-3 py-2 text-[10px] uppercase tracking-wider text-neutral-600')}>
         <input
           type="checkbox"
           checked={visible.length > 0 && checked.size === visible.length}
@@ -537,8 +713,10 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                   }}
                   className={cn(
                     GRID,
-                    'border-b border-white/[0.03] px-4 transition-colors hover:bg-white/[0.02]',
-                    isChecked && 'bg-accent/[0.05]'
+                    'mx-3 my-1 rounded-xl border px-3 transition-colors',
+                    isChecked
+                      ? 'border-accent/40 bg-accent/[0.07]'
+                      : 'border-white/[0.06] bg-white/[0.015] hover:border-white/10 hover:bg-white/[0.035]'
                   )}
                 >
                   <input
@@ -549,13 +727,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                     aria-label={`Select ${row.name}`}
                   />
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="checker h-8 w-8 shrink-0 overflow-hidden rounded-md border border-white/10">
-                      {row.iconUrl ? (
-                        <img src={row.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-                      ) : (
-                        <div className="h-full w-full" />
-                      )}
-                    </div>
+                    <ModIcon row={row} />
                     <div className="min-w-0">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <button
@@ -661,30 +833,42 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         <p className="py-10 text-center text-xs text-neutral-500">No mods match this search or filter.</p>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/5 px-4 py-2 text-[10px] text-neutral-600">
-        <span className="tabular">
-          {rows.length} mods · {updateRows.length} updates · checked {report ? formatDate(report.checkedAt) : '—'}
-          {progress && (checking || loading) ? ` · checking ${progress.checked}/${progress.total}` : ''}
-        </span>
-        {checked.size > 0 ? (
-          <span className="flex items-center gap-2">
-            <span className="text-neutral-400">{checked.size} selected</span>
-            <Button
-              size="xs"
-              variant="danger"
-              onClick={() => void askDelete(rows.filter((row) => checked.has(row.relPath)))}
-            >
-              <Trash2 size={10} /> Delete {checked.size}
-            </Button>
-            <button onClick={() => setChecked(new Set())} className="text-[10px] text-neutral-500 hover:text-white">
-              Clear
-            </button>
-          </span>
-        ) : (
-          <span className="flex items-center gap-1">
-            <Lock size={10} /> Pinned mods are never updated automatically
-          </span>
-        )}
+      {/* Floating action bar: the selection follows the list instead of sitting
+          in a footer the user has to scroll to. */}
+      <div className="pointer-events-none sticky bottom-0 z-10 flex justify-center px-3 pb-2 pt-3">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-ink-750/90 px-3 py-2 text-[10px] text-neutral-500 shadow-2xl backdrop-blur">
+          {checked.size > 0 ? (
+            <>
+              <span className="font-medium text-neutral-200">{checked.size} selected</span>
+              <Button size="xs" variant="secondary" onClick={() => void toggleMany(true)}>
+                Enable
+              </Button>
+              <Button size="xs" variant="secondary" onClick={() => void toggleMany(false)}>
+                Disable
+              </Button>
+              <Button
+                size="xs"
+                variant="danger"
+                onClick={() => void askDelete(rows.filter((row) => checked.has(row.relPath)))}
+              >
+                <Trash2 size={10} /> Delete {checked.size}
+              </Button>
+              <button onClick={() => setChecked(new Set())} className="text-[10px] text-neutral-500 hover:text-white">
+                Clear
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="tabular">
+                {rows.length} mods · {updateRows.length} updates · checked {report ? formatDate(report.checkedAt) : '—'}
+                {progress && (checking || loading) ? ` · checking ${progress.checked}/${progress.total}` : ''}
+              </span>
+              <span className="flex items-center gap-1 text-neutral-600">
+                <Lock size={10} /> Pinned mods are never updated automatically
+              </span>
+            </>
+          )}
+        </div>
       </div>
 
       {menu && (
@@ -859,6 +1043,86 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
             </p>
           </div>
         ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(solvePlan)}
+        onClose={() => (solveBusy ? undefined : setSolvePlan(null))}
+        title="Solve incompatible mods"
+        subtitle={`${instance.name} · Minecraft ${instance.mcVersion} · ${instance.loader}`}
+        size="sm"
+        footer={
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10.5px] text-neutral-500">
+              {solveSelected.size} of {solvePlan?.changes.length ?? 0} selected
+            </span>
+            <div className="flex-1" />
+            <Button variant="ghost" size="sm" onClick={() => setSolvePlan(null)} disabled={solveBusy}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={solveBusy || !solveSelected.size}
+              onClick={() => void applySolve()}
+            >
+              {solveBusy ? <RefreshCw size={12} className="animate-spin" /> : <Sparkles size={12} />}
+              {solveLaunch ? 'Fix and launch' : 'Fix'}
+            </Button>
+          </div>
+        }
+      >
+        {solvePlan && (
+          <div className="space-y-3 text-[11.5px] leading-relaxed text-neutral-400">
+            {solvePlan.changes.length === 0 ? (
+              <p className="py-6 text-center text-[11.5px] text-neutral-500">
+                No mod is marked incompatible with this instance. Nothing to solve.
+              </p>
+            ) : (
+              <div className="max-h-[42vh] divide-y divide-white/[0.04] overflow-y-auto rounded-lg border border-white/5">
+                {solvePlan.changes.map((change) => (
+                  <label key={change.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 hover:bg-white/[0.02]">
+                    <input
+                      type="checkbox"
+                      checked={solveSelected.has(change.id)}
+                      onChange={() => {
+                        setSolveSelected((current) => {
+                          const next = new Set(current)
+                          if (next.has(change.id)) next.delete(change.id)
+                          else next.add(change.id)
+                          return next
+                        })
+                      }}
+                      className="h-3.5 w-3.5 accent-[rgb(var(--accent))]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[11.5px] font-medium text-neutral-200">{change.name}</p>
+                      <p className="truncate text-[10px] text-neutral-500">{change.reason}</p>
+                    </div>
+                    <span className="shrink-0 text-[10px] text-neutral-600">{change.fromVersion ?? '—'}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {solvePlan.unresolved.length > 0 && (
+              <div className="rounded-lg border border-amber-400/20 bg-amber-500/[0.04] px-3 py-2 text-[10.5px] text-amber-100/70">
+                {solvePlan.unresolved.slice(0, 4).map((entry) => (
+                  <p key={entry}>· {entry}</p>
+                ))}
+              </div>
+            )}
+            <label className="flex items-center justify-between gap-3 rounded-lg border border-white/5 bg-ink-800/60 px-3 py-2">
+              <span className="flex items-center gap-2 text-[11px] text-neutral-300">
+                <Play size={11} /> Launch the game after fixing
+              </span>
+              <Toggle checked={solveLaunch} onChange={setSolveLaunch} />
+            </label>
+            <p className="text-[10px] text-neutral-600">
+              Removed jars go to the instance trash and Undo brings them back. If the game still fails, the dialog
+              returns with what is left.
+            </p>
+          </div>
+        )}
       </Modal>
 
       <Modal
