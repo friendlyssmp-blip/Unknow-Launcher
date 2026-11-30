@@ -13,15 +13,17 @@ export type SettingsSectionId =
   | 'java'
   | 'game'
   | 'content'
-  | 'downloads'
-  | 'instances'
-  | 'modtools'
+  | 'storage'
   | 'accounts'
   | 'network'
   | 'privacy'
   | 'advanced'
   | 'updates'
   | 'about'
+  // Legacy ids kept for old routes and palette entries.
+  | 'downloads'
+  | 'instances'
+  | 'modtools'
 
 export interface SettingsSection {
   id: SettingsSectionId
@@ -54,66 +56,49 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'content',
     label: 'Content & downloads',
-    keywords: [
-      'content',
-      'downloads',
-      'mods',
-      'instances',
-      'cache',
-      'clean',
-      'modpack',
-      'descargas',
-      'contenido',
-      'instancias',
-      'mods',
-      'duplicados',
-      'dependencias'
-    ]
+    keywords: ['content', 'downloads', 'mods', 'cache', 'clean', 'modpack', 'descargas', 'contenido', 'duplicados']
   },
-  { id: 'accounts', label: 'Accounts', keywords: ['accounts', 'login', 'microsoft', 'offline', 'cuenta', 'cuentas', 'sesion', 'iniciar'] },
   {
-    id: 'privacy',
-    label: 'Network & privacy',
-    keywords: ['network', 'proxy', 'privacy', 'telemetry', 'data', 'red', 'conexion', 'privacidad', 'datos', 'rastreo']
+    id: 'storage',
+    label: 'Storage',
+    keywords: ['storage', 'disk', 'space', 'size', 'cleanup', 'almacenamiento', 'disco', 'espacio', 'limpiar', 'tamano']
   },
-  { id: 'advanced', label: 'Advanced', keywords: ['advanced', 'debug', 'logs', 'reset', 'performance', 'avanzado', 'registro', 'reiniciar'] },
+  {
+    id: 'accounts',
+    label: 'Accounts',
+    keywords: ['accounts', 'login', 'microsoft', 'offline', 'cuenta', 'cuentas', 'sesion', 'iniciar']
+  },
+  {
+    id: 'network',
+    label: 'Network',
+    keywords: ['network', 'proxy', 'red', 'conexion', 'servidor']
+  },
+  {
+    id: 'advanced',
+    label: 'Advanced',
+    keywords: ['advanced', 'debug', 'logs', 'reset', 'performance', 'avanzado', 'registro', 'reiniciar']
+  },
   { id: 'updates', label: 'Updates', keywords: ['updates', 'version', 'actualizaciones', 'actualizar', 'novedades'] },
   { id: 'about', label: 'About', keywords: ['about', 'credits', 'acerca', 'creditos', 'version'] }
 ]
 
-// Legacy category ids stay in the type for old routes and are folded into the
-// merged categories below, so search can never land on a category that no
-// longer exists.
+// Legacy category ids fold into the merged categories, so search can never land
+// on a category that no longer exists. `privacy` lives inside Network.
 const SECTION_ALIAS: Partial<Record<SettingsSectionId, SettingsSectionId>> = {
   downloads: 'content',
   instances: 'content',
   modtools: 'content',
-  network: 'privacy'
+  privacy: 'network'
 }
-
-const RETIRED_OPTIONS = new Set([
-  'general-language',
-  'updates-channel',
-  'instances-open',
-  'privacy-telemetry',
-  'privacy-data'
-])
 
 const RAW_OPTIONS: SettingsOption[] = [
   // General
-  {
-    id: 'general-language',
-    section: 'general',
-    title: 'Language',
-    description: 'The launcher language.',
-    keywords: ['language', 'idioma', 'lengua', 'ingles', 'english', 'traducir']
-  },
   {
     id: 'general-after-launch',
     section: 'general',
     title: 'After launching the game',
     description: 'What should the launcher do once Minecraft starts?',
-    keywords: ['after launch', 'minimize', 'close', 'tray', 'despues de jugar', 'minimizar', 'cerrar', 'bandeja']
+    keywords: ['after launch', 'minimize', 'close', 'tray', 'despues de jugar', 'minimizar', 'cerrar']
   },
   {
     id: 'general-start-with-windows',
@@ -127,48 +112,44 @@ const RAW_OPTIONS: SettingsOption[] = [
     section: 'general',
     title: 'When the launcher closes',
     description: 'Stay in the background to finish downloads, or exit completely.',
-    keywords: [
-      'tray',
-      'close',
-      'exit',
-      'quit',
-      'background',
-      'bandeja',
-      'segundo plano',
-      'cerrar',
-      'salir',
-      'fondo'
-    ]
+    keywords: ['tray', 'close', 'exit', 'quit', 'background', 'bandeja', 'segundo plano', 'cerrar', 'salir']
+  },
+  {
+    id: 'general-discord-rpc',
+    section: 'general',
+    title: 'Discord Rich Presence',
+    description: 'Show the launcher and the running game in your Discord status.',
+    keywords: ['discord', 'rich presence', 'rpc', 'estado', 'presencia']
+  },
+  {
+    id: 'general-export',
+    section: 'general',
+    title: 'Export settings',
+    description: 'Save every option to a JSON backup.',
+    keywords: ['export', 'backup', 'save', 'exportar', 'copia', 'guardar']
+  },
+  {
+    id: 'general-import',
+    section: 'general',
+    title: 'Import settings',
+    description: 'Restore options from a backup file.',
+    keywords: ['import', 'restore', 'load', 'importar', 'restaurar', 'cargar']
   },
 
   // Appearance
+  {
+    id: 'appearance-theme',
+    section: 'appearance',
+    title: 'Theme presets',
+    description: 'Midnight, Deep Ocean, Obsidian or Custom.',
+    keywords: ['theme', 'preset', 'midnight', 'ocean', 'obsidian', 'custom', 'tema', 'paleta', 'medianoche', 'personalizado']
+  },
   {
     id: 'appearance-accent',
     section: 'appearance',
     title: 'Custom accent',
     description: 'Used by the Custom theme; every other shade is derived.',
-    keywords: ['accent', 'color', 'colour', 'custom', 'color de acento', 'personalizado', 'paleta', 'violeta', 'morado']
-  },
-  {
-    id: 'appearance-theme',
-    section: 'appearance',
-    title: 'Theme presets',
-    description: 'Violet, Magenta, Midnight, Orchid, Ultraviolet or Custom.',
-    keywords: [
-      'theme',
-      'preset',
-      'violeta',
-      'magenta',
-      'medianoche',
-      'orquidea',
-      'ultravioleta',
-      'personalizado',
-      'tema',
-      'paleta',
-      'violet',
-      'morado',
-      'purple'
-    ]
+    keywords: ['accent', 'color', 'colour', 'custom', 'color de acento', 'personalizado', 'paleta', 'azul']
   },
   {
     id: 'appearance-compact',
@@ -178,31 +159,52 @@ const RAW_OPTIONS: SettingsOption[] = [
     keywords: ['compact', 'density', 'size', 'compacto', 'densidad', 'tamano']
   },
   {
-    id: 'appearance-animations',
+    id: 'appearance-sidebar-pinned',
     section: 'appearance',
-    title: 'Reduce animations',
-    description: 'Turns off the intro motion, tilt, ripples and background movement.',
-    keywords: ['animations', 'motion', 'reduce', 'animaciones', 'movimiento', 'transiciones', 'reducir']
+    title: 'Keep the sidebar pinned',
+    description: 'Show labels at all times instead of the collapsed rail.',
+    keywords: ['sidebar', 'rail', 'pinned', 'barra lateral', 'fijar', 'menu']
   },
   {
     id: 'appearance-background',
     section: 'appearance',
     title: 'Background intensity',
-    description: 'Opacity of the starfield and auroras.',
-    keywords: ['background', 'stars', 'aurora', 'intensity', 'fondo', 'estrellas', 'auroras', 'intensidad']
+    description: 'Opacity of the stars, moon and auroras.',
+    keywords: ['background', 'stars', 'aurora', 'intensity', 'fondo', 'estrellas', 'intensidad']
+  },
+  {
+    id: 'appearance-moon',
+    section: 'appearance',
+    title: 'Moon',
+    description: 'Draw the moon in the top-right corner.',
+    keywords: ['moon', 'luna', 'fondo', 'background', 'noche']
+  },
+  {
+    id: 'appearance-star-density',
+    section: 'appearance',
+    title: 'Star density',
+    description: 'How many stars fill the sky.',
+    keywords: ['stars', 'density', 'estrellas', 'densidad', 'cantidad']
+  },
+  {
+    id: 'appearance-star-brightness',
+    section: 'appearance',
+    title: 'Star brightness',
+    description: 'Glow of each star and its cross.',
+    keywords: ['stars', 'brightness', 'brillo', 'estrellas', 'luminosidad']
   },
   {
     id: 'appearance-glow',
     section: 'appearance',
     title: 'Glow intensity',
-    description: 'Violet halo on primary buttons and active rows.',
-    keywords: ['glow', 'halo', 'brightness', 'brillo', 'resplandor', 'violeta']
+    description: 'Accent halo on primary buttons and active rows.',
+    keywords: ['glow', 'halo', 'brightness', 'brillo', 'resplandor']
   },
   {
     id: 'appearance-static-background',
     section: 'appearance',
     title: 'Static background',
-    description: 'Keeps the stars and auroras still.',
+    description: 'Keeps the stars, moon and auroras still.',
     keywords: ['static', 'background', 'freeze', 'estatico', 'fondo', 'quieto']
   },
   {
@@ -220,18 +222,25 @@ const RAW_OPTIONS: SettingsOption[] = [
     keywords: ['background', 'image', 'gif', 'webp', 'wallpaper', 'fondo', 'imagen', 'personalizado']
   },
   {
+    id: 'appearance-animations',
+    section: 'appearance',
+    title: 'Reduce animations',
+    description: 'Turns off the intro motion, tilt, ripples and background movement.',
+    keywords: ['animations', 'motion', 'reduce', 'animaciones', 'movimiento', 'transiciones', 'reducir']
+  },
+  {
     id: 'appearance-intro',
     section: 'appearance',
     title: 'Show intro',
     description: 'The wordmark builds letter by letter on start.',
-    keywords: ['intro', 'splash', 'startup', 'logo', 'animacion', 'inicio', 'entrada', 'carga']
+    keywords: ['intro', 'splash', 'startup', 'logo', 'animacion', 'inicio']
   },
   {
     id: 'appearance-intro-short',
     section: 'appearance',
     title: 'Short intro',
     description: 'Skips most of the animation and opens the launcher right away.',
-    keywords: ['intro', 'short', 'skip', 'corta', 'saltar', 'rapido', 'inicio']
+    keywords: ['intro', 'short', 'skip', 'corta', 'saltar', 'rapido']
   },
   {
     id: 'appearance-animation-mode',
@@ -292,7 +301,7 @@ const RAW_OPTIONS: SettingsOption[] = [
     keywords: ['jvm', 'args', 'arguments', 'flags', 'argumentos', 'parametros']
   },
 
-  // Game defaults
+  // Game
   {
     id: 'game-resolution',
     section: 'game',
@@ -308,144 +317,141 @@ const RAW_OPTIONS: SettingsOption[] = [
     keywords: ['fullscreen', 'pantalla completa', 'ventana']
   },
 
-  // Downloads
+  // Content & downloads
   {
     id: 'downloads-parallel',
-    section: 'downloads',
+    section: 'content',
     title: 'Parallel downloads',
     description: 'How many files can download at once.',
     keywords: ['parallel', 'downloads', 'concurrency', 'speed', 'descargas', 'simultaneas', 'velocidad']
   },
   {
     id: 'downloads-cache',
-    section: 'downloads',
+    section: 'content',
     title: 'Cache location',
     description: 'Where manifests and temporary files are stored.',
-    keywords: ['cache', 'folder', 'temp', 'cache', 'carpeta', 'temporal']
+    keywords: ['cache', 'folder', 'temp', 'carpeta', 'temporal']
   },
   {
     id: 'downloads-clear',
-    section: 'downloads',
+    section: 'content',
     title: 'Clear cache',
     description: 'Remove cached manifests, news and temporary downloads.',
     keywords: ['cache', 'clear', 'delete', 'limpiar', 'borrar', 'vaciado']
   },
-
-  // Instances
   {
     id: 'instances-folder',
-    section: 'instances',
+    section: 'content',
     title: 'Instances folder',
     description: 'Where new instances are created.',
     keywords: ['instances', 'folder', 'path', 'instancias', 'carpeta', 'ruta', 'ubicacion']
   },
   {
-    id: 'instances-open',
-    section: 'instances',
-    title: 'Open instance folder',
-    description: 'Reveal the current instance directory.',
-    keywords: ['open', 'folder', 'instances', 'abrir', 'carpeta', 'instancias']
-  },
-  {
     id: 'instances-watch-content',
-    section: 'instances',
+    section: 'content',
     title: 'Detect file changes automatically',
     description: 'Updates the content list when files change on disk, without pressing Refresh.',
-    keywords: [
-      'watch',
-      'watcher',
-      'auto refresh',
-      'file changes',
-      'detect',
-      'automatico',
-      'detectar',
-      'cambios',
-      'archivos',
-      'automatico',
-      'actualizar solo',
-      'refrescar',
-      'mods copiados',
-      'explorador',
-      'disk'
-    ]
+    keywords: ['watch', 'watcher', 'auto refresh', 'file changes', 'detect', 'detectar', 'cambios', 'archivos', 'refrescar']
   },
   {
     id: 'instances-watch-backup',
-    section: 'instances',
+    section: 'content',
     title: 'Backup scan every N seconds',
     description: 'Extra folder scan while an instance is open, for OneDrive or network folders.',
-    keywords: [
-      'backup scan',
-      'rescan',
-      'interval',
-      'onedrive',
-      'network',
-      'respaldo',
-      'escaneo',
-      'escanear',
-      'intervalo',
-      'red',
-      'segundos',
-      'carpeta'
-    ]
+    keywords: ['backup scan', 'rescan', 'interval', 'onedrive', 'network', 'respaldo', 'escaneo', 'intervalo']
   },
-  {
-    id: 'instances-paths',
-    section: 'instances',
-    title: 'Disk paths',
-    description: 'Where data, instances, runtimes and logs live.',
-    keywords: ['paths', 'disk', 'logs', 'rutas', 'disco', 'registros', 'datos']
-  },
-
-  // Mod tools
   {
     id: 'modtools-channel',
-    section: 'modtools',
+    section: 'content',
     title: 'Release channel for mod updates',
     description: 'Release, Beta or Alpha builds are offered when checking for updates.',
-    keywords: ['channel', 'release', 'beta', 'alpha', 'canal', 'estable', 'beta', 'alfa', 'actualizaciones']
+    keywords: ['channel', 'release', 'beta', 'alpha', 'canal', 'estable', 'actualizaciones']
+  },
+  {
+    id: 'modtools-check-updates',
+    section: 'content',
+    title: 'Check for mod updates while cleaning',
+    description: 'Marks mods with a newer build for this Minecraft version.',
+    keywords: ['update', 'outdated', 'check', 'actualizar', 'desactualizados', 'comprobar']
   },
   {
     id: 'modtools-snapshots',
-    section: 'modtools',
+    section: 'content',
     title: 'Snapshot the mods folder before changes',
     description: 'Keeps a zip of the mod set so a cleaning can always be undone.',
-    keywords: ['snapshot', 'backup', 'safety', 'copia', 'seguridad', 'respaldo', 'antes de cambiar']
+    keywords: ['snapshot', 'backup', 'safety', 'copia', 'seguridad', 'respaldo']
   },
   {
     id: 'modtools-snapshot-count',
-    section: 'modtools',
+    section: 'content',
     title: 'Snapshots to keep',
     description: 'Older mod snapshots are removed once this limit is reached.',
     keywords: ['snapshots', 'keep', 'limit', 'copias', 'conservar', 'limite']
   },
   {
     id: 'modtools-auto-resolve',
-    section: 'modtools',
+    section: 'content',
     title: 'Resolve dependencies and conflicts automatically',
     description: 'Installs missing required mods and swaps conflicting builds.',
-    keywords: ['dependencies', 'conflicts', 'resolve', 'dependencias', 'conflictos', 'resolver', 'automatico']
-  },
-  {
-    id: 'modtools-check-updates',
-    section: 'modtools',
-    title: 'Check for mod updates while cleaning',
-    description: 'Marks mods with a newer build for this Minecraft version.',
-    keywords: ['update', 'outdated', 'check', 'actualizar', 'desactualizados', 'comprobar']
+    keywords: ['dependencies', 'conflicts', 'resolve', 'dependencias', 'conflictos', 'resolver']
   },
   {
     id: 'modtools-preview',
-    section: 'modtools',
+    section: 'content',
     title: 'Show the review before applying',
     description: 'Every change is listed with checkboxes before anything moves.',
     keywords: ['preview', 'review', 'dry run', 'vista previa', 'revisar', 'confirmar']
   },
   {
     id: 'modtools-clear-cache',
-    section: 'modtools',
+    section: 'content',
     title: 'Clear mod caches',
     description: 'Forgets hashes and provider answers so the next scan is fresh.',
-    keywords: ['cache', 'clear', 'hashes', 'cache', 'limpiar', 'hashes', 'firmas']
+    keywords: ['cache', 'clear', 'hashes', 'limpiar', 'hashes', 'firmas']
+  },
+
+  // Storage
+  {
+    id: 'storage-summary',
+    section: 'storage',
+    title: 'Disk usage',
+    description: 'How much space every launcher folder takes.',
+    keywords: ['disk', 'usage', 'space', 'size', 'uso', 'disco', 'espacio', 'tamano', 'total']
+  },
+  {
+    id: 'storage-scan',
+    section: 'storage',
+    title: 'Scan again',
+    description: 'Measure every folder again in the background.',
+    keywords: ['scan', 'refresh', 'measure', 'escanear', 'actualizar', 'medir']
+  },
+  {
+    id: 'storage-instances',
+    section: 'storage',
+    title: 'Instances by size',
+    description: 'Sort and expand each instance to see what takes the space.',
+    keywords: ['instances', 'size', 'per instance', 'instancias', 'tamano', 'carpeta']
+  },
+  {
+    id: 'storage-clean',
+    section: 'storage',
+    title: 'Clean up',
+    description: 'Preview the caches, logs and trash that can be removed.',
+    keywords: ['clean', 'cleanup', 'free', 'delete', 'limpiar', 'liberar', 'borrar', 'basura']
+  },
+  {
+    id: 'storage-backups-keep',
+    section: 'storage',
+    title: 'Backups to keep',
+    description: 'Older world backups are removed automatically.',
+    keywords: ['backups', 'keep', 'limit', 'respaldos', 'conservar', 'limite']
+  },
+  {
+    id: 'storage-locations',
+    section: 'storage',
+    title: 'Locations',
+    description: 'Where data, instances, cache, logs and runtimes live.',
+    keywords: ['locations', 'paths', 'folder', 'ubicaciones', 'rutas', 'carpeta', 'onedrive']
   },
 
   // Accounts
@@ -471,29 +477,20 @@ const RAW_OPTIONS: SettingsOption[] = [
     keywords: ['accounts', 'switch', 'remove', 'cuentas', 'cambiar', 'eliminar']
   },
 
-  // Network
+  // Network & privacy
   {
     id: 'network-proxy',
     section: 'network',
     title: 'HTTP proxy',
-    description: 'Route launcher traffic through a proxy.',
+    description: 'Route launcher traffic through a proxy. Applied immediately.',
     keywords: ['proxy', 'network', 'http', 'red', 'conexion', 'servidor']
-  },
-
-  // Privacy
-  {
-    id: 'privacy-telemetry',
-    section: 'privacy',
-    title: 'No telemetry',
-    description: 'No analytics, ads or crash uploads.',
-    keywords: ['telemetry', 'privacy', 'analytics', 'privacidad', 'telemetria', 'rastreo', 'datos']
   },
   {
     id: 'privacy-data',
-    section: 'privacy',
+    section: 'network',
     title: 'Stored data',
     description: 'Accounts, instances and logs stay on this PC.',
-    keywords: ['data', 'stored', 'local', 'datos', 'almacenados', 'privado']
+    keywords: ['data', 'stored', 'local', 'telemetry', 'datos', 'almacenados', 'privado', 'privacidad']
   },
 
   // Advanced
@@ -510,6 +507,13 @@ const RAW_OPTIONS: SettingsOption[] = [
     title: 'Open logs',
     description: 'Main process log file.',
     keywords: ['logs', 'open', 'log', 'registros', 'abrir', 'errores']
+  },
+  {
+    id: 'advanced-perf',
+    section: 'advanced',
+    title: 'Performance overlay',
+    description: 'Shows FPS, CPU, memory and event-loop lag in the corner.',
+    keywords: ['performance', 'fps', 'cpu', 'ram', 'overlay', 'diagnostico', 'rendimiento', 'lag']
   },
   {
     id: 'advanced-reset',
@@ -541,13 +545,6 @@ const RAW_OPTIONS: SettingsOption[] = [
     description: 'Restarts the launcher as soon as an update is ready.',
     keywords: ['auto', 'install', 'silent', 'automatico', 'instalar', 'reiniciar']
   },
-  {
-    id: 'updates-channel',
-    section: 'updates',
-    title: 'Release channel',
-    description: 'Stable builds from GitHub Releases.',
-    keywords: ['channel', 'release', 'github', 'canal', 'estable', 'versiones']
-  },
 
   // About
   {
@@ -563,19 +560,13 @@ const RAW_OPTIONS: SettingsOption[] = [
     title: 'Credits',
     description: 'Who builds the launcher.',
     keywords: ['credits', 'author', 'creditos', 'autor', 'creador']
-  },
-  {
-    id: 'advanced-perf',
-    section: 'advanced',
-    title: 'Performance overlay',
-    description: 'Shows FPS, CPU, memory and event-loop lag in the corner.',
-    keywords: ['performance', 'fps', 'cpu', 'ram', 'overlay', 'diagnostico', 'rendimiento', 'lag']
   }
 ]
 
-export const SETTINGS_OPTIONS: SettingsOption[] = RAW_OPTIONS.filter(
-  (option) => !RETIRED_OPTIONS.has(option.id)
-).map((option) => ({ ...option, section: SECTION_ALIAS[option.section] ?? option.section }))
+export const SETTINGS_OPTIONS: SettingsOption[] = RAW_OPTIONS.map((option) => ({
+  ...option,
+  section: SECTION_ALIAS[option.section] ?? option.section
+}))
 
 function normalize(value: string): string {
   return value
@@ -660,7 +651,8 @@ export function searchSettings(query: string): SettingsMatch[] {
     const title = scoreText(option.title, term)
     const description = scoreText(option.description ?? '', term) * 0.6
     const keywords = Math.max(0, ...option.keywords.map((keyword) => scoreText(keyword, term))) * 0.75
-    const sectionScore = Math.max(scoreText(section.label, term), Math.max(0, ...section.keywords.map((k) => scoreText(k, term)))) * 0.5
+    const sectionScore =
+      Math.max(scoreText(section.label, term), Math.max(0, ...section.keywords.map((k) => scoreText(k, term)))) * 0.5
     let score = Math.max(title, description, keywords, sectionScore)
     // Multi-word queries ("ram maxima") should still find one option.
     if (score > 0 && words.length > 1) {

@@ -6,57 +6,30 @@ export default {
       colors: {
         // Night surfaces from the design tokens (lib/theme.ts).
         ink: {
-          950: '#0a0712',
-          900: '#120d1f',
-          850: '#150f26',
-          800: '#1a1330',
-          750: '#211840',
-          700: '#2a1e52',
-          650: '#2e2259',
-          600: '#342765',
-          500: '#433580'
+          950: '#04060D',
+          900: '#0A1020',
+          850: '#0D1527',
+          800: '#101A33',
+          750: '#16223F',
+          700: '#1D2C4E',
+          650: '#20345A',
+          600: '#243860',
+          500: '#2E4573'
         },
         // Secondary text on the night surfaces: every step used for text is
         // at least 4.5:1 against ink-900 and ink-800.
         neutral: {
-          50: '#f4f0ff',
-          100: '#e8e1f7',
-          200: '#d5c9ee',
-          300: '#c0b3e0',
-          400: '#b8abd9',
-          500: '#9c90b8',
-          600: '#8a7ea6',
-          700: '#8a7ea6',
-          800: '#5a5073',
-          900: '#3a3150',
-          950: '#241d33'
-        },
-        // Violet identity, available directly for static accents.
-        violet: {
-          50: '#f4f0ff',
-          100: '#e6ddff',
-          200: '#cdbcfd',
-          300: '#a78bfa',
-          400: '#8b5cf6',
-          500: '#7c3aed',
-          600: '#6d28d9',
-          700: '#5b21b6'
-        },
-        magenta: {
-          300: '#f0abfc',
-          400: '#e879f9',
-          500: '#d946ef',
-          600: '#c026d3'
-        },
-        // Old token name kept as an alias so any leftover class stays violet.
-        gold: {
-          50: '#f4f0ff',
-          100: '#e6ddff',
-          200: '#cdbcfd',
-          300: '#a78bfa',
-          400: '#8b5cf6',
-          500: '#7c3aed',
-          600: '#6d28d9'
+          50: '#EAF0FF',
+          100: '#DCE6FF',
+          200: '#C9D7F5',
+          300: '#B7C8EA',
+          400: '#9FB0D6',
+          500: '#8FA2C4',
+          600: '#7C8CB0',
+          700: '#667496',
+          800: '#4E5A78',
+          900: '#36405A',
+          950: '#232B3D'
         },
         accent: {
           DEFAULT: 'rgb(var(--accent) / <alpha-value>)',

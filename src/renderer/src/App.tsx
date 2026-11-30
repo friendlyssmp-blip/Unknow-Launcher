@@ -26,7 +26,7 @@ const BrowsePage = lazy(() => import('./pages/Browse').then((module) => ({ defau
 const ServersPage = lazy(() => import('./pages/Servers').then((module) => ({ default: module.ServersPage })))
 const SkinsPage = lazy(() => import('./pages/Skins').then((module) => ({ default: module.SkinsPage })))
 const DownloadsPage = lazy(() => import('./pages/Downloads').then((module) => ({ default: module.DownloadsPage })))
-const SettingsPage = lazy(() => import('./pages/Settings').then((module) => ({ default: module.SettingsPage })))
+const SettingsPage = lazy(() => import('./pages/settings').then((module) => ({ default: module.SettingsPage })))
 
 function PageFallback(): React.JSX.Element {
   return (

@@ -49,6 +49,8 @@ interface AppState {
   /** False while another window has focus; animated banners pause then. */
   focused: boolean
   settings: AppSettings | null
+  /** Timestamp of the last confirmed save, for the discreet Saved label. */
+  settingsSavedAt: number | null
   accounts: Account[]
   activeAccount: Account | null
   /** Account id → skin PNG data URL, used by head avatars. */
@@ -108,6 +110,7 @@ export const useApp = create<AppState>((set, get) => ({
   ready: false,
   focused: document.hasFocus(),
   settings: null,
+  settingsSavedAt: null,
   accounts: [],
   activeAccount: null,
   faces: {},
@@ -126,7 +129,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   init: async () => {
     // Publish the design tokens before anything paints.
-    applyTheme({ accent: '#8b5cf6', theme: 'violeta' })
+    applyTheme({ accent: '#4C7DFF', theme: 'midnight' })
     try {
       const [settings, accounts, active, instances, downloads, update, tasks] = await Promise.all([
         window.api.settings.get(),
@@ -251,7 +254,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   setSettings: async (patch) => {
     const settings = await window.api.settings.update(patch)
-    set({ settings })
+    set({ settings, settingsSavedAt: Date.now() })
     applyAppearance(settings)
   },
 

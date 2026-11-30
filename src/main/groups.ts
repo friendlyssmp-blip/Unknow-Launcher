@@ -5,19 +5,20 @@ import { DATA_DIR, ensureDir } from './paths'
 import { groupsStore, instancesStore } from './store'
 import { importImage, removeImages } from './images'
 import { mainLog } from './logger'
+import { modernGroupColor } from '../shared/legacyColors'
 import type { Instance, InstanceGroup } from '../shared/types'
 
 const GROUPS_DIR = path.join(DATA_DIR, 'groups')
 
 /** Colors offered in the Groups panel; also used for legacy group names. */
 export const GROUP_COLORS = [
-  '#8b5cf6',
+  '#4C7DFF',
   '#ef4444',
-  '#c084fc',
+  '#7FA2FF',
   '#22c55e',
   '#0ea5e9',
-  '#8b5cf6',
-  '#ec4899',
+  '#6C7BFF',
+  '#A9C4FF',
   '#64748b'
 ]
 
@@ -94,7 +95,9 @@ function syncInstanceGroups(groups = groupsStore.get()): void {
 }
 
 export function listGroups(): InstanceGroup[] {
-  return [...groupsStore.get()].sort((a, b) => a.order - b.order)
+  return [...groupsStore.get()]
+    .sort((a, b) => a.order - b.order)
+    .map((group) => ({ ...group, color: modernGroupColor(group.color, GROUP_COLORS[0]) }))
 }
 
 export function createGroup(input: { name: string; color?: string; icon?: string; banner?: string }): InstanceGroup {

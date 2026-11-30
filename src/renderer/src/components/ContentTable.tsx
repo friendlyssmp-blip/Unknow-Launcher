@@ -479,7 +479,7 @@ export function ContentTable({
                     ) : item.type === 'world' ? (
                       <Globe2 size={13} className="text-neutral-500" />
                     ) : item.type === 'datapack' ? (
-                      <Server size={13} className="text-purple-400" />
+                      <Server size={13} className="text-accent" />
                     ) : (
                       <span className="flex items-center gap-1 text-neutral-500">
                         <Monitor size={12} /><Server size={12} />

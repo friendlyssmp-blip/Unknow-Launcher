@@ -3,30 +3,30 @@
 @tailwind utilities;
 
 :root {
-  /* Violet identity. lib/theme.ts overwrites every value at runtime. */
-  --accent: 139 92 246;
-  --accent-hover: 167 139 250;
-  --accent-active: 124 58 237;
-  --accent-2: 217 70 239;
-  --accent-3: 236 72 153;
-  --surface-950: #0a0712;
-  --surface-900: #120d1f;
-  --surface-850: #150f26;
-  --surface-800: #1a1330;
-  --surface-750: #211840;
-  --surface-700: #2a1e52;
-  --surface-600: #342765;
-  --surface-500: #433580;
-  --text-strong: #f4f0ff;
-  --text-base: #b8abd9;
-  --text-muted: #8e82ab;
-  --border-base: rgba(167, 139, 250, 0.14);
-  --border-strong: rgba(167, 139, 250, 0.28);
+  /* Midnight identity. lib/theme.ts overwrites every value at runtime. */
+  --accent: 76 125 255;
+  --accent-hover: 127 162 255;
+  --accent-active: 53 96 224;
+  --accent-2: 108 123 255;
+  --accent-3: 169 196 255;
+  --surface-950: #04060d;
+  --surface-900: #0a1020;
+  --surface-850: #0d1527;
+  --surface-800: #101a33;
+  --surface-750: #16223f;
+  --surface-700: #1d2c4e;
+  --surface-600: #243860;
+  --surface-500: #2e4573;
+  --text-strong: #eaf0ff;
+  --text-base: #9fb0d6;
+  --text-muted: #7c8cb0;
+  --border-base: rgba(120, 160, 255, 0.12);
+  --border-strong: rgba(120, 160, 255, 0.24);
   --glow-strength: 0.6;
   --bg-strength: 0.7;
-  --gradient-brand: linear-gradient(135deg, #7c3aed 0%, #8549f2 52%, #c026d3 100%);
-  --panel: 18 13 31;
-  --panel-soft: 26 19 48;
+  --gradient-brand: linear-gradient(135deg, #3560e0 0%, #4c7dff 52%, #6c7bff 100%);
+  --panel: 10 16 32;
+  --panel-soft: 16 26 51;
   color-scheme: dark;
 }
 
@@ -38,8 +38,8 @@ body,
 
 body {
   margin: 0;
-  background: var(--surface-950, #0a0712);
-  color: var(--text-base, #b8abd9);
+  background: var(--surface-950, #04060d);
+  color: var(--text-base, #9fb0d6);
   font-family: var(--font-body, 'Inter Variable', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif);
   font-size: 13.5px;
   overflow: hidden;
@@ -65,9 +65,9 @@ h2,
 
 /* Minimal glass: one translucent layer, no animated blur. */
 .glass {
-  background: color-mix(in srgb, var(--surface-800, #1a1330) 78%, transparent);
-  border: 1px solid var(--border-base, rgba(167, 139, 250, 0.14));
-  box-shadow: var(--shadow-raise, 0 12px 32px -22px rgba(3, 1, 8, 0.95));
+  background: color-mix(in srgb, var(--surface-800, #101a33) 78%, transparent);
+  border: 1px solid var(--border-base, rgba(120, 160, 255, 0.12));
+  box-shadow: var(--shadow-raise, 0 12px 32px -22px rgba(2, 4, 10, 0.95));
 }
 
 /* Keyboard users always see where they are, mouse users never get a ring. */
@@ -182,26 +182,22 @@ textarea:focus {
 
 /* Shared surfaces from lib/theme.ts so new screens stay consistent. */
 .panel {
-  background: var(--surface-850, #131210);
-  border: 1px solid var(--border-base, rgba(255, 255, 255, 0.06));
+  background: var(--surface-850, #0d1527);
+  border: 1px solid var(--border-base, rgba(120, 160, 255, 0.12));
   border-radius: var(--radius-md, 14px);
 }
 
 .panel-raised {
-  background: var(--surface-800, #181612);
-  border: 1px solid var(--border-base, rgba(255, 255, 255, 0.06));
+  background: var(--surface-800, #101a33);
+  border: 1px solid var(--border-base, rgba(120, 160, 255, 0.12));
   border-radius: var(--radius-md, 14px);
-  box-shadow: var(--shadow-raise, 0 12px 32px -22px rgba(0, 0, 0, 0.95));
+  box-shadow: var(--shadow-raise, 0 12px 32px -22px rgba(2, 4, 10, 0.95));
 }
 
 .brand-rule {
   background: linear-gradient(90deg, rgb(var(--accent-2) / 0.9), rgb(var(--accent) / 0));
 }
 
-/* Old name kept so no screen loses its rule during the transition. */
-.gold-rule {
-  background: linear-gradient(90deg, rgb(var(--accent-2) / 0.9), rgb(var(--accent) / 0));
-}
 
 .drop-target {
   border-color: rgb(var(--accent) / 0.45) !important;
@@ -329,13 +325,13 @@ textarea:focus {
 .markdown-body {
   font-size: 13.5px;
   line-height: 1.65;
-  color: var(--text-base, #b8abd9);
+  color: var(--text-base, #9fb0d6);
   word-break: break-word;
 }
 .markdown-body h1,
 .markdown-body h2,
 .markdown-body h3 {
-  color: var(--text-strong, #f4f0ff);
+  color: var(--text-strong, #eaf0ff);
   font-weight: 650;
   margin: 18px 0 8px;
   line-height: 1.3;
@@ -379,20 +375,20 @@ textarea:focus {
   font-size: 12px;
 }
 .markdown-body pre {
-  background: var(--surface-800, #1a1330);
+  background: var(--surface-800, #101a33);
   padding: 12px;
   border-radius: 10px;
   overflow-x: auto;
-  border: 1px solid var(--border-base, rgba(167, 139, 250, 0.14));
+  border: 1px solid var(--border-base, rgba(120, 160, 255, 0.12));
 }
 .markdown-body blockquote {
   border-left: 3px solid rgb(var(--accent) / 0.6);
   margin: 10px 0;
   padding-left: 12px;
-  color: var(--text-muted, #8e82ab);
+  color: var(--text-muted, #7c8cb0);
 }
 .markdown-body hr {
-  border-color: var(--border-base, rgba(167, 139, 250, 0.14));
+  border-color: var(--border-base, rgba(120, 160, 255, 0.12));
   margin: 16px 0;
 }
 .markdown-body table {
@@ -402,7 +398,7 @@ textarea:focus {
 }
 .markdown-body th,
 .markdown-body td {
-  border: 1px solid var(--border-base, rgba(167, 139, 250, 0.14));
+  border: 1px solid var(--border-base, rgba(120, 160, 255, 0.12));
   padding: 6px 8px;
   text-align: left;
 }
@@ -426,7 +422,7 @@ textarea:focus {
     0 8px,
     8px -8px,
     -8px 0;
-  background-color: var(--surface-900, #120d1f);
+  background-color: var(--surface-900, #0a1020);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -555,7 +551,7 @@ textarea:focus {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Violet identity: brand surfaces, press ripples, tilt, page and list motion. */
+/* Midnight identity: brand surfaces, press ripples, tilt, page and list motion. */
 /* ------------------------------------------------------------------------- */
 
 .brand-gradient {

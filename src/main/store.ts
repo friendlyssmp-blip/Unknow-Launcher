@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR, ensureDir } from './paths'
 import { DEFAULT_SETTINGS } from '../shared/defaults'
+import { migrateSettings } from '../shared/settingsSchema'
 import type {
   Account,
   AppSettings,
@@ -9,7 +10,8 @@ import type {
   InstanceGroup,
   InstalledContent,
   ServerInfo,
-  SkinLibraryEntry
+  SkinLibraryEntry,
+  StorageScan
 } from '../shared/types'
 
 export class JsonStore<T> {
@@ -18,7 +20,9 @@ export class JsonStore<T> {
 
   constructor(
     private readonly file: string,
-    private readonly fallback: () => T
+    private readonly fallback: () => T,
+    /** Optional migration applied to whatever was on disk. */
+    private readonly migrate?: (value: unknown) => T
   ) {
     this.value = this.read()
   }
@@ -28,7 +32,8 @@ export class JsonStore<T> {
       if (!fs.existsSync(this.file)) return this.fallback()
       const raw = fs.readFileSync(this.file, 'utf-8')
       if (!raw.trim()) return this.fallback()
-      return JSON.parse(raw) as T
+      const parsed = JSON.parse(raw) as unknown
+      return this.migrate ? this.migrate(parsed) : (parsed as T)
     } catch {
       return this.fallback()
     }
@@ -65,9 +70,12 @@ export class JsonStore<T> {
   }
 }
 
-export const settingsStore = new JsonStore<AppSettings>(path.join(DATA_DIR, 'settings.json'), () => ({
-  ...DEFAULT_SETTINGS
-}))
+export const settingsStore = new JsonStore<AppSettings>(
+  path.join(DATA_DIR, 'settings.json'),
+  () => ({ ...DEFAULT_SETTINGS }),
+  // Old files are migrated on read, so every caller sees a complete snapshot.
+  (raw) => migrateSettings(raw).settings
+)
 
 interface AccountsFile {
   accounts: Account[]
@@ -98,6 +106,11 @@ export const contentStore = new JsonStore<Record<string, InstalledContent[]>>(
   () => ({})
 )
 
+export const storageCacheStore = new JsonStore<StorageScan | null>(
+  path.join(DATA_DIR, 'storage-cache.json'),
+  () => null
+)
+
 export const newsCacheStore = new JsonStore<{ fetchedAt: number; items: { title: string; link: string; date: string; summary: string }[] }>(
   path.join(DATA_DIR, 'news-cache.json'),
   () => ({ fetchedAt: 0, items: [] })
@@ -117,5 +130,6 @@ export function flushAll(): void {
   skinsStore.flush()
   offlineSkinsStore.flush()
   contentStore.flush()
+  storageCacheStore.flush()
   newsCacheStore.flush()
 }

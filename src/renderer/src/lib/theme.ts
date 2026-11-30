@@ -1,8 +1,8 @@
 /**
  * Design tokens for Unknow Launcher.
  *
- * The palette is violet on a deep night background: the accent is a highlight,
- * never a background flood. Everything visual (surfaces, borders, type, radii,
+ * The palette is midnight blue on near-black: the accent is a highlight, never
+ * a background flood. Everything visual (surfaces, borders, type, radii,
  * motion) is defined here once, and applyTheme() publishes the values as CSS
  * variables so components and index.css never disagree with each other.
  *
@@ -11,12 +11,13 @@
  * - Radii: 10 small, 14 cards, 22 hero panels. Nothing sharper than 8.
  * - Type: display face for headings and numbers, system sans for body,
  *   monospace only for logs.
- * - Brand gradients run brand → magenta; semantic colors keep their meaning.
+ * - Brand gradients run active -> accent -> secondary; semantic colors keep
+ *   their meaning and are never used for the identity.
  */
 
 import type { AppSettings } from '../../../shared/types'
 
-export type ThemeId = 'violeta' | 'magenta' | 'medianoche' | 'orquidea' | 'ultravioleta' | 'custom'
+export type ThemeId = 'midnight' | 'deep-ocean' | 'obsidian' | 'custom'
 
 export interface ThemeSurface {
   950: string
@@ -30,107 +31,114 @@ export interface ThemeSurface {
 }
 
 export interface ThemePreset {
-  id: ThemeId
+  id: Exclude<ThemeId, 'custom'>
   label: string
   /** Main accent, used for buttons, active icons and focus. */
   accent: string
-  /** Second brand stop (magenta side of the gradient). */
+  /** Hover shade of the accent. */
+  hover: string
+  /** Pressed shade of the accent. */
+  active: string
+  /** Second brand stop (indigo side of the gradient). */
   secondary: string
-  /** Third, brighter stop for small highlights. */
+  /** Third, lighter stop for small highlights. */
   fuchsia: string
   surface: ThemeSurface
 }
 
-const NIGHT: ThemeSurface = {
-  950: '#0a0712',
-  900: '#120d1f',
-  850: '#150f26',
-  800: '#1a1330',
-  750: '#211840',
-  700: '#2a1e52',
-  600: '#342765',
-  500: '#433580'
+const MIDNIGHT: ThemeSurface = {
+  950: '#04060D',
+  900: '#0A1020',
+  850: '#0D1527',
+  800: '#101A33',
+  750: '#16223F',
+  700: '#1D2C4E',
+  600: '#243860',
+  500: '#2E4573'
 }
 
-const MIDNIGHT: ThemeSurface = {
-  950: '#070a14',
-  900: '#0c1120',
-  850: '#101730',
-  800: '#141c3a',
-  750: '#1a2348',
-  700: '#222c58',
-  600: '#2b376b',
-  500: '#3a4785'
+const DEEP_OCEAN: ThemeSurface = {
+  950: '#03070D',
+  900: '#061019',
+  850: '#081723',
+  800: '#0B1E2E',
+  750: '#0F273A',
+  700: '#143147',
+  600: '#1A3D58',
+  500: '#224C6B'
+}
+
+const OBSIDIAN: ThemeSurface = {
+  950: '#050608',
+  900: '#0A0C10',
+  850: '#0D1016',
+  800: '#111419',
+  750: '#161A21',
+  700: '#1D222B',
+  600: '#252B36',
+  500: '#2F3744'
 }
 
 export const THEME_PRESETS: Record<Exclude<ThemeId, 'custom'>, ThemePreset> = {
-  violeta: {
-    id: 'violeta',
-    label: 'Violet',
-    accent: '#8b5cf6',
-    secondary: '#d946ef',
-    fuchsia: '#ec4899',
-    surface: NIGHT
-  },
-  magenta: {
-    id: 'magenta',
-    label: 'Magenta',
-    accent: '#d946ef',
-    secondary: '#a855f7',
-    fuchsia: '#f472b6',
-    surface: NIGHT
-  },
-  medianoche: {
-    id: 'medianoche',
+  midnight: {
+    id: 'midnight',
     label: 'Midnight',
-    accent: '#6366f1',
-    secondary: '#8b5cf6',
-    fuchsia: '#c084fc',
+    accent: '#4C7DFF',
+    hover: '#7FA2FF',
+    active: '#3560E0',
+    secondary: '#6C7BFF',
+    fuchsia: '#A9C4FF',
     surface: MIDNIGHT
   },
-  orquidea: {
-    id: 'orquidea',
-    label: 'Orchid',
-    accent: '#c084fc',
-    secondary: '#f472b6',
-    fuchsia: '#fb7185',
-    surface: NIGHT
+  'deep-ocean': {
+    id: 'deep-ocean',
+    label: 'Deep Ocean',
+    accent: '#3E8EF7',
+    hover: '#6FB4FF',
+    active: '#2A6FD0',
+    secondary: '#5B8DEF',
+    fuchsia: '#9BC7FF',
+    surface: DEEP_OCEAN
   },
-  ultravioleta: {
-    id: 'ultravioleta',
-    label: 'Ultraviolet',
-    accent: '#7c3aed',
-    secondary: '#a855f7',
-    fuchsia: '#d946ef',
-    surface: {
-      950: '#08050f',
-      900: '#0f0a1c',
-      850: '#120c22',
-      800: '#170f2e',
-      750: '#1d1439',
-      700: '#251a49',
-      600: '#2e2159',
-      500: '#3c2c72'
-    }
+  obsidian: {
+    id: 'obsidian',
+    label: 'Obsidian',
+    accent: '#6C7BFF',
+    hover: '#93A0FF',
+    active: '#4F5BE0',
+    secondary: '#4C7DFF',
+    fuchsia: '#A9C4FF',
+    surface: OBSIDIAN
   }
 }
 
-export const THEME_ORDER: ThemeId[] = ['violeta', 'magenta', 'medianoche', 'orquidea', 'ultravioleta', 'custom']
+export const THEME_ORDER: ThemeId[] = ['midnight', 'deep-ocean', 'obsidian', 'custom']
 
 /** Default accent used by new installs and by the Appearance reset. */
-export const DEFAULT_ACCENT = THEME_PRESETS.violeta.accent
+export const DEFAULT_ACCENT = THEME_PRESETS.midnight.accent
 
-/** Old installs stored these names; they map to the new presets. */
+/**
+ * Preset ids stored by older builds. They all resolve to a blue preset so a
+ * saved violet theme never leaves a purple screen behind after an update.
+ */
 const LEGACY_THEMES: Record<string, ThemeId> = {
-  dark: 'violeta',
-  midnight: 'medianoche',
-  graphite: 'medianoche'
+  dark: 'midnight',
+  midnight: 'midnight',
+  medianoche: 'midnight',
+  violeta: 'midnight',
+  violet: 'midnight',
+  magenta: 'midnight',
+  orquidea: 'deep-ocean',
+  orchid: 'deep-ocean',
+  ultravioleta: 'obsidian',
+  ultraviolet: 'obsidian',
+  graphite: 'obsidian'
 }
 
 export function normalizeTheme(value: string | undefined): ThemeId {
   if (value && value in THEME_PRESETS) return value as ThemeId
   if (value === 'custom') return 'custom'
-  return LEGACY_THEMES[value ?? ''] ?? 'violeta'
+  return LEGACY_THEMES[value ?? ''] ?? 'midnight'
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -150,7 +158,7 @@ function parseHex(hex: string): { r: number; g: number; b: number } | null {
 
 function toHex({ r, g, b }: { r: number; g: number; b: number }): string {
   const part = (value: number): string => clamp(Math.round(value), 0, 255).toString(16).padStart(2, '0')
-  return `#${part(r)}${part(g)}${part(b)}`
+  return `#${part(r)}${part(g)}${part(b)}`.toUpperCase()
 }
 
 function rgbToHsl(r: number, g: number, b: number): { h: number; s: number; l: number } {
@@ -194,7 +202,7 @@ function hslToHex(h: number, s: number, l: number): string {
 
 /**
  * One accent colour in, a whole family out: hover lighter, active darker and
- * the magenta/fuchsia partners rotated around the same saturation. A custom
+ * the indigo/highlight partners rotated around the same saturation. A custom
  * colour can never produce a stray orange chip because every variant comes
  * from this derivation.
  */
@@ -228,16 +236,15 @@ export function resolveTheme(settings: Pick<AppSettings, 'accent' | 'theme'>): {
   const id = normalizeTheme(settings.theme)
   if (id === 'custom') {
     const derived = deriveAccent(settings.accent)
-    return { id, label: 'Custom', ...derived, surface: NIGHT }
+    return { id, label: 'Custom', ...derived, surface: MIDNIGHT }
   }
   const preset = THEME_PRESETS[id]
-  const derived = deriveAccent(preset.accent)
   return {
     id,
     label: preset.label,
-    accent: derived.accent,
-    hover: derived.hover,
-    active: derived.active,
+    accent: preset.accent,
+    hover: preset.hover,
+    active: preset.active,
     secondary: preset.secondary,
     fuchsia: preset.fuchsia,
     surface: preset.surface
@@ -246,23 +253,23 @@ export function resolveTheme(settings: Pick<AppSettings, 'accent' | 'theme'>): {
 
 export const tokens = {
   color: {
-    surface: NIGHT,
-    accent: THEME_PRESETS.violeta.accent,
+    surface: MIDNIGHT,
+    accent: THEME_PRESETS.midnight.accent,
     text: {
-      strong: '#f4f0ff',
-      base: '#b8abd9',
-      // 5.4:1 on the surface and 4.8:1 on the raised panel: AA for small text.
-      muted: '#8e82ab'
+      strong: '#EAF0FF',
+      base: '#9FB0D6',
+      // 5.6:1 on surface-900 and 5.1:1 on surface-800: AA for small text.
+      muted: '#7C8CB0'
     },
     border: {
-      base: 'rgba(167, 139, 250, 0.14)',
-      strong: 'rgba(167, 139, 250, 0.28)'
+      base: 'rgba(120, 160, 255, 0.12)',
+      strong: 'rgba(120, 160, 255, 0.24)'
     },
     state: {
-      success: '#34d399',
-      warning: '#fbbf24',
-      danger: '#f87171',
-      info: '#7dd3fc'
+      success: '#34D399',
+      warning: '#FBBF24',
+      danger: '#F87171',
+      info: '#7FA2FF'
     }
   },
   radius: {
@@ -279,9 +286,9 @@ export const tokens = {
     section: '28px'
   },
   shadow: {
-    raise: '0 12px 32px -22px rgba(3, 1, 8, 0.95)',
-    float: '0 24px 60px -30px rgba(3, 1, 8, 0.95)',
-    accent: '0 12px 34px -16px rgba(139, 92, 246, 0.55)'
+    raise: '0 12px 32px -22px rgba(2, 4, 10, 0.95)',
+    float: '0 24px 60px -30px rgba(2, 4, 10, 0.95)',
+    accent: '0 12px 34px -16px rgba(76, 125, 255, 0.45)'
   },
   font: {
     // Sora gives headlines and counters their own voice; Inter carries the UI.
@@ -315,8 +322,8 @@ function whiteContrast(hex: string): number {
 
 /**
  * Buttons put white labels on the brand gradient, so each stop is darkened
- * until it reaches AA. The hue stays the same, which keeps the violet to
- * magenta sweep from the spec while the 12px labels stay readable.
+ * until it reaches AA. The hue stays the same, which keeps the midnight blue
+ * sweep from the spec while the 12px labels stay readable.
  */
 function legibleOnWhite(hex: string): string {
   const rgb = parseHex(hex)

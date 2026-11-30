@@ -3,18 +3,19 @@ import { useApp } from '../store'
 import { mediaUrl } from '../lib/utils'
 
 /**
- * Launcher background: deep violet base, slow aurora blobs (CSS) and a canvas
- * starfield on top. Everything is decorative, so the whole layer is inert and
- * hidden from assistive tech.
+ * Launcher background: midnight base, slow aurora blobs (CSS), a moon painted
+ * once into an offscreen canvas and a starfield on top. Everything is
+ * decorative, so the whole layer is inert and hidden from assistive tech.
  *
  * Performance contract:
  * - one rAF loop that is cancelled (not just idled) while the window is hidden,
  *   unfocused or a game runs, so a paused launcher costs no frames at all;
- * - every halo is a pre-rendered sprite: no gradient is built per star/frame,
- *   and no array is allocated in the paint path;
+ * - the moon and every halo are pre-rendered sprites: no gradient is built per
+ *   star/frame, and no array is allocated in the paint path;
  * - frame time is sampled and the loop drops to 30 fps when the machine cannot
  *   hold 60, which keeps a weak GPU from heating up on a background;
  * - devicePixelRatio is capped and small windows render fewer stars;
+ * - constellations only test the handful of stars near the pointer;
  * - the cursor light is moved with a transform, so following the pointer never
  *   triggers a repaint of the whole document;
  * - "reduce animations" or a static background paints one frame and stops.
@@ -46,19 +47,20 @@ interface Shooting {
 
 const TAU = Math.PI * 2
 
+/** Cold white and pale blue only: the identity has no warm stars. */
 const STAR_COLORS = [
-  'rgba(196, 181, 253, 0.95)',
-  'rgba(232, 121, 249, 0.9)',
-  'rgba(214, 232, 255, 0.95)',
-  'rgba(224, 213, 255, 0.9)'
+  'rgba(234, 240, 255, 0.98)',
+  'rgba(176, 202, 255, 0.95)',
+  'rgba(214, 232, 255, 0.97)',
+  'rgba(169, 196, 255, 0.92)'
 ]
 
 const AURORAS = [
-  { color: '139, 92, 246', top: '-12%', left: '-8%', size: '48vw', duration: '26s', delay: '0s' },
-  { color: '217, 70, 239', top: '8%', left: '58%', size: '44vw', duration: '30s', delay: '-6s' },
-  { color: '99, 102, 241', top: '55%', left: '-10%', size: '52vw', duration: '24s', delay: '-12s' },
-  { color: '236, 72, 153', top: '62%', left: '62%', size: '40vw', duration: '28s', delay: '-3s' },
-  { color: '124, 58, 237', top: '28%', left: '28%', size: '36vw', duration: '22s', delay: '-9s' }
+  { color: '43, 79, 216', top: '-14%', left: '-10%', size: '50vw', duration: '28s', delay: '0s' },
+  { color: '76, 125, 255', top: '4%', left: '56%', size: '46vw', duration: '32s', delay: '-7s' },
+  { color: '108, 123, 255', top: '52%', left: '-12%', size: '54vw', duration: '26s', delay: '-13s' },
+  { color: '62, 142, 247', top: '58%', left: '60%', size: '42vw', duration: '30s', delay: '-4s' },
+  { color: '30, 58, 158', top: '26%', left: '30%', size: '38vw', duration: '24s', delay: '-10s' }
 ]
 
 /** One soft halo per colour, painted once and reused with drawImage. */
@@ -84,21 +86,90 @@ function glowSprite(color: string): HTMLCanvasElement | null {
   return canvas
 }
 
-function starCount(area: number, saving: boolean): number {
-  const base = Math.round(area / 14000)
-  const capped = Math.max(40, Math.min(110, base))
+/**
+ * The moon is painted once at 512 px and only scaled afterwards: craters,
+ * halo and terminator never cost a gradient per frame.
+ */
+let moonCache: HTMLCanvasElement | null = null
+
+function moonSprite(): HTMLCanvasElement | null {
+  if (moonCache) return moonCache
+  const size = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const c = size / 2
+  const radius = size * 0.3
+
+  const halo = ctx.createRadialGradient(c, c, radius * 0.9, c, c, size / 2)
+  halo.addColorStop(0, 'rgba(169, 196, 255, 0.28)')
+  halo.addColorStop(0.45, 'rgba(120, 160, 255, 0.12)')
+  halo.addColorStop(1, 'rgba(120, 160, 255, 0)')
+  ctx.fillStyle = halo
+  ctx.beginPath()
+  ctx.arc(c, c, size / 2, 0, TAU)
+  ctx.fill()
+
+  const disc = ctx.createRadialGradient(c - radius * 0.32, c - radius * 0.36, radius * 0.1, c, c, radius)
+  disc.addColorStop(0, '#F2F6FF')
+  disc.addColorStop(0.55, '#DCE6FF')
+  disc.addColorStop(1, '#A9BEE6')
+  ctx.fillStyle = disc
+  ctx.beginPath()
+  ctx.arc(c, c, radius, 0, TAU)
+  ctx.fill()
+
+  // Craters: flat ellipse cuts, denser towards the lower-right limb.
+  const craters: [number, number, number, number][] = [
+    [-0.34, -0.2, 0.16, 0.14],
+    [0.08, -0.34, 0.1, 0.09],
+    [0.3, 0.02, 0.13, 0.12],
+    [-0.06, 0.24, 0.19, 0.17],
+    [0.42, 0.36, 0.08, 0.07],
+    [-0.46, 0.34, 0.07, 0.06],
+    [0.16, 0.46, 0.05, 0.05]
+  ]
+  for (const [dx, dy, rx, ry] of craters) {
+    ctx.fillStyle = 'rgba(122, 146, 190, 0.2)'
+    ctx.beginPath()
+    ctx.ellipse(c + dx * radius, c + dy * radius, rx * radius, ry * radius, 0.5, 0, TAU)
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)'
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+  }
+
+  // Shadow edge, so the disc reads as a sphere instead of a flat circle.
+  const shade = ctx.createLinearGradient(c + radius * 0.2, c + radius * 0.1, c + radius, c + radius)
+  shade.addColorStop(0, 'rgba(24, 40, 78, 0)')
+  shade.addColorStop(1, 'rgba(24, 40, 78, 0.32)')
+  ctx.fillStyle = shade
+  ctx.beginPath()
+  ctx.arc(c, c, radius, 0, TAU)
+  ctx.fill()
+
+  moonCache = canvas
+  return canvas
+}
+
+function starCount(area: number, density: number, saving: boolean): number {
+  // One star per 9,000 px² at full density, capped for very large screens.
+  const base = Math.round((area / 9000) * density)
+  const capped = Math.max(50, Math.min(220, base))
   return saving ? Math.round(capped * 0.55) : capped
 }
 
 function makeStar(width: number, height: number, index: number): Star {
-  const random = (min: number, max: number): number => min + Math.random() * (max - min)
-  // Power curve: many faint far stars, few bright close ones.
+  // Power curve: many faint far stars, few bright close ones. Three tiers:
+  // depth < 0.45 (far), < 0.78 (mid), the rest (near, with a cross).
   const depth = 0.2 + 0.8 * Math.pow(Math.random(), 2.2)
   return {
     x: Math.random() * width,
     y: Math.random() * height,
     depth,
-    radius: 0.4 + depth * 1.6,
+    radius: 0.5 + depth * 1.7,
     speed: 3 + depth * 16,
     phase: Math.random() * Math.PI * 2,
     blink: 0.045 + Math.random() * 0.05,
@@ -116,60 +187,65 @@ function drawStarField(
   time: number,
   pointerX: number,
   pointerY: number,
-  showConstellations: boolean
+  showConstellations: boolean,
+  brightness: number
 ): void {
   ctx.clearRect(0, 0, width, height)
+  const nearest: Star[] = []
 
   for (const star of stars) {
-    const x = ((star.x + pointerX * star.depth * 22) % width + width) % width
-    const y = ((star.y + pointerY * star.depth * 10) % height + height) % height
+    const x = ((star.x + pointerX * star.depth * 18) % width + width) % width
+    const y = ((star.y + pointerY * star.depth * 8) % height + height) % height
     star.sx = x
     star.sy = y
     const twinkle = 0.7 + 0.3 * Math.sin(time * star.blink * 6.28 + star.phase)
     const radius = star.radius * (0.85 + twinkle * 0.35)
-    const halo = radius * 4.5
+    const halo = radius * 4.6
 
     const sprite = glowSprite(star.color)
     if (sprite) {
-      ctx.globalAlpha = 0.1 * star.depth * twinkle
+      ctx.globalAlpha = 0.16 * star.depth * twinkle * brightness
       ctx.drawImage(sprite, x - halo, y - halo, halo * 2, halo * 2)
     }
 
-    ctx.globalAlpha = 0.55 + 0.45 * star.depth
+    ctx.globalAlpha = (0.6 + 0.4 * star.depth) * brightness
     ctx.fillStyle = star.color
     ctx.beginPath()
     ctx.arc(x, y, radius, 0, TAU)
     ctx.fill()
 
-    if (star.depth > 0.82) {
-      ctx.globalAlpha = 0.12 + star.depth * 0.08
+    // Near stars get the four-point cross; it is what makes them read as bright.
+    if (star.depth > 0.78 && radius > 1.2) {
+      ctx.globalAlpha = (0.16 + star.depth * 0.16) * brightness
       ctx.strokeStyle = star.color
-      ctx.lineWidth = 0.6
+      ctx.lineWidth = 0.7
       ctx.beginPath()
-      ctx.moveTo(x - radius * 3.2, y)
-      ctx.lineTo(x + radius * 3.2, y)
-      ctx.moveTo(x, y - radius * 3.2)
-      ctx.lineTo(x, y + radius * 3.2)
+      ctx.moveTo(x - radius * 4, y)
+      ctx.lineTo(x + radius * 4, y)
+      ctx.moveTo(x, y - radius * 4)
+      ctx.lineTo(x, y + radius * 4)
       ctx.stroke()
+    }
+
+    if (showConstellations) {
+      const cursorX = pointerX * 0.5 * width + width / 2
+      const cursorY = pointerY * 0.5 * height + height / 2
+      if (Math.hypot(x - cursorX, y - cursorY) < 190 && nearest.length < 22) nearest.push(star)
     }
   }
 
-  if (showConstellations) {
-    const cursorX = pointerX * 0.5 * width + width / 2
-    const cursorY = pointerY * 0.5 * height + height / 2
+  // Only the nearby stars are paired, so this stays cheap on a dense field.
+  if (nearest.length > 1) {
     ctx.lineWidth = 0.7
-    ctx.strokeStyle = 'rgba(196, 181, 253, 1)'
-    for (let i = 0; i < stars.length; i += 1) {
-      const dx = stars[i].sx - cursorX
-      const dy = stars[i].sy - cursorY
-      if (Math.hypot(dx, dy) > 150) continue
-      for (let j = i + 1; j < stars.length; j += 1) {
-        const other = Math.hypot(stars[i].sx - stars[j].sx, stars[i].sy - stars[j].sy)
-        if (other > 110) continue
-        ctx.globalAlpha = 0.16 * (1 - other / 110)
+    ctx.strokeStyle = 'rgba(169, 196, 255, 1)'
+    for (let i = 0; i < nearest.length; i += 1) {
+      for (let j = i + 1; j < nearest.length; j += 1) {
+        const gap = Math.hypot(nearest[i].sx - nearest[j].sx, nearest[i].sy - nearest[j].sy)
+        if (gap > 120) continue
+        ctx.globalAlpha = 0.2 * (1 - gap / 120) * brightness
         ctx.beginPath()
-        ctx.moveTo(stars[i].sx, stars[i].sy)
-        ctx.lineTo(stars[j].sx, stars[j].sy)
+        ctx.moveTo(nearest[i].sx, nearest[i].sy)
+        ctx.lineTo(nearest[j].sx, nearest[j].sy)
         ctx.stroke()
       }
     }
@@ -187,6 +263,9 @@ export function BackgroundFX(): React.JSX.Element {
   const staticBackground = settings?.staticBackground ?? false
   const pauseWhilePlaying = settings?.pauseBackgroundWhilePlaying ?? true
   const intensity = settings?.backgroundIntensity ?? 0.7
+  const moonEnabled = settings?.moonEnabled ?? true
+  const density = settings?.starDensity ?? 0.8
+  const brightness = settings?.starBrightness ?? 1
   const backgroundImage = settings?.backgroundImage ?? null
   const gameRunning = instances.some((instance) => instance.status === 'running' || instance.status === 'preparing')
   const reduced = !animations || staticBackground
@@ -196,7 +275,7 @@ export function BackgroundFX(): React.JSX.Element {
     if (!canvas) return
     const ctx = canvas.getContext('2d', { alpha: true })
     if (!ctx) {
-      // A machine without 2D canvas still gets the CSS auroras.
+      // A machine without 2D canvas still gets the moon-less CSS auroras.
       console.warn('The starfield is unavailable: no 2D canvas context')
       return
     }
@@ -217,6 +296,8 @@ export function BackgroundFX(): React.JSX.Element {
     let paused = document.hidden || !focused || (pauseWhilePlaying && gameRunning)
     let targetFps = 60
     let slowFrames = 0
+    // First meteor between 5 and 13 s after the field appears, then repeat.
+    let nextShot = performance.now() + 5000 + Math.random() * 8000
 
     const dpr = (): number => {
       const cap = width < 900 ? 1.5 : 2
@@ -233,8 +314,24 @@ export function BackgroundFX(): React.JSX.Element {
       canvas.style.height = `${height}px`
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       const saving = !animations || width < 760
-      stars = Array.from({ length: starCount(width * height, saving) }, (_, index) => makeStar(width, height, index))
+      stars = Array.from({ length: starCount(width * height, density, saving) }, (_, index) =>
+        makeStar(width, height, index)
+      )
       shooting = []
+    }
+
+    const paintMoon = (now: number): void => {
+      if (!moonEnabled) return
+      const sprite = moonSprite()
+      if (!sprite) return
+      // Mostly off the top-right corner, drifting a few pixels over a minute.
+      const drift = reduced ? 0 : Math.sin(now / 26000) * 10
+      const centerX = width - 96 + pointerX * -10 + drift
+      const centerY = -66 + pointerY * -6
+      const draw = width < 760 ? 380 : 560
+      ctx.globalAlpha = 0.9
+      ctx.drawImage(sprite, centerX - draw / 2, centerY - draw / 2, draw, draw)
+      ctx.globalAlpha = 1
     }
 
     const paint = (now: number): void => {
@@ -252,7 +349,8 @@ export function BackgroundFX(): React.JSX.Element {
             star.x = Math.random() * width
           }
         }
-        if (shooting.length === 0 && Math.random() < 0.0016) {
+        if (now >= nextShot) {
+          nextShot = now + 5000 + Math.random() * 8000
           shooting.push({
             x: width * (0.15 + Math.random() * 0.7),
             y: -20,
@@ -273,7 +371,19 @@ export function BackgroundFX(): React.JSX.Element {
         shooting.length = alive
       }
 
-      drawStarField(ctx, width, height, stars, reduced ? 0 : time, reduced ? 0 : pointerX, reduced ? 0 : pointerY, !reduced)
+      ctx.clearRect(0, 0, width, height)
+      paintMoon(now)
+      drawStarField(
+        ctx,
+        width,
+        height,
+        stars,
+        reduced ? 0 : time,
+        reduced ? 0 : pointerX,
+        reduced ? 0 : pointerY,
+        !reduced,
+        brightness
+      )
       for (const shot of shooting) {
         const progress = shot.life / shot.max
         const trail = 90
@@ -397,7 +507,7 @@ export function BackgroundFX(): React.JSX.Element {
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('blur', onBlur)
     }
-  }, [reduced, pauseWhilePlaying, gameRunning, animations, intensity])
+  }, [reduced, pauseWhilePlaying, gameRunning, animations, intensity, density, brightness, moonEnabled])
 
   return (
     <div
@@ -409,7 +519,7 @@ export function BackgroundFX(): React.JSX.Element {
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse at 50% 0%, rgb(var(--accent) / 0.16), transparent 55%), radial-gradient(ellipse at 50% 120%, rgb(var(--accent-2) / 0.1), transparent 60%), var(--surface-950)'
+            'radial-gradient(ellipse at 72% -10%, rgb(var(--accent) / 0.14), transparent 55%), radial-gradient(ellipse at 50% 120%, rgba(30, 58, 158, 0.24), transparent 62%), var(--surface-950)'
         }}
       />
       {backgroundImage && (
@@ -431,7 +541,7 @@ export function BackgroundFX(): React.JSX.Element {
               left: aurora.left,
               width: aurora.size,
               height: aurora.size,
-              background: `radial-gradient(circle, rgba(${aurora.color}, 0.5), transparent 62%)`,
+              background: `radial-gradient(circle, rgba(${aurora.color}, 0.42), transparent 62%)`,
               ['--aurora-duration' as string]: aurora.duration,
               ['--aurora-delay' as string]: aurora.delay
             }}
@@ -451,9 +561,14 @@ export function BackgroundFX(): React.JSX.Element {
         />
       </div>
       <div className="bg-grain" />
+      {/* Haze at the bottom keeps the task bar readable over the stars. */}
+      <div
+        className="absolute inset-x-0 bottom-0 h-1/3"
+        style={{ background: 'linear-gradient(to top, rgba(4, 6, 13, 0.85), transparent)' }}
+      />
       <div
         className="absolute inset-0"
-        style={{ background: 'radial-gradient(ellipse at center, transparent 45%, rgba(5, 2, 12, 0.75) 100%)' }}
+        style={{ background: 'radial-gradient(ellipse at center, transparent 48%, rgba(2, 4, 10, 0.8) 100%)' }}
       />
     </div>
   )

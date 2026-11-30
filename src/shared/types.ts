@@ -96,14 +96,20 @@ export interface InstanceGroup {
 
 export interface AppSettings {
   accent: string
-  /** Violet presets; `custom` derives every variant from `accent`. */
-  theme: 'violeta' | 'magenta' | 'medianoche' | 'orquidea' | 'ultravioleta' | 'custom'
+  /** Midnight presets; `custom` derives every variant from `accent`. */
+  theme: 'midnight' | 'deep-ocean' | 'obsidian' | 'custom'
   compact: boolean
   animations: boolean
-  /** 0–1 scale for the violet glow on buttons and active rows. */
+  /** 0–1 scale for the accent glow on buttons and active rows. */
   glowIntensity: number
   /** 0–1 opacity/strength of the animated background. */
   backgroundIntensity: number
+  /** Draw the moon in the top-right corner of the background. */
+  moonEnabled: boolean
+  /** 0–1 multiplier on the star count (1 = one star per 9,000 px²). */
+  starDensity: number
+  /** 0–1 brightness of the star cores and halos. */
+  starBrightness: number
   /** Freeze the starfield and auroras. */
   staticBackground: boolean
   /** Stop the background while a game is running. */
@@ -132,13 +138,12 @@ export interface AppSettings {
   proxy: string
   debugLogging: boolean
   discordRpc: boolean
-  autoBackup: boolean
+  /** How many world backups to keep per instance. */
   maxBackups: number
   /** Follow the instance folders on disk and update the list without Refresh. */
   watchContentChanges: boolean
   /** Extra full folder scan while an instance is open; 0 disables it. */
   watchBackupSeconds: number
-  autoUpdate: boolean
   /** Minutes between background update checks; 0 means manual only. */
   updateIntervalMinutes: number
   /** Download and install found updates without asking. */
@@ -161,6 +166,78 @@ export interface AppSettings {
   /** Optional corner overlay with FPS, CPU, memory and event-loop lag. */
   showPerfOverlay: boolean
   window: { width: number; height: number; x?: number; y?: number; maximized?: boolean }
+}
+
+export type StorageCategoryId =
+  | 'instances'
+  | 'shared'
+  | 'runtimes'
+  | 'caches'
+  | 'backups'
+  | 'logs'
+  | 'trash'
+  | 'app'
+  | 'other'
+
+/** One measurable folder: an instance, a runtime, a cache or a log folder. */
+export interface StorageEntry {
+  /** Stable key; clean-up actions target entries by this id. */
+  id: string
+  category: StorageCategoryId
+  label: string
+  path: string
+  bytes: number
+  files: number
+  /** Counted in the Clean up preview. */
+  cleanable: boolean
+  /** What deleting this removes, in one short sentence. */
+  detail?: string
+  /** Set for instance rows so the UI can open the folder. */
+  instanceId?: string
+  lastModified?: number
+}
+
+export interface StorageCategorySummary {
+  id: StorageCategoryId
+  label: string
+  bytes: number
+  files: number
+  cleanableBytes: number
+}
+
+export interface StorageLocation {
+  label: string
+  path: string
+  exists: boolean
+}
+
+export interface StorageScan {
+  scannedAt: number
+  durationMs: number
+  totalBytes: number
+  /** Free space on the volume that holds the data folder, when known. */
+  freeBytes: number | null
+  entries: StorageEntry[]
+  categories: StorageCategorySummary[]
+  cleanableBytes: number
+  /** Folders that could not be read, reported once instead of per file. */
+  issues: string[]
+  locations: StorageLocation[]
+  /** Set when a data folder lives inside OneDrive or another sync folder. */
+  cloudWarning: string | null
+}
+
+export interface StorageProgress {
+  phase: 'instances' | 'shared' | 'runtimes' | 'caches' | 'backups' | 'logs' | 'trash' | 'done'
+  label: string
+  current: number
+  total: number
+}
+
+export interface StorageCleanResult {
+  freedBytes: number
+  removed: number
+  failed: { label: string; reason: string }[]
 }
 
 export interface VersionSummary {

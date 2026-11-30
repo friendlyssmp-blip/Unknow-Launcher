@@ -181,7 +181,7 @@ export function DownloadsPage(): React.JSX.Element {
       </section>
 
       <Modal open={Boolean(log)} onClose={() => setLog(null)} title={log?.title ?? 'Task log'} size="lg">
-        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-white/5 bg-[#080808] p-3 text-[10.5px] leading-relaxed text-neutral-400">
+        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-white/5 bg-ink-950 p-3 text-[10.5px] leading-relaxed text-neutral-400">
           {log?.text ?? ''}
         </pre>
       </Modal>

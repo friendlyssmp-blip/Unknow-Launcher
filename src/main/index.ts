@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { DATA_DIR, LOGS_DIR, RUNTIMES_DIR, cacheDir, ensureBaseDirs, instancesDir, setCacheDir, setInstancesDir } from './paths'
 import { accountsStore, flushAll, getActiveAccount, settingsStore } from './store'
-import { registerIpc, send, broadcastDownloads, approvedMedia } from './ipc'
+import { applyProxy, registerIpc, send, broadcastDownloads, approvedMedia } from './ipc'
 import { downloads, setDownloadSink } from './net'
 import { detectJava } from './java'
 import { tasks } from './tasks'
@@ -442,6 +442,8 @@ async function bootstrap(): Promise<void> {
   registerMediaProtocol()
 
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
+  // A saved proxy is applied before the first request leaves the launcher.
+  applyProxy(settings.proxy)
 
   app.setAppUserModelId('com.unknow.launcher')
   try {

@@ -804,7 +804,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             </Button>
             {running && <Button size="sm" variant="danger" onClick={() => void kill()}><Square size={11} fill="currentColor" /> Stop</Button>}
           </div>
-          <div ref={logRef} className="h-[calc(100vh-340px)] min-h-[280px] overflow-y-auto bg-[#080808] px-4 py-3">
+          <div ref={logRef} className="h-[calc(100vh-340px)] min-h-[280px] overflow-y-auto bg-ink-950 px-4 py-3">
             {filteredLogs.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center text-center">
                 <ArchiveRestore size={24} className="text-neutral-700" />

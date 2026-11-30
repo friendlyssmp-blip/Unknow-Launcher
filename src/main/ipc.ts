@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Notification, session, shell } from 'electron'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -138,6 +138,8 @@ import {
 import { discordRpc } from './rpc'
 import { mainLog } from './logger'
 import { DEFAULT_SETTINGS } from '../shared/defaults'
+import { buildSettingsFile, readSettingsFile } from '../shared/settingsSchema'
+import { cancelStorageScan, cleanStorage, lastStorageScan, scanStorage, setStorageEvents } from './storage'
 import type {
   AppSettings,
   ContentType,
@@ -166,6 +168,42 @@ function requireInstance(id: string): NonNullable<ReturnType<typeof getInstance>
 
 export function getMainWindow(): BrowserWindow | null {
   return win
+}
+
+/**
+ * Applies everything that must happen outside the settings file when a value
+ * changes: login item, folders, update timer, watchers, proxy and downloads.
+ * Shared by settings:update and settings:import so both behave the same.
+ */
+function applySettingsSideEffects(settings: AppSettings): void {
+  try {
+    app.setLoginItemSettings({ openAtLogin: settings.startWithWindows, path: process.execPath })
+  } catch {
+    // login items may be unavailable in portable mode
+  }
+  setInstancesDir(settings.instancesDir)
+  setCacheDir(settings.cacheDir)
+  applyUpdateInterval()
+  try {
+    refreshContentWatchSettings()
+  } catch (error) {
+    console.warn('Could not apply the content watcher settings', error)
+  }
+  applyProxy(settings.proxy)
+  downloads.pump()
+}
+
+/** An empty value means a direct connection; anything else is passed to Chromium. */
+export function applyProxy(proxy: string): void {
+  const rules = proxy.trim()
+  try {
+    const applied = rules
+      ? session.defaultSession.setProxy({ proxyRules: rules, proxyBypassRules: '<local>' })
+      : session.defaultSession.setProxy({ mode: 'direct' })
+    void applied.catch((error) => mainLog.warn('The proxy could not be applied', error))
+  } catch (error) {
+    mainLog.warn('The proxy could not be applied', error)
+  }
 }
 
 function openDataPath(kind: string, target?: string): Promise<string> {
@@ -293,25 +331,51 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     const merged = { ...settingsStore.get(), ...patch }
     if (patch.parallelDownloads !== undefined) merged.parallelDownloads = clampParallel(patch.parallelDownloads)
     settingsStore.set(merged)
-    // A higher limit starts queued transfers immediately; a lower one lets
-    // running transfers finish instead of aborting them.
-    downloads.pump()
-    try {
-      app.setLoginItemSettings({ openAtLogin: merged.startWithWindows, path: process.execPath })
-    } catch {
-      // login items may be unavailable in portable mode
-    }
-    setInstancesDir(merged.instancesDir)
-    setCacheDir(merged.cacheDir)
-    applyUpdateInterval()
-    // Starting or stopping the folder watchers takes effect immediately.
-    try {
-      refreshContentWatchSettings()
-    } catch (error) {
-      console.warn('Could not apply the content watcher settings', error)
-    }
+    applySettingsSideEffects(merged)
     return merged
   })
+
+  ipcMain.handle('settings:export', async () => {
+    if (!win) throw new Error('Window unavailable')
+    const result = await dialog.showSaveDialog(win, {
+      title: 'Export settings',
+      defaultPath: path.join(app.getPath('documents'), 'unknow-launcher-settings.json'),
+      filters: [{ name: 'Settings backup', extensions: ['json'] }]
+    })
+    if (result.canceled || !result.filePath) return null
+    fs.writeFileSync(result.filePath, JSON.stringify(buildSettingsFile(settingsStore.get()), null, 2), 'utf-8')
+    mainLog.info('Settings exported')
+    return result.filePath
+  })
+
+  ipcMain.handle('settings:import', async () => {
+    if (!win) throw new Error('Window unavailable')
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Import settings',
+      properties: ['openFile'],
+      filters: [{ name: 'Settings backup', extensions: ['json'] }]
+    })
+    if (result.canceled || !result.filePaths[0]) return null
+    const file = result.filePaths[0]
+    let parsed: ReturnType<typeof readSettingsFile>
+    try {
+      parsed = readSettingsFile(fs.readFileSync(file, 'utf-8'))
+    } catch (error) {
+      mainLog.warn('A settings backup could not be read', error)
+      throw error
+    }
+    settingsStore.set(parsed.settings)
+    settingsStore.flush()
+    applySettingsSideEffects(parsed.settings)
+    mainLog.info('Settings imported')
+    return { settings: parsed.settings, notes: parsed.notes }
+  })
+
+  setStorageEvents((progress) => send('storage:progress', progress))
+  ipcMain.handle('storage:scan', () => scanStorage())
+  ipcMain.handle('storage:cached', () => lastStorageScan())
+  ipcMain.handle('storage:cancel', () => cancelStorageScan())
+  ipcMain.handle('storage:clean', (_event, ids: string[]) => cleanStorage(Array.isArray(ids) ? ids : []))
 
   ipcMain.handle('accounts:list', () => accountsStore.get().accounts)
   ipcMain.handle('accounts:active', () => getActiveAccount())

@@ -11,7 +11,9 @@ export default defineConfig({
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
           // The hash worker runs in a thread; it needs its own entry.
-          'modtools/hashWorker': resolve(__dirname, 'src/main/modtools/hashWorker.ts')
+          'modtools/hashWorker': resolve(__dirname, 'src/main/modtools/hashWorker.ts'),
+          // The storage scan walks every folder in its own thread too.
+          'storage/worker': resolve(__dirname, 'src/main/storage/worker.ts')
         }
       }
     }

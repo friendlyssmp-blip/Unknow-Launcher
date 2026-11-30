@@ -31,7 +31,16 @@ const api: AppApi = {
   },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
-    update: (patch: Partial<AppSettings>) => ipcRenderer.invoke('settings:update', patch)
+    update: (patch: Partial<AppSettings>) => ipcRenderer.invoke('settings:update', patch),
+    export: () => ipcRenderer.invoke('settings:export'),
+    import: () => ipcRenderer.invoke('settings:import')
+  },
+  storage: {
+    scan: () => ipcRenderer.invoke('storage:scan'),
+    cached: () => ipcRenderer.invoke('storage:cached'),
+    cancel: () => ipcRenderer.invoke('storage:cancel'),
+    clean: (ids) => ipcRenderer.invoke('storage:clean', ids),
+    onProgress: (cb) => on('storage:progress', cb)
   },
   accounts: {
     list: () => ipcRenderer.invoke('accounts:list'),

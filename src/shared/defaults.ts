@@ -1,13 +1,16 @@
 import type { AppSettings } from './types'
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  // Violet identity: the accent is only a highlight, never a flood.
-  accent: '#8b5cf6',
-  theme: 'violeta',
+  // Midnight identity: the accent is only a highlight, never a flood.
+  accent: '#4C7DFF',
+  theme: 'midnight',
   compact: false,
   animations: true,
   glowIntensity: 0.6,
   backgroundIntensity: 0.7,
+  moonEnabled: true,
+  starDensity: 0.8,
+  starBrightness: 1,
   staticBackground: false,
   pauseBackgroundWhilePlaying: true,
   backgroundImage: null,
@@ -31,13 +34,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   proxy: '',
   debugLogging: false,
   discordRpc: true,
-  autoBackup: true,
   // The content list follows the disk on its own; the forced Refresh button is
   // still there, this only controls the background watcher.
   watchContentChanges: true,
   watchBackupSeconds: 10,
   maxBackups: 5,
-  autoUpdate: true,
   updateIntervalMinutes: 60,
   autoInstallUpdates: false,
   lastSeenChangelogVersion: null,

@@ -32,6 +32,9 @@ import type {
   ServerInfo,
   SkinLibraryEntry,
   SkinProfile,
+  StorageCleanResult,
+  StorageProgress,
+  StorageScan,
   TaskSnapshot,
   UpdateState,
   VersionSummary,
@@ -80,6 +83,20 @@ export interface AppApi {
   settings: {
     get(): Promise<AppSettings>
     update(patch: Partial<AppSettings>): Promise<AppSettings>
+    /** Writes a versioned JSON backup; null when the save dialog is closed. */
+    export(): Promise<string | null>
+    /** Reads a backup, migrates it and applies it immediately. */
+    import(): Promise<{ settings: AppSettings; notes: string[] } | null>
+  }
+  storage: {
+    /** Measures every launcher folder in a worker thread. */
+    scan(): Promise<StorageScan>
+    /** The last scan, so the page can paint before measuring again. */
+    cached(): Promise<StorageScan | null>
+    cancel(): Promise<void>
+    /** Empties the selected cleanable folders. */
+    clean(ids: string[]): Promise<StorageCleanResult>
+    onProgress(cb: (progress: StorageProgress) => void): Unsubscribe
   }
   accounts: {
     list(): Promise<Account[]>

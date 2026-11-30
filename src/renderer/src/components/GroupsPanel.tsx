@@ -18,7 +18,7 @@ import { Badge, Button, Field, IconButton, Modal, Spinner, TextInput } from './u
 import { cn, mediaUrl } from '../lib/utils'
 import type { Instance, InstanceGroup } from '@shared/types'
 
-const COLORS = ['#8b5cf6', '#a78bfa', '#7c3aed', '#d946ef', '#ec4899', '#6366f1', '#c084fc', '#7f7399']
+const COLORS = ['#4C7DFF', '#7FA2FF', '#3560E0', '#6C7BFF', '#3E8EF7', '#A9C4FF', '#2E4573', '#667496']
 const ICONS = ['🎮', '⚔️', '🏗️', '🧪', '🌍', '🚀', '🧱', '🐝', '🛠️', '💎']
 
 /**

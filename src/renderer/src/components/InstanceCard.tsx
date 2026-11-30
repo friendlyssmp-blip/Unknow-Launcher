@@ -33,12 +33,12 @@ import type { Instance, InstanceGroup } from '@shared/types'
 
 const LOADER_COLORS: Record<string, string> = {
   vanilla: 'from-neutral-500/30 to-neutral-800/10',
-  fabric: 'from-violet-400/30 to-violet-900/10',
+  fabric: 'from-accent/30 to-ink-800/10',
   // Legacy Fabric is an implementation detail: same branding as Fabric.
-  legacyfabric: 'from-violet-400/30 to-violet-900/10',
+  legacyfabric: 'from-accent/30 to-ink-800/10',
   forge: 'from-red-400/30 to-red-900/10',
-  neoforge: 'from-fuchsia-400/30 to-fuchsia-900/10',
-  quilt: 'from-pink-400/30 to-pink-900/10'
+  neoforge: 'from-indigo-400/30 to-indigo-900/10',
+  quilt: 'from-sky-400/30 to-sky-900/10'
 }
 
 const LOADER_BADGE: Record<string, 'neutral' | 'yellow' | 'red' | 'accent' | 'purple'> = {
