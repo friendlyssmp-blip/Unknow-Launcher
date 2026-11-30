@@ -43,9 +43,14 @@ nsis:
   # Same value electron-builder derives from appId by default. Pinned here so
   # the uninstaller key can never drift and orphan an existing install.
   guid: com.unknow.launcher
-  # Tolerant upgrade hooks: close the launcher and finish the install even if
-  # the previous uninstaller aborts (see build/installer.nsh).
+  # Tolerant upgrade hooks: close the launcher, ask before replacing another
+  # version and finish the install even if the previous uninstaller aborts
+  # (see build/installer.nsh).
   include: build/installer.nsh
+  # Differential updates: the .blockmap lets the updater fetch only the blocks
+  # that changed since the installed Setup. Set this to false to stop
+  # publishing it; updates keep working but download the whole installer.
+  differentialPackage: true
   allowElevation: true
   deleteAppDataOnUninstall: false
   createDesktopShortcut: true

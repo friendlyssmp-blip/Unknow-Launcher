@@ -208,9 +208,9 @@ que falle nunca bloquea la creación de la instancia: aparece como omitido en el
 - El launcher empaquetado comprueba GitHub Releases al arrancar y en el intervalo configurado, muestra las notas
   de la versión y descarga las actualizaciones con progreso. **Restart & Install** las aplica; la instalación
   automática se puede activar.
-- Las releases incluyen `latest.yml`, el instalador NSIS y un actualizador independiente
-  (`UnknowLauncher-Updater.exe`) que consulta GitHub Releases, instala la última build y nunca cierra un Minecraft
-  en ejecución.
+- Cada release incluye un único `Unknow-Launcher-<versión>-Setup.exe` y `latest.yml`. Ese mismo instalador
+  instala, actualiza y repara el launcher, pregunta antes de sustituir otra versión y nunca cierra un Minecraft en
+  ejecución.
 - Las comprobaciones no usan claves de API y solo hablan con GitHub.
 
 ### Extras
@@ -228,6 +228,9 @@ que falle nunca bloquea la creación de la instancia: aparece como omitido en el
    permisos de administrador.
 3. Abre **Unknow Launcher** desde el menú Inicio o el acceso directo del escritorio. Las instalaciones se
    actualizan solas.
+4. ¿Ya lo tienes instalado? Ejecuta el `Setup.exe` más nuevo: pregunta antes de actualizar, ofrece Repair para la
+   misma versión y avisa antes de un downgrade. Solo se sustituyen archivos del launcher; tus instancias no se
+   tocan.
 
 Desinstalar conserva tus datos en `%APPDATA%\UnknowLauncher` salvo que los borres, así que reinstalar recupera
 todas las instancias.
@@ -305,8 +308,8 @@ El script sube la versión de `package.json`, valida los tipos, compila, empaque
 `latest.yml`, hace commit, etiqueta `vX.Y.Z`, empuja y publica la GitHub Release (con la CLI `gh` autenticada o
 `GH_TOKEN`).
 
-Basta con empujar un tag para que la CI haga lo mismo: `.github/workflows/release.yml` compila el instalador, el
-actualizador independiente y los metadatos en `windows-latest` y los publica con el token del repositorio.
+Basta con empujar un tag para que la CI haga lo mismo: `.github/workflows/release.yml` compila el instalador, su
+blockmap y `latest.yml` en `windows-latest` y los publica con el token del repositorio.
 
 ### Estructura del proyecto
 
@@ -318,7 +321,6 @@ src/
   renderer/    Interfaz React: páginas, componentes, sistema de diseño, store de Zustand y assets de marca
   shared/      Tipos, valores por defecto, utilidades de versiones y el contrato IPC tipado
 scripts/       Generación de iconos, assets de proveedores y helper de release
-tools/updater  Actualizador independiente (.NET Framework, consulta GitHub Releases)
 agent/         Código y script de build del agente del juego para aplicar cambios en vivo
 build/         Iconos generados que usa electron-builder
 docs/          Imágenes de marca y capturas de la interfaz
@@ -365,7 +367,8 @@ OptiFine a la carpeta `mods` de una instancia Forge; el launcher no ejecuta el i
 nametag no forman parte del launcher; el único atajo de teclado es `Ctrl+K` para la paleta de comandos.
 
 **Una actualización no se instaló.** Comprueba que `latest.yml` se publicó junto al instalador (el workflow lo
-hace). El actualizador independiente de la release puede instalar la misma build sin el actualizador interno.
+hace). Ejecutar el `Setup.exe` de la release aplica la actualización sin el actualizador interno, y ejecutarlo otra
+vez repara una instalación cuyos archivos quedaron a medias.
 
 **La ventana aparece en blanco tras actualizar.** Ajustes → Avanzado → *Reset and restart*, y si persiste
 reinstala la última release.

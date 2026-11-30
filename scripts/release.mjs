@@ -69,10 +69,17 @@ try {
   run(`git push origin ${branch}`)
   run(`git push origin ${tag} --force`)
 
+  // Only this version's artifacts: dist/ keeps installers from older builds and
+  // uploading them would attach several setup files to the same release.
+  const wanted = [`Unknow-Launcher-${version}-Setup.exe`, `Unknow-Launcher-${version}-Setup.exe.blockmap`, 'latest.yml']
   const artifacts = fs
     .readdirSync('dist')
-    .filter((file) => /\.(exe|yml|blockmap)$/i.test(file))
+    .filter((file) => wanted.includes(file))
     .map((file) => path.join('dist', file))
+
+  if (!artifacts.some((file) => file.endsWith('-Setup.exe')) || !artifacts.some((file) => file.endsWith('latest.yml'))) {
+    throw new Error('dist/ does not contain the setup and latest.yml for this version')
+  }
 
   if (hasGh()) {
     const quoted = artifacts.map((file) => `"${file}"`).join(' ')

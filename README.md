@@ -206,8 +206,9 @@ blocks instance creation; it appears as a skipped item in the progress panel and
 
 - The packaged launcher checks GitHub Releases on startup and at the configured interval, shows the release
   notes, and downloads updates with progress. **Restart & Install** applies them; auto-install can be enabled.
-- Releases include `latest.yml`, the NSIS installer and a small standalone updater (`UnknowLauncher-Updater.exe`)
-  that checks GitHub Releases directly, installs the latest build and never kills a running Minecraft process.
+- Every release ships one `Unknow-Launcher-<version>-Setup.exe` plus `latest.yml`. That same setup installs,
+  updates and repairs the launcher, asks before replacing another version and never closes a running Minecraft
+  process.
 - Update checks use no API keys and only talk to GitHub.
 
 ### Extras
@@ -224,6 +225,8 @@ blocks instance creation; it appears as a skipped item in the progress panel and
 2. Download `Unknow-Launcher-<version>-Setup.exe` and run it. The installer is per-user and does not require
    administrator rights.
 3. Launch **Unknow Launcher** from the Start menu or the desktop shortcut. Installed builds update themselves.
+4. Already installed? Run the newer `Setup.exe`: it asks before updating, offers Repair for the same version and
+   warns before a downgrade. Only launcher files are replaced; your instances stay where they are.
 
 Uninstalling keeps your data in `%APPDATA%\UnknowLauncher` unless you delete it, so reinstalling restores every
 instance.
@@ -300,8 +303,8 @@ npm run release patch    # or: minor / major
 The script bumps `package.json`, typechecks, builds, packages the NSIS installer and `latest.yml`, commits,
 tags `vX.Y.Z`, pushes and publishes the GitHub Release (using the authenticated `gh` CLI or `GH_TOKEN`).
 
-Pushing a tag is enough for CI: `.github/workflows/release.yml` builds the installer, the standalone updater and
-the update metadata on `windows-latest` and publishes them with the repository token.
+Pushing a tag is enough for CI: `.github/workflows/release.yml` builds the installer, its blockmap and
+`latest.yml` on `windows-latest` and publishes them with the repository token.
 
 ### Project structure
 
@@ -313,7 +316,6 @@ src/
   renderer/    React UI: pages, components, design system, Zustand store, brand assets
   shared/      Types, defaults, version helpers and the typed IPC contract
 scripts/       Icon generation, provider assets, release helper
-tools/updater  Standalone updater (.NET Framework, checked against GitHub Releases)
 agent/         Sources and build script for the in-game live-update agent
 build/         Generated icons used by electron-builder
 docs/          Brand images and UI screenshots
@@ -360,7 +362,8 @@ OptiFine jar to a Forge instance's `mods` folder; the launcher does not run the 
 part of the launcher; the only keyboard shortcut is `Ctrl+K` for the command palette.
 
 **An update failed to install.** Make sure `latest.yml` was published with the installer (the release workflow
-does this). The standalone updater in the release can install the same build without the in-app updater.
+does this). Running the release's `Setup.exe` applies the update without the in-app updater, and running it again
+repairs an installation whose files were left in a bad state.
 
 **The window is blank after an update.** Settings → Advanced → *Reset and restart*, then reinstall the latest
 release if it persists.
