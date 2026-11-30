@@ -57,6 +57,8 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const [tab, setTab] = useState<'content' | 'logs' | 'screenshots'>('content')
   const [contentTab, setContentTab] = useState<ContentType | 'worlds'>('mod')
   const [counts, setCounts] = useState<Record<string, number>>({})
+  // Set once the Mods tab has reported its own scan count.
+  const modsCounted = useRef(false)
   const [browseOpen, setBrowseOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
@@ -166,7 +168,14 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       const keys = ['mod', 'datapack', 'resourcepack', 'shader']
       results.forEach((result, index) => {
         if (result.status !== 'fulfilled') return
-        if (index < 4) next[keys[index]] = (result.value as InstalledContent[]).length
+        if (index < 4) {
+          // The Mods tab owns the mod number: its scan is the only source that
+          // also removes jars and duplicates. The content index still fills it
+          // until the first scan lands.
+          if (keys[index] !== 'mod' || !modsCounted.current) {
+            next[keys[index]] = (result.value as InstalledContent[]).length
+          }
+        }
         if (index === 4) next.worlds = (result.value as WorldInfo[]).length
       })
       // Merged, not replaced: a folder diff must not wipe the number the Mods
@@ -714,7 +723,10 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             <ModTable
               key={`mod-${refreshKey}`}
               instance={instance}
-              onCountChange={(count) => setCounts((current) => ({ ...current, mod: count }))}
+              onCountChange={(count) => {
+                modsCounted.current = true
+                setCounts((current) => ({ ...current, mod: count }))
+              }}
             />
           ) : (
             <ContentTable

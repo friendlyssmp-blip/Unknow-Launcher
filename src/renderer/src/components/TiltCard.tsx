@@ -34,7 +34,7 @@ export function TiltCard({
             }
           : undefined
       }
-      className={cn('tilt-card', className)}
+      className={cn('tilt-card content-card', className)}
     >
       <div className="tilt-glow" aria-hidden />
       {children}

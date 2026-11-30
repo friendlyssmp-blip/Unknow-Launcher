@@ -567,8 +567,8 @@ export function ModToolsDialog({
           </div>
 
           <p className="text-[10px] text-neutral-600">
-            {plan.summary.remove} removed · {plan.summary.replace} updated · {plan.summary.add} added · pins and local
-            files are never touched.
+            {plan.summary.remove} removed · {plan.summary.replace} updated · {plan.summary.add} added · local files are
+            never touched.
           </p>
         </div>
       )}

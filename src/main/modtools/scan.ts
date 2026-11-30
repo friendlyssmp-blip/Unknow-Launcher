@@ -12,20 +12,27 @@ import type {
   ModSource
 } from '../../shared/types'
 import { mainLog } from '../logger'
-import { getContentFile, getContentFiles, findCompatibleFile } from '../providers'
+import { getContentFile, getContentFiles, findCompatibleFile, projectLogo } from '../providers'
 import { pool } from '../net'
-import { hashFiles } from './hash'
+import { Worker } from 'node:worker_threads'
 import { getCachedHash, hashKey, setCachedHash, cachedApi } from './cache'
 import { identifyFiles } from './identify'
-import { parseModFile } from './metadata'
+import { storeIcon } from './iconCache'
 import { readManifest, writeManifest } from './manifest'
+import { rememberScan } from './recent'
 import { channelAllows, compareVersions, fileMatchesTarget, loaderAccepts, mcCompatibility } from './versions'
+import type { ScannedFile } from './scanWorker'
 import fs from 'node:fs'
 import path from 'node:path'
 
 /**
  * Reads the whole mods folder once and produces the model both features use:
  * metadata, identity, duplicates, updates, compatibility and the health score.
+ *
+ * The expensive half — opening 70 jars, reading their manifests and hashing
+ * them — runs in a worker thread. The main process only coordinates: it never
+ * parses a zip or hashes a jar, so the window keeps answering while a check
+ * runs.
  */
 
 export interface ScanProgress {
@@ -62,13 +69,129 @@ const MOD_PATTERN = /\.jar(\.disabled)?$/i
 /** Milliseconds between progress reports while the folder is read. */
 const PROGRESS_MS = 200
 
+/** The compiled worker sits next to the bundled main entry. */
+function workerFile(): string | null {
+  if (typeof __dirname !== 'string') return null
+  const candidates = [
+    path.join(__dirname, 'modtools', 'scanWorker.js'),
+    path.join(__dirname, 'scanWorker.js')
+  ]
+  return candidates.find((entry) => fs.existsSync(entry)) ?? null
+}
+
+interface WorkerScan {
+  files: ScannedFile[]
+  /** False when the worker could not be used; the caller reads inline. */
+  ok: boolean
+}
+
 /**
- * Reading a jar is CPU work in the main process. One turn of the event loop
- * between two files keeps IPC, timers and the window alive, so a large mods
- * folder no longer freezes the launcher for seconds.
+ * Asks the worker for every jar. Each file arrives on its own so the caller
+ * can paint while the rest is read. A worker problem (missing bundle, crash)
+ * returns `ok: false` and the caller falls back to reading here.
  */
-function yieldToEventLoop(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve))
+function scanWithWorker(
+  modsDir: string,
+  loader: Instance['loader'],
+  onProgress?: (info: ScanProgress) => void,
+  signal?: AbortSignal
+): Promise<WorkerScan> {
+  const file = workerFile()
+  if (!file) return Promise.resolve({ files: [], ok: false })
+  return new Promise<WorkerScan>((resolve) => {
+    const files: ScannedFile[] = []
+    let settled = false
+    let worker: Worker | null = null
+    const onAbort = (): void => finish({ files: [], ok: false })
+    const finish = (result: WorkerScan): void => {
+      if (settled) return
+      settled = true
+      signal?.removeEventListener('abort', onAbort)
+      void worker?.terminate().catch(() => undefined)
+      resolve(result)
+    }
+    try {
+      worker = new Worker(file)
+    } catch (error) {
+      mainLog.warn('The scan worker could not start; reading jars in the main process', error)
+      resolve({ files: [], ok: false })
+      return
+    }
+    worker.on('message', (message: { type: string; file?: ScannedFile; done?: number; total?: number; detail?: string; error?: string }) => {
+      if (message.type === 'file' && message.file) {
+        files.push(message.file)
+        return
+      }
+      if (message.type === 'progress') {
+        onProgress?.({
+          stage: 'scan',
+          current: message.done ?? 0,
+          total: Math.max(1, message.total ?? 0),
+          detail: message.detail
+        })
+        return
+      }
+      if (message.type === 'done') finish({ files, ok: true })
+      if (message.type === 'error') {
+        mainLog.warn(`The scan worker failed: ${message.error ?? 'unknown error'}`)
+        finish({ files: [], ok: false })
+      }
+    })
+    worker.on('error', (error) => {
+      mainLog.warn('The scan worker crashed; reading jars in the main process', error)
+      finish({ files: [], ok: false })
+    })
+    worker.on('exit', () => finish({ files, ok: files.length > 0 }))
+    signal?.addEventListener('abort', onAbort, { once: true })
+    worker.postMessage({ id: 1, op: 'parse', modsDir, loader })
+  })
+}
+
+/** Reads the folder in the main process; only used if the worker is missing. */
+async function scanInline(
+  names: string[],
+  modsDir: string,
+  loader: Instance['loader'],
+  onProgress?: (info: ScanProgress) => void,
+  signal?: AbortSignal
+): Promise<ScannedFile[]> {
+  const { computeHashes, parseJar } = await import('./jar')
+  const files: ScannedFile[] = []
+  let lastReport = Date.now()
+  for (let index = 0; index < names.length; index += 1) {
+    abortIfCancelled(signal)
+    const fileName = names[index]
+    const full = path.join(modsDir, fileName)
+    let stat: fs.Stats | null = null
+    try {
+      stat = fs.statSync(full)
+    } catch {
+      continue
+    }
+    const parsed = parseJar(full, loader)
+    files.push({
+      relPath: path.join('mods', fileName).replace(/\\/g, '/'),
+      fileName,
+      enabled: !fileName.endsWith('.disabled'),
+      sizeBytes: stat.size,
+      modified: stat.mtimeMs,
+      meta: parsed.meta,
+      icon: parsed.icon ? { bytes: parsed.icon.bytes, ext: parsed.icon.ext } : undefined,
+      hashes: computeHashes(full),
+      broken: parsed.broken
+    })
+    if (Date.now() - lastReport >= PROGRESS_MS) {
+      lastReport = Date.now()
+      onProgress?.({
+        stage: 'scan',
+        current: index + 1,
+        total: Math.max(1, names.length),
+        detail: `Reading mod files (${index + 1}/${names.length})...`
+      })
+    }
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  return files
 }
 
 export async function scanInstanceMods(
@@ -95,52 +218,34 @@ export async function scanInstanceMods(
   onProgress?.({ stage: 'scan', current: 0, total: Math.max(1, names.length), detail: 'Reading mod files...' })
 
   const files: ModFileInfo[] = []
-  const toHash: string[] = []
   const manifests = readManifest(root, instance.id)
 
-  let lastReport = Date.now()
-  for (let index = 0; index < names.length; index += 1) {
+  if (names.length) {
+    const worker = await scanWithWorker(modsDir, instance.loader, onProgress, signal)
     abortIfCancelled(signal)
-    const fileName = names[index]
-    const relPath = path.join('mods', fileName).replace(/\\/g, '/')
-    const full = path.join(modsDir, fileName)
-    let stat: fs.Stats | null = null
-    try {
-      stat = fs.statSync(full)
-    } catch {
-      continue
-    }
-    const parsed = parseModFile(full, instance.loader)
-    const entry: ModFileInfo = {
-      relPath,
-      fileName,
-      enabled: !fileName.endsWith('.disabled'),
-      sizeBytes: stat.size,
-      modified: stat.mtimeMs,
-      meta: parsed.meta,
-      iconUrl: parsed.iconUrl,
-      broken: parsed.broken,
-      pinned: Boolean(manifests.mods[relPath]?.pinned),
-      copyCount: 1,
-      missing: [],
-      conflicts: [],
-      flags: []
-    }
-    const cached = getCachedHash(hashKey(full, stat.size, stat.mtimeMs))
-    if (cached) entry.hashes = cached
-    else toHash.push(full)
-    files.push(entry)
-
-    if (Date.now() - lastReport >= PROGRESS_MS) {
-      lastReport = Date.now()
-      onProgress?.({
-        stage: 'scan',
-        current: index + 1,
-        total: Math.max(1, names.length),
-        detail: `Reading mod files (${index + 1}/${names.length})...`
+    const scanned = worker.ok ? worker.files : await scanInline(names, modsDir, instance.loader, onProgress, signal)
+    for (const entry of scanned) {
+      const full = path.join(root, entry.relPath)
+      const cached = getCachedHash(hashKey(full, entry.sizeBytes, entry.modified))
+      if (entry.hashes) {
+        setCachedHash(hashKey(full, entry.sizeBytes, entry.modified), { ...entry.hashes, size: entry.sizeBytes })
+      }
+      files.push({
+        relPath: entry.relPath,
+        fileName: entry.fileName,
+        enabled: entry.enabled,
+        sizeBytes: entry.sizeBytes,
+        modified: entry.modified,
+        meta: entry.meta,
+        iconUrl: entry.icon ? storeIcon(entry.icon.bytes) : undefined,
+        broken: entry.broken,
+        hashes: entry.hashes ?? cached,
+        copyCount: 1,
+        missing: [],
+        conflicts: [],
+        flags: []
       })
     }
-    await yieldToEventLoop()
   }
 
   // Sources already in the manifest are instant; hashing and the network are
@@ -148,10 +253,16 @@ export async function scanInstanceMods(
   for (const file of files) {
     if (!file.source) file.source = manifests.mods[file.relPath]?.source
   }
+  let lastEmit = 0
   const emitPartial = (phase: ScanPartial['phase'], done: number, total: number, checked: string[]): void => {
     if (!onFiles) return
+    // Ten updates per second at most: each one repaints the table.
+    const now = Date.now()
+    if (now - lastEmit < 100) return
+    lastEmit = now
     try {
-      onFiles({ phase, done, total, checked, files: files.map((file) => ({ ...file })) })
+      // The arrays are read-only for the listener, so no copy is made.
+      onFiles({ phase, done, total, checked, files })
     } catch (error) {
       mainLog.warn('Could not stream the mod scan', error)
     }
@@ -163,27 +274,8 @@ export async function scanInstanceMods(
       (file) => file.source?.provider && file.source.projectId && file.source.confidence !== 'none'
     )
   let identifiable = identifiableFiles()
+  lastEmit = 0
   emitPartial('local', 0, identifiable.length, [])
-
-  if (toHash.length) {
-    const hashed = await hashFiles(toHash, (done, total) =>
-      onProgress?.({
-        stage: 'scan',
-        current: done,
-        total: Math.max(1, total),
-        detail: `Hashing mod files (${done}/${total})...`
-      }),
-      signal
-    )
-    for (const file of files) {
-      const full = path.join(root, file.relPath)
-      const hashes = hashed.get(full)
-      if (hashes) {
-        file.hashes = hashes
-        setCachedHash(hashKey(full, file.sizeBytes, file.modified), hashes)
-      }
-    }
-  }
 
   abortIfCancelled(signal)
 
@@ -229,19 +321,39 @@ export async function scanInstanceMods(
   for (const file of files) {
     if (!file.source) file.source = manifests.mods[file.relPath]?.source
   }
+
+  // A jar without an icon of its own gets the project logo, so the generated
+  // letter stays the last resort instead of the first answer.
+  const iconless = files.filter(
+    (file) => !file.iconUrl && file.source?.provider && file.source.projectId && file.source.confidence !== 'none'
+  )
+  if (iconless.length) {
+    await pool(iconless.slice(0, 24), 3, async (file) => {
+      const source = file.source
+      if (!source?.provider || !source.projectId) return
+      try {
+        const logo = await projectLogo(source.provider, source.projectId)
+        if (logo) file.iconUrl = logo
+      } catch (error) {
+        mainLog.warn(`Could not use the project logo for ${file.fileName}`, error)
+      }
+    })
+  }
+
   // Identification may have found more sources, so the first paint is repeated
   // with the real list of mods that have somewhere to check. The list has to
   // be rebuilt here: mods identified just now used to be skipped entirely.
   identifiable = identifiableFiles()
+  lastEmit = 0
   emitPartial('local', identifiable.length, identifiable.length, [])
 
   // Newer builds, respecting the release channel. Bounded concurrency keeps a
   // 200-mod folder from opening 200 sockets, and every answer is streamed.
   if (settings.modtoolsCheckUpdates && identifiable.length) {
     const checked = new Set<string>()
-    let lastEmit = 0
+    let lastStream = 0
     const flush = (): void => {
-      lastEmit = Date.now()
+      lastStream = Date.now()
       emitPartial('updates', checked.size, identifiable.length, [...checked])
     }
     await pool(identifiable, UPDATE_CONCURRENCY, async (file) => {
@@ -264,7 +376,7 @@ export async function scanInstanceMods(
       })
       // Every flush copies the whole list to the renderer: on a big folder a
       // faster drip was pure IPC traffic and memory churn.
-      if (Date.now() - lastEmit > 800) flush()
+      if (Date.now() - lastStream > 800) flush()
     })
     flush()
   }
@@ -292,7 +404,6 @@ export async function scanInstanceMods(
       murmur2: file.hashes?.murmur2,
       meta: file.meta,
       source: file.source,
-      pinned: previous?.pinned,
       userModified: previous?.userModified
     }
   }
@@ -306,6 +417,31 @@ export async function scanInstanceMods(
   )
   mainLog.info(
     `Health buckets for ${instance.name}: ${HEALTH_ORDER.map((category) => `${category}=${summary.categories[category]}`).join(', ')}`
+  )
+
+  const checkedLatest = Boolean(settings.modtoolsCheckUpdates && identifiable.length)
+  rememberScan(
+    instance.id,
+    {
+      instanceId: instance.id,
+      mcVersion: instance.mcVersion,
+      loader: instance.loader,
+      files,
+      summary,
+      warnings,
+      origin: instance.modpack
+        ? {
+            provider: instance.modpack.provider,
+            projectId: instance.modpack.projectId,
+            versionId: instance.modpack.versionId,
+            packVersion: instance.modpack.packVersion,
+            name: instance.modpack.name,
+            importedAt: instance.modpack.importedAt
+          }
+        : null,
+      scannedAt: Date.now()
+    },
+    checkedLatest
   )
 
   return {
@@ -339,7 +475,6 @@ export function flagsFor(file: ModFileInfo): ModFlag[] {
   const outdated = isOutdated(file)
   if (outdated) flags.push('outdated')
   if (file.source?.confidence === 'none' || !file.source) flags.push('local')
-  if (file.pinned) flags.push('pinned')
   const problems = flags.filter((flag) => ['broken', 'duplicate', 'incompatible', 'conflict', 'outdated'].includes(flag))
   if (!problems.length) flags.push('up-to-date')
   return [...new Set(flags)]
@@ -388,7 +523,9 @@ async function latestBuild(
       fileName: installed.fileName,
       releaseType: installed.releaseType,
       date: installed.date,
-      sha1: installed.sha1
+      sha1: installed.sha1,
+      size: installed.size,
+      changelog: installed.changelog
     }
   }
   return {
@@ -399,7 +536,9 @@ async function latestBuild(
     fileName: best.fileName,
     releaseType: best.releaseType,
     date: best.date,
-    sha1: best.sha1
+    sha1: best.sha1,
+    size: best.size,
+    changelog: best.changelog
   }
 }
 
@@ -592,12 +731,11 @@ export const HEALTH_ORDER: ModHealthCategory[] = [
   'outdated',
   'unverified',
   'local',
-  'pinned',
   'healthy'
 ]
 
 /** Buckets that do not lower the score. */
-export const HEALTH_OK: ModHealthCategory[] = ['healthy', 'local', 'pinned']
+export const HEALTH_OK: ModHealthCategory[] = ['healthy', 'local']
 
 /**
  * Exactly one category per mod, in priority order. Real problems win over
@@ -613,8 +751,6 @@ export function classifyMod(file: ModFileInfo): ModHealthCategory {
   if (file.compatibility === 'incompatible') return 'incompatible'
   if (file.conflicts.length) return 'broken'
   if (file.missing.length) return 'missing_deps'
-  // A pinned mod is left alone on purpose: its lock is not a problem.
-  if (file.pinned) return 'pinned'
   if (file.flags.includes('outdated') || isOutdated(file)) return 'outdated'
   if (file.compatibility === 'unknown') return 'unverified'
   if (!file.source || file.source.confidence === 'none') return 'local'
@@ -638,8 +774,6 @@ export function healthReason(file: ModFileInfo, category: ModHealthCategory): st
       return 'No Minecraft version evidence in the jar.'
     case 'local':
       return 'Local file: not published on CurseForge or Modrinth.'
-    case 'pinned':
-      return 'Pinned: never updated or removed automatically.'
     default:
       return 'No problems found.'
   }
@@ -707,8 +841,7 @@ export function summarizeMods(files: ModFileInfo[]): ModScanSummary {
     missing: files.reduce((total, file) => total + file.missing.length, 0),
     conflicts: files.reduce((total, file) => total + file.conflicts.length, 0),
     local: files.filter((file) => !file.source || file.source.confidence === 'none').length,
-    pinned: files.filter((file) => file.pinned).length,
-    // UI badge: every mod without a problem, so local and pinned count here.
+    // UI badge: every mod without a problem, so local files count here.
     // `categories.healthy` stays the pure "published and fine" bucket.
     healthy: withoutProblems,
     unknown: files.filter((file) => file.compatibility === 'unknown').length,
@@ -720,7 +853,7 @@ export function summarizeMods(files: ModFileInfo[]): ModScanSummary {
 }
 
 /**
- * Everything the \"Ver detalle técnico\" view shows: why a verdict was reached,
+ * Everything the "Ver detalle técnico" view shows: why a verdict was reached,
  * where each dependency was found and which jars were read from inside the mod.
  */
 export function diagnoseScan(scan: ModScanResult): ModDiagnosis {
@@ -752,7 +885,6 @@ export function diagnoseScan(scan: ModScanResult): ModDiagnosis {
       })),
       dependencies: file.meta.depends.map((dependency) => diagnosisDependency(dependency, present, file)),
       flags: file.flags,
-      pinned: file.pinned,
       enabled: file.enabled,
       source: file.source,
       latest: file.latest,
@@ -792,12 +924,12 @@ export async function resolveBuild(
   provider: 'curseforge' | 'modrinth',
   projectId: string,
   versionId: string
-): Promise<{ url: string; sha1?: string; size: number; fileName: string } | null> {
+): Promise<{ url: string; sha1?: string; size: number; fileName: string; changelog?: string } | null> {
   try {
     const key = `mod-file:${provider}:${projectId}:${versionId}`
     const file = await cachedApi(key, () => getContentFile(provider, projectId, versionId))
     if (!file.url) return null
-    return { url: file.url, sha1: file.sha1, size: file.size, fileName: file.fileName }
+    return { url: file.url, sha1: file.sha1, size: file.size, fileName: file.fileName, changelog: file.changelog }
   } catch (error) {
     mainLog.warn(`Could not resolve ${provider} ${projectId}/${versionId}`, error)
     return null

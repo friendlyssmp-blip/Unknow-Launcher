@@ -55,12 +55,12 @@ const STAR_COLORS = [
   'rgba(169, 196, 255, 0.92)'
 ]
 
+// Three blobs instead of five: each one is a full-screen blur, and the
+// backdrop already provides most of the colour.
 const AURORAS = [
   { color: '43, 79, 216', top: '-14%', left: '-10%', size: '50vw', duration: '28s', delay: '0s' },
   { color: '76, 125, 255', top: '4%', left: '56%', size: '46vw', duration: '32s', delay: '-7s' },
-  { color: '108, 123, 255', top: '52%', left: '-12%', size: '54vw', duration: '26s', delay: '-13s' },
-  { color: '62, 142, 247', top: '58%', left: '60%', size: '42vw', duration: '30s', delay: '-4s' },
-  { color: '30, 58, 158', top: '26%', left: '30%', size: '38vw', duration: '24s', delay: '-10s' }
+  { color: '108, 123, 255', top: '52%', left: '-12%', size: '54vw', duration: '26s', delay: '-13s' }
 ]
 
 /** One soft halo per colour, painted once and reused with drawImage. */
@@ -262,6 +262,7 @@ export function BackgroundFX(): React.JSX.Element {
   const animations = settings?.animations ?? true
   const staticBackground = settings?.staticBackground ?? false
   const pauseWhilePlaying = settings?.pauseBackgroundWhilePlaying ?? true
+  const autoSaver = settings?.backgroundAutoSaver ?? true
   const intensity = settings?.backgroundIntensity ?? 0.7
   const moonEnabled = settings?.moonEnabled ?? true
   const density = settings?.starDensity ?? 0.8
@@ -296,6 +297,12 @@ export function BackgroundFX(): React.JSX.Element {
     let paused = document.hidden || !focused || (pauseWhilePlaying && gameRunning)
     let targetFps = 60
     let slowFrames = 0
+    // Saver: after two seconds under 40 fps the field becomes a still frame.
+    let frames = 0
+    let fpsWindow = performance.now()
+    let lowSeconds = 0
+    let saver = false
+    let scrollingUntil = 0
     // First meteor between 5 and 13 s after the field appears, then repeat.
     let nextShot = performance.now() + 5000 + Math.random() * 8000
 
@@ -409,6 +416,31 @@ export function BackgroundFX(): React.JSX.Element {
         last = now
         return
       }
+      // A scroll already costs the compositor a repaint: the field holds still
+      // for a moment instead of competing with it.
+      if (now < scrollingUntil) {
+        last = now
+        return
+      }
+      frames += 1
+      if (now - fpsWindow >= 1000) {
+        const fps = (frames * 1000) / (now - fpsWindow)
+        frames = 0
+        fpsWindow = now
+        lowSeconds = fps < 40 ? lowSeconds + 1 : Math.max(0, lowSeconds - 1)
+        if (autoSaver && lowSeconds >= 2 && !saver) {
+          saver = true
+          stop()
+          paint(now)
+          document.documentElement.dataset.bgSaver = 'true'
+          console.info(`Background saver on: ${Math.round(fps)} fps`)
+          useApp.getState().toast('info', 'Background reduced to keep the launcher smooth', {
+            label: 'Turn off',
+            run: () => void useApp.getState().setSettings({ backgroundAutoSaver: false })
+          })
+          return
+        }
+      }
       const frame = now - last
       // Adaptive ceiling: 30 fps when the machine cannot hold 60 for a second.
       if (frame > 22) slowFrames += 1
@@ -419,7 +451,7 @@ export function BackgroundFX(): React.JSX.Element {
     }
 
     const start = (): void => {
-      if (running || reduced || paused) return
+      if (running || reduced || paused || saver) return
       running = true
       last = performance.now()
       cancelAnimationFrame(raf)
@@ -493,8 +525,26 @@ export function BackgroundFX(): React.JSX.Element {
       syncPause()
     }
 
+    const onScroll = (): void => {
+      scrollingUntil = performance.now() + 300
+    }
+    // The main process says the window froze: stop animating until it is
+    // rebuilt, which is the cheapest thing to give back.
+    const onFrozen = (): void => {
+      if (saver) return
+      saver = true
+      stop()
+      paint(performance.now())
+      document.documentElement.dataset.bgSaver = 'true'
+      console.warn('Background paused: the window stopped responding')
+    }
+    const offResponsive = window.api.window.onResponsive((responsive) => {
+      if (!responsive) onFrozen()
+    })
+
     window.addEventListener('resize', onResize)
     window.addEventListener('pointermove', onPointer, { passive: true })
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('focus', onFocus)
     window.addEventListener('blur', onBlur)
@@ -503,11 +553,14 @@ export function BackgroundFX(): React.JSX.Element {
       stop()
       window.removeEventListener('resize', onResize)
       window.removeEventListener('pointermove', onPointer)
+      window.removeEventListener('scroll', onScroll, { capture: true })
+      offResponsive()
+      delete document.documentElement.dataset.bgSaver
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('blur', onBlur)
     }
-  }, [reduced, pauseWhilePlaying, gameRunning, animations, intensity, density, brightness, moonEnabled])
+  }, [reduced, pauseWhilePlaying, gameRunning, animations, autoSaver, intensity, density, brightness, moonEnabled])
 
   return (
     <div

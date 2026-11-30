@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   starDensity: 0.8,
   starBrightness: 1,
   staticBackground: false,
+  backgroundAutoSaver: true,
   pauseBackgroundWhilePlaying: true,
   backgroundImage: null,
   showIntro: true,

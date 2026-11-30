@@ -36,12 +36,14 @@ import type {
   ModToolProgress,
   ModToolReport,
   ModToolStatus,
+  ModChangeProgress,
   ModUpdateProgress,
   ModUpdateReport
 } from '../../shared/types'
 import { diagnoseScan, scanInstanceMods, type ScanProgress } from './scan'
 import { planClean, type PlanContext } from './clean'
 import { invalidateUpdateCheck, modToolUpdates, planModUpdates } from './updates'
+import { invalidateRecentScan, recentScan } from './recent'
 import { planMigration, type MigrateOptions } from './migrate'
 import { planPackUpdate } from './modpackUpdate'
 import { readManifest, recordHistory, writeManifest } from './manifest'
@@ -67,6 +69,7 @@ import {
 
 let sink: ((info: ModToolProgress) => void) | null = null
 let updateSink: ((event: ModUpdateProgress) => void) | null = null
+let changeSink: ((event: ModChangeProgress) => void) | null = null
 const tasks = new Map<string, AbortController>()
 const plans = new Map<string, ModPlan>()
 
@@ -77,6 +80,15 @@ export function setModToolEvents(listener: (info: ModToolProgress) => void): voi
 /** Rows streamed while the Mods tab check is still running. */
 export function setModUpdateEvents(listener: (event: ModUpdateProgress) => void): void {
   updateSink = listener
+}
+
+/** Per-file state while a review is applied, so the dialog shows real steps. */
+export function setModChangeEvents(listener: (event: ModChangeProgress) => void): void {
+  changeSink = listener
+}
+
+function emitChange(event: ModChangeProgress): void {
+  changeSink?.(event)
 }
 
 function emit(info: ModToolProgress): void {
@@ -306,17 +318,24 @@ export async function planModTools(
 
   try {
     progress(taskId, instanceId, action, { stage: 'scan', current: 0, total: 1, detail: 'Reading mods...' })
-    const scan = await scanInstanceMods(
-      instance,
-      root,
-      settings,
-      (info) => {
-        if (controller.signal.aborted) return
-        progress(taskId, instanceId, action, info)
-      },
-      undefined,
-      controller.signal
-    )
+    // The table has just scanned this folder; the review reuses that result
+    // instead of reading seventy jars again for the same answer.
+    const cached = action === 'update' ? recentScan(instanceId, { withUpdates: true }) : undefined
+    const reusable =
+      cached && cached.mcVersion === instance.mcVersion && cached.loader === instance.loader ? cached : undefined
+    const scan =
+      reusable ??
+      (await scanInstanceMods(
+        instance,
+        root,
+        settings,
+        (info) => {
+          if (controller.signal.aborted) return
+          progress(taskId, instanceId, action, info)
+        },
+        undefined,
+        controller.signal
+      ))
     if (controller.signal.aborted) throw new Error('Cancelled')
 
     const ctx: PlanContext = { instance, scan, settings, taskId, signal: controller.signal }
@@ -364,10 +383,6 @@ export async function planIncompatibleMods(instanceId: string): Promise<ModPlan>
   const unresolved: string[] = []
   for (const file of plan.scan.files) {
     if (file.compatibility !== 'incompatible' || file.duplicateOf) continue
-    if (file.pinned) {
-      unresolved.push(`${file.meta.name ?? file.fileName} is incompatible but pinned, so it was left alone.`)
-      continue
-    }
     if (file.flags.includes('up-to-date')) {
       unresolved.push(
         `${file.meta.name ?? file.fileName} is incompatible, but the launcher installed this exact build, so it was left alone.`
@@ -460,7 +475,7 @@ export async function applyModPlan(
   try {
     progress(taskId, instanceId, 'apply', { stage: 'snapshot', current: 0, total: 1, detail: 'Saving a snapshot...' })
     if (settings.modtoolsSnapshots) {
-      const snapshot = snapshotMods(instance.name, root, settings.modtoolsSnapshotCount)
+      const snapshot = await snapshotMods(instance.name, root, settings.modtoolsSnapshotCount)
       if (snapshot) {
         report.snapshotPath = snapshot
         journal.snapshot = snapshot
@@ -520,6 +535,9 @@ export async function applyModPlan(
 
     const total = Math.max(1, chosen.length)
     let done = 0
+    for (const change of chosen) {
+      emitChange({ instanceId, changeId: change.id, name: change.name, state: 'queued' })
+    }
     // Replacements are independent downloads, so three at a time turns a long
     // queue into one batch. A migration copies folders and rewrites the
     // instance, so it stays sequential.
@@ -536,12 +554,20 @@ export async function applyModPlan(
         total,
         detail: `${change.kind === 'remove' ? 'Removing' : change.kind === 'replace' ? 'Updating' : 'Installing'} ${change.name}...`
       })
+      emitChange({
+        instanceId,
+        changeId: change.id,
+        name: change.name,
+        state: change.kind === 'remove' ? 'replacing' : 'downloading'
+      })
       try {
         await applyChange(instanceId, targetInstanceId, targetRoot, change, plan, journal, report)
+        emitChange({ instanceId, changeId: change.id, name: change.name, state: 'done' })
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Operation failed'
         mainLog.warn(`Mod tools: ${change.name} failed`, error)
         report.failed.push({ fileName: change.fileName ?? change.name, name: change.name, detail: message })
+        emitChange({ instanceId, changeId: change.id, name: change.name, state: 'error', detail: message })
       }
     })
 
@@ -564,6 +590,7 @@ export async function applyModPlan(
     const manifest = readManifest(root, instanceId)
     recordHistory(root, manifest, report)
     invalidateUpdateCheck(instanceId)
+    invalidateRecentScan(instanceId)
     mainLog.info(
       `Mod tools ${plan.action} applied to ${instance.name}: ${report.removed.length} removed, ${report.updated.length} updated, ${report.added.length} added, ${report.failed.length} failed`
     )
@@ -788,6 +815,7 @@ export async function undoModTools(instanceId: string, reportId: string): Promis
     if (entry.content?.length) restoreContentRows(instanceId, entry.content)
     removeTrash(root, reportId)
     invalidateUpdateCheck(instanceId)
+    invalidateRecentScan(instanceId)
     const manifest = readManifest(root, instanceId)
     writeManifest(root, {
       ...manifest,
@@ -833,15 +861,6 @@ export function modToolHistory(instanceId: string): ModToolHistoryEntry[] {
     summary: `${report.removed.length} removed, ${report.updated.length} updated, ${report.added.length} added`,
     canUndo: report.canUndo
   }))
-}
-
-export function setModPinned(instanceId: string, relPath: string, pinned: boolean): void {
-  const root = instanceRoot(instanceId)
-  const manifest = readManifest(root, instanceId)
-  const entry = manifest.mods[relPath]
-  if (!entry) throw new Error('This mod is not in the manifest yet. Scan the instance first.')
-  writeManifest(root, { ...manifest, mods: { ...manifest.mods, [relPath]: { ...entry, pinned } } })
-  invalidateUpdateCheck(instanceId)
 }
 
 /** Enables or disables one mod by renaming its jar, like the Mods tab always has. */

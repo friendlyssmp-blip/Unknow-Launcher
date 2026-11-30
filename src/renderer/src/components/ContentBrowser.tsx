@@ -15,6 +15,7 @@ import {
 import { useApp } from '../store'
 import { Badge, Button, Modal, ProgressBar, Select, Skeleton, Spinner } from './ui'
 import { ProjectDetailModal } from './ProjectDetailModal'
+import { RemoteImage } from './RemoteImage'
 import { CurseForgeIcon, ModrinthIcon, ProviderBadge } from './ProviderIcon'
 import { cn, formatDate, formatNumber, loaderLabel, mediaUrl } from '../lib/utils'
 import { installToast } from '../lib/live'
@@ -518,9 +519,13 @@ export function ContentBrowser({
                   className="group flex flex-col rounded-xl border border-white/5 bg-ink-800 p-3 transition-colors hover:border-white/10"
                 >
                   <button className="flex items-start gap-2.5 text-left" onClick={() => setDetail({ provider: hit.provider, id: hit.id })}>
-                    <div className="checker h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10">
-                      {hit.iconUrl ? <img src={hit.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package size={18} className="m-auto mt-3 text-neutral-600" />}
-                    </div>
+                    <RemoteImage
+                      src={hit.iconUrl}
+                      seed={hit.name}
+                      letter
+                      rounded="rounded-lg"
+                      className="h-12 w-12 shrink-0 border border-white/10"
+                    />
                     <div className="min-w-0">
                       <p className="truncate text-[12.5px] font-semibold text-neutral-100">{hit.name}</p>
                       <p className="truncate text-[10.5px] text-neutral-500">by {hit.author}</p>
@@ -597,8 +602,12 @@ export function ContentBrowser({
                       aria-label={`Select ${hit.name}`}
                     />
                   )}
-                  <button onClick={() => setDetail({ provider: hit.provider, id: hit.id })} className="checker h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10">
-                    {hit.iconUrl ? <img src={hit.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package size={17} className="m-auto mt-3 text-neutral-600" />}
+                  <button
+                    onClick={() => setDetail({ provider: hit.provider, id: hit.id })}
+                    className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10"
+                    aria-label={`Open ${hit.name}`}
+                  >
+                    <RemoteImage src={hit.iconUrl} seed={hit.name} letter rounded="rounded-lg" className="h-11 w-11" />
                   </button>
                   <button className="min-w-0 flex-1 text-left" onClick={() => setDetail({ provider: hit.provider, id: hit.id })}>
                     <div className="flex items-center gap-2">

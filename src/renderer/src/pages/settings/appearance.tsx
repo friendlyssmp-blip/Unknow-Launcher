@@ -96,6 +96,17 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
           <Toggle checked={settings.compact} onChange={(value) => patch({ compact: value })} />
         </Row>
         <Row
+          id="appearance-bg-saver"
+          title="Reduce the background automatically"
+          description="If the frame rate stays under 40, the stars and auroras freeze until it recovers."
+          onReset={() => reset('backgroundAutoSaver')}
+        >
+          <Toggle
+            checked={settings.backgroundAutoSaver}
+            onChange={(value) => patch({ backgroundAutoSaver: value })}
+          />
+        </Row>
+        <Row
           id="appearance-sidebar-pinned"
           title="Keep the sidebar pinned"
           description="Show labels at all times instead of collapsing to icons."

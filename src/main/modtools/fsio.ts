@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
+import { Worker } from 'node:worker_threads'
 import type { InstalledContent } from '../../shared/types'
 import { BACKUPS_DIR, ensureDir } from '../paths'
 import { mainLog } from '../logger'
@@ -36,11 +37,58 @@ export function snapshotPrefix(instanceName: string): string {
  * backups folder so the existing "delete backups with the instance" flow and
  * the backups list already know about it.
  */
-export function snapshotMods(
+/** The worker that zips the folder, so a 100 MB snapshot no longer freezes
+ * the window for fifteen seconds. */
+function scanWorkerFile(): string | null {
+  if (typeof __dirname !== 'string') return null
+  const candidates = [
+    path.join(__dirname, 'modtools', 'scanWorker.js'),
+    path.join(__dirname, 'scanWorker.js')
+  ]
+  return candidates.find((entry) => fs.existsSync(entry)) ?? null
+}
+
+function writeSnapshotInWorker(
+  modsDir: string,
+  target: string,
+  extras: { path: string; folder: string }[]
+): Promise<boolean> {
+  const file = scanWorkerFile()
+  if (!file) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    let worker: Worker | null = null
+    const settle = (ok: boolean): void => {
+      void worker?.terminate().catch(() => undefined)
+      resolve(ok)
+    }
+    try {
+      worker = new Worker(file)
+    } catch (error) {
+      mainLog.warn('The snapshot worker could not start; zipping in the main process', error)
+      resolve(false)
+      return
+    }
+    worker.on('message', (message: { type?: string }) => {
+      if (message.type === 'snapshot-done') settle(true)
+      if (message.type === 'error') {
+        mainLog.warn('The snapshot worker failed; zipping in the main process')
+        settle(false)
+      }
+    })
+    worker.on('error', (error) => {
+      mainLog.warn('The snapshot worker crashed; zipping in the main process', error)
+      settle(false)
+    })
+    worker.on('exit', () => settle(fs.existsSync(target)))
+    worker.postMessage({ id: 1, op: 'snapshot', modsDir, target, extras })
+  })
+}
+
+export async function snapshotMods(
   instanceName: string,
   root: string,
   keep: number
-): string | null {
+): Promise<string | null> {
   const modsDir = path.join(root, 'mods')
   if (!fs.existsSync(modsDir)) return null
   try {
@@ -48,13 +96,19 @@ export function snapshotMods(
     const prefix = snapshotPrefix(instanceName)
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     const target = path.join(BACKUPS_DIR, `${prefix}${stamp}.zip`)
-    const zip = new AdmZip()
-    zip.addLocalFolder(modsDir, 'mods')
+    const extras: { path: string; folder: string }[] = []
     for (const extra of ['instance.json', path.join('.unknow', 'manifest.json')]) {
       const full = path.join(root, extra)
-      if (fs.existsSync(full)) zip.addLocalFile(full, path.dirname(extra) === '.' ? '' : path.dirname(extra))
+      if (!fs.existsSync(full)) continue
+      extras.push({ path: full, folder: path.dirname(extra) === '.' ? '' : path.dirname(extra) })
     }
-    zip.writeZip(target)
+    const written = await writeSnapshotInWorker(modsDir, target, extras)
+    if (!written) {
+      const zip = new AdmZip()
+      zip.addLocalFolder(modsDir, 'mods')
+      for (const extra of extras) zip.addLocalFile(extra.path, extra.folder)
+      zip.writeZip(target)
+    }
     pruneSnapshots(prefix, keep)
     mainLog.info(`Mod snapshot written to ${target}`)
     return target

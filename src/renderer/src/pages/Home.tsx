@@ -19,6 +19,7 @@ import {
   WifiOff
 } from 'lucide-react'
 import { useApp } from '../store'
+import { RemoteImage } from '../components/RemoteImage'
 import { Badge, Button, SectionHeading, Skeleton, Spinner } from '../components/ui'
 import { AnimatedImage } from '../components/AnimatedImage'
 import { SkinFace } from '../components/SkinFace'
@@ -572,9 +573,13 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                 className="card-hover flex flex-col overflow-hidden rounded-xl border border-white/5 bg-ink-800 p-3 text-left"
               >
                 <div className="flex items-center gap-2.5">
-                  <div className="checker h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10">
-                    {pack.iconUrl ? <img src={pack.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : null}
-                  </div>
+                  <RemoteImage
+                    src={pack.iconUrl}
+                    seed={pack.name}
+                    letter
+                    rounded="rounded-lg"
+                    className="h-11 w-11 shrink-0 border border-white/10"
+                  />
                   <div className="min-w-0">
                     <p className="truncate text-[12px] font-semibold text-neutral-100">{pack.name}</p>
                     <p className="truncate text-[10px] text-neutral-500">by {pack.author}</p>

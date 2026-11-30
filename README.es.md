@@ -125,6 +125,16 @@ que falle nunca bloquea la creación de la instancia: aparece como omitido en el
 - Los archivos instalados se pueden activar/desactivar (`.jar.disabled`), actualizar, actualizar en lote, borrar
   y comprobar si hay versiones nuevas. Los mods y resource packs incluso se pueden aplicar a una partida en
   ejecución mediante el agente propio del launcher; si no, el cambio espera al siguiente arranque.
+- La lista de mods pone **Updates available** arriba con su propio encabezado y el resto en orden alfabético, con
+  filtros **All / Updates / Local**. Las acciones de cada fila (actualizar, activar, detalles, mostrar en la
+  carpeta, copiar el nombre del archivo, borrar) están en el clic derecho; no hay menú de desbordamiento.
+- **Update mods** se abre como su propio diálogo con buscador, selección por mod, iconos reales, chips
+  `7.2.7 → 7.2.8`, canal y tamaño, changelog plegable, progreso por mod y un resumen con deshacer. Cuando una
+  copia antigua se sobrescribiría, ofrece **Remove old copy and update**.
+- Los iconos de los mods salen del `icon` del propio jar (cualquier tamaño), luego de las rutas de assets
+  habituales, después del logo online del proyecto y solo al final de una letra generada. Los logos remotos los
+  descarga el proceso principal, se cachean en disco y se sirven desde `unknow://`, así que un CDN lento nunca
+  deja una imagen rota en la cuadrícula.
 - Las instancias Vanilla solo aceptan resource packs, data packs y mundos. Los mods y shaders se ocultan en la
   interfaz y el proceso principal los rechaza con un mensaje claro que sugiere Fabric, Forge, NeoForge o Quilt.
 - La instalación de modpacks entiende `manifest.json` de CurseForge, `.mrpack` de Modrinth y packs de

@@ -14,7 +14,9 @@ const api: AppApi = {
     toggleMaximize: () => ipcRenderer.send('window:toggle-maximize'),
     close: () => ipcRenderer.send('window:close'),
     isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
-    onMaximizeChange: (cb) => on('window:maximize-changed', cb)
+    onMaximizeChange: (cb) => on('window:maximize-changed', cb),
+    // `false` means the window stopped answering: drop heavy animation.
+    onResponsive: (cb) => on('perf:responsive', cb)
   },
   app: {
     info: () => ipcRenderer.invoke('app:info'),
@@ -129,13 +131,14 @@ const api: AppApi = {
     cancel: (taskId) => ipcRenderer.invoke('modtools:cancel', taskId),
     undo: (instanceId, reportId) => ipcRenderer.invoke('modtools:undo', instanceId, reportId),
     history: (instanceId) => ipcRenderer.invoke('modtools:history', instanceId),
-    pin: (instanceId, relPath, pinned) => ipcRenderer.invoke('modtools:pin', instanceId, relPath, pinned),
     toggle: (instanceId, relPath, enabled) =>
       ipcRenderer.invoke('modtools:toggle', instanceId, relPath, enabled),
     updates: (instanceId, force) => ipcRenderer.invoke('modtools:updates', instanceId, force),
     updateOne: (instanceId, relPath) => ipcRenderer.invoke('modtools:update-one', instanceId, relPath),
     onUpdatesProgress: (cb) => on('modtools:updates-progress', cb),
+    onChangeProgress: (cb) => on('modtools:change-progress', cb),
     diagnose: (instanceId) => ipcRenderer.invoke('modtools:diagnose', instanceId),
+    reveal: (instanceId, relPath) => ipcRenderer.invoke('modtools:reveal', instanceId, relPath),
     clearCaches: () => ipcRenderer.invoke('modtools:clear-caches'),
     onProgress: (cb) => on('modtools:progress', cb)
   },

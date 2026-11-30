@@ -502,7 +502,6 @@ describe('problem detection', () => {
       hashes: { sha1: 'aaa', sha512: 'bbb', murmur2: 1 },
       source: { provider: 'modrinth', projectId: 'p', versionId: 'old', confidence: 'hash' },
       latest: { provider: 'modrinth', projectId: 'p', versionId: 'new', versionName: '0.116.18+1.21.1', fileName: 'x.jar', releaseType: 'release', date: '2026-01-01', sha1: 'ccc' },
-      pinned: false,
       copyCount: 1,
       missing: [],
       conflicts: [],
@@ -547,7 +546,6 @@ describe('health buckets', () => {
         depends: [],
         breaks: []
       },
-      pinned: false,
       copyCount: 1,
       missing: [],
       conflicts: [],
@@ -646,16 +644,14 @@ describe('health buckets', () => {
     assert.equal(summary.categories.local, 1)
   })
 
-  test('local and pinned mods do not lower the score', () => {
+  test('local mods do not lower the score', () => {
     const summary = mods.summarizeMods([
       modFile({ fileName: 'a.jar' }),
-      modFile({ fileName: 'local.jar', source: undefined }),
-      modFile({ fileName: 'pinned.jar', pinned: true })
+      modFile({ fileName: 'local.jar', source: undefined })
     ])
     assert.equal(summary.health, 100)
     assert.equal(summary.categories.local, 1)
-    assert.equal(summary.categories.pinned, 1)
-    assert.equal(total(summary), 3)
+    assert.equal(total(summary), 2)
   })
 
   test('no mods shows no percentage instead of 0 or 100', () => {

@@ -25,7 +25,6 @@ const BUCKETS: Bucket[] = [
   { key: 'outdated', label: 'Updates', className: 'bg-amber-400', dot: 'bg-amber-400' },
   { key: 'unverified', label: 'Unverified', className: 'bg-neutral-500', dot: 'bg-neutral-500' },
   { key: 'local', label: 'Local', className: 'bg-emerald-500/70', dot: 'bg-emerald-500/70' },
-  { key: 'pinned', label: 'Pinned', className: 'bg-emerald-400/70', dot: 'bg-emerald-400/70' },
   { key: 'healthy', label: 'Healthy', className: 'bg-emerald-500', dot: 'bg-emerald-500' }
 ]
 
@@ -67,8 +66,7 @@ export function HealthBar({
           title={
             percent === undefined
               ? undefined
-              : `${percent}% of ${total} mod${total === 1 ? '' : 's'} have no problems. Locked (pinned) and local mods count as fine.`
-          }
+                            : `${percent}% of ${total} mod${total === 1 ? '' : 's'} have no problems. Local mods count as fine.`}
         >
           Health {percent === undefined ? '—' : `${percent}%`}
         </span>
@@ -118,7 +116,7 @@ export function HealthBar({
         <div className="mt-1.5 rounded-lg border border-white/5 bg-ink-900/80 p-2">
           {issues.length === 0 ? (
             <p className="text-[10px] text-emerald-300/80">
-              Nothing is lowering the score: every mod is healthy, local or pinned.
+              Nothing is lowering the score: every mod is healthy or local.
             </p>
           ) : (
             <>

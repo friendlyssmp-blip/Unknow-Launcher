@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { mainLog } from '../logger'
+import { computeHashes, murmur2Fingerprint, type FileHashes } from './jar'
 
 /**
  * Hashes used to identify mods:
@@ -11,67 +11,8 @@ import { mainLog } from '../logger'
  *   over the file with whitespace removed, which is what CurseForge hashes.
  */
 
-export interface FileHashes {
-  sha1: string
-  sha512: string
-  murmur2: number
-  size: number
-}
-
-/** Jars above this size are not fingerprinted; they are almost never mods. */
-const MAX_HASH_BYTES = 160 * 1024 * 1024
-
-export function murmur2Fingerprint(buffer: Buffer): number {
-  // CurseForge strips tab, line feed, carriage return and space before hashing.
-  const filtered = Buffer.allocUnsafe(buffer.length)
-  let length = 0
-  for (let index = 0; index < buffer.length; index++) {
-    const byte = buffer[index]
-    if (byte === 9 || byte === 10 || byte === 13 || byte === 32) continue
-    filtered[length++] = byte
-  }
-
-  const m = 0x5bd1e995
-  const r = 24
-  let h = 1 ^ length
-  let index = 0
-  while (length - index >= 4) {
-    let k =
-      (filtered[index] & 0xff) |
-      ((filtered[index + 1] & 0xff) << 8) |
-      ((filtered[index + 2] & 0xff) << 16) |
-      ((filtered[index + 3] & 0xff) << 24)
-    k = Math.imul(k, m)
-    k ^= k >>> r
-    k = Math.imul(k, m)
-    h = Math.imul(h, m) ^ k
-    index += 4
-  }
-  const remaining = length - index
-  if (remaining === 3) h ^= (filtered[index + 2] & 0xff) << 16
-  if (remaining >= 2) h ^= (filtered[index + 1] & 0xff) << 8
-  if (remaining >= 1) {
-    h ^= filtered[index] & 0xff
-    h = Math.imul(h, m)
-  }
-  h ^= h >>> 13
-  h = Math.imul(h, m)
-  h ^= h >>> 15
-  return h >>> 0
-}
-
-export function computeHashes(file: string): FileHashes {
-  const buffer = fs.readFileSync(file)
-  if (buffer.length > MAX_HASH_BYTES) {
-    throw new Error(`${path.basename(file)} is too large to fingerprint.`)
-  }
-  return {
-    sha1: crypto.createHash('sha1').update(buffer).digest('hex'),
-    sha512: crypto.createHash('sha512').update(buffer).digest('hex'),
-    murmur2: murmur2Fingerprint(buffer),
-    size: buffer.length
-  }
-}
+export type { FileHashes }
+export { computeHashes, murmur2Fingerprint }
 
 /** The compiled worker sits next to the bundled main entry. */
 function workerFile(): string | null {

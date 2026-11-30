@@ -50,6 +50,7 @@ import type {
   ModScanResult,
   ModUpdateReport,
   ModUpdateProgress,
+  ModChangeProgress,
   ModToolAction,
   ModToolHistoryEntry,
   ModToolProgress,
@@ -66,6 +67,8 @@ export interface AppApi {
     close(): void
     isMaximized(): Promise<boolean>
     onMaximizeChange(cb: (maximized: boolean) => void): Unsubscribe
+    /** `false` when the window stopped answering, `true` when it recovered. */
+    onResponsive(cb: (responsive: boolean) => void): Unsubscribe
   }
   app: {
     info(): Promise<AppInfo>
@@ -207,7 +210,6 @@ export interface AppApi {
     cancel(taskId: string): Promise<void>
     undo(instanceId: string, reportId: string): Promise<ModToolReport>
     history(instanceId: string): Promise<ModToolHistoryEntry[]>
-    pin(instanceId: string, relPath: string, pinned: boolean): Promise<void>
     /** Enables or disables a mod by renaming its jar. */
     toggle(instanceId: string, relPath: string, enabled: boolean): Promise<void>
     /** Per-mod status for the Mods tab; cached unless `force` is set. */
@@ -216,8 +218,12 @@ export interface AppApi {
     updateOne(instanceId: string, relPath: string): Promise<ModToolReport>
     /** Partial rows that arrive while a check is running. */
     onUpdatesProgress(cb: (event: ModUpdateProgress) => void): Unsubscribe
+    /** Per-file state while an update review is being applied. */
+    onChangeProgress(cb: (event: ModChangeProgress) => void): Unsubscribe
     /** "Ver detalle técnico": the evidence behind every verdict. */
     diagnose(instanceId: string): Promise<ModDiagnosis>
+    /** Shows one mod file in Explorer. */
+    reveal(instanceId: string, relPath: string): Promise<void>
     clearCaches(): Promise<void>
     onProgress(cb: (info: ModToolProgress) => void): Unsubscribe
   }

@@ -43,7 +43,7 @@ export async function planMigration(
 
   // Duplicate copies would collide in the new instance, so they are dropped.
   for (const file of scan.files) {
-    if (!file.duplicateOf || file.pinned) continue
+    if (!file.duplicateOf) continue
     changes.push({
       id: newId('dupe'),
       kind: 'remove',

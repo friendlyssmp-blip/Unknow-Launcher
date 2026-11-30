@@ -17,6 +17,7 @@ import {
 import { useApp } from '../store'
 import { Badge, Button, EmptyState, IconButton, Modal, Select, Skeleton, Toggle } from './ui'
 import { ProjectDetailModal } from './ProjectDetailModal'
+import { RemoteImage } from './RemoteImage'
 import { cn, formatBytes, formatDate } from '../lib/utils'
 import { mergeContentRows, needsAnalysis } from '@shared/contentDiff'
 import { contentLabel } from '@shared/contentTypes'
@@ -422,9 +423,13 @@ export function ContentTable({
                 </td>
                 <td className="px-2 py-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="checker h-8 w-8 shrink-0 overflow-hidden rounded-md border border-white/10">
-                      {item.iconUrl ? <img src={item.iconUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <div className="h-full w-full" />}
-                    </div>
+                    <RemoteImage
+                      src={item.iconUrl}
+                      seed={item.name}
+                      letter
+                      rounded="rounded-md"
+                      className="h-8 w-8 shrink-0 border border-white/10"
+                    />
                     <div className="min-w-0">
                       <button
                         onClick={() => openInfo(item)}

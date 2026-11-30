@@ -14,6 +14,7 @@ import {
 import { useApp } from '../store'
 import { Badge, Button, Modal, Segmented, Select, Skeleton, Spinner, Toggle } from './ui'
 import { ProviderBadge } from './ProviderIcon'
+import { RemoteImage } from './RemoteImage'
 import { cn, formatBytes, formatDate, formatNumber, loaderLabel, sanitizeHtml, simpleMarkdown } from '../lib/utils'
 import { installToast } from '../lib/live'
 import { compareMcVersions, sortMcVersions } from '@shared/mcVersion'
@@ -352,13 +353,13 @@ export function ProjectDetailModal({
         <div className="flex min-h-[60vh] flex-col lg:flex-row">
           <div className="min-w-0 flex-1 border-white/5 lg:border-r">
             <div className="flex gap-4 border-b border-white/5 p-5">
-              <div className="checker h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-white/10">
-                {project.iconUrl ? (
-                  <img src={project.iconUrl} alt="" className="h-full w-full object-cover" />
-                ) : (
-                  <div className="flex h-full items-center justify-center"><Package size={26} className="text-neutral-600" /></div>
-                )}
-              </div>
+              <RemoteImage
+                src={project.iconUrl}
+                seed={project.name}
+                letter
+                rounded="rounded-xl"
+                className="h-24 w-24 shrink-0 border border-white/10"
+              />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-white">{project.name}</p>
                 <p className="mt-1 text-xs leading-relaxed text-neutral-400">{project.summary}</p>
@@ -405,7 +406,7 @@ export function ProjectDetailModal({
                           onClick={() => void window.api.app.openExternal(image)}
                           className="h-24 w-40 shrink-0 overflow-hidden rounded-lg border border-white/5 bg-ink-800"
                         >
-                          <img src={image} alt="" className="h-full w-full object-cover" loading="lazy" />
+                          <RemoteImage src={image} seed={project.name} className="h-full w-full" />
                         </button>
                       ))}
                     </div>

@@ -112,6 +112,8 @@ export interface AppSettings {
   starBrightness: number
   /** Freeze the starfield and auroras. */
   staticBackground: boolean
+  /** Drop the background to a still frame when the frame rate stays low. */
+  backgroundAutoSaver: boolean
   /** Stop the background while a game is running. */
   pauseBackgroundWhilePlaying: boolean
   /** Optional image or animated WebP/GIF behind the starfield. */
@@ -743,6 +745,10 @@ export interface ModLatest {
   date: string
   /** SHA-1 of the provider build, used instead of comparing version strings. */
   sha1?: string
+  /** Download size in bytes of the provider build. */
+  size?: number
+  /** Changelog of the provider build, when the provider publishes one. */
+  changelog?: string
 }
 
 export type ModFlag =
@@ -753,7 +759,6 @@ export type ModFlag =
   | 'incompatible'
   | 'broken'
   | 'local'
-  | 'pinned'
   | 'conflict'
 
 export interface ModFileInfo {
@@ -768,7 +773,6 @@ export interface ModFileInfo {
   hashes?: { sha1: string; sha512: string; murmur2: number }
   source?: ModSource
   latest?: ModLatest
-  pinned: boolean
   /** File name of the copy that is kept instead of this one. */
   duplicateOf?: string
   copyCount: number
@@ -786,7 +790,7 @@ export interface ModFileInfo {
 /**
  * Exactly one bucket per mod. The UI bar, the percentage and the Clean mods
  * summary are all built from these counts, so they can never disagree.
- * `healthy`, `local` and `pinned` are "no problem" buckets; the rest are not.
+ * `healthy` and `local` are "no problem" buckets; the rest are not.
  */
 export type ModHealthCategory =
   | 'healthy'
@@ -797,7 +801,6 @@ export type ModHealthCategory =
   | 'broken'
   | 'duplicate'
   | 'local'
-  | 'pinned'
 
 /** One mod that lowers the health score, with the reason the UI lists. */
 export interface ModHealthIssue {
@@ -816,8 +819,7 @@ export interface ModScanSummary {
   missing: number
   conflicts: number
   local: number
-  pinned: number
-  /** Mods with no problem: healthy + local + pinned. Matches `health`. */
+  /** Mods with no problem: healthy + local. Matches `health`. */
   healthy: number
   /** Mods whose Minecraft support could not be verified. */
   unknown: number
@@ -827,7 +829,7 @@ export interface ModScanSummary {
   /** Mods that lower the score, in the order the categories are listed. */
   issues: ModHealthIssue[]
   /**
-   * 0-100: (healthy + local + pinned) / total. `undefined` with no mods, so the
+   * 0-100: (healthy + local) / total. `undefined` with no mods, so the
    * UI can show "—" instead of a fake 0% or 100%.
    */
   health?: number
@@ -862,7 +864,6 @@ export interface ModDiagnosisEntry {
   nested: { modId?: string; provides: string[]; mcRange?: string }[]
   dependencies: ModDiagnosisDependency[]
   flags: ModFlag[]
-  pinned: boolean
   enabled: boolean
   source?: ModSource
   latest?: ModLatest
@@ -880,14 +881,7 @@ export interface ModDiagnosis {
 }
 
 /** Status of one mod in the Mods tab. */
-export type ModUpdateState =
-  | 'up-to-date'
-  | 'update'
-  | 'local'
-  | 'pinned'
-  | 'checking'
-  | 'error'
-  | 'unknown'
+export type ModUpdateState = 'up-to-date' | 'update' | 'local' | 'checking' | 'error' | 'unknown'
 
 export interface ModUpdateRow {
   relPath: string
@@ -896,7 +890,6 @@ export interface ModUpdateRow {
   modId?: string
   version?: string
   enabled: boolean
-  pinned: boolean
   iconUrl?: string
   status: ModUpdateState
   currentVersion?: string
@@ -908,6 +901,21 @@ export interface ModUpdateRow {
   versionId?: string
   detail?: string
   compatibility: ModCompatibility
+  /** Download size of the newer build, shown in the update review. */
+  size?: number
+  /** Changelog of the newer build, shown when it exists. */
+  changelog?: string
+}
+
+/** Live state of one file while a review is being applied. */
+export type ModChangeState = 'queued' | 'downloading' | 'verifying' | 'replacing' | 'done' | 'error'
+
+export interface ModChangeProgress {
+  instanceId: string
+  changeId: string
+  name: string
+  state: ModChangeState
+  detail?: string
 }
 
 export interface ModUpdateReport {
@@ -985,6 +993,10 @@ export interface ModChange {
   downloadFileName?: string
   sha1?: string
   size?: number
+  /** Changelog of the newer build, shown collapsed in the review. */
+  changelog?: string
+  /** Release channel of the newer build. */
+  releaseType?: string
   reason: string
   /** Name of the mod that needs this dependency. */
   dependsOn?: string

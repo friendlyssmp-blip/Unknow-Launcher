@@ -12,6 +12,7 @@ import type {
 } from '../shared/types'
 import { fetchJson, fetchWithRetry } from './net'
 import { mainLog } from './logger'
+import { imageUrl, prefetchImages } from './imageCache'
 
 // The community proxy exposes CurseForge under /api/cf and maps the paths
 // without the upstream /v1 prefix (e.g. /api/cf/mods/search).
@@ -19,9 +20,29 @@ export const CF_PROXY = 'https://reimagined-cf-proxy.onrender.com/api/cf'
 const MODRINTH = 'https://api.modrinth.com/v2'
 const USER_AGENT = 'UnknowLauncher/0.1.0 (github.com/friendlyssmp-blip/Unknow-Launcher)'
 
-/** How long CurseForge stays in cooldown after a real network failure. */
+/** How long one CurseForge route stays in cooldown after a real failure. */
 const CF_COOLDOWN_MS = 60 * 1000
-let cfDownUntil = 0
+/** Failures are remembered per route: one dead file listing must not mute the
+ * whole provider for a minute. */
+const cfDown = new Map<string, number>()
+/** The proxy is a small community instance: never more than three at once. */
+const CF_PARALLEL = 3
+let cfActive = 0
+const cfWaiters: (() => void)[] = []
+
+async function cfSlot(): Promise<void> {
+  if (cfActive < CF_PARALLEL) {
+    cfActive += 1
+    return
+  }
+  await new Promise<void>((resolve) => cfWaiters.push(resolve))
+  cfActive += 1
+}
+
+function cfRelease(): void {
+  cfActive = Math.max(0, cfActive - 1)
+  cfWaiters.shift()?.()
+}
 
 const CF_CLASS: Record<ContentType, number> = {
   mod: 6,
@@ -178,10 +199,16 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   })
 }
 
+function cfRoute(pathname: string): string {
+  // /mods/123/files and /mods/456/files share one bucket.
+  return pathname.replace(/\/\d+/g, '/:id')
+}
+
 async function cfRequest<T>(pathname: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
-  // A hundred mods asking a proxy that is down must not mean a hundred
-  // timeouts: after one real failure every call fails fast for a minute.
-  if (Date.now() < cfDownUntil) {
+  // A hundred mods asking a route that is down must not mean a hundred
+  // timeouts: after one real failure that route fails fast for a minute.
+  const route = cfRoute(pathname)
+  if ((cfDown.get(route) ?? 0) > Date.now()) {
     throw new Error('CurseForge is temporarily unavailable. Try Modrinth or retry in a moment.')
   }
   const query = new URLSearchParams()
@@ -191,20 +218,27 @@ async function cfRequest<T>(pathname: string, params: Record<string, string | nu
   // CurseForge is reached only through the community proxy. The launcher never
   // stores or forwards an API key; the proxy keeps its own credentials.
   const url = `${CF_PROXY}${pathname}?${query.toString()}`
-  // Only a real outage earns the cooldown. A 404 for one removed project used
-  // to block every CurseForge request for a minute, including Modrinth mods.
+  // Only a real outage earns the cooldown. A 404 for one removed project must
+  // not block every CurseForge request, including the ones other mods need.
   let outage = true
+  await cfSlot()
   try {
-    const response = await fetchWithRetry(url, { headers: { Accept: 'application/json' } }, 1, 8000)
+    const response = await fetchWithRetry(url, { headers: { Accept: 'application/json' } }, 2, 12000)
     if (!response.ok) {
       outage = response.status >= 500 || response.status === 429
+      const body = await response.text().catch(() => '')
+      mainLog.warn(
+        `CurseForge ${pathname} answered HTTP ${response.status}${body ? `: ${body.slice(0, 160).replace(/\s+/g, ' ')}` : ''}`
+      )
       throw new Error(`HTTP ${response.status}`)
     }
     return (await response.json()) as T
   } catch (error) {
-    if (outage) cfDownUntil = Date.now() + CF_COOLDOWN_MS
+    if (outage) cfDown.set(route, Date.now() + CF_COOLDOWN_MS)
     mainLog.warn(`CurseForge request failed (${pathname})`, error)
     throw new Error('CurseForge is temporarily unavailable. Try Modrinth or retry in a moment.')
+  } finally {
+    cfRelease()
   }
 }
 
@@ -243,7 +277,9 @@ function cfHit(mod: CfMod, type: ContentType): SearchHit {
     slug: mod.slug,
     author: mod.authors?.map((author) => author.name).join(', ') || 'Unknown',
     summary: mod.summary,
-    iconUrl: mod.logo?.thumbnailUrl || mod.logo?.url,
+    // The thumbnail is a CDN derivative that sometimes 404s: the original is
+    // kept as the fallback the image cache tries next.
+    iconUrl: imageUrl(mod.logo?.thumbnailUrl ?? mod.logo?.url, mod.logo?.url),
     downloads: mod.downloadCount,
     updated: mod.dateModified,
     categories: (mod.categories ?? []).map((category) => category.name),
@@ -315,7 +351,25 @@ export function cfVersionOk(file: CfFile, mcVersion?: string): boolean {
   )
 }
 
+/**
+ * Last good answer per search. When the proxy stalls, the page keeps showing
+ * what it had instead of going empty, and the warning says so.
+ */
+const searchCache = new Map<string, { at: number; value: SearchResults }>()
+const SEARCH_TTL_MS = 5 * 60 * 1000
+const SEARCH_CACHE_MAX = 60
+
+function cacheSearch(key: string, value: SearchResults): void {
+  searchCache.set(key, { at: Date.now(), value })
+  if (searchCache.size <= SEARCH_CACHE_MAX) return
+  const oldest = [...searchCache.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, searchCache.size - SEARCH_CACHE_MAX)
+  for (const [entry] of oldest) searchCache.delete(entry)
+}
+
 async function cfSearch(query: SearchQuery, limit: number, offset: number): Promise<SearchResults> {
+  const cacheKey = JSON.stringify({ query, limit, offset })
+  const cached = searchCache.get(cacheKey)
+  if (cached && Date.now() - cached.at < SEARCH_TTL_MS) return cached.value
   if (query.type === 'world' && query.loader) {
     // CurseForge worlds do not have loader filters.
   }
@@ -329,24 +383,39 @@ async function cfSearch(query: SearchQuery, limit: number, offset: number): Prom
           : query.sort === 'featured'
             ? 1
             : 2
-  const data = await cfRequest<{ data: CfMod[]; pagination: { totalCount: number } }>('/mods/search', {
-    gameId: 432,
-    classId: CF_CLASS[query.type],
-    searchFilter: query.query || undefined,
-    gameVersion: query.mcVersion || undefined,
-    modLoaderType: query.loader && query.type !== 'resourcepack' ? CF_LOADER[query.loader] : undefined,
-    categoryId: query.category || undefined,
-    sortField,
-    sortOrder: 'desc',
-    index: offset,
-    pageSize: limit
-  })
-  return {
+  let data: { data: CfMod[]; pagination: { totalCount: number } }
+  try {
+    data = await cfRequest<{ data: CfMod[]; pagination: { totalCount: number } }>('/mods/search', {
+      gameId: 432,
+      classId: CF_CLASS[query.type],
+      searchFilter: query.query || undefined,
+      gameVersion: query.mcVersion || undefined,
+      modLoaderType: query.loader && query.type !== 'resourcepack' ? CF_LOADER[query.loader] : undefined,
+      categoryId: query.category || undefined,
+      sortField,
+      sortOrder: 'desc',
+      index: offset,
+      pageSize: limit
+    })
+  } catch (error) {
+    // A saved answer beats an empty page: the user keeps browsing and the
+    // banner explains why it could not be refreshed.
+    if (cached) {
+      mainLog.warn('CurseForge search failed; showing the saved results', error)
+      return { ...cached.value, warning: 'CurseForge is slow right now, showing saved results.' }
+    }
+    throw error
+  }
+  const results: SearchResults = {
     hits: (data.data ?? []).map((mod) => cfHit(mod, query.type)),
     total: data.pagination?.totalCount ?? data.data?.length ?? 0,
     offset,
     limit
   }
+  cacheSearch(cacheKey, results)
+  // Paint the visible cards first: the rest warms in the background.
+  prefetchImages(results.hits.map((hit) => hit.iconUrl), 6)
+  return results
 }
 
 async function cfProject(id: string): Promise<ProjectDetail> {
@@ -365,7 +434,9 @@ async function cfProject(id: string): Promise<ProjectDetail> {
   return {
     ...base,
     body: project.description ?? project.summary,
-    gallery: (project.screenshots ?? []).map((shot) => shot.url),
+    gallery: (project.screenshots ?? [])
+      .map((shot) => imageUrl(shot.thumbnailUrl ?? shot.url, shot.url))
+      .filter((entry): entry is string => Boolean(entry)),
     links,
     files: newestFirst(files).map(cfContentFile),
     license: undefined
@@ -425,7 +496,7 @@ function mrHit(hit: MrHit): SearchHit {
     slug: hit.slug,
     author: hit.author || 'Unknown',
     summary: hit.description,
-    iconUrl: hit.icon_url ?? undefined,
+    iconUrl: imageUrl(hit.icon_url ?? undefined),
     downloads: hit.downloads,
     updated: hit.date_modified,
     categories: hit.display_categories ?? hit.categories ?? [],
@@ -509,7 +580,7 @@ async function mrProject(id: string): Promise<ProjectDetail> {
     slug: project.slug,
     author: project.slug,
     summary: project.description,
-    iconUrl: project.icon_url ?? undefined,
+    iconUrl: imageUrl(project.icon_url ?? undefined),
     downloads: project.downloads,
     updated: project.updated,
     categories: project.categories,
@@ -517,7 +588,9 @@ async function mrProject(id: string): Promise<ProjectDetail> {
     loaders: project.loaders,
     url: `https://modrinth.com/project/${project.slug}`,
     body: project.body,
-    gallery: (project.gallery ?? []).map((entry) => entry.url),
+    gallery: (project.gallery ?? [])
+      .map((shot) => imageUrl(shot.url))
+      .filter((shot): shot is string => Boolean(shot)),
     links,
     files: versions.map((version) => mrFile(version)),
     license: project.license?.name
@@ -618,6 +691,45 @@ export async function searchContent(query: SearchQuery): Promise<SearchResults> 
     offset,
     limit,
     warning
+  }
+}
+
+/**
+ * Project logo by id, used when a jar ships no icon of its own. Cached in
+ * memory for six hours: a mod list asks for the same dozen projects over and
+ * over, and only CurseForge needs a request for this (its project payload is
+ * the only place the logo lives).
+ */
+const logoCache = new Map<string, { at: number; value?: string }>()
+const LOGO_TTL_MS = 6 * 60 * 60 * 1000
+
+export async function projectLogo(provider: Provider, projectId: string): Promise<string | undefined> {
+  const key = `${provider}:${projectId}`
+  const hit = logoCache.get(key)
+  if (hit && Date.now() - hit.at < LOGO_TTL_MS) return hit.value
+  try {
+    let value: string | undefined
+    if (provider === 'curseforge') {
+      const response = await cfRequest<{ data: CfProject }>(`/mods/${projectId}`)
+      value = imageUrl(response.data?.logo?.thumbnailUrl ?? response.data?.logo?.url, response.data?.logo?.url)
+    } else {
+      const project = await fetchJson<MrProject>(`${MODRINTH}/project/${projectId}`, {
+        headers: { 'User-Agent': USER_AGENT }
+      })
+      value = imageUrl(project.icon_url ?? undefined)
+    }
+    logoCache.set(key, { at: Date.now(), value })
+    if (logoCache.size > 2000) {
+      const oldest = [...logoCache.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, 500)
+      for (const [entry] of oldest) logoCache.delete(entry)
+    }
+    return value
+  } catch (error) {
+    mainLog.warn(`Could not read the logo of ${key}`, error)
+    // Remember the miss for a short while so a dead project is not retried by
+    // every scan, but a transient failure is retried later.
+    logoCache.set(key, { at: Date.now() - LOGO_TTL_MS + 10 * 60 * 1000 })
+    return undefined
   }
 }
 

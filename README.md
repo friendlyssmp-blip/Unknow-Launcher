@@ -126,6 +126,15 @@ blocks instance creation; it appears as a skipped item in the progress panel and
 - Installed files can be enabled/disabled (`.jar.disabled`), updated, updated in bulk, deleted, and checked for
   new versions. Mods and resource packs can even be applied to a running game through the launcher's own game
   agent; otherwise the change waits for the next start.
+- The mods list puts **Updates available** on top with its own header and keeps the rest alphabetical, with
+  **All / Updates / Local** filters. Row actions (update, enable, details, show in folder, copy file name,
+  delete) live on right-click; there is no overflow menu to hunt for.
+- **Update mods** opens as its own dialog with a search box, per-mod selection, real icons, `7.2.7 → 7.2.8`
+  chips, channel and size, a collapsible changelog, per-mod progress and an undoable summary. When an old copy
+  would be overwritten it offers **Remove old copy and update**.
+- Mod icons come from the jar's own `icon` entry (any size), then the usual asset paths, then the project's online
+  logo, and only then a generated letter. Remote logos are fetched by the main process, cached on disk and served
+  from `unknow://`, so a slow CDN never leaves a broken image in the grid.
 - Vanilla instances only accept resource packs, data packs and worlds. Mods and shaders are hidden in the UI and
   rejected by the main process with a clear message suggesting Fabric, Forge, NeoForge or Quilt.
 - Modpack installation understands CurseForge `manifest.json`, Modrinth `.mrpack` and Prism/MultiMC packs,

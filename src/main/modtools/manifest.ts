@@ -17,7 +17,6 @@ export interface ManifestEntry {
   murmur2?: number
   meta: ModMetadata
   source?: ModSource
-  pinned?: boolean
   /** The user changed the file after the pack wrote it. */
   userModified?: boolean
 }
@@ -38,10 +37,20 @@ export function manifestPath(root: string): string {
 export function readManifest(root: string, instanceId: string): InstanceManifest {
   try {
     const raw = JSON.parse(fs.readFileSync(manifestPath(root), 'utf-8')) as Partial<InstanceManifest>
+    const mods: Record<string, ManifestEntry> = {}
+    if (isRecord(raw.mods)) {
+      for (const [relPath, value] of Object.entries(raw.mods)) {
+        // Manifests written by older builds carried a pin flag; it is dropped
+        // here so an existing instance keeps working untouched.
+        const entry = { ...(value as ManifestEntry) } as ManifestEntry & { pinned?: boolean }
+        delete entry.pinned
+        mods[relPath] = entry
+      }
+    }
     return {
       version: 1,
       instanceId,
-      mods: isRecord(raw.mods) ? (raw.mods as Record<string, ManifestEntry>) : {},
+      mods,
       history: Array.isArray(raw.history) ? raw.history.slice(0, HISTORY_LIMIT) : []
     }
   } catch {

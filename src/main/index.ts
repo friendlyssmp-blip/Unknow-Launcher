@@ -29,6 +29,7 @@ import { discordRpc } from './rpc'
 import { logger, mainLog } from './logger'
 import { cleanStaleWatchdogFiles, isWatchdogRun, runWatchdog } from './updateFiles'
 import { startPerfMonitor, watchWindowResponsiveness } from './perf'
+import { loadImage } from './imageCache'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -252,6 +253,16 @@ function createWindow(): void {
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     mainLog.error(`Renderer process gone: ${details.reason}`)
   })
+  // A frozen window is now a line in the log instead of a mystery dialog, and
+  // the background drops its animation until the window answers again.
+  mainWindow.on('unresponsive', () => {
+    mainLog.warn('The window stopped responding')
+    send('perf:responsive', false)
+  })
+  mainWindow.on('responsive', () => {
+    mainLog.info('The window is responding again')
+    send('perf:responsive', true)
+  })
   mainWindow.webContents.on('did-fail-load', (_event, code, description, url) => {
     mainLog.error(`Renderer failed to load ${url}: ${description} (${code})`)
   })
@@ -293,6 +304,24 @@ function registerMediaProtocol(): void {
   protocol.handle('unknow', async (request) => {
     try {
       const url = new URL(request.url)
+      if (url.host === 'img') {
+        // Remote provider images, fetched and cached by the main process.
+        const key = url.pathname.replace(/^\//, '')
+        if (!/^[0-9a-f]{24}$/.test(key)) return new Response('Not found', { status: 404 })
+        const file = await loadImage(key)
+        if (!file) return new Response('Not found', { status: 404 })
+        const image = await net.fetch(pathToFileURL(file).toString())
+        return new Response(await image.arrayBuffer(), {
+          status: 200,
+          headers: {
+            'Content-Type': image.headers.get('content-type') ?? 'image/png',
+            'Access-Control-Allow-Origin': '*',
+            // A failed download is retried by the cache, so the renderer may
+            // ask again without a stale negative answer.
+            'Cache-Control': 'no-cache'
+          }
+        })
+      }
       if (url.host !== 'media') return new Response('Not found', { status: 404 })
       const decoded = decodeURIComponent(url.pathname.replace(/^\//, ''))
       const resolved = path.resolve(decoded)
@@ -511,6 +540,16 @@ if (!watchdogMode) app.whenReady().then(async () => {
     return
   }
   wireSecondInstance()
+  try {
+    // Which renderer the machine actually got: the first thing to check when
+    // the interface feels heavy.
+    const features = app.getGPUFeatureStatus() as unknown as Record<string, string>
+    mainLog.info(
+      `GPU: compositing=${features.compositing ?? 'n/a'} webgl=${features.webgl ?? 'n/a'} rasterization=${features.rasterization ?? 'n/a'} canvas=${features.canvas ?? 'n/a'} video=${features.video_decode ?? 'n/a'}`
+    )
+  } catch (error) {
+    mainLog.warn('Could not read the GPU feature status', error)
+  }
   try {
     await bootstrap()
   } catch (error) {

@@ -4,18 +4,16 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleHelp,
+  Copy,
   Download,
-  Ellipsis,
   FileWarning,
-  Lock,
+  FolderOpen,
   Package,
-  Pin,
-  PinOff,
   Play,
-  Sparkles,
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   Stethoscope,
   Trash2
 } from 'lucide-react'
@@ -27,7 +25,6 @@ import { useVirtualRows } from '../lib/useVirtualRows'
 import type {
   ContentDependents,
   Instance,
-  ModChange,
   ModDiagnosis,
   ModPlan,
   ModToolReport,
@@ -35,14 +32,15 @@ import type {
   ModUpdateRow,
   ModUpdateState
 } from '@shared/types'
+import { UpdateModsDialog } from './UpdateModsDialog'
 
 /**
  * The Mods tab reads the mod tools scan, not the older content index: one
- * source of truth for status, updates, pins and the technical detail.
+ * source of truth for status, updates and the technical detail.
  *
  * Deleting is reversible by design: rows go to <instance>/.unknow-trash and the
- * toast offers Undo. Pinning lives in the row menu and the right-click menu so
- * the delete button is always visible where the old pin icon used to be.
+ * toast offers Undo. Rows with an update are grouped at the top, and every
+ * action lives on the row itself or in its right-click menu.
  */
 
 const STATE_STYLE: Record<ModUpdateState, { label: string; tone: string; icon: React.ReactNode }> = {
@@ -53,7 +51,6 @@ const STATE_STYLE: Record<ModUpdateState, { label: string; tone: string; icon: R
   },
   update: { label: 'Update', tone: 'text-amber-300', icon: <RefreshCw size={10} className="text-amber-300" /> },
   local: { label: 'Local', tone: 'text-neutral-400', icon: <Package size={10} /> },
-  pinned: { label: 'Pinned', tone: 'text-neutral-300', icon: <Pin size={10} /> },
   checking: { label: 'Checking…', tone: 'text-neutral-400', icon: <RefreshCw size={10} className="animate-spin" /> },
   error: { label: 'Error', tone: 'text-red-300', icon: <AlertTriangle size={10} className="text-red-400" /> },
   unknown: { label: 'Unknown', tone: 'text-neutral-400', icon: <CircleHelp size={10} /> }
@@ -61,7 +58,7 @@ const STATE_STYLE: Record<ModUpdateState, { label: string; tone: string; icon: R
 
 const ROW_HEIGHT = 72
 
-const GRID = 'grid grid-cols-[22px_minmax(0,1fr)_176px_54px_28px_26px] items-center gap-3'
+const GRID = 'grid grid-cols-[22px_minmax(0,1fr)_176px_54px_28px] items-center gap-3'
 
 /** A jar without a usable icon still needs a face in the list. */
 const ICON_TONES = [
@@ -110,11 +107,8 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<'all' | 'updates' | 'local' | 'pinned'>('all')
-  const [plan, setPlan] = useState<ModPlan | null>(null)
-  const [planSelected, setPlanSelected] = useState<Set<string>>(new Set())
-  const [planning, setPlanning] = useState(false)
-  const [applying, setApplying] = useState(false)
+  const [filter, setFilter] = useState<'all' | 'updates' | 'local'>('all')
+  const [updateOpen, setUpdateOpen] = useState(false)
   const [reportResult, setReportResult] = useState<ModToolReport | null>(null)
   const [detail, setDetail] = useState<ModDiagnosis | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
@@ -267,13 +261,36 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
       .filter((row) => {
         if (filter === 'updates') return row.status === 'update'
         if (filter === 'local') return row.status === 'local' || row.status === 'unknown'
-        if (filter === 'pinned') return row.pinned
         return true
       })
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [rows, query, filter])
 
-  const virtual = useVirtualRows(visible.length, { rowHeight: ROW_HEIGHT, containerRef: listRef })
+  // Updates first under their own header, then the rest alphabetically. The
+  // order never changes while the user scrolls, so nothing jumps under the
+  // pointer when a check finishes.
+  const listItems = useMemo(() => {
+    const updates = visible.filter((row) => row.status === 'update')
+    const rest = visible.filter((row) => row.status !== 'update')
+    const items: (
+      | { kind: 'header'; key: string; label: string; count: number }
+      | { kind: 'row'; key: string; row: ModUpdateRow }
+    )[] = []
+    if (updates.length) {
+      items.push({ kind: 'header', key: 'h-updates', label: 'Updates available', count: updates.length })
+      for (const row of updates) items.push({ kind: 'row', key: row.relPath, row })
+    }
+    items.push({
+      kind: 'header',
+      key: 'h-rest',
+      label: updates.length ? 'Everything else' : 'Installed mods',
+      count: rest.length
+    })
+    for (const row of rest) items.push({ kind: 'row', key: row.relPath, row })
+    return items
+  }, [visible])
+
+  const virtual = useVirtualRows(listItems.length, { rowHeight: ROW_HEIGHT, containerRef: listRef })
 
   const toggleChecked = (relPath: string, value: boolean): void => {
     setChecked((current) => {
@@ -304,17 +321,6 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
           : current
       )
       toast('error', failure instanceof Error ? failure.message : 'Could not toggle this mod')
-    }
-  }
-
-  const togglePin = async (row: ModUpdateRow): Promise<void> => {
-    setMenu(null)
-    try {
-      await window.api.modtools.pin(instance.id, row.relPath, !row.pinned)
-      toast('info', row.pinned ? `${row.name} is no longer pinned` : `${row.name} is pinned`, undefined, 'Mod')
-      await load(false)
-    } catch (failure) {
-      toast('error', failure instanceof Error ? failure.message : 'Could not pin this mod')
     }
   }
 
@@ -446,40 +452,8 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
     }
   }
 
-  const openPreview = async (): Promise<void> => {
-    setPlanning(true)
-    try {
-      const result = await window.api.modtools.plan(instance.id, 'update')
-      setPlan(result)
-      setPlanSelected(new Set(result.changes.filter((change) => change.checked && !change.blocked).map((change) => change.id)))
-    } catch (failure) {
-      toast('error', failure instanceof Error ? failure.message : 'Could not prepare the update')
-    } finally {
-      setPlanning(false)
-    }
-  }
-
-  const applyPlan = async (): Promise<void> => {
-    if (!plan) return
-    setApplying(true)
-    try {
-      const result = await window.api.modtools.apply(instance.id, plan.id, [...planSelected])
-      setReportResult(result)
-      setPlan(null)
-      await load(true)
-      toast(
-        result.failed.length ? 'error' : 'success',
-        `${result.updated.length} mod${result.updated.length === 1 ? '' : 's'} updated`,
-        result.canUndo
-          ? { label: 'Undo', run: () => void window.api.modtools.undo(instance.id, result.id).then(() => load(true)).catch(() => undefined) }
-          : undefined
-      )
-    } catch (failure) {
-      toast('error', failure instanceof Error ? failure.message : 'The update failed')
-    } finally {
-      setApplying(false)
-    }
-  }
+/** The update review is its own dialog: it opens at once and reports per mod. */
+  const openPreview = (): void => setUpdateOpen(true)
 
   const updateSingle = async (row: ModUpdateRow): Promise<void> => {
     setMenu(null)
@@ -638,8 +612,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
             [
               ['all', 'All'],
               ['updates', `Updates (${updateRows.length})`],
-              ['local', 'Local'],
-              ['pinned', 'Pinned']
+              ['local', `Local (${rows.filter((row) => row.status === 'local' || row.status === 'unknown').length})`]
             ] as const
           ).map(([value, label]) => (
             <button
@@ -670,8 +643,8 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
           {solveBusy ? <RefreshCw size={12} className="animate-spin" /> : <Sparkles size={12} />}
           Solve incompatible{incompatibleRows.length ? ` (${incompatibleRows.length})` : ''}
         </Button>
-        <Button variant="primary" size="sm" disabled={!updateRows.length || planning} onClick={() => void openPreview()}>
-          {planning ? <RefreshCw size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
+        <Button variant="primary" size="sm" disabled={!updateRows.length} onClick={openPreview}>
+          <ShieldCheck size={12} />
           {updateRows.length ? `Update all (${updateRows.length})` : 'All up to date'}
         </Button>
       </div>
@@ -693,14 +666,28 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         <span className="font-medium">Name</span>
         <span className="font-medium">Status</span>
         <span className="text-center font-medium">Active</span>
-        <span className="text-right font-medium">Delete</span>
-        <span />
+        <span className="text-right" aria-hidden />
       </div>
 
       <div ref={listRef} onScroll={virtual.onScroll} className="max-h-[54vh] min-h-[220px] overflow-y-auto">
         <div style={{ height: virtual.totalHeight, position: 'relative' }}>
           <div style={{ transform: `translateY(${virtual.paddingTop}px)` }}>
-            {visible.slice(virtual.start, virtual.end).map((row) => {
+            {listItems.slice(virtual.start, virtual.end).map((item) => {
+              if (item.kind === 'header') {
+                return (
+                  <div
+                    key={item.key}
+                    className="mx-3 flex items-center gap-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-neutral-500"
+                    style={{ height: Math.round(ROW_HEIGHT * 0.55) }}
+                  >
+                    <span className="text-neutral-400">
+                      {item.label} ({item.count})
+                    </span>
+                    <span className="h-px flex-1 bg-white/5" />
+                  </div>
+                )
+              }
+              const row = item.row
               const style = STATE_STYLE[row.status]
               const isChecked = checked.has(row.relPath)
               return (
@@ -740,11 +727,6 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                         >
                           {row.name}
                         </button>
-                        {row.pinned && (
-                          <span title="Pinned: never updated or removed automatically" className="shrink-0 text-accent">
-                            <Pin size={10} />
-                          </span>
-                        )}
                       </div>
                       <p className="truncate text-[10px] text-neutral-600">
                         {row.fileName} · {row.version ?? 'no version'}
@@ -768,7 +750,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                     {row.status === 'update' ? (
                       <div className="flex items-center gap-1.5">
                         <button
-                          onClick={() => void openPreview()}
+                          onClick={openPreview}
                           className="flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-amber-300 hover:underline"
                           title="Review every update before downloading"
                         >
@@ -807,19 +789,6 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                       aria-label={`Delete ${row.name}`}
                     >
                       <Trash2 size={13} />
-                    </button>
-                  </div>
-                  <div className="flex justify-end">
-                    <button
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        setMenu({ row, x: event.clientX, y: event.clientY })
-                      }}
-                      className="rounded p-1 text-neutral-600 transition-colors hover:bg-white/5 hover:text-white"
-                      title="More actions"
-                      aria-label={`More actions for ${row.name}`}
-                    >
-                      <Ellipsis size={14} />
                     </button>
                   </div>
                 </div>
@@ -861,10 +830,8 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
             <>
               <span className="tabular">
                 {rows.length} mods · {updateRows.length} updates · checked {report ? formatDate(report.checkedAt) : '—'}
-                {progress && (checking || loading) ? ` · checking ${progress.checked}/${progress.total}` : ''}
-              </span>
-              <span className="flex items-center gap-1 text-neutral-600">
-                <Lock size={10} /> Pinned mods are never updated automatically
+                {progress && (checking || loading) ? ` · checking ${progress.checked}/${progress.total}` : ''} · right-click a
+                mod for actions
               </span>
             </>
           )}
@@ -880,13 +847,6 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
           }}
           onMouseDown={(event) => event.stopPropagation()}
         >
-          <button
-            onClick={() => void togglePin(menu.row)}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] text-neutral-300 hover:bg-white/5 hover:text-white"
-          >
-            {menu.row.pinned ? <PinOff size={12} /> : <Pin size={12} />}
-            {menu.row.pinned ? 'Unpin mod' : 'Pin mod'}
-          </button>
           {menu.row.status === 'update' && (
             <button
               onClick={() => void updateSingle(menu.row)}
@@ -914,6 +874,29 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
           >
             <CircleHelp size={12} /> View details
           </button>
+          <button
+            onClick={() => {
+              const row = menu.row
+              setMenu(null)
+              void window.api.modtools.reveal(instance.id, row.relPath)
+            }}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] text-neutral-300 hover:bg-white/5 hover:text-white"
+          >
+            <FolderOpen size={12} /> Show in folder
+          </button>
+          <button
+            onClick={() => {
+              const row = menu.row
+              setMenu(null)
+              void navigator.clipboard
+                .writeText(row.fileName)
+                .then(() => toast('success', 'File name copied'))
+                .catch(() => toast('error', 'Could not copy the file name'))
+            }}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] text-neutral-300 hover:bg-white/5 hover:text-white"
+          >
+            <Copy size={12} /> Copy file name
+          </button>
           <div className="my-1 h-px bg-white/5" />
           <button
             onClick={() => {
@@ -927,6 +910,13 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
           </button>
         </div>
       )}
+
+      <UpdateModsDialog
+        open={updateOpen}
+        instance={instance}
+        onClose={() => setUpdateOpen(false)}
+        onApplied={() => void load(true)}
+      />
 
       <Modal
         open={Boolean(pendingDelete)}
@@ -964,11 +954,6 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                 <p className="mt-1 text-amber-100/70">{dependents.dependents.join(', ')}</p>
               </div>
             )}
-            {pendingDelete.some((row) => row.pinned) && (
-              <p className="rounded-lg border border-accent/20 bg-accent/[0.06] px-3 py-2 text-accent">
-                This mod is pinned. Pins protect against automatic changes; deleting it is your explicit decision.
-              </p>
-            )}
             <p className="text-neutral-500">
               {instance.status === 'running'
                 ? 'Minecraft is running: the file leaves the folder now and the change applies on the next restart.'
@@ -978,72 +963,6 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
         )}
       </Modal>
 
-      <Modal
-        open={Boolean(plan)}
-        onClose={() => setPlan(null)}
-        title="Update mods"
-        subtitle={`${instance.name} · review before anything is downloaded`}
-        footer={
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10.5px] text-neutral-500">
-              {planSelected.size} of {plan?.changes.length ?? 0} selected
-            </span>
-            <div className="flex-1" />
-            <Button variant="ghost" size="sm" onClick={() => setPlan(null)}>
-              Cancel
-            </Button>
-            <Button variant="primary" size="sm" disabled={!planSelected.size || applying} onClick={() => void applyPlan()}>
-              {applying ? <RefreshCw size={12} className="animate-spin" /> : <ShieldCheck size={12} />} Update
-            </Button>
-          </div>
-        }
-      >
-        {plan ? (
-          <div className="space-y-2">
-            {plan.unresolved.length > 0 && (
-              <div className="rounded-lg border border-amber-400/20 bg-amber-500/[0.04] px-3 py-2 text-[10.5px] leading-relaxed text-amber-100/70">
-                {plan.unresolved.slice(0, 4).map((entry) => (
-                  <p key={entry}>· {entry}</p>
-                ))}
-              </div>
-            )}
-            {plan.changes.length === 0 ? (
-              <p className="py-8 text-center text-[11.5px] text-neutral-500">Every mod is already up to date.</p>
-            ) : (
-              <div className="max-h-[46vh] divide-y divide-white/[0.04] overflow-y-auto rounded-lg border border-white/5">
-                {plan.changes.map((change: ModChange) => (
-                  <label key={change.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 hover:bg-white/[0.02]">
-                    <input
-                      type="checkbox"
-                      checked={planSelected.has(change.id)}
-                      onChange={() => {
-                        setPlanSelected((current) => {
-                          const next = new Set(current)
-                          if (next.has(change.id)) next.delete(change.id)
-                          else next.add(change.id)
-                          return next
-                        })
-                      }}
-                      className="h-3.5 w-3.5 accent-[rgb(var(--accent))]"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[11.5px] font-medium text-neutral-200">{change.name}</p>
-                      <p className="truncate text-[10px] text-neutral-500">{change.reason}</p>
-                    </div>
-                    <div className="shrink-0 text-right text-[10px] text-neutral-500">
-                      <p>{change.fromVersion ?? '—'}</p>
-                      <p className="text-accent">{change.toVersion ?? '—'}</p>
-                    </div>
-                  </label>
-                ))}
-              </div>
-            )}
-            <p className="text-[10px] text-neutral-600">
-              A snapshot is taken first, the files go to the trash and every run can be undone.
-            </p>
-          </div>
-        ) : null}
-      </Modal>
 
       <Modal
         open={Boolean(solvePlan)}
@@ -1181,7 +1100,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
                     <p>
                       <span className="text-neutral-600">File:</span> {entry.fileName}
                       {entry.modId ? ` · id ${entry.modId}` : ''} · {entry.enabled ? 'enabled' : 'disabled'}
-                      {entry.pinned ? ' · pinned' : ''}
+
                     </p>
                     <p>
                       <span className="text-neutral-600">Minecraft:</span> {entry.compatibilityDetail}{' '}
@@ -1304,7 +1223,7 @@ export function ModTable({ instance, onCountChange }: { instance: Instance; onCo
             {info.detail && (
               <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Detail</dt><dd className="min-w-0 break-words">{info.detail}</dd></div>
             )}
-            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Active</dt><dd>{info.enabled ? 'Yes' : 'No (.jar.disabled)'}{info.pinned ? ' · pinned' : ''}</dd></div>
+            <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Active</dt><dd>{info.enabled ? 'Yes' : 'No (.jar.disabled)'}</dd></div>
             {info.modId && (
               <div className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-600">Mod ID</dt><dd className="min-w-0 break-all">{info.modId}</dd></div>
             )}

@@ -52,7 +52,6 @@ function rowFor(file: ModScanResult['files'][number]): ModUpdateRow {
     modId: file.meta.modId,
     version: file.meta.version,
     enabled: file.enabled,
-    pinned: file.pinned,
     iconUrl: file.iconUrl,
     currentVersion: file.meta.version,
     compatibility: file.compatibility ?? 'unknown',
@@ -64,13 +63,6 @@ function rowFor(file: ModScanResult['files'][number]): ModUpdateRow {
   if (!file.source || file.source.confidence === 'none') {
     return { ...base, status: 'local', detail: 'Not published on CurseForge or Modrinth.' }
   }
-  if (file.pinned) {
-    return {
-      ...base,
-      status: 'pinned',
-      detail: file.latest ? `Pinned at ${file.meta.version ?? 'this build'}.` : 'Pinned.'
-    }
-  }
   if (file.latest && isOutdated(file)) {
     const approximate = file.source?.confidence === 'name'
     return {
@@ -79,6 +71,8 @@ function rowFor(file: ModScanResult['files'][number]): ModUpdateRow {
       latestVersion: file.latest.versionName,
       releaseType: file.latest.releaseType,
       date: file.latest.date,
+      size: file.latest.size,
+      changelog: file.latest.changelog,
       detail: approximate
         ? `${file.meta.version ?? 'installed'} → ${file.latest.versionName} · approximate match, confirm it before updating`
         : `${file.meta.version ?? 'installed'} → ${file.latest.versionName}`
@@ -127,7 +121,7 @@ export type ScanRunner = (
 
 /**
  * Reads the instance through the mod tools scanner and returns one status per
- * mod: up to date, update, local, pinned, unknown or error. Results are cached
+ * mod: up to date, update, local, unknown or error. Results are cached
  * per Minecraft version + loader, and `force` skips the cache. `onPartial`
  * streams rows while the check runs so the tab is usable immediately.
  */
@@ -206,8 +200,6 @@ export function updateStateLabel(state: ModUpdateState): string {
       return 'Update'
     case 'local':
       return 'Local'
-    case 'pinned':
-      return 'Pinned'
     case 'checking':
       return 'Checking…'
     case 'error':
@@ -219,7 +211,7 @@ export function updateStateLabel(state: ModUpdateState): string {
 
 /**
  * Review plan for \"Update all\": only files that really have a newer build,
- * never pinned or local ones. Everything else is reported as unresolved so the
+ * never local ones. Everything else is reported as unresolved so the
  * preview can explain why it is left alone.
  */
 export async function planModUpdates(ctx: PlanContext): Promise<ModPlan> {
@@ -234,13 +226,32 @@ export async function planModUpdates(ctx: PlanContext): Promise<ModPlan> {
       if (!file.source) unresolved.push(`${file.meta.name ?? file.fileName} is a local file, so it has no update source.`)
       continue
     }
-    if (file.pinned) {
-      unresolved.push(`${file.meta.name ?? file.fileName} is pinned and was left alone.`)
-      continue
-    }
     if (!isOutdated(file)) continue
     if (file.duplicateOf) {
-      unresolved.push(`${file.meta.name ?? file.fileName} is a duplicate; clean the folder first.`)
+      // The older copy is what blocks the update. It is listed as a blocked
+      // row with its path, so the review can offer one clear action instead of
+      // a warning the user cannot act on.
+      changes.push({
+        id: `dupe-${crypto.randomUUID().slice(0, 8)}`,
+        kind: 'remove',
+        action: 'update',
+        category: 'duplicate',
+        name: file.meta.name ?? file.fileName,
+        fileName: file.fileName,
+        relPath: file.relPath,
+        iconUrl: file.iconUrl,
+        fromVersion: file.meta.version,
+        toVersion: file.latest?.versionName,
+        provider: file.latest?.provider,
+        versionId: file.latest?.versionId,
+        size: file.latest?.size,
+        reason: `Older copy of this mod (${file.duplicateOf} is kept).`,
+        checked: false,
+        blocked: 'A second copy of this mod is installed. Remove this one to update it.'
+      })
+      unresolved.push(
+        `${file.meta.name ?? file.fileName}: ${file.duplicateOf} is already installed. Remove the old copy to update it.`
+      )
       continue
     }
     if (!file.enabled) {
@@ -289,6 +300,8 @@ export async function planModUpdates(ctx: PlanContext): Promise<ModPlan> {
       downloadFileName: build.fileName,
       sha1: build.sha1,
       size: build.size,
+      changelog: build.changelog,
+      releaseType: latest.releaseType,
       reason:
         file.source?.confidence === 'name'
           ? `Approximate match${file.source.name ? ` to ${file.source.name}` : ''}. Confirm this is the same project before installing it.`

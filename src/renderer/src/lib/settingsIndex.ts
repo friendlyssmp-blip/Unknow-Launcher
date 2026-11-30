@@ -166,6 +166,13 @@ const RAW_OPTIONS: SettingsOption[] = [
     keywords: ['sidebar', 'rail', 'pinned', 'barra lateral', 'fijar', 'menu']
   },
   {
+    id: 'appearance-bg-saver',
+    section: 'appearance',
+    title: 'Reduce the background automatically',
+    description: 'Freeze the stars and auroras while the frame rate is low.',
+    keywords: ['background', 'fps', 'performance', 'saver', 'rendimiento', 'fondo', 'fluidez']
+  },
+  {
     id: 'appearance-background',
     section: 'appearance',
     title: 'Background intensity',

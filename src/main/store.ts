@@ -17,6 +17,8 @@ import type {
 export class JsonStore<T> {
   private value: T
   private writeTimer: NodeJS.Timeout | null = null
+  private writing = false
+  private pending = false
 
   constructor(
     private readonly file: string,
@@ -51,7 +53,35 @@ export class JsonStore<T> {
 
   private scheduleWrite(): void {
     if (this.writeTimer) clearTimeout(this.writeTimer)
-    this.writeTimer = setTimeout(() => this.flush(), 120)
+    // Coalesced: a scan writes the same file many times in a burst, and every
+    // write used to serialise the whole document on the main thread.
+    this.writeTimer = setTimeout(() => {
+      this.writeTimer = null
+      void this.flushAsync()
+    }, 250)
+  }
+
+  private async flushAsync(): Promise<void> {
+    if (this.writing) {
+      this.pending = true
+      return
+    }
+    this.writing = true
+    try {
+      const serialized = JSON.stringify(this.value, null, 2)
+      ensureDir(path.dirname(this.file))
+      const tmp = `${this.file}.tmp`
+      await fs.promises.writeFile(tmp, serialized, 'utf-8')
+      await fs.promises.rename(tmp, this.file)
+    } catch {
+      // Disk errors are non-fatal; the next write retries.
+    } finally {
+      this.writing = false
+      if (this.pending) {
+        this.pending = false
+        this.scheduleWrite()
+      }
+    }
   }
 
   flush(): void {

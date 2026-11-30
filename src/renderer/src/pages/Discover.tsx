@@ -3,6 +3,7 @@ import { ArrowRight, CalendarDays, Compass, Download, RefreshCw, Server, Sparkle
 import { useApp } from '../store'
 import { Badge, Button, SectionHeading, Select, Skeleton } from '../components/ui'
 import { ProjectDetailModal } from '../components/ProjectDetailModal'
+import { RemoteImage, projectTone } from '../components/RemoteImage'
 import { ProviderBadge } from '../components/ProviderIcon'
 import { useCachedResource } from '../lib/cache'
 import { formatNumber } from '../lib/utils'
@@ -32,20 +33,19 @@ function PackCard({ hit, onClick }: { hit: SearchHit; onClick: () => void }): Re
       onClick={onClick}
       className="card-hover group flex flex-col overflow-hidden rounded-2xl border border-white/5 bg-ink-800 text-left"
     >
+      {/* The logo is a square, so it is never stretched into a banner: the
+          header is a solid gradient in the pack's own colour. */}
       <div className="relative h-[92px] w-full overflow-hidden bg-ink-750">
-        {hit.iconUrl ? (
-          <img
-            src={hit.iconUrl}
-            alt=""
-            loading="lazy"
-            className="h-full w-full object-cover opacity-70 transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        ) : null}
+        <div aria-hidden className={`absolute inset-0 bg-gradient-to-br ${projectTone(hit.name)} opacity-80`} />
         <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/40 to-transparent" />
         <div className="absolute bottom-2 left-3 flex items-center gap-2">
-          <div className="checker h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-white/15">
-            {hit.iconUrl ? <img src={hit.iconUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
-          </div>
+          <RemoteImage
+            src={hit.iconUrl}
+            seed={hit.name}
+            letter
+            rounded="rounded-lg"
+            className="h-9 w-9 shrink-0 border border-white/15"
+          />
           <ProviderBadge provider={hit.provider} compact />
         </div>
       </div>
@@ -238,8 +238,8 @@ export function DiscoverPage(): React.JSX.Element {
       {/* Featured pack: deterministic by date, so it changes every day without
           depending on the order the provider happened to answer. */}
       <section className="relative mb-8 overflow-hidden rounded-3xl border border-white/5 bg-ink-850">
-        {hero?.iconUrl && (
-          <img src={hero.iconUrl} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.12]" />
+        {hero && (
+          <div aria-hidden className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${projectTone(hero.name)} opacity-25`} />
         )}
         <div
           aria-hidden

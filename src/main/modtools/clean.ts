@@ -35,23 +35,6 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
   // 1. Duplicates: the newest copy stays, the rest go to the trash.
   for (const file of scan.files) {
     if (!file.duplicateOf) continue
-    if (file.pinned) {
-      changes.push({
-        id: newId('dupe'),
-        kind: 'keep',
-        action: 'clean',
-        category: 'duplicate',
-        name: file.meta.name ?? file.fileName,
-        fileName: file.fileName,
-        relPath: file.relPath,
-        iconUrl: file.iconUrl,
-        fromVersion: file.meta.version,
-        reason: `Duplicate of ${file.duplicateOf}, but this file is pinned.`,
-        checked: false,
-        blocked: 'Pinned mods are never removed.'
-      })
-      continue
-    }
     const kept = scan.files.find((entry) => entry.fileName === file.duplicateOf)
     changes.push({
       id: newId('dupe'),
@@ -73,9 +56,7 @@ export async function planClean(ctx: PlanContext): Promise<ModPlan> {
 
   // 2. Outdated builds, decided by build identity (version id / SHA-1), never
   // by comparing the provider's display name with the jar's version.
-  const outdated = scan.files.filter(
-    (file) => !handled.has(file.relPath) && !file.pinned && file.latest && isOutdated(file)
-  )
+  const outdated = scan.files.filter((file) => !handled.has(file.relPath) && file.latest && isOutdated(file))
   // One provider request per mod, four at a time: awaiting them one by one made
   // the review take longer than the downloads it prepares.
   const builds = new Map<string, Awaited<ReturnType<typeof resolveBuild>>>()

@@ -435,7 +435,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
         onPointerLeave={tilt.onPointerLeave}
         onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
         onContextMenu={openMenu}
-        className="card-hover tilt-card group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-white/5 bg-ink-800"
+        className="card-hover tilt-card content-card group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-white/5 bg-ink-800"
       >
         <div className="tilt-glow" aria-hidden />
         <div className={cn('relative h-[104px] overflow-hidden bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
@@ -455,7 +455,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/20 to-transparent" />
           <div className="absolute left-2.5 top-2.5 flex gap-1">
-            <Badge color="neutral" className="border-white/15 bg-ink-950/85 text-neutral-100 backdrop-blur-sm">MC {instance.mcVersion}</Badge>
+            <Badge color="neutral" className="border-white/15 bg-ink-950/95 text-neutral-100">MC {instance.mcVersion}</Badge>
             <LoaderBadge instance={instance} className="border-white/15 bg-ink-950/85" />
           </div>
           {running && (

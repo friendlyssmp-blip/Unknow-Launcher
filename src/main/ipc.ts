@@ -97,6 +97,17 @@ import {
   searchContent
 } from './providers'
 import { addServer, featuredServers, listServers, pingServer, pingServers, removeServer } from './servers'
+import { safeRel } from './modtools/fsio'
+
+/** Opens one instance file in Explorer, never a path outside the instance. */
+function revealModFile(instanceId: string, relPath: string): void {
+  try {
+    const safe = safeRel(instanceFolder(instanceId), relPath)
+    if (fs.existsSync(safe)) shell.showItemInFolder(safe)
+  } catch (error) {
+    mainLog.warn('Could not reveal a mod file', error)
+  }
+}
 import {
   applyModPlan,
   cancelModTask,
@@ -109,9 +120,9 @@ import {
   planIncompatibleMods,
   planModTools,
   setModEnabled,
-  setModPinned,
   setModToolEvents,
   setModUpdateEvents,
+  setModChangeEvents,
   undoModTools,
   updateOneMod,
   type PlanOptions
@@ -567,6 +578,8 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   })
   // Rows that arrive while a check runs, so the Mods tab paints immediately.
   setModUpdateEvents((event) => send('modtools:updates-progress', event))
+  // One step per file while a review is applied, for the update dialog.
+  setModChangeEvents((event) => send('modtools:change-progress', event))
   ipcMain.handle('modtools:status', (_event, id: string) => modToolStatus(id))
   ipcMain.handle('modtools:scan', (_event, id: string) => modToolScan(id))
   ipcMain.handle('modtools:plan', (_event, id: string, action: ModToolAction, options?: PlanOptions) =>
@@ -579,15 +592,13 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('modtools:cancel', (_event, taskId: string) => cancelModTask(taskId))
   ipcMain.handle('modtools:undo', (_event, id: string, reportId: string) => undoModTools(id, reportId))
   ipcMain.handle('modtools:history', (_event, id: string) => modToolHistory(id))
-  ipcMain.handle('modtools:pin', (_event, id: string, relPath: string, pinned: boolean) =>
-    setModPinned(id, relPath, pinned)
-  )
   ipcMain.handle('modtools:toggle', (_event, id: string, relPath: string, enabled: boolean) =>
     setModEnabled(id, relPath, enabled)
   )
   ipcMain.handle('modtools:updates', (_event, id: string, force?: boolean) => modToolUpdatesCheck(id, force))
   ipcMain.handle('modtools:update-one', (_event, id: string, relPath: string) => updateOneMod(id, relPath))
   ipcMain.handle('modtools:diagnose', (_event, id: string) => modToolDiagnose(id))
+  ipcMain.handle('modtools:reveal', (_event, id: string, relPath: string) => revealModFile(id, relPath))
   ipcMain.handle('modtools:clear-caches', () => clearModToolsCache())
 
   // Tasks: one list for the whole launcher.
