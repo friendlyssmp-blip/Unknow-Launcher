@@ -1,3 +1,21 @@
+<!-- 0.9.1 -->
+Unknow Launcher 0.9.1 is a fix for short codes: GitHub sign-in now works in the packaged launcher, without setting anything up first.
+
+## Fixed
+
+- **Short codes work out of the box.** Connecting a GitHub account no longer fails with "No GitHub client id is configured". The launcher ships the client id of its device-flow OAuth app, so **Connect GitHub** starts the sign-in and the code can be approved on `github.com/login/device` right after opening the app.
+- **Your own OAuth app still wins.** `GITHUB_CLIENT_ID` in the environment or `github-client.json` in the launcher data folder keeps overriding the built-in id, so a fork can use its own app.
+
+## Unchanged
+
+- Only the `gist` scope is requested; the token stays encrypted by the OS, never reaches the renderer and never enters a code. A device-flow client id is public and grants nothing on its own.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (**172 checks**) and `npm run build` pass.
+- The built-in client id was used against GitHub's device endpoint: it answers with a device code, a user code and `interval: 5` for `scope=gist`, so the app exists and allows the flow.
+- The 0.9.1 installer is built by CI; the sign-in was not completed with a real account from this environment.
+
 <!-- 0.9.0 -->
 Unknow Launcher 0.9.0 adds Import and Export for instances: a portable code, a `.zip` bundle or an `.mrpack`, plus **Edit** and **Export** in the right-click menu.
 

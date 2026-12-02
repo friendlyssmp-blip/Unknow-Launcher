@@ -675,8 +675,6 @@ export interface ExportFileOptions {
 }
 
 export interface GithubStatus {
-  /** `GITHUB_CLIENT_ID` (or github-client.json) is present. */
-  configured: boolean
   connected: boolean
   login?: string
 }

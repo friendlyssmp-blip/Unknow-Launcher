@@ -79,13 +79,6 @@ export function GithubConnect({
         </div>
       </div>
 
-      {status && !status.configured && (
-        <p className="mt-2 rounded-md border border-amber-500/20 bg-amber-500/[0.06] px-2.5 py-2 text-[10.5px] leading-relaxed text-amber-300">
-          No GitHub client id is configured. Set GITHUB_CLIENT_ID (or github-client.json in the
-          launcher data folder) and restart the launcher.
-        </p>
-      )}
-
       {device ? (
         <div className="mt-2.5 space-y-2 rounded-lg border border-accent/25 bg-accent/[0.05] px-3 py-2.5">
           <p className="text-[10.5px] text-neutral-400">
@@ -114,7 +107,7 @@ export function GithubConnect({
           size="xs"
           className="mt-2"
           onClick={() => void signIn()}
-          disabled={busy || (status ? !status.configured : false)}
+          disabled={busy}
         >
           {busy ? <Loader2 size={11} className="animate-spin" /> : <Github size={11} />}
           {busy ? 'Connecting…' : 'Connect GitHub'}

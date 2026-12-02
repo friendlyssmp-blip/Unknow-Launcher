@@ -15,11 +15,13 @@ import type { GithubDeviceInfo, GithubStatus } from '../shared/types'
  * Electron safeStorage (DPAPI on Windows); when the OS cannot encrypt it, it
  * stays in memory for the current run instead of being written in clear text.
  *
- * The client id is configuration, not source: `GITHUB_CLIENT_ID` in the
- * environment, or a `github-client.json` file in the launcher data folder.
+ * A device-flow client id is public, so the app ships with one and works out of
+ * the box; `GITHUB_CLIENT_ID` or `github-client.json` in the launcher data
+ * folder override it for anyone who wants their own OAuth app.
  * Tokens are never logged or returned to the UI.
  */
 
+const DEFAULT_CLIENT_ID = 'Ov23li5gsfIk7oMy7K6u'
 const CLIENT_FILE = path.join(DATA_DIR, 'github-client.json')
 const TOKEN_FILE = path.join(DATA_DIR, 'github-secrets.json')
 const GIST_FILE = 'unknow-instance.json'
@@ -57,17 +59,17 @@ export function setGithubDeviceSink(fn: ((info: GithubDeviceInfo) => void) | nul
   sink = fn
 }
 
-export function clientId(): string | null {
+export function clientId(): string {
   const fromEnv = process.env.GITHUB_CLIENT_ID?.trim()
   if (fromEnv) return fromEnv
   try {
-    if (!fs.existsSync(CLIENT_FILE)) return null
+    if (!fs.existsSync(CLIENT_FILE)) return DEFAULT_CLIENT_ID
     const parsed = JSON.parse(fs.readFileSync(CLIENT_FILE, 'utf-8')) as { clientId?: unknown }
     const value = typeof parsed.clientId === 'string' ? parsed.clientId.trim() : ''
-    return value || null
+    return value || DEFAULT_CLIENT_ID
   } catch {
-    mainLog.warn('Could not read github-client.json; short codes stay unavailable')
-    return null
+    mainLog.warn('Could not read github-client.json; using the default client id')
+    return DEFAULT_CLIENT_ID
   }
 }
 
@@ -114,7 +116,6 @@ function writeStored(value: StoredToken): void {
 export function githubStatus(): GithubStatus {
   const stored = readStored()
   return {
-    configured: Boolean(clientId()),
     connected: Boolean(stored?.token),
     login: stored?.login
   }
@@ -171,11 +172,6 @@ function headers(token?: string, json = false): Record<string, string> {
  */
 export async function signInGithub(): Promise<GithubStatus> {
   const client = clientId()
-  if (!client) {
-    throw new Error(
-      'GITHUB_CLIENT_ID is not configured. Add it to the environment or to github-client.json, then restart the launcher.'
-    )
-  }
   if (current) throw new Error('A GitHub sign-in is already running.')
   const controller = new AbortController()
   current = controller
