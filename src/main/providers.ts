@@ -13,6 +13,7 @@ import type {
 import { fetchJson, fetchWithRetry } from './net'
 import { mainLog } from './logger'
 import { imageUrl, prefetchImages } from './imageCache'
+import { fileMatchesTarget } from './modtools/versions'
 
 // The community proxy exposes CurseForge under /api/cf and maps the paths
 // without the upstream /v1 prefix (e.g. /api/cf/mods/search).
@@ -761,19 +762,15 @@ export async function findCompatibleFile(
 ): Promise<ContentFile | null> {
   const files = await getContentFiles(provider, projectId, mcVersion, loader)
   const newest = [...files].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-  const wanted =
-    loader === 'legacyfabric'
-      ? ['legacyfabric', 'legacy-fabric', 'fabric']
-      : loader === 'vanilla'
-        ? []
-        : [loader]
-  const compatible = newest.filter((file) => {
-    if (file.gameVersions.length && !file.gameVersions.includes(mcVersion)) return false
-    if (wanted.length && file.loaders.length && !wanted.some((entry) => file.loaders.includes(entry))) return false
-    return true
-  })
+  // One matcher for the whole app: ranges, "26.3.x" lines, patch releases and
+  // loader tags are read here exactly as the Mod Manager reads them, so a build
+  // published for 26.3.1 is not hidden from 26.3 and a build for another
+  // Minecraft version is never installed.
+  const compatible = newest.filter((file) =>
+    fileMatchesTarget(file.gameVersions, file.loaders, mcVersion, loader)
+  )
   // Prefer the latest compatible file, not whatever the provider returned first.
-  return compatible[0] ?? newest[0] ?? null
+  return compatible[0] ?? null
 }
 
 export async function featuredContent(

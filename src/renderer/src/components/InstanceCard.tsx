@@ -25,7 +25,7 @@ import {
 import { useApp } from '../store'
 import { AnimatedImage } from './AnimatedImage'
 import { DeleteInstanceDialog } from './DeleteInstanceDialog'
-import { ModToolsDialog, modToolsHint } from './ModToolsDialog'
+import { ModManager, modToolsHint, type ModManagerTab } from './ModManager'
 import { Badge, Button, Modal } from './ui'
 import { useTilt } from '../lib/useTilt'
 import { cn, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
@@ -69,7 +69,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
   const [groupList, setGroupList] = useState<InstanceGroup[]>([])
   const [moving, setMoving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [modTools, setModTools] = useState<'clean' | 'update' | null>(null)
+  const [modTools, setModTools] = useState<ModManagerTab | null>(null)
   const [busy, setBusy] = useState(false)
   // Both actions are refused while the game runs, with the reason on the row.
   const modToolsDisabled = modToolsHint(instance.loader, running)
@@ -260,18 +260,11 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
               <MenuItem icon={<Plus size={13} />} label="Add Content" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'browse' }) }} />
               <div className="my-1 border-t border-white/5" />
               <MenuItem
-                icon={<Eraser size={13} />}
-                label="Clean mods"
-                hint={modToolsDisabled}
-                disabled={Boolean(modToolsDisabled)}
-                onClick={() => { closeMenu(); setModTools('clean') }}
-              />
-              <MenuItem
                 icon={<PackageOpen size={13} />}
-                label="Update modpack"
+                label="Mod Manager"
                 hint={modToolsDisabled}
                 disabled={Boolean(modToolsDisabled)}
-                onClick={() => { closeMenu(); setModTools('update') }}
+                onClick={() => { closeMenu(); setModTools('overview') }}
               />
               <div className="my-1 border-t border-white/5" />
               <MenuItem icon={<Settings2 size={13} />} label="Instance settings" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'settings' }) }} />
@@ -345,10 +338,10 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
       </Modal>
 
       {modTools && (
-        <ModToolsDialog
+        <ModManager
           open
-          action={modTools}
           instance={instance}
+          initialTab={modTools}
           onClose={() => setModTools(null)}
         />
       )}

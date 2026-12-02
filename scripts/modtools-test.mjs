@@ -88,7 +88,7 @@ const imports = (file) => `'${path.join(projectRoot, file).replace(/\\/g, '/')}'
 fs.writeFileSync(
   ENTRY,
   `
-export { scanInstanceMods, diagnoseScan, isOutdated, availableIds, classifyMod, summarizeMods, HEALTH_ORDER } from ${imports('src/main/modtools/scan.ts')}
+export { scanInstanceMods, diagnoseScan, isOutdated, availableIds, classifyMod, summarizeMods, HEALTH_ORDER, HEALTH_OK, duplicateGroups, modIdentity, findLeftoverCopies, flagsFor } from ${imports('src/main/modtools/scan.ts')}
 export { tasks } from ${imports('src/main/tasks.ts')}
 export { requiresRestart, restartSensitiveKeys, reloadHint } from ${imports('src/shared/contentTypes.ts')}
 export { rangeVerdict, satisfiesRange, mcCompatibility, loaderAccepts, mcTargetMatches } from ${imports('src/main/modtools/versions.ts')}
@@ -949,5 +949,135 @@ describe('cancelling a scan', () => {
       controller.signal
     )
     assert.equal(result.files.length, 4)
+  })
+})
+
+/* ---------------------------- duplicate identity ---------------------------- */
+
+/** A normalized file record, the shape the scanner produces. */
+function modFile(fileName, modId, version, extra = {}) {
+  return {
+    relPath: 'mods/' + fileName,
+    fileName,
+    enabled: !fileName.endsWith('.disabled'),
+    sizeBytes: 1024,
+    modified: 1,
+    meta: { modId, version, loaders: ['fabric'], mcVersions: [], provides: [], depends: [], breaks: [] },
+    copyCount: 1,
+    missing: [],
+    conflicts: [],
+    flags: [],
+    ...extra
+  }
+}
+
+describe('duplicate identity', () => {
+  test('one mod matched by CurseForge and by Modrinth is one mod', () => {
+    const groups = mods.duplicateGroups([
+      modFile('sodium-fabric-0.9.4-beta.2+mc26.3.jar', 'sodium', '0.9.4-beta.2', {
+        source: { provider: 'modrinth', projectId: 'AANobbMI', confidence: 'hash' }
+      }),
+      modFile('sodium-fabric-0.9.4-beta.2-mc26.3.jar', 'sodium', '0.9.4-beta.2', {
+        source: { provider: 'curseforge', projectId: '394468', confidence: 'hash' }
+      })
+    ])
+    assert.equal(groups.length, 1)
+    assert.equal(groups[0].length, 2)
+  })
+
+  test('two different mod ids are two mods, whatever their file names', () => {
+    const groups = mods.duplicateGroups([
+      modFile('alpha-1.0.0.jar', 'alpha', '1.0.0'),
+      modFile('alpha-extra-1.0.0.jar', 'beta', '1.0.0')
+    ])
+    assert.equal(groups.filter((group) => group.length > 1).length, 0)
+  })
+
+  test('a jar without metadata joins a family with a single id', () => {
+    const groups = mods.duplicateGroups([
+      modFile('zeta-0.167.0-26.3.jar', 'zeta', '0.167.0-26.3'),
+      modFile('zeta-0.167.0+26.3.jar', undefined, undefined)
+    ])
+    assert.equal(groups.length, 1)
+  })
+
+  test('a jar without metadata is never merged with two different ids', () => {
+    const groups = mods.duplicateGroups([
+      modFile('alpha-1.0.0.jar', 'alpha', '1.0.0'),
+      modFile('alpha-2.0.0.jar', 'beta', '2.0.0'),
+      modFile('alpha-3.0.0-loose.jar', undefined, undefined)
+    ])
+    assert.equal(
+      groups.length,
+      3,
+      groups.map((group) => group.map((entry) => entry.fileName).join(',')).join(' | ')
+    )
+  })
+
+  test('provides never makes two mods copies of each other', () => {
+    const groups = mods.duplicateGroups([
+      modFile('fabric-api-0.168.0+26.3.jar', 'fabric-api', '0.168.0+26.3', {
+        meta: {
+          modId: 'fabric-api',
+          version: '0.168.0+26.3',
+          loaders: ['fabric'],
+          mcVersions: [],
+          provides: ['fabric'],
+          depends: [],
+          breaks: []
+        }
+      }),
+      modFile('fabric-1.0.0.jar', 'fabric', '1.0.0')
+    ])
+    assert.equal(groups.filter((group) => group.length > 1).length, 0)
+  })
+
+  test('identical bytes are an exact copy even without metadata', () => {
+    const groups = mods.duplicateGroups([
+      modFile('mystery.jar', undefined, undefined, { hashes: { sha1: 'abc', sha512: 'def', murmur2: 1 } }),
+      modFile('mystery-copy.jar', undefined, undefined, { hashes: { sha1: 'abc', sha512: 'def', murmur2: 1 } })
+    ])
+    assert.equal(groups.length, 1)
+  })
+})
+
+describe('copy handling in a real folder', () => {
+  test('a .jar.disabled next to its active jar is a disabled copy, never a duplicate', async () => {
+    const root = instanceFolder('disabled-copy')
+    writeJar(path.join(root, 'mods', 'sodium.jar'), JARS['sodium.jar'])
+    writeJar(path.join(root, 'mods', 'sodium-older.jar.disabled'), {
+      'fabric.mod.json': fabricMeta({ id: 'sodium', name: 'Sodium', version: '0.8.12+mc26.3' })
+    })
+    const instance = makeInstance()
+    const result = await scan(root, instance)
+    assert.equal(result.summary.duplicates, 0)
+    assert.equal(result.summary.categories.disabled, 1)
+    const copy = result.files.find((file) => file.fileName.endsWith('.disabled'))
+    assert.equal(copy.disabledCopyOf, 'sodium.jar')
+    const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'disabled' })
+    assert.equal(plan.changes.length, 0)
+  })
+
+  test('the leftover older build is found offline and the newest one is kept', async () => {
+    const root = instanceFolder('leftovers')
+    writeJar(path.join(root, 'mods', 'sodium-0.8.13+mc26.3.jar'), {
+      'fabric.mod.json': fabricMeta({ id: 'sodium', name: 'Sodium', version: '0.8.13+mc26.3' })
+    })
+    writeJar(path.join(root, 'mods', 'sodium-0.8.12+mc26.3.jar'), {
+      'fabric.mod.json': fabricMeta({ id: 'sodium', name: 'Sodium', version: '0.8.12+mc26.3' })
+    })
+    const leftovers = await mods.findLeftoverCopies(makeInstance(), root)
+    assert.equal(leftovers.length, 1, JSON.stringify(leftovers))
+    assert.equal(leftovers[0].fileName, 'sodium-0.8.12+mc26.3.jar')
+    assert.equal(leftovers[0].kept, 'sodium-0.8.13+mc26.3.jar')
+  })
+
+  test('every mod falls in exactly one health category', async () => {
+    const root = goldenFolder('invariant')
+    const result = await scan(root)
+    const counted = Object.values(result.summary.categories).reduce((total, value) => total + value, 0)
+    assert.equal(counted, result.summary.total)
+    const ok = result.files.filter((file) => mods.HEALTH_OK.includes(mods.classifyMod(file))).length
+    assert.equal(result.summary.healthy, ok)
   })
 })

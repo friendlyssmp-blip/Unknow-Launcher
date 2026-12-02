@@ -760,6 +760,7 @@ export type ModFlag =
   | 'broken'
   | 'local'
   | 'conflict'
+  | 'disabled'
 
 export interface ModFileInfo {
   relPath: string
@@ -775,6 +776,8 @@ export interface ModFileInfo {
   latest?: ModLatest
   /** File name of the copy that is kept instead of this one. */
   duplicateOf?: string
+  /** File name of the active jar this `.jar.disabled` copy belongs to. */
+  disabledCopyOf?: string
   copyCount: number
   incompatible?: string
   /** Three-state verdict: no evidence is "unknown", never "incompatible". */
@@ -801,6 +804,7 @@ export type ModHealthCategory =
   | 'broken'
   | 'duplicate'
   | 'local'
+  | 'disabled'
 
 /** One mod that lowers the health score, with the reason the UI lists. */
 export interface ModHealthIssue {

@@ -1,30 +1,26 @@
-<!-- 0.7.3 -->
-Unknow Launcher 0.7.3 is a correction round for the mods tab: the list is grouped and reachable by right-click, mod icons load from the jar itself, the update dialog opens instantly, and a large scan no longer locks the launcher or blanks the background.
+<!-- 0.8.0 -->
+Unknow Launcher 0.8.0 replaces the four separate mod actions with one Mod Manager, and makes an update leave the folder exactly as it should: one jar per mod, and nothing in the trash that Undo cannot bring back.
 
 ## Changed
 
-- **Updates available on top.** The mods list groups rows under **Updates available (N)** and **Everything else (M)** instead of hiding them behind a sort option. The rest stays alphabetical, and **All / Updates / Local** filter the same list.
-- **Row actions on right-click.** Update, enable/disable, details, **Show in folder**, **Copy file name** and delete moved from the `⋯` menu to the right-click menu, in mods and in every content table. The footer says *right-click a mod for actions*.
-- **No more Pinned.** The pinned rows and their stored state were removed everywhere, including the filters and the health bar. Older manifests are migrated on read, so nothing breaks for existing installs.
-- **Update mods is a dialog of its own.** Header, search box, **All / Selected**, select all/none, real icon, file name, `7.2.7 → 7.2.8` chips, release channel, size, a collapsible changelog, per-mod progress, and a footer that reports *3 of 5 selected · 12.4 MB* and updates **Update 3 mods**. It opens from the last scan kept in memory instead of rescanning, and the summary at the end offers **Undo**.
-- **Duplicate copies are handled.** When an update would land next to an older jar of the same mod, the row is blocked and offers **Remove old copy and update**, which sends the old file to the trash so Undo still works.
+- **One Mod Manager.** Clean mods, Technical detail, Solve incompatible mods and Update modpack are now five tabs of one panel: **Overview, Updates, Clean, Compatibility and Modpack**. Every tab reads the same analysis, so the list, the counters, the health bar and the tabs can no longer disagree. The old entry points open the matching tab.
+- **One main button.** The mods list has a single **Mod Manager** button with a findings badge, plus a contextual **Update all (N)**. Right-click keeps the per-row actions.
+- **Fix everything safe.** A guided **Scan → Review → Apply** flow that applies only compatible updates and exact duplicate removals, with a review first and Undo afterwards.
+- **Duplicates are found by the mod itself.** Copies are grouped by the mod id inside the jar plus its loader, or by an identical file hash. The provider project is no longer an identity, so one mod matched by CurseForge and by Modrinth is one mod instead of two.
+- **Disabled copies are shown as such.** A `.jar.disabled` next to its active jar is listed as **disabled copy** and is never removed as a duplicate.
+- **One compatibility matcher.** Ranges, `26.3.x` lines, patch releases, Maven ranges and loader tags are read by the same code everywhere.
 
 ## Fixed
 
-- **Mod icons came from the wrong place, or not at all.** The icon is read from the jar's own `icon` entry at any size up to 2 MB, then from the conventional asset paths, then from the project logo. Remote logos are downloaded by the main process with a User-Agent of its own, cached on disk and served through `unknow://`, so the renderer never hits a CDN directly. A generated letter is the last resort, and a broken image degrades to it instead of showing a broken frame.
-- **A scan blocked the whole launcher.** Parsing and hashing now run in a worker (with an inline fallback if the worker cannot start), no `fs.*Sync` and no heavy JSON work stays on the main thread, and progress is emitted at most ten times per second. In the reference folder (73 jars, 110 MB) the scan is 1,587 ms of parse time total, worst file 199 ms — previously `snapshotMods` alone logged a 15 s main-process lag.
-- **Tab and footer counts disagreed.** There is now one source of truth: a rescan no longer overwrites the count reported by a scan that finished later (80 vs 73 in the reported case).
-- **Mod icons disappeared above 256 KB.** The icon size limit went from 256 KB to 2 MB, which is why skins with large icons fell back to a letter before. All 73 jars in the test folder now resolve an icon.
-- **CurseForge errors surfaced as empty screens.** Requests retry with backoff, each route has its own cooldown, at most three run at a time, searches are cached for five minutes, and a failed search falls back to the saved results with *CurseForge is slow right now, showing saved results.* Images are prefetched through the same path.
-
-## Added
-
-- **Reduce the background automatically** in Settings → Appearance. An animated background now asks for its own frame budget and pauses the extra layers while you scroll, when the window is unfocused, and — with this setting on — whenever the measured frame rate drops below 40 FPS. A toast offers **Turn off**.
-- The launcher log now records `getGPUFeatureStatus()` once per run, so a slow UI can be diagnosed from the log instead of guessed at.
-- An unresponsive window is detected and recovered: the main process logs it, the background saver pauses, and the UI comes back when the window answers again.
+- **A second jar next to the one it was replacing.** The installed file was looked up by `provider:projectId`, so installing the same mod through the other provider wrote a copy beside the old one (Placeholder API 3.2.0 next to 3.1.0, Sodium `+mc26.3` next to `-mc26.3`). It is now matched by the mod id, and after every review the folder is read again locally: a leftover copy is reported and moved to the trash.
+- **Undo could delete the only copy.** Undo restored what it could and then removed the trash anyway. It now keeps the trash and stops with a clear message when a file cannot be restored, and a journal with no files left no longer offers Undo.
+- **A replacement was not verified.** The download used to land in `mods/` directly. It now downloads to `.unknow-tmp/`, checks size, SHA-1 and the mod id, moves the old jar to the trash, renames the new one in, checks the folder, and rolls back on any failure. The folder watcher pauses during the swap, so it never reports the old file leaving and the new one arriving as two changes.
+- **An empty provider answer was cached for six hours**, which is why a mod could say "No build for this Minecraft version" for the rest of the session. Empty answers are now kept for a minute.
+- **A build for another Minecraft version could be installed.** The provider path compared versions exactly and fell back to the newest file overall. It now uses the same matcher as the Mod Manager and returns nothing when there is no compatible build.
+- **Health.** A disabled copy is its own grey bucket and does not lower the score; every mod still falls in exactly one bucket, and the sum is checked by a test.
 
 ## Checks
 
-- `npm run typecheck` (main, preload, renderer), `npm test` (136 checks) and `npm run build` pass.
-- Scan benchmark on a real `mods` folder with 73 jars (110 MB): 1,587 ms to parse all of them, worst file 199 ms (`fabric-language-kotlin-1.14.2+kotlin.2.4.21.jar`), and 73/73 icons resolved, including `skinlayers3d` whose `icon.png` is 350,408 bytes.
-- Not verified from this environment: on-screen frame rate with the window open (the 60 FPS / <100 ms targets were measured through timers only), and the new settings toggle, dialog and right-click menus were not driven by hand. They need a pass on a machine with a real instance.
+- `npm run typecheck` (main, preload, renderer), `npm test` (**145 checks**, 9 of them new for duplicate identity, disabled copies, leftovers and the bucket invariant) and `npm run build` pass.
+- The audit ran against a real Fabric 26.3 instance: 74 jars on disk, 74 manifest entries, 74 content rows, no orphan rows, no temporary files.
+- Not verified from this environment: the Mod Manager was not driven on screen, so its layout and the new tab badges still need a pass on a machine with a real instance; the 0.8.0 installer is built by CI and was not executed here.

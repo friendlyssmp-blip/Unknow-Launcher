@@ -40,7 +40,9 @@ import type {
   ModUpdateProgress,
   ModUpdateReport
 } from '../../shared/types'
-import { diagnoseScan, scanInstanceMods, type ScanProgress } from './scan'
+import { diagnoseScan, findLeftoverCopies, scanInstanceMods, type ScanProgress } from './scan'
+import { parseJar } from './jar'
+import { pauseContentWatch, resumeContentWatch } from '../contentWatch'
 import { planClean, type PlanContext } from './clean'
 import { invalidateUpdateCheck, modToolUpdates, planModUpdates } from './updates'
 import { invalidateRecentScan, recentScan } from './recent'
@@ -49,6 +51,7 @@ import { planPackUpdate } from './modpackUpdate'
 import { readManifest, recordHistory, writeManifest } from './manifest'
 import { clearModToolCaches } from './cache'
 import {
+  JOURNAL_DIR,
   moveToTrash,
   readJournal,
   removeTrash,
@@ -157,6 +160,13 @@ function finish(
 
 export function modToolStatus(instanceId: string): ModToolStatus {
   const instance = requireInstance(instanceId)
+  // Opening the Mods tab is a good moment to drop what an interrupted run
+  // left behind instead of showing an Undo that can never work.
+  try {
+    cleanupModToolsState(instanceId)
+  } catch (error) {
+    mainLog.warn('Could not clean the leftovers of the mod tools', error)
+  }
   const vanilla = instance.loader === 'vanilla'
   const running = isRunning(instanceId)
   const origin = instance.modpack
@@ -471,6 +481,10 @@ export async function applyModPlan(
   tasks.set(taskId, controller)
   // Destructive work owns the folder: installs already running finish first.
   await beginExclusiveOperation(instanceId, `Mod tools ${plan.action}`)
+  // The watcher must not report our own renames as an unrelated change.
+  pauseContentWatch(instanceId)
+  // The staging folder belongs to whichever instance receives the files.
+  let stagingRoot: string | null = root
 
   try {
     progress(taskId, instanceId, 'apply', { stage: 'snapshot', current: 0, total: 1, detail: 'Saving a snapshot...' })
@@ -495,6 +509,7 @@ export async function applyModPlan(
 
     let targetRoot = root
     let targetInstanceId = instanceId
+    stagingRoot = targetRoot
     if (plan.action === 'migrate' && plan.target?.mode === 'copy') {
       progress(taskId, instanceId, 'apply', {
         stage: 'copy',
@@ -571,6 +586,16 @@ export async function applyModPlan(
       }
     })
 
+    // Post-verification: after every review the folder must not hold two jars
+    // of the same mod. A leftover moves to the trash and is reported.
+    if (targetInstanceId === instanceId && !report.cancelled) {
+      try {
+        await removeLeftoverCopies(instance, instanceId, targetRoot, journal, report)
+      } catch (error) {
+        mainLog.warn('Could not verify the mods folder after the changes', error)
+      }
+    }
+
     // Files the user left unchecked are reported, not silently dropped.
     for (const change of plan.changes) {
       if (chosen.includes(change) || change.kind === 'keep') continue
@@ -611,7 +636,9 @@ export async function applyModPlan(
     throw error
   } finally {
     tasks.delete(taskId)
+    if (stagingRoot) cleanupStaging(stagingRoot)
     endExclusiveOperation(instanceId)
+    resumeContentWatch(instanceId)
   }
 }
 
@@ -643,16 +670,16 @@ async function applyChange(
   }
 
   if (change.kind === 'replace' && inPlace && change.relPath) {
-    const moved = moveToTrash(targetRoot, journal.id, change.relPath)
-    if (moved) journal.moved.push({ from: change.relPath, to: path.relative(targetRoot, moved).replace(/\\/g, '/') })
     // The row as it was, before this operation rewrites or deletes it: Undo has
     // to put the old version back in the Content tab, not the replaced one.
     const items = await listContent(instanceId, 'mod')
     const entry = items.find((item) => item.relPath === change.relPath)
     if (entry) journal.content?.push({ ...entry })
-    // A provider update keeps its content row and rewrites it after the
-    // download, so the Content tab keeps the project, icon and new version.
+    // The row is dropped before the file is replaced: `deleteContentEntry`
+    // also moves the file it points at, and it has to see the old jar, not
+    // the build that is about to be written.
     if (!change.projectId && entry) await deleteContentEntry(instanceId, entry.key)
+    await replaceInstalledFile(targetRoot, journal, change, plan.loader)
   }
 
   if (change.category === 'override') {
@@ -746,6 +773,199 @@ function rollbackReplacement(
   }
 }
 
+/** Every download lands here first, outside `mods/`, and is renamed in after. */
+const STAGING_DIR = '.unknow-tmp'
+/** A staging folder older than this is a crash leftover, not a running task. */
+const STAGING_MAX_AGE_MS = 60 * 60 * 1000
+
+function modIdOf(file: string, loader: Instance['loader']): string | undefined {
+  try {
+    return parseJar(file, loader).meta.modId?.trim().toLowerCase() || undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Removes the staging folders of finished or crashed operations. */
+function cleanupStaging(targetRoot: string): void {
+  const staging = path.join(targetRoot, STAGING_DIR)
+  try {
+    fs.rmSync(staging, { recursive: true, force: true })
+  } catch (error) {
+    mainLog.warn('Could not clean the mod staging folder', error)
+  }
+}
+
+/**
+ * Downloads one replacement into the instance staging folder and verifies it
+ * before anything in `mods/` is touched: the size must match, the jar must be
+ * readable and it must declare the same mod id as the file it replaces, so a
+ * provider error can never overwrite one mod with another.
+ */
+async function downloadStaged(
+  targetRoot: string,
+  journal: JournalEntry,
+  change: ModChange,
+  loader: Instance['loader']
+): Promise<{ staged: string; fileName: string }> {
+  if (!change.downloadUrl) throw new Error('No download is available for this change.')
+  const dir = path.join(targetRoot, STAGING_DIR, journal.id)
+  ensureDir(dir)
+  const fileName = sanitizeFileName(
+    change.downloadFileName ?? change.fileName ?? fileNameFromUrl(change.downloadUrl)
+  )
+  const staged = path.join(dir, fileName)
+  await downloadToFile(change.downloadUrl, staged, {
+    sha1: change.sha1,
+    size: change.size,
+    label: change.name,
+    detail: change.toVersion,
+    kind: 'mod'
+  })
+  if (change.size && fs.statSync(staged).size !== change.size) {
+    throw new Error(`The download of ${change.name} has an unexpected size.`)
+  }
+  const parsed = parseJar(staged, loader)
+  if (parsed.broken) {
+    throw new Error(`The download of ${change.name} is not a valid mod: ${parsed.broken}`)
+  }
+  return { staged, fileName }
+}
+
+/**
+ * Replaces one installed jar in place, in an order that never leaves two jars
+ * of the same mod in `mods/`: download to the staging folder → verify size,
+ * SHA-1 and mod id → move the old jar to the trash → rename the new one in →
+ * check the folder. Any failure rolls back to the exact previous state.
+ */
+async function replaceInstalledFile(
+  targetRoot: string,
+  journal: JournalEntry,
+  change: ModChange,
+  loader: Instance['loader']
+): Promise<void> {
+  const relPath = change.relPath as string
+  const oldPath = safeRel(targetRoot, relPath)
+  const previousId = modIdOf(oldPath, loader)
+  const { staged, fileName } = await downloadStaged(targetRoot, journal, change, loader)
+  const downloadedId = modIdOf(staged, loader)
+  if (previousId && downloadedId && previousId !== downloadedId) {
+    fs.rmSync(staged, { force: true })
+    throw new Error(
+      `${change.name} was not replaced: the downloaded jar belongs to ${downloadedId}, not ${previousId}.`
+    )
+  }
+  const moved = moveToTrash(targetRoot, journal.id, relPath)
+  if (moved) journal.moved.push({ from: relPath, to: path.relative(targetRoot, moved).replace(/\\/g, '/') })
+  try {
+    ensureDir(path.dirname(oldPath))
+    // A rename inside the instance is atomic and never leaves a `.part` file
+    // in `mods/`, which the folder scan used to count as a second copy.
+    fs.renameSync(staged, oldPath)
+    fs.accessSync(oldPath)
+  } catch (error) {
+    fs.rmSync(staged, { force: true })
+    rollbackReplacement(targetRoot, journal, change, relPath)
+    throw error
+  }
+  mainLog.info(`Replaced ${relPath} with ${fileName} (${change.toVersion ?? 'a newer build'})`)
+}
+
+/**
+ * Post-verification after every review: the folder must not hold two jars of
+ * the same mod. A leftover (the old file a failed install left behind, or a
+ * copy saved under another name) moves to the trash and is reported; the
+ * newest build always stays.
+ */
+async function removeLeftoverCopies(
+  instance: Instance,
+  instanceId: string,
+  targetRoot: string,
+  journal: JournalEntry,
+  report: ModToolReport
+): Promise<void> {
+  const leftovers = await findLeftoverCopies(instance, targetRoot)
+  if (!leftovers.length) return
+  mainLog.warn(`Found ${leftovers.length} leftover copy(ies) in ${instance.name}; resolving them`)
+  for (const entry of leftovers) {
+    try {
+      const moved = moveToTrash(targetRoot, journal.id, entry.relPath)
+      if (!moved) continue
+      journal.moved.push({ from: entry.relPath, to: path.relative(targetRoot, moved).replace(/\\/g, '/') })
+      const items = await listContent(instanceId, 'mod')
+      const row = items.find((item) => item.relPath === entry.relPath)
+      if (row) {
+        journal.content?.push({ ...row })
+        await deleteContentEntry(instanceId, row.key)
+      }
+      report.removed.push({
+        fileName: entry.fileName,
+        name: entry.fileName,
+        detail: `Leftover copy; ${entry.kept} is kept.`
+      })
+      mainLog.info(`Moved the leftover ${entry.relPath} to the trash (${entry.kept} is kept)`)
+    } catch (error) {
+      mainLog.warn(`Could not move the leftover ${entry.relPath} to the trash`, error)
+    }
+  }
+}
+
+/**
+ * Cleans what an interrupted operation leaves behind: staging folders from a
+ * crash and journals whose files are no longer in the trash. Nothing can be
+ * restored from those, so the history row stops offering Undo instead of
+ * failing at the end and deleting the only copy left.
+ */
+export function cleanupModToolsState(instanceId: string): void {
+  const root = instanceRoot(instanceId)
+  const staging = path.join(root, STAGING_DIR)
+  try {
+    for (const name of fs.readdirSync(staging)) {
+      const dir = path.join(staging, name)
+      try {
+        if (Date.now() - fs.statSync(dir).mtimeMs > STAGING_MAX_AGE_MS) {
+          fs.rmSync(dir, { recursive: true, force: true })
+          mainLog.info(`Removed the abandoned staging folder ${name}`)
+        }
+      } catch {
+        // a folder removed by another call is simply gone
+      }
+    }
+  } catch {
+    // no staging folder: nothing to clean
+  }
+
+  const journalDir = path.join(root, JOURNAL_DIR)
+  let files: string[]
+  try {
+    files = fs.readdirSync(journalDir).filter((name) => name.endsWith('.json'))
+  } catch {
+    return
+  }
+  const manifest = readManifest(root, instanceId)
+  let changed = false
+  for (const name of files) {
+    const id = name.replace(/\.json$/, '')
+    const entry = readJournal(root, id)
+    if (!entry) {
+      fs.rmSync(path.join(journalDir, name), { force: true })
+      continue
+    }
+    if (!entry.moved.length) continue
+    const restorable = entry.moved.some((move) => fs.existsSync(safeRel(root, move.to)))
+    if (restorable) continue
+    fs.rmSync(path.join(journalDir, name), { force: true })
+    removeTrash(root, id)
+    const index = manifest.history.findIndex((item) => item.id === id)
+    if (index >= 0 && manifest.history[index].canUndo) {
+      manifest.history[index] = { ...manifest.history[index], canUndo: false }
+      changed = true
+    }
+    mainLog.warn(`Operation ${id} has no files left in the trash; Undo was disabled for it`)
+  }
+  if (changed) writeManifest(root, manifest)
+}
+
 /** Best-effort file name for a change that only carries a URL. */
 function fileNameFromUrl(url: string): string {
   try {
@@ -810,6 +1030,15 @@ export async function undoModTools(instanceId: string, reportId: string): Promis
       if (created) await deleteInstance(entry.targetInstanceId)
     }
     const result = undoJournal(root, entry)
+    if (result.restored < entry.moved.length) {
+      // A file that could not be restored is still the only copy in the trash,
+      // so the trash is kept and the report keeps its Undo button.
+      invalidateUpdateCheck(instanceId)
+      invalidateRecentScan(instanceId)
+      throw new Error(
+        'Some files could not be restored. They are still in the instance trash; close the game and try again.'
+      )
+    }
     // The jars are back; the index has to follow or the tab keeps the build
     // that was just reverted.
     if (entry.content?.length) restoreContentRows(instanceId, entry.content)

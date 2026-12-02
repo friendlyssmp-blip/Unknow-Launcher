@@ -9,14 +9,12 @@ import {
   Clock,
   Copy,
   Download,
-  Eraser,
   ExternalLink,
   Folder,
   FolderOpen,
   Globe2,
   Image as ImageIcon,
   Loader2,
-  PackageOpen,
   Play,
   Plus,
   Power,
@@ -36,7 +34,7 @@ import { ModTable } from '../components/ModTable'
 import { BrowseModal } from '../components/BrowseModal'
 import { AnimatedImage } from '../components/AnimatedImage'
 import { InstanceSettingsModal } from '../components/InstanceSettingsModal'
-import { ModToolsDialog } from '../components/ModToolsDialog'
+import { ModManager, type ModManagerTab } from '../components/ModManager'
 import { cn, formatBytes, formatDate, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
 import type { ContentType, InstalledContent, Instance, LogLine, ScreenshotInfo, WorldInfo } from '@shared/types'
 
@@ -86,7 +84,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [restarting, setRestarting] = useState(false)
   const [bannerHidden, setBannerHidden] = useState(false)
-  const [modTools, setModTools] = useState<'clean' | 'update' | null>(null)
+  const [manager, setManager] = useState<ModManagerTab | null>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const menuBtnRef = useRef<HTMLButtonElement>(null)
 
@@ -100,8 +98,8 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
     if (route.page !== 'instance' || route.instanceId !== instanceId) return
     if (route.action === 'browse') setBrowseOpen(true)
     if (route.action === 'settings') setSettingsOpen(true)
-    if (route.action === 'clean') setModTools('clean')
-    if (route.action === 'update-pack') setModTools('update')
+    if (route.action === 'clean') setManager('clean')
+    if (route.action === 'update-pack') setManager('modpack')
   }, [route.action, route.instanceId, route.page, instanceId])
 
   useEffect(() => {
@@ -667,29 +665,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                 </span>
               </button>
             ))}
-            {contentTab === 'mod' && instance.loader !== 'vanilla' && (
-              <>
-                <div className="flex-1" />
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={running}
-                  title={running ? 'Stop the game before changing mods' : 'Find duplicates, outdated and incompatible mods'}
-                  onClick={() => setModTools('clean')}
-                >
-                  <Eraser size={12} /> Clean mods
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={running}
-                  title={running ? 'Stop the game before changing mods' : 'Update the pack or migrate to another version'}
-                  onClick={() => setModTools('update')}
-                >
-                  <PackageOpen size={12} /> Update modpack
-                </Button>
-              </>
-            )}
+            {contentTab === 'mod' && instance.loader !== 'vanilla' && <div className="flex-1" />}
           </div>
 
           {contentTab === 'worlds' ? (
@@ -727,6 +703,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                 modsCounted.current = true
                 setCounts((current) => ({ ...current, mod: count }))
               }}
+              onOpenManager={setManager}
             />
           ) : (
             <ContentTable
@@ -887,12 +864,13 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
         }}
       />
 
-      {modTools && (
-        <ModToolsDialog
+      {manager && (
+        <ModManager
           open
-          action={modTools}
           instance={instance}
-          onClose={() => setModTools(null)}
+          initialTab={manager}
+          onClose={() => setManager(null)}
+          onChanged={() => setRefreshKey((value) => value + 1)}
         />
       )}
 

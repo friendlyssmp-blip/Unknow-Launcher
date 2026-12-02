@@ -129,9 +129,16 @@ blocks instance creation; it appears as a skipped item in the progress panel and
 - The mods list puts **Updates available** on top with its own header and keeps the rest alphabetical, with
   **All / Updates / Local** filters. Row actions (update, enable, details, show in folder, copy file name,
   delete) live on right-click; there is no overflow menu to hunt for.
-- **Update mods** opens as its own dialog with a search box, per-mod selection, real icons, `7.2.7 → 7.2.8`
-  chips, channel and size, a collapsible changelog, per-mod progress and an undoable summary. When an old copy
-  would be overwritten it offers **Remove old copy and update**.
+- **Mod Manager** is one panel for every mod action, with **Overview / Updates / Clean / Compatibility /
+  Modpack** tabs that all read the same analysis, so the list, the counters, the health bar and each tab always
+  agree. Every review shows `7.2.7 → 7.2.8` chips, real icons and an undoable summary, and **Fix everything
+  safe** applies only compatible updates and exact duplicates.
+- Updates are decided by build identity (`versionId`/SHA-1), never by comparing version names, and duplicates by
+  the mod id inside the jar plus its loader, so one mod matched by CurseForge and by Modrinth is still one mod.
+  A `.jar.disabled` next to its active jar is reported as a disabled copy and is never removed as a duplicate.
+- A replacement downloads to `.unknow-tmp/`, checks size, SHA-1 and the mod id, moves the old jar to the trash,
+  renames the new one in and verifies the folder afterwards. A leftover copy is reported as well, and Undo keeps
+  a file in the trash when it cannot restore it.
 - Mod icons come from the jar's own `icon` entry (any size), then the usual asset paths, then the project's online
   logo, and only then a generated letter. Remote logos are fetched by the main process, cached on disk and served
   from `unknow://`, so a slow CDN never leaves a broken image in the grid.

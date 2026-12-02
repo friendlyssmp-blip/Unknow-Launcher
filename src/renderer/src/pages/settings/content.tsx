@@ -40,7 +40,7 @@ export function ContentSection({ settings, patch, reset }: SectionProps): React.
     <>
       <SectionHeader
         title="Content & downloads"
-        subtitle="Transfers, folders and the defaults for Clean mods and Update modpack."
+        subtitle="Transfers, folders and the defaults for the Mod Manager."
       />
 
       <Panel title="Transfers" onReset={() => reset('parallelDownloads')}>

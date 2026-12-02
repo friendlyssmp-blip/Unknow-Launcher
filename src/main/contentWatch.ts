@@ -93,6 +93,33 @@ interface WatchState {
 
 const watches = new Map<string, WatchState>()
 const startQueue: string[] = []
+
+/**
+ * Operations that rewrite the folder (a replacement, a cleanup) pause the
+ * watcher: without this, the old file leaving and the new one arriving were
+ * reported as two unrelated changes and the list flashed a missing mod.
+ */
+const paused = new Map<string, number>()
+
+export function pauseContentWatch(instanceId: string): void {
+  paused.set(instanceId, (paused.get(instanceId) ?? 0) + 1)
+}
+
+export function resumeContentWatch(instanceId: string): void {
+  const count = (paused.get(instanceId) ?? 0) - 1
+  if (count > 0) {
+    paused.set(instanceId, count)
+    return
+  }
+  paused.delete(instanceId)
+  // One scan after the pause, so a whole replacement is a single diff.
+  const state = watches.get(instanceId)
+  if (state) schedule(state, 0)
+}
+
+function isPaused(instanceId: string): boolean {
+  return (paused.get(instanceId) ?? 0) > 0
+}
 let focusId: string | null = null
 let backupSeconds = 0
 
@@ -184,6 +211,7 @@ async function snapshotFolderAsync(dir: string, spec: FolderSpec): Promise<FileS
 
 function schedule(state: WatchState, delay = DEBOUNCE_MS): void {
   if (state.closed) return
+  if (isPaused(state.instanceId)) return
   if (state.timer) clearTimeout(state.timer)
   state.timer = setTimeout(() => {
     state.timer = null

@@ -383,6 +383,7 @@ export async function scanInstanceMods(
   abortIfCancelled(signal)
 
   markDuplicates(files)
+  logIdentityDiscrepancies(files)
   markCompatibility(files, instance)
   markDependencies(files)
 
@@ -465,18 +466,59 @@ export async function scanInstanceMods(
   }
 }
 
+/**
+ * A local-only read of the mods folder, used to verify a replacement. It never
+ * asks a provider, so it works offline and cannot block the main process. It
+ * returns the redundant copies still in `mods/`, never the kept build and
+ * never a disabled, broken or local file.
+ */
+export async function findLeftoverCopies(
+  instance: Instance,
+  root: string
+): Promise<{ relPath: string; fileName: string; kept: string }[]> {
+  const modsDir = path.join(root, 'mods')
+  let names: string[]
+  try {
+    names = fs.readdirSync(modsDir).filter((name) => MOD_PATTERN.test(name) && !name.startsWith('.'))
+  } catch {
+    return []
+  }
+  if (names.length < 2) return []
+  const worker = await scanWithWorker(modsDir, instance.loader)
+  const scanned = worker.ok ? worker.files : await scanInline(names, modsDir, instance.loader)
+  const files: ModFileInfo[] = scanned.map((entry) => ({
+    relPath: entry.relPath,
+    fileName: entry.fileName,
+    enabled: entry.enabled,
+    sizeBytes: entry.sizeBytes,
+    modified: entry.modified,
+    meta: entry.meta,
+    broken: entry.broken,
+    hashes: entry.hashes,
+    copyCount: 1,
+    missing: [],
+    conflicts: [],
+    flags: []
+  }))
+  markDuplicates(files)
+  return files
+    .filter((file) => Boolean(file.duplicateOf) && file.enabled && !file.broken)
+    .map((file) => ({ relPath: file.relPath, fileName: file.fileName, kept: file.duplicateOf as string }))
+}
+
 /** Flags shared by the scan and the Mods tab so both always agree. */
 export function flagsFor(file: ModFileInfo): ModFlag[] {
   const flags: ModFlag[] = []
   if (file.broken) flags.push('broken')
   if (file.duplicateOf) flags.push('duplicate')
+  if (file.disabledCopyOf) flags.push('disabled')
   if (file.compatibility === 'incompatible') flags.push('incompatible')
   if (file.conflicts.length) flags.push('conflict')
   const outdated = isOutdated(file)
   if (outdated) flags.push('outdated')
   if (file.source?.confidence === 'none' || !file.source) flags.push('local')
   const problems = flags.filter((flag) => ['broken', 'duplicate', 'incompatible', 'conflict', 'outdated'].includes(flag))
-  if (!problems.length) flags.push('up-to-date')
+  if (!problems.length && !file.disabledCopyOf) flags.push('up-to-date')
   return [...new Set(flags)]
 }
 
@@ -554,39 +596,58 @@ function fileFamily(fileName: string): string {
 }
 
 /**
- * Two jars of a family that declare different mod ids are different mods, so
- * they are never treated as copies of each other. A jar without metadata joins
- * the biggest group of its family.
+ * The second opinion: the provider matched a jar by hash, and the jar declares
+ * a mod id. When one provider project is installed as two different mod ids,
+ * the metadata and the API disagree, so the case is logged and the two jars
+ * stay separate mods instead of being merged into one.
  */
-function splitByIdentity(list: ModFileInfo[]): ModFileInfo[][] {
-  const ids = new Set(
-    list.map((file) => file.meta.modId?.toLowerCase()).filter((id): id is string => Boolean(id))
-  )
-  if (ids.size < 2) return [list]
-  const buckets = new Map<string, ModFileInfo[]>()
-  for (const file of list) {
-    const id = file.meta.modId?.toLowerCase() ?? ''
-    const bucket = buckets.get(id) ?? []
-    bucket.push(file)
-    buckets.set(id, bucket)
+function logIdentityDiscrepancies(files: ModFileInfo[]): void {
+  const byProject = new Map<string, Set<string>>()
+  for (const file of files) {
+    const project = file.source?.projectId
+    const id = file.meta.modId?.trim().toLowerCase()
+    if (!project || !file.source?.provider || !id) continue
+    const key = `${file.source.provider}:${project}`
+    const ids = byProject.get(key) ?? new Set<string>()
+    ids.add(id)
+    byProject.set(key, ids)
   }
-  const loose = buckets.get('') ?? []
-  buckets.delete('')
-  if (loose.length) {
-    const target = [...buckets.values()].sort((a, b) => b.length - a.length)[0]
-    target.push(...loose)
+  for (const [key, ids] of byProject) {
+    if (ids.size < 2) continue
+    mainLog.warn(
+      `The provider project ${key} is installed as ${[...ids].join(', ')}; the API and the jars disagree, so they are kept as separate mods`
+    )
   }
-  return [...buckets.values()]
+}
+
+/** How the launcher recognises a mod: its own id plus the loader it was built for. */
+export interface ModIdentity {
+  /** Lowercased mod id declared inside the jar, when it declares one. */
+  modId?: string
+  /** Loader tags the jar declares, used by the technical detail. */
+  loaders: string[]
+  /** Stable key used to group copies: `m:<id>`, or `f:<family>` without metadata. */
+  key: string
+}
+
+export function modIdentity(file: ModFileInfo): ModIdentity {
+  const modId = file.meta.modId?.trim().toLowerCase() || undefined
+  const loaders = [...new Set(file.meta.loaders.map((loader) => loader.toLowerCase()))].sort()
+  return { modId, loaders, key: modId ? `m:${modId}` : `f:${fileFamily(file.fileName)}` }
 }
 
 /**
- * Keeps the newest build of each mod and flags the rest. Files are joined by
- * any identity they share: the provider project, the mod id inside the jar or
- * the file name without its version. That last key is what pairs the two dirty
- * spellings of one build (0.167.0-26.3 and 0.167.0+26.3), while the mod id
- * still pairs copies saved under a different file name.
+ * Two jars are the same mod when they declare the same mod id, or when their
+ * bytes are identical (an exact copy). The provider project is not an identity:
+ * the same jar can be matched by CurseForge or by Modrinth depending on which
+ * hash answered first, and that is how the installer wrote a second copy next
+ * to the one it was replacing.
+ *
+ * A jar with no metadata falls back to its file name without the version, so
+ * `0.167.0-26.3` and `0.167.0+26.3` still pair. Those loose files only join
+ * a family that holds a single mod id; with two ids they are left alone.
  */
-function markDuplicates(files: ModFileInfo[]): void {
+export function duplicateGroups(files: ModFileInfo[]): ModFileInfo[][] {
   const parent = new Map<ModFileInfo, ModFileInfo>()
   const find = (file: ModFileInfo): ModFileInfo => {
     let current = file
@@ -606,12 +667,14 @@ function markDuplicates(files: ModFileInfo[]): void {
   const byKey = new Map<string, ModFileInfo>()
   for (const file of files) {
     parent.set(file, file)
-    const project = file.source && file.source.confidence !== 'none' ? file.source.projectId : undefined
-    const keys = [
-      project ? `p:${project.toLowerCase()}` : null,
-      file.meta.modId ? `m:${file.meta.modId.toLowerCase()}` : null,
-      `f:${fileFamily(file.fileName)}`
-    ].filter((key): key is string => Boolean(key))
+    // Both keys are added for every file: the family pairs the dirty
+    // spellings of one build, and the id pairs copies saved under another
+    // name. `splitByIdentity` then keeps different ids apart.
+    const keys = [`f:${fileFamily(file.fileName)}`]
+    const modId = modIdentity(file).modId
+    if (modId) keys.push(`m:${modId}`)
+    const hash = file.hashes?.sha1?.toLowerCase() ?? file.hashes?.sha512?.toLowerCase()
+    if (hash) keys.push(`h:${hash}`)
     for (const key of keys) {
       const seen = byKey.get(key)
       if (seen) union(seen, file)
@@ -626,27 +689,75 @@ function markDuplicates(files: ModFileInfo[]): void {
     list.push(file)
     groups.set(root, list)
   }
-  for (const list of groups.values()) {
-    for (const group of splitByIdentity(list)) flagDuplicates(group)
+  const result: ModFileInfo[][] = []
+  for (const list of groups.values()) result.push(...splitByIdentity(list))
+  return result
+}
+
+/**
+ * Splits one family by the mod id it declares. Two ids mean two different
+ * mods, and a jar without metadata is never attached to one of them by a
+ * shared file-name prefix: that false duplicate could delete a real mod.
+ */
+function splitByIdentity(list: ModFileInfo[]): ModFileInfo[][] {
+  const identified = list.filter((file) => file.meta.modId)
+  const loose = list.filter((file) => !file.meta.modId)
+  if (!identified.length) return [list]
+  const buckets = new Map<string, ModFileInfo[]>()
+  for (const file of identified) {
+    const id = file.meta.modId?.toLowerCase() ?? ''
+    const bucket = buckets.get(id) ?? []
+    bucket.push(file)
+    buckets.set(id, bucket)
   }
+  if (buckets.size === 1) {
+    // The family holds a single id, so the jar without metadata is its copy.
+    const only = [...buckets.values()][0]
+    only.push(...loose)
+    return [only]
+  }
+  return [...buckets.values(), ...loose.map((file) => [file])]
+}
+
+function markDuplicates(files: ModFileInfo[]): void {
+  for (const group of duplicateGroups(files)) flagDuplicates(group)
 }
 
 function flagDuplicates(list: ModFileInfo[]): void {
   if (list.length < 2) return
-  {
-    const sorted = [...list].sort((a, b) => {
-      const byVersion = compareVersions(b.meta.version ?? '0', a.meta.version ?? '0')
-      if (byVersion !== 0) return byVersion
-      if (a.enabled !== b.enabled) return a.enabled ? -1 : 1
-      return b.modified - a.modified
-    })
-    const keep = sorted[0]
-    keep.copyCount = list.length
-    for (const file of sorted.slice(1)) {
-      file.duplicateOf = keep.fileName
+  const enabled = list.filter((file) => file.enabled)
+  const disabled = list.filter((file) => !file.enabled)
+  if (enabled.length && disabled.length) {
+    // A `.jar.disabled` next to its active jar is a deliberate copy of the
+    // mod: it is reported as a disabled copy, never as a duplicate, so Clean
+    // cannot delete a mod the user switched off.
+    const keeper = pickKeeper(enabled)
+    keeper.copyCount = list.length
+    for (const file of disabled) {
+      file.disabledCopyOf = keeper.fileName
       file.copyCount = list.length
     }
+    flagDuplicates(enabled)
+    flagDuplicates(disabled)
+    return
   }
+  const keeper = pickKeeper(list)
+  keeper.copyCount = list.length
+  for (const file of list) {
+    if (file === keeper) continue
+    file.duplicateOf = keeper.fileName
+    file.copyCount = list.length
+  }
+}
+
+/** Newest build wins, an enabled copy wins a tie, then the newest file. */
+function pickKeeper(list: ModFileInfo[]): ModFileInfo {
+  return [...list].sort((a, b) => {
+    const byVersion = compareVersions(b.meta.version ?? '0', a.meta.version ?? '0')
+    if (byVersion !== 0) return byVersion
+    if (a.enabled !== b.enabled) return a.enabled ? -1 : 1
+    return b.modified - a.modified
+  })[0]
 }
 
 function markCompatibility(files: ModFileInfo[], instance: Instance): void {
@@ -729,13 +840,17 @@ export const HEALTH_ORDER: ModHealthCategory[] = [
   'broken',
   'duplicate',
   'outdated',
+  'disabled',
   'unverified',
   'local',
   'healthy'
 ]
 
-/** Buckets that do not lower the score. */
-export const HEALTH_OK: ModHealthCategory[] = ['healthy', 'local']
+/**
+ * Buckets that do not lower the score. A disabled copy is deliberate, so it is
+ * listed in grey and never counted as a problem.
+ */
+export const HEALTH_OK: ModHealthCategory[] = ['healthy', 'local', 'disabled']
 
 /**
  * Exactly one category per mod, in priority order. Real problems win over
@@ -748,6 +863,7 @@ export const HEALTH_OK: ModHealthCategory[] = ['healthy', 'local']
 export function classifyMod(file: ModFileInfo): ModHealthCategory {
   if (file.broken) return 'broken'
   if (file.duplicateOf) return 'duplicate'
+  if (file.disabledCopyOf) return 'disabled'
   if (file.compatibility === 'incompatible') return 'incompatible'
   if (file.conflicts.length) return 'broken'
   if (file.missing.length) return 'missing_deps'
@@ -768,6 +884,8 @@ export function healthReason(file: ModFileInfo, category: ModHealthCategory): st
       return file.broken ?? file.conflicts[0]?.reason ?? 'The jar could not be read or conflicts with another mod.'
     case 'duplicate':
       return `Duplicate of ${file.duplicateOf}.`
+    case 'disabled':
+      return `Disabled copy of ${file.disabledCopyOf}.`
     case 'outdated':
       return file.latest ? `Update available: ${file.latest.versionName}.` : 'A newer build is available.'
     case 'unverified':

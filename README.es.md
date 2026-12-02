@@ -128,9 +128,17 @@ que falle nunca bloquea la creación de la instancia: aparece como omitido en el
 - La lista de mods pone **Updates available** arriba con su propio encabezado y el resto en orden alfabético, con
   filtros **All / Updates / Local**. Las acciones de cada fila (actualizar, activar, detalles, mostrar en la
   carpeta, copiar el nombre del archivo, borrar) están en el clic derecho; no hay menú de desbordamiento.
-- **Update mods** se abre como su propio diálogo con buscador, selección por mod, iconos reales, chips
-  `7.2.7 → 7.2.8`, canal y tamaño, changelog plegable, progreso por mod y un resumen con deshacer. Cuando una
-  copia antigua se sobrescribiría, ofrece **Remove old copy and update**.
+- **Mod Manager** es un solo panel para todas las acciones de mods, con pestañas **Overview / Updates / Clean /
+  Compatibility / Modpack** que leen el mismo análisis, así que la lista, los contadores, la barra de salud y cada
+  pestaña siempre coinciden. Cada revisión muestra chips `7.2.7 → 7.2.8`, iconos reales y un resumen con
+  deshacer, y **Fix everything safe** aplica solo actualizaciones compatibles y duplicados exactos.
+- Las actualizaciones se deciden por identidad de build (`versionId`/SHA-1), nunca comparando nombres de
+  versión, y los duplicados por el id del mod dentro del jar más su loader, así que un mod identificado por
+  CurseForge y por Modrinth sigue siendo uno. Un `.jar.disabled` junto a su jar activo se muestra como copia
+  deshabilitada y nunca se borra como duplicado.
+- Un reemplazo descarga en `.unknow-tmp/`, comprueba tamaño, SHA-1 y id del mod, mueve el jar viejo a la
+  papelera, renombra el nuevo y verifica la carpeta al terminar. Un resto también se reporta, y Undo mantiene el
+  archivo en la papelera cuando no puede restaurarlo.
 - Los iconos de los mods salen del `icon` del propio jar (cualquier tamaño), luego de las rutas de assets
   habituales, después del logo online del proyecto y solo al final de una letra generada. Los logos remotos los
   descarga el proceso principal, se cachean en disco y se sirven desde `unknow://`, así que un CDN lento nunca

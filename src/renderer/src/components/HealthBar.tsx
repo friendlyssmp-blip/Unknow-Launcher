@@ -22,6 +22,7 @@ const BUCKETS: Bucket[] = [
   { key: 'missing_deps', label: 'Missing deps', className: 'bg-red-400', dot: 'bg-red-400' },
   { key: 'broken', label: 'Broken', className: 'bg-red-600', dot: 'bg-red-600' },
   { key: 'duplicate', label: 'Duplicates', className: 'bg-rose-400', dot: 'bg-rose-400' },
+  { key: 'disabled', label: 'Disabled copies', className: 'bg-neutral-600', dot: 'bg-neutral-600' },
   { key: 'outdated', label: 'Updates', className: 'bg-amber-400', dot: 'bg-amber-400' },
   { key: 'unverified', label: 'Unverified', className: 'bg-neutral-500', dot: 'bg-neutral-500' },
   { key: 'local', label: 'Local', className: 'bg-emerald-500/70', dot: 'bg-emerald-500/70' },
@@ -116,7 +117,7 @@ export function HealthBar({
         <div className="mt-1.5 rounded-lg border border-white/5 bg-ink-900/80 p-2">
           {issues.length === 0 ? (
             <p className="text-[10px] text-emerald-300/80">
-              Nothing is lowering the score: every mod is healthy or local.
+              Nothing is lowering the score: every mod is healthy, local or a disabled copy.
             </p>
           ) : (
             <>

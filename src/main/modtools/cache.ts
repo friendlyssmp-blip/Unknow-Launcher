@@ -18,6 +18,8 @@ export const hashCache = new JsonStore<Record<string, FileHashes>>(
 interface ApiCacheEntry {
   at: number
   value: unknown
+  /** Shorter window for an empty answer, so a provider hiccup does not stick. */
+  ttl?: number
 }
 
 export const apiCache = new JsonStore<Record<string, ApiCacheEntry>>(
@@ -26,6 +28,12 @@ export const apiCache = new JsonStore<Record<string, ApiCacheEntry>>(
 )
 
 const DEFAULT_TTL = 6 * 60 * 60 * 1000
+/**
+ * "No build found" is cached for a minute, not for six hours: a provider was
+ * returning an empty list once and every row kept saying "No build for this
+ * Minecraft version" until the cache expired.
+ */
+const EMPTY_TTL = 60 * 1000
 
 /** Requests already on the wire, so parallel callers share one answer. */
 const inflight = new Map<string, Promise<unknown>>()
@@ -46,7 +54,7 @@ export function setCachedHash(key: string, hashes: FileHashes): void {
 export async function cachedApi<T>(key: string, load: () => Promise<T>, ttl = DEFAULT_TTL): Promise<T> {
   const all = apiCache.get()
   const hit = all[key]
-  if (hit && Date.now() - hit.at < ttl) return hit.value as T
+  if (hit && Date.now() - hit.at < (hit.ttl ?? ttl)) return hit.value as T
   // Two mods can ask for the same project at the same time (a mod and its
   // dependency). One request is enough, so the second call joins the first.
   const running = inflight.get(key)
@@ -55,7 +63,8 @@ export async function cachedApi<T>(key: string, load: () => Promise<T>, ttl = DE
     try {
       const value = await load()
       const current = apiCache.get()
-      current[key] = { at: Date.now(), value }
+      const empty = Array.isArray(value) && value.length === 0
+      current[key] = empty ? { at: Date.now(), value, ttl: EMPTY_TTL } : { at: Date.now(), value }
       pruneApiCache(current)
       apiCache.set(current)
       return value

@@ -82,18 +82,18 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
     const modToolItems: Item[] = instances.flatMap((instance) => [
       {
         id: `clean-${instance.id}`,
-        label: `Clean mods — ${instance.name}`,
-        hint: `Minecraft ${instance.mcVersion} · ${loaderLabel(instance.loader)}`,
-        keywords: 'clean duplicates outdated incompatible limpiar duplicados desactualizados',
+        label: `Mod Manager — ${instance.name}`,
+        hint: `Clean duplicates and outdated builds · Minecraft ${instance.mcVersion}`,
+        keywords: 'mods clean duplicates outdated incompatible mod manager limpiar duplicados desactualizados',
         icon: <Eraser size={14} />,
         group: 'Mod tools',
         run: () => navigate({ page: 'instance', instanceId: instance.id, action: 'clean' })
       },
       {
         id: `update-pack-${instance.id}`,
-        label: `Update modpack — ${instance.name}`,
-        hint: `Minecraft ${instance.mcVersion} · ${loaderLabel(instance.loader)}`,
-        keywords: 'update modpack migrate version actualizar migrar',
+        label: `Mod Manager — ${instance.name} (updates)`,
+        hint: `Updates, compatibility and modpack · Minecraft ${instance.mcVersion}`,
+        keywords: 'update modpack migrate version mod manager actualizar migrar',
         icon: <PackageOpen size={14} />,
         group: 'Mod tools',
         run: () => navigate({ page: 'instance', instanceId: instance.id, action: 'update-pack' })
