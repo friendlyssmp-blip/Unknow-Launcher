@@ -209,6 +209,104 @@ describe('short code', () => {
   })
 })
 
+describe('export metadata', () => {
+  test('a code names the kind of content it carries', () => {
+    const result = schema.validateInstanceCode(
+      document({
+        mods: [
+          { provider: 'modrinth', projectId: 'packs', fileId: 'one', type: 'resourcepack' },
+          { provider: 'modrinth', projectId: 'shaders', fileId: 'two', type: 'shader' },
+          { provider: 'modrinth', projectId: 'data', fileId: 'three', type: 'datapack' },
+          { provider: 'modrinth', projectId: 'mods', fileId: 'four' }
+        ]
+      })
+    )
+    assert.equal(result.ok, true)
+    assert.equal(result.code.mods[0].type, 'resourcepack')
+    assert.equal(result.code.mods[1].type, 'shader')
+    assert.equal(result.code.mods[2].type, 'datapack')
+    assert.equal(result.code.mods[3].type, undefined)
+  })
+
+  test('an unknown content type is read as a mod', () => {
+    const result = schema.validateInstanceCode(
+      document({ mods: [{ provider: 'curseforge', projectId: '1', fileId: '2', type: 'world' }] })
+    )
+    assert.equal(result.ok, true)
+    assert.equal(result.code.mods[0].type, undefined)
+  })
+
+  test('the package name, version and RAM survive the round-trip', () => {
+    const pack = { name: 'Friends pack', version: '2.4.1', ramMb: 6144 }
+    const encoded = codec.encodeInstanceCode(schema.validateInstanceCode(document({ pack })).code)
+    assert.deepEqual(codec.decodeInstanceCode(encoded).pack, pack)
+  })
+
+  test('an impossible RAM value is dropped and the version stays', () => {
+    const result = schema.validateInstanceCode(document({ pack: { version: '1.0.0', ramMb: 99 } }))
+    assert.equal(result.ok, true)
+    assert.equal(result.code.pack.ramMb, undefined)
+    assert.equal(result.code.pack.version, '1.0.0')
+  })
+
+  test('a code without pack metadata still validates', () => {
+    const result = schema.validateInstanceCode(document())
+    assert.equal(result.ok, true)
+    assert.equal(result.code.pack, undefined)
+    assert.equal(result.code.mods[0].type, undefined)
+  })
+
+  test('an expiry date is kept and detected', () => {
+    const result = schema.validateInstanceCode(document({ expiresAt: 1_700_000_000_000 }))
+    assert.equal(result.ok, true)
+    assert.equal(result.code.expiresAt, 1_700_000_000_000)
+    assert.equal(schema.codeExpired(result.code, 1_600_000_000_000), false)
+    assert.equal(schema.codeExpired(result.code, 1_700_000_000_001), true)
+  })
+
+  test('a code without an expiry never expires', () => {
+    const result = schema.validateInstanceCode(document())
+    assert.equal(result.code.expiresAt, undefined)
+    assert.equal(schema.codeExpired(result.code, Date.now() + 10 * 365 * 86_400_000), false)
+  })
+
+  test('a short code is grouped in fours for the result card', () => {
+    const short = schema.encodeShortCode('0f8fad5b-d9cb-469f-a165-70867728950e')
+    const grouped = schema.groupCode(`UNK-${short}`)
+    assert.equal(grouped.replace(/-/g, ''), short)
+    assert.match(grouped, /^[0-9A-Z]{4}-/)
+  })
+
+  test('a long code is never grouped', () => {
+    const encoded = codec.encodeInstanceCode(schema.validateInstanceCode(document()).code)
+    assert.equal(schema.groupCode(encoded), encoded)
+  })
+})
+
+describe('export surface', () => {
+  const read = (file) => fs.readFileSync(path.join(root, 'src/renderer/src', file), 'utf-8')
+
+  test('the export dialog offers no direct or share link', () => {
+    const dialog = read('components/ExportInstanceModal.tsx')
+    assert.equal(/direct link|share link/i.test(dialog), false)
+  })
+
+  test('the old technical tags are gone from the export dialog', () => {
+    const dialog = read('components/ExportInstanceModal.tsx')
+    for (const tag of ['Long code · works offline', 'Short code · GitHub', 'includes config']) {
+      assert.equal(dialog.includes(tag), false, `${tag} should be gone`)
+    }
+    assert.match(dialog, /1 Format|STEP_LABELS/)
+    assert.match(dialog, /Connect GitHub/)
+  })
+
+  test('the GitHub dialog shows no configuration message', () => {
+    const dialog = read('components/GithubConnect.tsx')
+    assert.equal(/client id is configured/i.test(dialog), false)
+    assert.equal(/GITHUB_CLIENT_ID/i.test(dialog), false)
+  })
+})
+
 describe('archive safety', () => {
   const outside = (name) => path.join(work, 'escape-target', name)
 

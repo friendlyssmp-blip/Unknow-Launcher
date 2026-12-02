@@ -76,8 +76,14 @@ actualizarlas, sigue la guía de [`docs/screenshots/README.md`](docs/screenshots
   la versión.
 - Las tarjetas muestran loader, versión, tiempo jugado, última partida y estado en vivo; vistas de lista y
   cuadrícula, búsqueda, orden y filtros rápidos por grupo.
-- Importa desde un zip de CurseForge, un `.mrpack` de Modrinth, una instancia de Prism/MultiMC o una instancia
-  exportada de Unknow, y exporta a `.mrpack` o zip de CurseForge.
+- Importa **By code** o **By file**: un código, un zip de CurseForge, un `.mrpack` de Modrinth, una instancia
+  de Prism/MultiMC o una instancia exportada de Unknow, siempre tras una vista previa y nunca sobre una
+  instancia existente.
+- Exporta en tres pasos — **Format**, **Content**, **Result** — un código, una copia `.zip` o un `.mrpack`, y
+  después lo que viaja dentro: mods, resource packs, shaders, data packs, configs, opciones y, en archivos,
+  mundos. Los datos del launcher siempre viajan. Usa un código corto si GitHub está conectado y uno largo si
+  no, y una caducidad opcional de 7 días borra el gist. La exportación nunca ofrece un enlace directo.
+- Las exportaciones muestran progreso y Cancel en la tarjeta de Tasks; el resultado lista lo escrito y lo omitido.
 
 ### Loaders
 

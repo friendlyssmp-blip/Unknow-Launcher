@@ -11,7 +11,7 @@ import type { Loader } from './types'
  *
  * The document only ever describes content the importer has to download again
  * or files it can write. Accounts, tokens, local paths and worlds are never
- * part of it.
+ * part of it: worlds travel only inside a file export.
  */
 
 export const INSTANCE_CODE_SCHEMA = 1
@@ -33,6 +33,11 @@ const LOADERS: Loader[] = ['vanilla', 'fabric', 'legacyfabric', 'forge', 'neofor
 /** Windows refuses these names with or without an extension. */
 const RESERVED_NAMES = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i
 
+/** Content a code can point at; a world is never one of them. */
+export type CodePart = 'mod' | 'resourcepack' | 'shader' | 'datapack'
+
+const CODE_PARTS: CodePart[] = ['mod', 'resourcepack', 'shader', 'datapack']
+
 export interface InstanceCodeMod {
   provider: 'curseforge' | 'modrinth'
   projectId: string
@@ -41,12 +46,23 @@ export interface InstanceCodeMod {
   size?: number
   fileName?: string
   name?: string
+  /** Missing on older codes, which only ever carried mods. */
+  type?: CodePart
 }
 
 /** A small text config, embedded so the code works without a file archive. */
 export interface InstanceCodeFile {
   path: string
   text: string
+}
+
+/** Package metadata typed in the export dialog. */
+export interface InstanceCodePack {
+  name?: string
+  /** Shown as the pack version by the importer and in a .mrpack index. */
+  version?: string
+  /** Recommended heap in MB, applied to a new instance when accepted. */
+  ramMb?: number
 }
 
 export interface InstanceCode {
@@ -60,6 +76,9 @@ export interface InstanceCode {
   group?: string
   mods: InstanceCodeMod[]
   files: InstanceCodeFile[]
+  pack?: InstanceCodePack
+  /** Present on short codes that stop working after this moment. */
+  expiresAt?: number
   /** When the code was built, so an import shows how old it is. */
   builtAt: number
   launcher: string
@@ -172,6 +191,7 @@ export function validateInstanceCode(raw: unknown): CodeValidation {
     seen.add(key)
     const sha1 = text(entry.sha1, 40)
     const size = Number(entry.size)
+    const type = CODE_PARTS.includes(entry.type as CodePart) ? (entry.type as CodePart) : undefined
     mods.push({
       provider,
       projectId,
@@ -179,7 +199,8 @@ export function validateInstanceCode(raw: unknown): CodeValidation {
       sha1: /^[0-9a-f]{40}$/i.test(sha1) ? sha1.toLowerCase() : undefined,
       size: Number.isFinite(size) && size > 0 ? size : undefined,
       fileName: text(entry.fileName, 160) || undefined,
-      name: text(entry.name, 120) || undefined
+      name: text(entry.name, 120) || undefined,
+      type: type && type !== 'mod' ? type : undefined
     })
   }
 
@@ -214,6 +235,8 @@ export function validateInstanceCode(raw: unknown): CodeValidation {
     warnings.push('This code carries no mods and no config: the instance would be empty.')
   }
 
+  const pack = validatePack(raw.pack)
+  const expiresAt = Number(raw.expiresAt)
   const builtAt = Number(raw.builtAt)
   const code: InstanceCode = {
     schemaVersion: INSTANCE_CODE_SCHEMA,
@@ -226,11 +249,43 @@ export function validateInstanceCode(raw: unknown): CodeValidation {
     group: text(raw.group, MAX_CODE_NAME_CHARS) || undefined,
     mods,
     files,
+    pack,
+    expiresAt: Number.isFinite(expiresAt) && expiresAt > 0 ? Math.round(expiresAt) : undefined,
     builtAt: Number.isFinite(builtAt) && builtAt > 0 ? builtAt : Date.now(),
     launcher: text(raw.launcher, 40) || 'Unknow Launcher'
   }
   if (errors.length) return { ok: false, errors }
   return { ok: true, code, warnings }
+}
+
+function validatePack(raw: unknown): InstanceCodePack | undefined {
+  if (!isRecord(raw)) return undefined
+  const name = text(raw.name, MAX_CODE_NAME_CHARS)
+  const version = text(raw.version, 32)
+  const ram = Number(raw.ramMb)
+  const ramMb = Number.isFinite(ram) ? Math.round(ram) : 0
+  const pack: InstanceCodePack = {
+    name: name || undefined,
+    version: version || undefined,
+    ramMb: ramMb >= 512 && ramMb <= 32_768 ? ramMb : undefined
+  }
+  return pack.name || pack.version || pack.ramMb ? pack : undefined
+}
+
+/** True once an expiry date has passed; a code without one never expires. */
+export function codeExpired(code: InstanceCode, now = Date.now()): boolean {
+  return typeof code.expiresAt === 'number' && code.expiresAt <= now
+}
+
+/**
+ * Groups a short code in fours for the result card (`K7QM-XR2P-9TDA-…`).
+ * A long code is returned untouched: its length makes groups unreadable and
+ * dashes would have to be stripped again before it is pasted.
+ */
+export function groupCode(code: string): string {
+  const value = code.trim()
+  if (!value.toUpperCase().startsWith(SHORT_CODE_PREFIX)) return value
+  return normalizeShortCode(value).replace(/(.{4})(?=.)/g, '$1-')
 }
 
 export function summarizeInstanceCode(code: InstanceCode): InstanceCodeSummary {

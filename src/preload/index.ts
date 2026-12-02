@@ -85,6 +85,7 @@ const api: AppApi = {
     repair: (id) => ipcRenderer.invoke('instances:repair', id),
     openFolder: (id) => ipcRenderer.invoke('instances:open-folder', id),
     exportModpack: (id, format) => ipcRenderer.invoke('instances:export', id, format),
+    exportPlan: (id) => ipcRenderer.invoke('instances:export-plan', id),
     exportCode: (id, options) => ipcRenderer.invoke('instances:export-code', id, options),
     exportFile: (id, format, options) => ipcRenderer.invoke('instances:export-file', id, format, options),
     previewImport: (sourcePath) => ipcRenderer.invoke('instances:preview-import', sourcePath),

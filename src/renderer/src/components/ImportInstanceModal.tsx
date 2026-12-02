@@ -3,6 +3,7 @@ import { FileArchive, FolderOpen, KeyRound, Loader2, ShieldCheck } from 'lucide-
 import { Badge, Button, Modal } from './ui'
 import { GithubConnect } from './GithubConnect'
 import { cn } from '../lib/utils'
+import { formatShortCode } from '@shared/instanceCode'
 import type { GithubStatus, ImportPreview, ImportResult } from '@shared/types'
 
 /**
@@ -10,6 +11,14 @@ import type { GithubStatus, ImportPreview, ImportResult } from '@shared/types'
  * then create a new instance. Nothing is created before the review, and no
  * existing instance is ever overwritten: the importer always adds one.
  */
+/** Short codes are shown in groups of four; a long code is left as it is. */
+function groupTyped(value: string): string {
+  const trimmed = value.trim()
+  if (!trimmed || /^UNK1-/i.test(trimmed)) return value
+  if (!/^UNK-?/i.test(trimmed)) return value
+  return formatShortCode(trimmed)
+}
+
 export function ImportInstanceModal({
   open,
   onClose,
@@ -141,7 +150,7 @@ export function ImportInstanceModal({
       open={open}
       onClose={close}
       title="Import instance"
-      subtitle="A file, a folder or a code becomes a new instance. Nothing is overwritten."
+      subtitle="By code or by file: either becomes a new instance. Nothing is overwritten."
       size="md"
       footer={
         <div className="flex items-center justify-between gap-2">
@@ -167,8 +176,8 @@ export function ImportInstanceModal({
     >
       <div className="space-y-4">
         <div className="flex items-center gap-1 rounded-lg border border-white/5 bg-ink-800 p-1">
-          {tab('file', 'File or folder', <FileArchive size={12} />)}
-          {tab('code', 'Code', <KeyRound size={12} />)}
+          {tab('file', 'By file', <FileArchive size={12} />)}
+          {tab('code', 'By code', <KeyRound size={12} />)}
         </div>
 
         {mode === 'file' ? (
@@ -190,6 +199,8 @@ export function ImportInstanceModal({
             <textarea
               value={code}
               onChange={(event) => setCode(event.target.value)}
+              // Groups of four make a short code easy to read out loud.
+              onBlur={() => setCode((value) => groupTyped(value))}
               placeholder="UNK1-… (long code) or UNK-… (short code)"
               spellCheck={false}
               rows={5}

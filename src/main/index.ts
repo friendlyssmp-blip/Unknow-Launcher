@@ -8,6 +8,7 @@ import { applyProxy, registerIpc, send, broadcastDownloads, approvedMedia } from
 import { downloads, setDownloadSink } from './net'
 import { detectJava } from './java'
 import { tasks } from './tasks'
+import { purgeExpiredGists } from './github'
 import {
   setInstanceEvents,
   getInstance,
@@ -456,6 +457,10 @@ function wireEvents(): void {
 
 async function bootstrap(): Promise<void> {
   ensureBaseDirs()
+  // A gist never expires on its own: delete the ones whose code did.
+  void purgeExpiredGists().catch((error) =>
+    mainLog.warn('Could not delete the expired short codes', error)
+  )
   // A batch guard left by an older build, a lock whose process is gone or an
   // expired state are the only things that could still spawn a console.
   try {

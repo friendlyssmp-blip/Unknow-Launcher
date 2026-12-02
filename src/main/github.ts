@@ -24,6 +24,8 @@ import type { GithubDeviceInfo, GithubStatus } from '../shared/types'
 const DEFAULT_CLIENT_ID = 'Ov23li5gsfIk7oMy7K6u'
 const CLIENT_FILE = path.join(DATA_DIR, 'github-client.json')
 const TOKEN_FILE = path.join(DATA_DIR, 'github-secrets.json')
+/** Gists created with an expiry, deleted here once that date passes. */
+const GIST_LOG = path.join(DATA_DIR, 'github-gists.json')
 const GIST_FILE = 'unknow-instance.json'
 const DEVICE_URL = 'https://github.com/login/device/code'
 const TOKEN_URL = 'https://github.com/login/oauth/access_token'
@@ -49,6 +51,12 @@ interface DevicePoll {
   access_token?: string
   error?: string
   error_description?: string
+}
+
+interface GistRecord {
+  id: string
+  /** Epoch ms after which the gist is deleted; no secrets are stored here. */
+  expiresAt: number
 }
 
 let memory: StoredToken | null = null
@@ -250,6 +258,83 @@ function authorizeFailure(error: unknown): Error {
   return new Error(redactSecrets(message))
 }
 
+function readGistRecords(): GistRecord[] {
+  try {
+    if (!fs.existsSync(GIST_LOG)) return []
+    const raw: unknown = JSON.parse(fs.readFileSync(GIST_LOG, 'utf-8'))
+    if (!Array.isArray(raw)) return []
+    return raw.filter(
+      (entry): entry is GistRecord =>
+        Boolean(entry) &&
+        typeof entry === 'object' &&
+        typeof (entry as GistRecord).id === 'string' &&
+        Number.isFinite((entry as GistRecord).expiresAt)
+    )
+  } catch {
+    return []
+  }
+}
+
+function writeGistRecords(records: GistRecord[]): void {
+  try {
+    ensureDir(path.dirname(GIST_LOG))
+    const tmp = `${GIST_LOG}.tmp`
+    // Keep the file small: an expired record that cannot be deleted is retried
+    // on the next start, but it is never kept longer than two years.
+    const limit = Date.now() + 2 * 365 * 86_400_000
+    const unique = new Map<string, number>()
+    for (const record of records) {
+      if (record.expiresAt > limit) continue
+      unique.set(record.id, record.expiresAt)
+    }
+    const list = [...unique].slice(-200).map(([id, expiresAt]) => ({ id, expiresAt }))
+    fs.writeFileSync(tmp, JSON.stringify(list), 'utf-8')
+    fs.renameSync(tmp, GIST_LOG)
+  } catch (error) {
+    mainLog.warn(`Could not save the gist expiry list: ${redactSecrets(String(error))}`)
+  }
+}
+
+function rememberGist(id: string, expiresAt: number): void {
+  const records = readGistRecords().filter((record) => record.id !== id)
+  records.push({ id, expiresAt })
+  writeGistRecords(records)
+}
+
+/**
+ * Deletes the gists whose code expired. A gist never expires by itself, so
+ * this runs when the launcher that created it starts and is still connected.
+ * Without the token (or offline) the records stay and are retried later.
+ */
+export async function purgeExpiredGists(now = Date.now()): Promise<number> {
+  const records = readGistRecords()
+  const expired = records.filter((record) => record.expiresAt <= now)
+  if (!expired.length) return 0
+  const stored = readStored()
+  if (!stored) {
+    mainLog.info('Expired codes are kept until GitHub is connected again')
+    return 0
+  }
+  let removed = 0
+  const keep: GistRecord[] = records.filter((record) => record.expiresAt > now)
+  for (const record of expired) {
+    try {
+      await fetchJson(`${API}/gists/${record.id}`, {
+        method: 'DELETE',
+        headers: headers(stored.token, true)
+      })
+      removed += 1
+    } catch (error) {
+      // Offline or a dead token: retry on the next start.
+      keep.push(record)
+      mainLog.warn(`Could not delete an expired gist: ${redactSecrets(String(error))}`)
+    }
+  }
+  writeGistRecords(keep)
+  if (removed) mainLog.info(`Deleted ${removed} expired short code(s)`)
+  return removed
+}
+
 export async function createGist(code: InstanceCode): Promise<string> {
   const stored = readStored()
   if (!stored) throw new Error('Connect GitHub before creating a short code.')
@@ -265,6 +350,7 @@ export async function createGist(code: InstanceCode): Promise<string> {
     })
     const id = typeof result.id === 'string' ? result.id.toLowerCase() : ''
     if (!/^[0-9a-f]{32}$/.test(id)) throw new Error('GitHub did not return a gist id.')
+    if (code.expiresAt) rememberGist(id, code.expiresAt)
     mainLog.info(`Short code created for ${code.name}`)
     return id
   } catch (error) {

@@ -60,6 +60,7 @@ import {
   exportInstanceFile,
   exportLogs,
   exportModpack,
+  exportPlan,
   importBundleFromCode,
   importBundleFromPath,
   previewImportCode,
@@ -163,6 +164,7 @@ import { cancelStorageScan, cleanStorage, lastStorageScan, scanStorage, setStora
 import type {
   AppSettings,
   ContentType,
+  ExportCodeOptions,
   ExportFileOptions,
   InstanceCreateInput,
   InstancePatch,
@@ -469,7 +471,8 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     return importFromPath(result.filePaths[0])
   })
   ipcMain.handle('instances:import-path', (_event, sourcePath: string) => importFromPath(sourcePath))
-  ipcMain.handle('instances:export-code', (_event, id: string, options?: { short?: boolean }) =>
+  ipcMain.handle('instances:export-plan', (_event, id: string) => exportPlan(id))
+  ipcMain.handle('instances:export-code', (_event, id: string, options?: ExportCodeOptions) =>
     exportInstanceCode(id, options)
   )
   ipcMain.handle(

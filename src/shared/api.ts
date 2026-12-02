@@ -8,9 +8,12 @@ import type {
   ContentFile,
   DeviceCodeInfo,
   DownloadTask,
+  ExportCodeOptions,
   ExportCodeResult,
   ExportFileFormat,
   ExportFileOptions,
+  ExportFileResult,
+  ExportPlan,
   FeaturedServer,
   GithubDeviceInfo,
   GithubStatus,
@@ -158,10 +161,16 @@ export interface AppApi {
     repair(id: string): Promise<void>
     openFolder(id: string): Promise<void>
     exportModpack(id: string, format: 'mrpack' | 'curseforge'): Promise<string>
-    /** Builds a portable code; `short` needs a connected GitHub account. */
-    exportCode(id: string, options?: { short?: boolean }): Promise<ExportCodeResult>
-    /** Writes a .zip bundle or an .mrpack into Downloads. */
-    exportFile(id: string, format: ExportFileFormat, options?: ExportFileOptions): Promise<string>
+    /** Lists everything the export dialog can tick, with sizes and icons. */
+    exportPlan(id: string): Promise<ExportPlan>
+    /** Builds a portable code; a short one needs a connected GitHub account. */
+    exportCode(id: string, options?: ExportCodeOptions): Promise<ExportCodeResult>
+    /** Writes a .zip bundle or an .mrpack into Downloads and reports the counts. */
+    exportFile(
+      id: string,
+      format: ExportFileFormat,
+      options?: ExportFileOptions
+    ): Promise<ExportFileResult>
     /** Reads a .zip, .mrpack or instance folder without creating anything. */
     previewImport(sourcePath: string): Promise<ImportPreview>
     importBundle(sourcePath: string): Promise<ImportResult>

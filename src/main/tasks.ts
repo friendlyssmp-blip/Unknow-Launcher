@@ -61,6 +61,11 @@ class TaskService {
     return task ? this.snapshot(task) : undefined
   }
 
+  /** Lets a long operation stop between two files when the card is cancelled. */
+  signal(id: string): AbortSignal | undefined {
+    return this.tasks.get(id)?.controller.signal
+  }
+
   create(input: {
     title: string
     kind?: TaskKind

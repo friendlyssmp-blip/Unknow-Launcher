@@ -1,3 +1,36 @@
+<!-- 0.9.2 -->
+Unknow Launcher 0.9.2 rebuilds Export around three steps: a format, what travels inside, and a result you can read before you share it.
+
+## Added
+
+- **Three steps, one flow.** Code, `.zip` and `.mrpack` share the same window: **1 Format**, **2 Content**, **3 Result**, with Back, slide transitions that respect Reduce motion, and the same result card.
+- **Content you actually choose.** Mods, resource packs, shaders, data packs, configs, `options.txt`/`servers.dat` and, for files, worlds. Collapsible sections with counts and sizes, presets (Everything, Mods only, Mods + configs, Custom), a search field, Select all / None and a live total.
+- **Package name and version.** The name and version written into a code or a `.mrpack` are editable, and the recommended RAM can travel with the pack (off by default).
+- **Expiry for short codes.** A short code never expires by default or after 7 days; the importer refuses an expired code, and the launcher that created it deletes the gist once the date passes.
+- **Honest progress.** A file export runs as a task in the Tasks card, with progress per file, Cancel between files and one log line with the counts. The result lists what was written and what was skipped.
+- **Export in the palette.** Ctrl+K now finds `Export — <instance>`, which opens the same dialog.
+
+## Changed
+
+- **One export entry point.** The instance menu says **Export…** and the page's old `.mrpack / CurseForge zip` dialog is gone; the right-click menu and the instance page open the real flow.
+- **Codes carry the kind of content.** A code can name resource packs, shaders and data packs; older codes without the field still read as mods.
+- **Import speaks the same language.** The tabs are **By code** and **By file**, and a short code is shown in groups of four while typing.
+- **A `.zip` keeps the provider rows.** It copies the selected files and still lists online mods by id, so update checks survive an import.
+
+## Removed
+
+- The tags `Long code · works offline`, `Short code · GitHub` and `includes config`, the `Build code` button and the two loose checkboxes. There is still no direct or share link anywhere.
+
+## Security
+
+- A short code is still a private gist read with the `gist` scope only. A local jar travels only after the licence warning is ticked, and a `.mrpack` keeps it inside `overrides/`.
+- The expiry list in `github-gists.json` holds gist ids and dates, never a token.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (**184 checks**, 12 new for content kinds, package metadata, expiry, grouping and the export surface) and `npm run build` pass.
+- Not verified from this environment: the dialog was not driven on screen (no screenshots yet), and no instance was exported from a running launcher.
+
 <!-- 0.9.1 -->
 Unknow Launcher 0.9.1 is a fix for short codes: GitHub sign-in now works in the packaged launcher, without setting anything up first.
 

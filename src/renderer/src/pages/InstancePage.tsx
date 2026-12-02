@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../store'
 import { DeleteInstanceDialog } from '../components/DeleteInstanceDialog'
+import { ExportInstanceModal } from '../components/ExportInstanceModal'
 import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, Select, Skeleton, Spinner, Toggle } from '../components/ui'
 import { ContentTable } from '../components/ContentTable'
 import { ModTable } from '../components/ModTable'
@@ -62,8 +63,6 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
-  const [exportFormat, setExportFormat] = useState<'mrpack' | 'curseforge'>('mrpack')
-  const [exporting, setExporting] = useState(false)
   const [backupsOpen, setBackupsOpen] = useState(false)
   const [backups, setBackups] = useState<{ name: string; path: string; size: number; createdAt: number }[]>([])
   const [repairing, setRepairing] = useState(false)
@@ -100,6 +99,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
     if (route.action === 'settings') setSettingsOpen(true)
     if (route.action === 'clean') setManager('clean')
     if (route.action === 'update-pack') setManager('modpack')
+    if (route.action === 'export') setExportOpen(true)
   }, [route.action, route.instanceId, route.page, instanceId])
 
   useEffect(() => {
@@ -347,20 +347,6 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
     setBackupsOpen(true)
   }
 
-  const doExport = async (): Promise<void> => {
-    setExporting(true)
-    try {
-      const output = await window.api.instances.exportModpack(instanceId, exportFormat)
-      toast('success', `Exported to ${output}`)
-      setExportOpen(false)
-      await window.api.app.showItemInFolder(output)
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Export failed')
-    } finally {
-      setExporting(false)
-    }
-  }
-
   const deleteWorld = async (world: WorldInfo, keepCopy: boolean): Promise<void> => {
     try {
       const entry = await window.api.instances.deleteWorld(instanceId, world.folder, { keepCopy })
@@ -539,7 +525,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                   <MenuItem icon={<Settings2 size={13} />} label="Launch options" onClick={() => { setMenuPos(null); setSettingsOpen(true) }} />
                   <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { setMenuPos(null); void window.api.instances.openFolder(instanceId) }} />
                   <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
-                  <MenuItem icon={<Download size={13} />} label="Export modpack" onClick={() => { setMenuPos(null); setExportOpen(true) }} />
+                  <MenuItem icon={<Download size={13} />} label="Export…" onClick={() => { setMenuPos(null); setExportOpen(true) }} />
                   <div className="my-1 border-t border-white/5" />
                   <MenuItem icon={<RefreshCw size={13} />} label={repairing ? 'Repairing...' : 'Repair files'} onClick={() => void repair()} />
                   <MenuItem icon={<ArchiveRestore size={13} />} label="Backup now" onClick={() => void backupNow()} />
@@ -891,35 +877,13 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
         }}
       />
 
-      <Modal open={exportOpen} onClose={() => setExportOpen(false)} title="Export instance" size="sm">
-        <div className="space-y-4">
-          <p className="text-xs text-neutral-400">Export this instance so it can be shared or imported later.</p>
-          <div className="grid gap-2">
-            {[
-              { value: 'mrpack' as const, title: '.mrpack', description: 'Modrinth format with download links for all installed content.' },
-              { value: 'curseforge' as const, title: 'CurseForge zip', description: 'Manifest with CurseForge project and file IDs plus config overrides.' }
-            ].map((option) => (
-              <button
-                key={option.value}
-                onClick={() => setExportFormat(option.value)}
-                className={cn(
-                  'rounded-xl border p-3 text-left transition-colors',
-                  exportFormat === option.value ? 'border-accent/40 bg-accent/[0.05]' : 'border-white/5 bg-ink-800 hover:border-white/10'
-                )}
-              >
-                <p className="text-[12px] font-medium text-neutral-200">{option.title}</p>
-                <p className="mt-0.5 text-[10.5px] text-neutral-500">{option.description}</p>
-              </button>
-            ))}
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setExportOpen(false)}>Cancel</Button>
-            <Button variant="primary" onClick={() => void doExport()} disabled={exporting}>
-              {exporting ? <Spinner size={13} /> : <Download size={13} />} Export
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      {instance && (
+        <ExportInstanceModal
+          open={exportOpen}
+          instance={instance}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
 
       <Modal open={backupsOpen} onClose={() => setBackupsOpen(false)} title="Instance backups" subtitle="Restore a snapshot of this instance folder.">
         {backups.length === 0 ? (

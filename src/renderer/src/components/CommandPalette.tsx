@@ -5,6 +5,7 @@ import {
   Compass,
   Download,
   Eraser,
+  FileArchive,
   PackageOpen,
   Plus,
   Search,
@@ -99,6 +100,16 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
         run: () => navigate({ page: 'instance', instanceId: instance.id, action: 'update-pack' })
       }
     ])
+    // Export opens the same three steps the instance menu does.
+    const exportItems: Item[] = instances.map((instance) => ({
+      id: `export-${instance.id}`,
+      label: `Export — ${instance.name}`,
+      hint: 'Code, .zip or .mrpack',
+      keywords: 'export code zip mrpack share gist exportar codigo compartir',
+      icon: <FileArchive size={14} />,
+      group: 'Export',
+      run: () => navigate({ page: 'instance', instanceId: instance.id, action: 'export' })
+    }))
     const instanceItems: Item[] = instances.map((instance) => ({
       id: `instance-${instance.id}`,
       label: instance.name,
@@ -128,7 +139,14 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
           ]
         : []
 
-    const all = [...actions, ...modToolItems, ...settingItems, ...instanceItems, ...projectSearch]
+    const all = [
+      ...actions,
+      ...modToolItems,
+      ...exportItems,
+      ...settingItems,
+      ...instanceItems,
+      ...projectSearch
+    ]
     const value = trimmed.toLowerCase()
     if (!value) return actions.concat(instanceItems)
     return all.filter((item) => `${item.label} ${item.hint ?? ''} ${item.keywords ?? ''}`.toLowerCase().includes(value))

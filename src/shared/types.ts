@@ -663,15 +663,99 @@ export interface ExportCodeResult {
   length: number
   /** Shown when the code is long enough to be awkward in a chat. */
   warning?: string
+  /** Epoch ms after which a short code stops working; absent means never. */
+  expiresAt?: number
+  /** Content the importer has to download again. */
+  mods?: number
+  /** Config files embedded in the code. */
+  configs?: number
 }
 
 export type ExportFileFormat = 'zip' | 'mrpack'
 
+/** One row of the export picker; a code can only point at online content. */
+export interface ExportPlanItem {
+  key: string
+  name: string
+  version?: string
+  provider?: Provider
+  iconUrl?: string
+  sizeBytes?: number
+  /** False for a local file: a code or a .mrpack cannot download it again. */
+  shareable: boolean
+}
+
+export interface ExportPlanSection {
+  part: 'mods' | 'resourcepacks' | 'shaders' | 'datapacks' | 'worlds'
+  title: string
+  items: ExportPlanItem[]
+  bytes: number
+}
+
+/** Everything the export dialog lists before anything is written. */
+export interface ExportPlan {
+  name: string
+  mcVersion: string
+  loader: Loader
+  loaderVersion?: string
+  /** Suggested package version; the dialog lets the user change it. */
+  packVersion: string
+  /** Suggested heap for whoever imports the pack. */
+  ramMb: number
+  sections: ExportPlanSection[]
+  /** Number of small text files under config/. */
+  configs: number
+  /** options.txt and servers.dat are present and can travel. */
+  options: boolean
+}
+
+/** Item keys the user ticked; an absent list means nothing is selected. */
+export interface ExportSelection {
+  mods?: string[]
+  resourcepacks?: string[]
+  shaders?: string[]
+  datapacks?: string[]
+  worlds?: string[]
+  /** config/ files and options.txt/servers.dat. */
+  configs?: boolean
+  options?: boolean
+}
+
+export interface ExportPackInfo {
+  name?: string
+  version?: string
+  /** Written into the code and the .mrpack for the importer to apply. */
+  ramMb?: number
+}
+
+export interface ExportCodeOptions {
+  /** Absent exports everything a code can carry. */
+  selection?: ExportSelection
+  pack?: ExportPackInfo
+  /** Short codes record when they stop working; ignored by long codes. */
+  expiresInDays?: number
+  /** Ask for a gist code; falls back to a long code when it fails. */
+  short?: boolean
+}
+
 export interface ExportFileOptions {
-  /** Copies the mods folder into the file; only honoured by .zip and .mrpack. */
+  /** Absent exports everything the format can carry. */
+  selection?: ExportSelection
+  pack?: ExportPackInfo
+  /** Kept for older callers: same as selecting every mod, local ones included. */
   includeLocalMods?: boolean
-  /** Embeds config/ and options.txt instead of only the mod list. */
+  /** Kept for older callers: same as `selection.configs`. */
   includeConfigs?: boolean
+}
+
+export interface ExportFileResult {
+  path: string
+  format: ExportFileFormat
+  /** Files written into the instance, by kind. */
+  exported: number
+  bytes: number
+  /** Names that could not travel, in the order they were skipped. */
+  skipped: string[]
 }
 
 export interface GithubStatus {

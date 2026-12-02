@@ -76,8 +76,13 @@ All captures use a demo profile with sample instances, servers and mods. To refr
   automatically when the version requires it.
 - Cards show loader, version, playtime, last played and live status; list and grid layouts, search, sorting and
   quick group filters.
-- Import from a CurseForge zip, a Modrinth `.mrpack`, a Prism/MultiMC instance or an exported Unknow instance,
-  and export to `.mrpack` or a CurseForge zip.
+- Import **By code** or **By file**: a code, a CurseForge zip, a Modrinth `.mrpack`, a Prism/MultiMC
+  instance or an exported Unknow instance, always after a preview and never over an existing instance.
+- Export in three steps — **Format**, **Content**, **Result** — a code, a `.zip` copy or a `.mrpack`, then
+  what travels inside: mods, resource packs, shaders, data packs, configs, options and, for files, worlds.
+  Launcher data always travels. A short code is used when GitHub is connected and a long one otherwise, and
+  an optional 7-day expiry deletes the gist. Export never offers a direct link.
+- Exports show progress and Cancel in the Tasks card; the result lists what was written and what was skipped.
 
 ### Loaders
 
