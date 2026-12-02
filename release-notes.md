@@ -1,3 +1,20 @@
+<!-- 0.9.6 -->
+Unknow Launcher 0.9.6 puts the buttons back. Since 0.9.4, every button built on the shared Button component had lost its click handler, so Update, Download, Import, Accept and the rest did nothing while the window still looked fine.
+
+## Fixed
+
+- **Buttons click again.** The 0.9.4 redesign removed the ripple effect and, with it, the line that attached the handler to the `<button>`: `onClick` was still being taken out of the props, so it never reached the element. It is attached again, which repairs the update prompt, the update card in Settings, the update row in Home and every other Button in the launcher.
+- **A test keeps it that way.** `scripts/ui-button-test.mjs` reads the renderer sources and fails when a component takes `onClick` out of its props without putting it back.
+
+## Updating from 0.9.4 or 0.9.5
+
+Those builds cannot start an update from inside the launcher, because the button that does it is one of the dead ones. Download the 0.9.6 installer from the release page once and run it over the existing install; it upgrades in place and keeps instances, accounts and settings. From 0.9.6 on, the in-app update works again.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (**204 checks**, 3 new for the handler) and `npm run build` pass.
+- Not verified: the repaired buttons were not clicked in a running launcher from here.
+
 <!-- 0.9.5 -->
 Unknow Launcher 0.9.5 makes instance codes work without a GitHub account, fixes the logos that never loaded and puts the buttons that did nothing to work.
 

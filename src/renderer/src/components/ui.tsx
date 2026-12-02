@@ -33,6 +33,10 @@ export function Button({
   return (
     <button
       {...props}
+      // `onClick` is pulled out of the props above so the ripple could wrap it;
+      // the ripple is gone, and without this line every Button in the app lost
+      // its handler (0.9.4): Update, Download, Import, Accept all did nothing.
+      onClick={onClick}
       className={cn(
         'press-scale inline-flex items-center justify-center font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         variants[variant],
