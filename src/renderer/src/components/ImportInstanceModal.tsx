@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { FileArchive, FolderOpen, KeyRound, Loader2, ShieldCheck } from 'lucide-react'
 import { Badge, Button, Modal } from './ui'
 import { cn } from '../lib/utils'
-import { formatShortCode } from '@shared/instanceCode'
+import { LONG_CODE_PREFIX, decodeShortCode } from '@shared/instanceCode'
 import type { ImportPreview, ImportResult } from '@shared/types'
 
 /**
@@ -10,15 +10,9 @@ import type { ImportPreview, ImportResult } from '@shared/types'
  * then create a new instance. Nothing is created before the review, and no
  * existing instance is ever overwritten: the importer always adds one.
  */
-/**
- * Short codes are shown in groups of four; a long code is left as it is.
- * The `UNK-` prefix stays, so the hint under the field still reads correctly.
- */
-function groupTyped(value: string): string {
-  const trimmed = value.trim()
-  if (!trimmed || /^UNK1-/i.test(trimmed)) return value
-  if (!/^UNK-?/i.test(trimmed)) return value
-  return `UNK-${formatShortCode(trimmed)}`
+/** A long code is copied as it is; anything shorter may be a share code. */
+function looksLikeLongCode(value: string): boolean {
+  return value.trim().toUpperCase().startsWith(LONG_CODE_PREFIX)
 }
 
 export function ImportInstanceModal({
@@ -194,9 +188,7 @@ export function ImportInstanceModal({
             <textarea
               value={code}
               onChange={(event) => setCode(event.target.value)}
-              // Groups of four make a short code easy to read out loud.
-              onBlur={() => setCode((value) => groupTyped(value))}
-              placeholder="UNK1-… (long code) or UNK-… (short code)"
+              placeholder="K7QM4X2P9 (share code) or UNK1-… (long code)"
               spellCheck={false}
               rows={5}
               className="w-full resize-none rounded-lg border border-white/10 bg-ink-800 px-3 py-2 font-mono text-[11px] leading-relaxed text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
@@ -210,10 +202,10 @@ export function ImportInstanceModal({
               {busy ? <Loader2 size={13} className="animate-spin" /> : null}
               Check code
             </Button>
-            {!/^UNK-/i.test(code.trim()) && code.trim() !== '' && (
+            {code.trim() !== '' && !looksLikeLongCode(code) && !decodeShortCode(code) && (
               <p className="text-[10.5px] leading-relaxed text-amber-300">
-                Long codes start with UNK1- and short codes with UNK-. A short code needs no
-                account.
+                A share code is nine letters or numbers, with no dashes. Long codes start with
+                UNK1- and work offline.
               </p>
             )}
           </div>

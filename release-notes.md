@@ -1,3 +1,23 @@
+<!-- 0.9.7 -->
+Unknow Launcher 0.9.7 makes a share code nine characters long: six that name the pack and three that check it, so a mistyped code is refused instead of opening a different pack.
+
+## Changed
+
+- **Nine characters, not six.** **Export with code** now returns a code such as `K7QM4X2P9`, with no `UNK-` prefix and nothing to type around it. The first six characters are the id of the uploaded document, as before; the last three travel inside the document itself.
+- **The last three characters are checked.** On import the launcher compares the three characters you typed with the three stored in the pack. A wrong last trio says *That code does not match this pack. Check the last three characters.* instead of silently loading another pack; a code whose id does not exist says *No pack was found for this code. Check all nine characters.*
+- **Old codes still work.** A six-character code from 0.9.5 or 0.9.6 imports unchanged, and a 26-character code from 0.9.0–0.9.4 still asks for the GitHub account that created it. Long `UNK1-` codes are untouched.
+- **A failed upload is retried.** The share host sometimes answers an upload with an empty body; the exporter now tries three times, 2.5 seconds apart, before falling back to the long code.
+
+## Updating
+
+Run the 0.9.7 installer over the existing install, or use the update card in Settings once 0.9.6 is running. Instances, accounts, settings and already-imported packs are kept.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (**208 checks**, 36 for the nine-character code) and `npm run build` pass.
+- The whole path was exercised against a local host that answers like the real one: nine codes generated, uploaded and read back, all refused when a character of the id or of the last three was wrong.
+- Not verified: the two dialogs were not driven on screen, and the share host was returning empty documents while this build was made, so a live code was not created from the running launcher.
+
 <!-- 0.9.6 -->
 Unknow Launcher 0.9.6 puts the buttons back. Since 0.9.4, every button built on the shared Button component had lost its click handler, so Update, Download, Import, Accept and the rest did nothing while the window still looked fine.
 

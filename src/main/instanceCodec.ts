@@ -33,7 +33,9 @@ export function decodeInstanceCode(input: string): InstanceCode {
   const text = input.replace(/\s+/g, '')
   if (!text) throw new Error('Paste an instance code first.')
   if (!text.startsWith(LONG_CODE_PREFIX)) {
-    throw new Error('This is not a long code. Long codes start with UNK1- and short codes with UNK-.')
+    throw new Error(
+      'This is not a long code. Long codes start with UNK1- and a share code is nine letters or numbers.'
+    )
   }
   if (text.length > MAX_LONG_CODE_CHARS) {
     throw new Error(`This code has ${text.length} characters; the limit is ${MAX_LONG_CODE_CHARS}.`)

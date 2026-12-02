@@ -192,22 +192,51 @@ describe('long code', () => {
   })
 })
 
-describe('short code', () => {
-  test('a share id becomes a code with no account and back', () => {
-    const code = schema.encodeShareCode('0lkk7q')
-    assert.equal(code, 'UNK-0LKK7Q')
-    assert.deepEqual(schema.decodeShortCode(code), { host: 'share', id: '0lkk7q' })
+describe('share code', () => {
+  test('nine characters: six for the host and three for the pack', () => {
+    const code = schema.encodeShareCode('0lkk7q', 'k7q')
+    assert.equal(code, '0LKK7QK7Q')
+    assert.equal(code.length, 9)
+    assert.equal(schema.SHARE_CODE_LENGTH, 9)
+    assert.deepEqual(schema.decodeShortCode(code), { host: 'share', id: '0lkk7q', token: 'K7Q' })
   })
 
-  test('a share code survives lower case, UNK-, spaces and dashes', () => {
-    assert.deepEqual(schema.decodeShortCode('unk-tf cy-l2'), { host: 'share', id: 'tfcyl2' })
+  test('a share code survives lower case, spaces and dashes', () => {
+    assert.deepEqual(schema.decodeShortCode(' 0lkk-7qk-7q '), {
+      host: 'share',
+      id: '0lkk7q',
+      token: 'K7Q'
+    })
+  })
+
+  test('a code that only carries the id still reads', () => {
     assert.deepEqual(schema.decodeShortCode('UNK-0LKK7Q'), { host: 'share', id: '0lkk7q' })
+    assert.deepEqual(schema.decodeShortCode('tfcyl2'), { host: 'share', id: 'tfcyl2' })
   })
 
-  test('a share id must be six letters or digits', () => {
-    assert.throws(() => schema.encodeShareCode('short'))
-    assert.equal(schema.decodeShortCode('UNK-ABCD'), null)
-    assert.equal(schema.decodeShortCode('UNK-ABC!23'), null)
+  test('the letters UNK belong to a nine-character code, not to a prefix', () => {
+    assert.deepEqual(schema.decodeShortCode('UNK4X2PQ9'), {
+      host: 'share',
+      id: 'unk4x2',
+      token: 'PQ9'
+    })
+  })
+
+  test('a host id must be six letters or digits and the token three', () => {
+    assert.throws(() => schema.encodeShareCode('short', 'K7Q'))
+    assert.throws(() => schema.encodeShareCode('0lkk7q', 'K7'))
+    assert.equal(schema.decodeShortCode('0LKK7'), null)
+    assert.equal(schema.decodeShortCode('PLK'), null)
+  })
+
+  test('every new code carries three random letters or digits', () => {
+    const tokens = new Set()
+    for (let index = 0; index < 40; index++) {
+      const token = schema.newShareToken()
+      assert.match(token, /^[0-9A-Z]{3}$/)
+      tokens.add(token)
+    }
+    assert.ok(tokens.size > 20, `expected varied tokens, got ${tokens.size}`)
   })
 
   test('a legacy gist code still decodes as a GitHub target', () => {
@@ -224,10 +253,10 @@ describe('short code', () => {
     assert.deepEqual(schema.decodeShortCode(typed), { host: 'github', id })
   })
 
-  test('it is displayed in groups of four', () => {
-    const short = schema.encodeShareCode('0lkk7q')
-    assert.equal(schema.formatShortCode(short).replace(/ /g, ''), '0LKK7Q')
-    assert.equal(schema.formatShortCode(short), '0LKK 7Q')
+  test('it is shown exactly as it was printed', () => {
+    const short = schema.encodeShareCode('0lkk7q', 'K7Q')
+    assert.equal(schema.formatShortCode(short), '0LKK7QK7Q')
+    assert.equal(schema.formatShortCode('0lkk7qk7q'), '0LKK7QK7Q')
   })
 
   test('a long code is never mistaken for a short one', () => {
@@ -297,9 +326,24 @@ describe('export metadata', () => {
     assert.equal(schema.codeExpired(result.code, Date.now() + 10 * 365 * 86_400_000), false)
   })
 
-  test('a short code is grouped in fours for the result card', () => {
-    const grouped = schema.groupCode(schema.encodeShareCode('0lkk7q'))
-    assert.equal(grouped, 'UNK-0LKK-7Q')
+  test('a share code is shown as the nine characters that were printed', () => {
+    const grouped = schema.groupCode(schema.encodeShareCode('0lkk7q', 'K7Q'))
+    assert.equal(grouped, '0LKK7QK7Q')
+    assert.equal(schema.groupCode('0lkk-7qk-7q'), '0LKK7QK7Q')
+  })
+
+  test('the three characters of the code travel inside the document', () => {
+    const result = schema.validateInstanceCode(document({ shareToken: 'k7q' }))
+    assert.equal(result.ok, true)
+    assert.equal(result.code.shareToken, 'K7Q')
+    const encoded = codec.encodeInstanceCode(result.code)
+    assert.equal(codec.decodeInstanceCode(encoded).shareToken, 'K7Q')
+    // A document without a valid token keeps none, so old codes still validate.
+    assert.equal(
+      schema.validateInstanceCode(document({ shareToken: 'too-long' })).code.shareToken,
+      undefined
+    )
+    assert.equal(schema.validateInstanceCode(document()).code.shareToken, undefined)
   })
 
   test('a long code is never grouped', () => {

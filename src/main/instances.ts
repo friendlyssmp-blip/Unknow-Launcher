@@ -106,16 +106,16 @@ import { removedRowKeys } from '../shared/contentDiff'
 import {
   INSTANCE_CODE_KIND,
   INSTANCE_CODE_SCHEMA,
+  LONG_CODE_PREFIX,
   MAX_CODE_FILE_BYTES,
   MAX_CODE_FILES,
   MAX_CODE_FILES_BYTES,
   MAX_LONG_CODE_CHARS,
-  SHORT_CODE_PREFIX,
   WARN_LONG_CODE_CHARS,
   codeExpired,
   decodeShortCode,
-  encodeShareCode,
   formatShortCode,
+  normalizeShortCode,
   redactSecrets,
   safeCodePath,
   summarizeInstanceCode,
@@ -3240,14 +3240,22 @@ export function buildInstanceCode(
 async function prepareCode(text: string): Promise<{ code: InstanceCode; shortCode?: string }> {
   const trimmed = text.trim()
   if (!trimmed) throw new Error('Paste an instance code first.')
-  if (trimmed.toUpperCase().startsWith(SHORT_CODE_PREFIX)) {
+  // A long code carries the whole instance. Anything else may be a share code,
+  // nine letters or numbers that needs no account on either side.
+  if (!trimmed.toUpperCase().startsWith(LONG_CODE_PREFIX)) {
     const target = decodeShortCode(trimmed)
-    if (!target) throw new Error('This short code is not valid. Check its six characters.')
-    // Only codes from 0.9.0–0.9.4 point at a gist; new ones are anonymous and
-    // need no account at all. A legacy code asks for a token on its own path.
-    const code =
-      target.host === 'github' ? await readGist(target.id) : await readShareCode(target.id)
-    return { code, shortCode: formatShortCode(trimmed) }
+    if (target) {
+      // Only codes from 0.9.0–0.9.4 point at a gist; new ones are anonymous and
+      // need no account at all. A legacy code asks for a token on its own path.
+      const code =
+        target.host === 'github'
+          ? await readGist(target.id)
+          : await readShareCode({ id: target.id, token: target.token })
+      return { code, shortCode: formatShortCode(trimmed) }
+    }
+    if (normalizeShortCode(trimmed).length <= 40) {
+      throw new Error('This is not a share code. A share code is nine letters or numbers.')
+    }
   }
   return { code: decodeInstanceCode(trimmed) }
 }
@@ -3645,9 +3653,8 @@ export async function exportInstanceCode(
     if (options.short !== false) {
       try {
         tasks.progress(taskId, { detail: 'Uploading the code' })
-        const shareId = await createShareCode(code)
-        const short = encodeShareCode(shareId)
-        mainLog.info(`Built a short code for ${instance.name}: ${counts}`)
+        const short = await createShareCode(code)
+        mainLog.info(`Built a share code for ${instance.name}: ${counts}`)
         tasks.finish(taskId, `Built a short code for ${instance.name}`)
         return { ...base, code: short, short: true, length: short.length }
       } catch (error) {

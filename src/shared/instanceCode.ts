@@ -6,8 +6,11 @@ import type { Loader } from './types'
  * Two shapes exist:
  * - long code: `UNK1-` + base64url(gzip(JSON)), self-contained and readable
  *   without an account.
- * - short code: `UNK-` + 6 characters, the id of an anonymous upload. It needs
- *   no account on either side; any launcher can read it.
+ * - share code: nine characters, letters and numbers, no prefix. The first six
+ *   are the id of an anonymous upload and the last three travel inside the
+ *   document, so all nine mean something. It needs no account on either side;
+ *   any launcher can read it. Codes from 0.9.5 and 0.9.6 were `UNK-` plus the
+ *   six-character id, and still read.
  *
  * Codes made by 0.9.0–0.9.4 point at a private gist instead: 26 Crockford
  * characters that still decode for anyone who already has a GitHub token. They
@@ -21,6 +24,7 @@ import type { Loader } from './types'
 export const INSTANCE_CODE_SCHEMA = 1
 export const INSTANCE_CODE_KIND = 'unknow-instance'
 export const LONG_CODE_PREFIX = 'UNK1-'
+/** Only the 0.9.5 and 0.9.6 codes carried it on screen; a share code has none. */
 export const SHORT_CODE_PREFIX = 'UNK-'
 
 /** Where the UI starts warning about a long code, and where it refuses it. */
@@ -86,6 +90,8 @@ export interface InstanceCode {
   /** When the code was built, so an import shows how old it is. */
   builtAt: number
   launcher: string
+  /** The last three characters of a share code, carried inside the document. */
+  shareToken?: string
 }
 
 export interface InstanceCodeSummary {
@@ -259,7 +265,10 @@ export function validateInstanceCode(raw: unknown): CodeValidation {
     pack,
     expiresAt: Number.isFinite(expiresAt) && expiresAt > 0 ? Math.round(expiresAt) : undefined,
     builtAt: Number.isFinite(builtAt) && builtAt > 0 ? builtAt : Date.now(),
-    launcher: text(raw.launcher, 40) || 'Unknow Launcher'
+    launcher: text(raw.launcher, 40) || 'Unknow Launcher',
+    shareToken: SHARE_TOKEN.test(text(raw.shareToken, 8).toUpperCase())
+      ? text(raw.shareToken, 8).toUpperCase()
+      : undefined
   }
   if (errors.length) return { ok: false, errors }
   return { ok: true, code, warnings }
@@ -285,14 +294,14 @@ export function codeExpired(code: InstanceCode, now = Date.now()): boolean {
 }
 
 /**
- * Groups a short code in fours for the result card (`K7QM-XR2P-9TDA-…`).
- * A long code is returned untouched: its length makes groups unreadable and
- * dashes would have to be stripped again before it is pasted.
+ * The code as the result card shows it: nine characters are short enough to
+ * read as they are, and a long code is returned untouched so the characters
+ * that were copied are the characters that get pasted.
  */
 export function groupCode(code: string): string {
   const value = code.trim()
-  if (!value.toUpperCase().startsWith(SHORT_CODE_PREFIX)) return value
-  return SHORT_CODE_PREFIX + normalizeShortCode(value).replace(/(.{4})(?=.)/g, '$1-')
+  const target = decodeShortCode(value)
+  return target?.host === 'share' ? normalizeShortCode(value) : value
 }
 
 export function summarizeInstanceCode(code: InstanceCode): InstanceCodeSummary {
@@ -314,18 +323,56 @@ export function summarizeInstanceCode(code: InstanceCode): InstanceCodeSummary {
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 /** Legacy gist codes from 0.9.0–0.9.4. */
 const LEGACY_CODE_LENGTH = 26
-/** Anonymous share codes: the id of an upload, six lower-case letters/digits. */
-export const SHARE_CODE_LENGTH = 6
+/**
+ * Share codes: nine characters, letters and numbers.
+ *
+ * The first six are the id the host gives an uploaded document. The host makes
+ * that id up, so it is never longer; the last three are ours and travel inside
+ * the document. That way all nine characters mean something: a typo in the last
+ * three is refused instead of loading whatever pack the mistyped id points at.
+ * An id alone (0.9.5 and 0.9.6 codes) still reads, without that check.
+ */
+export const SHARE_ID_LENGTH = 6
+export const SHARE_TOKEN_LENGTH = 3
+export const SHARE_CODE_LENGTH = SHARE_ID_LENGTH + SHARE_TOKEN_LENGTH
+
 /** The id is lower case on the host; the code is upper case so it reads well. */
 const SHARE_ID = /^[a-z0-9]{6}$/
+const SHARE_TOKEN = /^[0-9A-Z]{3}$/
+const SHARE_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
-export type ShortCodeTarget = { host: 'share'; id: string } | { host: 'github'; id: string }
+export type ShortCodeTarget =
+  | { host: 'share'; id: string; token?: string }
+  | { host: 'github'; id: string }
 
-/** Builds the 8-character code for a host id such as `0lkk7q`. */
-export function encodeShareCode(id: string): string {
-  const clean = id.trim().toLowerCase()
-  if (!SHARE_ID.test(clean)) throw new Error('A share code needs a six-character host id.')
-  return SHORT_CODE_PREFIX + clean.toUpperCase()
+/**
+ * Three characters that go inside the document, so the code proves itself.
+ * Rejection sampling keeps every character equally likely: 252 is the highest
+ * multiple of 36 below 256, so bytes above it would bias the alphabet.
+ */
+export function newShareToken(): string {
+  let out = ''
+  while (out.length < SHARE_TOKEN_LENGTH) {
+    const bytes = new Uint8Array(SHARE_TOKEN_LENGTH * 2)
+    globalThis.crypto.getRandomValues(bytes)
+    for (const byte of bytes) {
+      if (byte >= 252) continue
+      out += SHARE_ALPHABET[byte % SHARE_ALPHABET.length]
+      if (out.length === SHARE_TOKEN_LENGTH) break
+    }
+  }
+  return out
+}
+
+/** Builds the nine-character code for a host id such as `0lkk7q`. */
+export function encodeShareCode(id: string, token: string): string {
+  const cleanId = id.trim().toLowerCase()
+  const cleanToken = token.trim().toUpperCase()
+  if (!SHARE_ID.test(cleanId)) throw new Error('A share code needs a six-character host id.')
+  if (!SHARE_TOKEN.test(cleanToken)) {
+    throw new Error('A share code needs three more characters for its token.')
+  }
+  return cleanId.toUpperCase() + cleanToken
 }
 
 export function encodeShortCode(id: string): string {
@@ -356,18 +403,26 @@ export function normalizeShortCode(input: string): string {
   return input
     .trim()
     .toUpperCase()
-    .replace(/^UNK-?/, '')
+    // The dash is what makes this a prefix: a share code may start with the
+    // letters UNK on its own, and eating them would shorten it by three.
+    .replace(/^UNK-/, '')
     .replace(/[^0-9A-Z]/g, '')
 }
 
 /**
- * Reads either shape. A six-character code points at an anonymous upload and
- * needs nothing else; the 26-character form is a legacy gist and only works
- * for a launcher that still has a GitHub token, so the caller decides.
+ * Reads every shape a code comes in. Nine characters are a share code, six are
+ * the codes 0.9.5 and 0.9.6 printed, and the 26-character form is a legacy gist
+ * that only works for a launcher that still has a GitHub token, so the caller
+ * decides.
  */
 export function decodeShortCode(input: string): ShortCodeTarget | null {
   const code = normalizeShortCode(input)
   if (code.length === SHARE_CODE_LENGTH) {
+    const id = code.slice(0, SHARE_ID_LENGTH).toLowerCase()
+    const token = code.slice(SHARE_ID_LENGTH)
+    return SHARE_ID.test(id) && SHARE_TOKEN.test(token) ? { host: 'share', id, token } : null
+  }
+  if (code.length === SHARE_ID_LENGTH) {
     const lower = code.toLowerCase()
     return SHARE_ID.test(lower) ? { host: 'share', id: lower } : null
   }
@@ -398,11 +453,9 @@ export function decodeShortCode(input: string): ShortCodeTarget | null {
   }
 }
 
-/** `ABCD EFGH IJKL MNOP QRST UVWX YZ` for reading it out loud. */
+/** The code exactly as it was printed: nine characters, no dashes, no prefix. */
 export function formatShortCode(input: string): string {
   return normalizeShortCode(input)
-    .replace(/(.{4})(?=.)/g, '$1 ')
-    .trim()
 }
 
 export function shortCodeLength(): number {
