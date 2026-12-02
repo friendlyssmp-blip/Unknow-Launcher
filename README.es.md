@@ -79,11 +79,14 @@ actualizarlas, sigue la guía de [`docs/screenshots/README.md`](docs/screenshots
 - Importa **By code** o **By file**: un código, un zip de CurseForge, un `.mrpack` de Modrinth, una instancia
   de Prism/MultiMC o una instancia exportada de Unknow, siempre tras una vista previa y nunca sobre una
   instancia existente.
-- Exporta en tres pasos — **Format**, **Content**, **Result** — un código, una copia `.zip` o un `.mrpack`, y
-  después lo que viaja dentro: mods, resource packs, shaders, data packs, configs, opciones y, en archivos,
-  mundos. Los datos del launcher siempre viajan. Usa un código corto si GitHub está conectado y uno largo si
-  no, y una caducidad opcional de 7 días borra el gist. La exportación nunca ofrece un enlace directo.
-- Las exportaciones muestran progreso y Cancel en la tarjeta de Tasks; el resultado lista lo escrito y lo omitido.
+- Exporta de dos maneras — **Export with code** y **Export as .zip or .mrpack** — ambas con la misma
+  pantalla de contenido: mods, resource packs, shaders, data packs, configs, opciones y, en archivos, mundos.
+  Los datos del launcher siempre viajan, y los pasos dicen **Choose · Content · Code** o **Choose · Content ·
+  Format · Download**. El pie mantiene Back, Continue y el contador visibles mientras solo se mueve el cuerpo.
+- Usa un código corto si GitHub está conectado y uno largo si no, y una caducidad opcional de 7 días borra el
+  gist. La exportación nunca ofrece un enlace directo.
+- Las exportaciones muestran progreso real con Cancel en el diálogo y en la tarjeta de Tasks; el resultado
+  lista lo escrito y lo omitido, y el archivo se puede guardar donde elijas.
 
 ### Loaders
 

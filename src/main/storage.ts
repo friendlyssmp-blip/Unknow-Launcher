@@ -12,7 +12,7 @@ import {
 import { instanceFolder, listInstances } from './instances'
 import { mainLog } from './logger'
 import { storageCacheStore } from './store'
-import { cloudWarningFor, summarizeStorage } from '../shared/storageModel'
+import { cloudWarningFor, humanFileError, summarizeStorage } from '../shared/storageModel'
 import type {
   StorageCategoryId,
   StorageCleanResult,
@@ -64,6 +64,8 @@ function toPhase(category: StorageCategoryId | undefined): StorageProgress['phas
 
 let progressSink: StorageEvent | null = null
 let activeWorker: Worker | null = null
+/** Set while the user cancels, so the scan reports a cancel, not a crash. */
+let cancelledScan = false
 
 export function setStorageEvents(sink: StorageEvent | null): void {
   progressSink = sink
@@ -88,7 +90,16 @@ function exists(target: string): boolean {
 
 /** Directories are only ever emptied when they belong to a known root. */
 function isInside(parent: string, child: string): boolean {
-  const relative = path.relative(path.resolve(parent), path.resolve(child))
+  // Resolved links are compared too: a folder replaced by a junction would
+  // otherwise pass the check and be emptied outside the launcher.
+  const real = (target: string): string => {
+    try {
+      return fs.realpathSync.native(target)
+    } catch {
+      return path.resolve(target)
+    }
+  }
+  const relative = path.relative(real(parent), real(child))
   // The folder itself is allowed here: the cache root is emptied in place.
   return !relative.startsWith('..') && !path.isAbsolute(relative)
 }
@@ -196,7 +207,13 @@ function buildTargets(issues: string[]): Target[] {
           detail: 'Launcher data for this folder.'
         })
       } else if (entry.isFile()) {
-        const bytes = fs.statSync(full).size
+        let bytes = 0
+        try {
+          bytes = fs.statSync(full).size
+        } catch {
+          // A locked or removed file is skipped instead of ending the listing.
+          continue
+        }
         targets.push({
           id: `app-file:${entry.name}`,
           category: 'app',
@@ -299,12 +316,21 @@ export function lastStorageScan(): StorageScan | null {
 /** Measures every folder the launcher owns. Never blocks the UI thread. */
 export async function scanStorage(): Promise<StorageScan> {
   if (activeWorker) throw new Error('A storage scan is already running.')
+  cancelledScan = false
   const started = Date.now()
   const issues: string[] = []
   emit({ phase: 'instances', label: 'Preparing the scan', current: 0, total: 0 })
   const targets = buildTargets(issues)
   emit({ phase: 'instances', label: PHASE_LABELS.instances, current: 0, total: targets.length })
-  const entries = await runWorker(targets, issues)
+  let entries: StorageEntry[]
+  try {
+    entries = await runWorker(targets, issues)
+  } catch (error) {
+    if (cancelledScan) throw new Error('The scan was cancelled.')
+    throw error
+  } finally {
+    cancelledScan = false
+  }
   emit({ phase: 'done', label: 'Done', current: targets.length, total: targets.length })
 
   const totals = summarizeStorage(entries)
@@ -338,6 +364,7 @@ export async function scanStorage(): Promise<StorageScan> {
 
 export function cancelStorageScan(): void {
   if (!activeWorker) return
+  cancelledScan = true
   const worker = activeWorker
   activeWorker = null
   void worker.terminate()
@@ -345,44 +372,105 @@ export function cancelStorageScan(): void {
   emit({ phase: 'done', label: 'Cancelled', current: 0, total: 0 })
 }
 
-function removeContents(dir: string): Promise<number> {
-  return fs.promises.readdir(dir).then(async (names) => {
-    let removed = 0
-    for (const name of names) {
-      try {
-        await fs.promises.rm(path.join(dir, name), { recursive: true, force: true })
-        removed += 1
-      } catch {
-        // A locked file is reported by the caller, not thrown mid-cleanup.
-      }
+/** Real bytes a path holds; 0 when it is already gone. */
+async function measure(target: string): Promise<number> {
+  try {
+    const stat = await fs.promises.lstat(target)
+    if (!stat.isDirectory()) return stat.size
+    const names = await fs.promises.readdir(target)
+    let total = 0
+    for (const name of names) total += await measure(path.join(target, name))
+    return total
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * Empties one folder and reports what really left the disk. A locked file is
+ * counted as a failure instead of being added to the freed total.
+ */
+async function removeContents(dir: string): Promise<{ removed: number; bytes: number }> {
+  const names = await fs.promises.readdir(dir)
+  let removed = 0
+  let bytes = 0
+  for (const name of names) {
+    const target = path.join(dir, name)
+    const size = await measure(target)
+    try {
+      await fs.promises.rm(target, { recursive: true, force: true })
+      removed += 1
+      bytes += size
+    } catch {
+      // A locked file is reported by the caller, not thrown mid-cleanup.
     }
-    return removed
-  })
+  }
+  return { removed, bytes }
+}
+
+/** The only folders a clean-up row may ever empty, by id. */
+function cleanRootFor(entry: StorageEntry): string | null {
+  if (entry.id === 'cache') return cacheDir()
+  if (entry.id === 'logs') return LOGS_DIR
+  if (entry.id.startsWith('trash:')) {
+    const instanceId = entry.id.slice('trash:'.length)
+    if (!instanceId) return null
+    return path.join(instanceFolder(instanceId), TRASH_FOLDER)
+  }
+  return null
 }
 
 /** Empties the folders behind the selected clean-up rows. */
 export async function cleanStorage(ids: string[]): Promise<StorageCleanResult> {
   const scan = lastStorageScan()
   if (!scan) throw new Error('Scan the disk once before cleaning anything.')
-  const allowedRoots = [cacheDir(), LOGS_DIR, instancesDir(), DATA_DIR]
   const selected = scan.entries.filter((entry) => ids.includes(entry.id) && entry.cleanable)
   const result: StorageCleanResult = { freedBytes: 0, removed: 0, failed: [] }
+  const cleaned = new Set<string>()
 
   for (const entry of selected) {
-    if (!allowedRoots.some((root) => isInside(root, entry.path))) {
-      result.failed.push({ label: entry.label, reason: 'This folder is outside the launcher data folders.' })
+    // The id decides the folder, not the cached path: DATA_DIR used to be an
+    // accepted root, so a stale or tampered row could empty the whole data
+    // folder (settings, accounts, every instance).
+    const root = cleanRootFor(entry)
+    if (!root || !isInside(root, entry.path)) {
+      result.failed.push({
+        label: entry.label,
+        reason: 'This folder is not one the launcher is allowed to clean.'
+      })
       continue
     }
     try {
-      const removed = await removeContents(entry.path)
+      const { removed, bytes } = await removeContents(entry.path)
       result.removed += removed
-      result.freedBytes += entry.bytes
+      result.freedBytes += bytes
+      // Only count the row as cleaned when the folder really is empty.
+      const empty = (await fs.promises.readdir(entry.path).catch(() => ['?'])).length === 0
+      if (empty) cleaned.add(entry.id)
+      else if (!removed) result.failed.push({ label: entry.label, reason: 'Every file inside is in use.' })
+      else {
+        result.failed.push({
+          label: entry.label,
+          reason: 'Some files inside are still in use by another program.'
+        })
+      }
     } catch (error) {
-      result.failed.push({
-        label: entry.label,
-        reason: error instanceof Error ? error.message : 'The folder could not be emptied.'
-      })
+      result.failed.push({ label: entry.label, reason: humanFileError(error) })
     }
+  }
+
+  // The cached scan must forget the rows that were emptied, otherwise cleaning
+  // twice reported the same megabytes as freed a second time.
+  if (cleaned.size) {
+    const entries = scan.entries.filter((entry) => !cleaned.has(entry.id))
+    const totals = summarizeStorage(entries)
+    storageCacheStore.set({
+      ...scan,
+      entries,
+      totalBytes: totals.totalBytes,
+      categories: totals.categories,
+      cleanableBytes: totals.cleanableBytes
+    })
   }
 
   mainLog.info(`Clean up removed ${result.removed} items, freeing ${Math.round(result.freedBytes / 1024 / 1024)} MB`)

@@ -53,6 +53,7 @@ import {
 import type { DiskDiffEvent } from './contentWatch'
 import { createGroup, listGroups } from './groups'
 import { importImage } from './images'
+import { humanFileError } from '../shared/storageModel'
 import type {
   ContentChangeEvent,
   ContentDiffEvent,
@@ -580,6 +581,17 @@ export function getInstance(id: string): Instance | null {
   return instancesStore.get().find((instance) => instance.id === id) ?? null
 }
 
+/**
+ * Same as getInstance, but throws a readable error. A non-null assertion used
+ * to surface as "Cannot read properties of null (reading 'settings')" while a
+ * launch was already under way.
+ */
+function requireInstance(id: string): Instance {
+  const instance = getInstance(id)
+  if (!instance) throw new Error('This instance no longer exists.')
+  return instance
+}
+
 function persist(instance: Instance): void {
   const all = instancesStore.get()
   const index = all.findIndex((entry) => entry.id === instance.id)
@@ -953,7 +965,7 @@ export async function updateInstance(id: string, patch: InstancePatch): Promise<
       finishProgress(id, error instanceof Error ? error.message : 'Loader install failed', true)
     }
   }
-  return getInstance(id)!
+  return requireInstance(id)
 }
 
 function directoryUsage(dir: string): { sizeBytes: number; files: number } {
@@ -1034,13 +1046,9 @@ function removeWithRetries(target: string): string | null {
     fs.rmSync(target, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 })
   } catch (error) {
     mainLog.warn(`Could not remove ${target}`, error)
-    return fs.existsSync(target) ? errorMessage(error) : null
+    return fs.existsSync(target) ? humanFileError(error) : null
   }
   return fs.existsSync(target) ? 'Some files are still in use by another program.' : null
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 export function instanceDeleteInfo(id: string): InstanceDeleteInfo {
@@ -1103,7 +1111,7 @@ export async function deleteInstance(
         if (!fs.existsSync(file)) backupsDeleted += 1
         else warnings.push(`${path.basename(file)}: still locked`)
       } catch (error) {
-        warnings.push(`${path.basename(file)}: ${errorMessage(error)}`)
+        warnings.push(`${path.basename(file)}: ${humanFileError(error)}`)
       }
     }
   }
@@ -1236,8 +1244,8 @@ export async function playInstance(id: string): Promise<void> {
     // connect back to. Missing agent files simply mean no live updates.
     closeAgentSession(id)
     const agent = await openAgentSession(id)
-    const fullInstance = getInstance(id)!
-    const base = getInstance(id)!
+    const fullInstance = requireInstance(id)
+    const base = requireInstance(id)
     // Recommended heap keeps heavy modpacks stable without starving the OS.
     if (fullInstance.settings.autoRam ?? settings.useRecommendedRam) {
       const { recommended } = await suggestedRam(id)
@@ -2112,6 +2120,7 @@ export function restoreTrash(instanceId: string, ids: string[]): number {
   const wanted = new Set(ids)
   const records = readTrash(instanceId).filter((record) => wanted.has(record.id))
   let restored = 0
+  const restoredRows: InstalledContent[] = []
   for (const record of records) {
     try {
       const stored = path.join(instanceRoot(instanceId), record.storedAs)
@@ -2124,14 +2133,19 @@ export function restoreTrash(instanceId: string, ids: string[]): number {
       if (fs.existsSync(target)) fs.rmSync(target, { recursive: true, force: true })
       fs.renameSync(stored, target)
       if (record.kind === 'file' && record.item) {
-        const rows = contentFor(instanceId).filter((entry) => entry.key !== record.item!.key)
-        saveContent(instanceId, [...rows, record.item])
+        // Collected and saved once: one store write per restored file used to
+        // reserialise the whole content index for every row.
+        restoredRows.push(record.item)
       }
       restored += 1
       mainLog.info(`${record.name} restored from the instance trash`)
     } catch (error) {
       mainLog.warn(`Could not restore ${record.name} from the instance trash`, error)
     }
+  }
+  if (restoredRows.length) {
+    const keys = new Set(restoredRows.map((row) => row.key))
+    saveContent(instanceId, [...contentFor(instanceId).filter((row) => !keys.has(row.key)), ...restoredRows])
   }
   writeTrash(
     instanceId,
@@ -2387,7 +2401,7 @@ export async function installModpackFromSource(
       ...instance,
       modpack: { provider: 'modrinth', projectId: index.name, versionId: index.versionId ?? '' }
     })
-    return getInstance(instance.id)!
+    return requireInstance(instance.id)
   }
 
   if (fs.existsSync(path.join(sourceDir, 'manifest.json'))) {
@@ -2472,7 +2486,7 @@ export async function installModpackFromSource(
     if (failed) onIssue?.(`${failed} of ${entries.length} pack files could not be downloaded.`)
     saveContent(instance.id, items)
     persist({ ...instance, modpack: { provider: 'curseforge', projectId: meta.name, versionId: '1' } })
-    return getInstance(instance.id)!
+    return requireInstance(instance.id)
   }
 
   if (fs.existsSync(path.join(sourceDir, 'instance.json'))) {
@@ -2782,10 +2796,18 @@ function onlineSource(entry: InstalledContent): boolean {
 
 function fileSize(absolute: string, fallback?: number): number | undefined {
   try {
-    return fs.statSync(absolute).size
+    const stat = fs.statSync(absolute)
+    // A folder or a special file never travels as content.
+    return stat.isFile() ? stat.size : fallback
   } catch {
     return fallback
   }
+}
+
+/** Size of an installed row, or undefined when its file is gone. */
+function contentSize(root: string, entry: InstalledContent): number | undefined {
+  if (!entry.relPath) return undefined
+  return fileSize(path.join(root, entry.relPath))
 }
 
 /** Lists what an export can carry before anything is written. */
@@ -2797,7 +2819,7 @@ export function exportPlan(id: string): ExportPlan {
     const items: ExportPlanItem[] = []
     for (const entry of contentFor(id)) {
       if (entry.type !== section.type) continue
-      const size = fileSize(path.join(root, entry.relPath), entry.sizeBytes)
+      const size = contentSize(root, entry)
       // A row whose file is gone cannot travel and is left out.
       if (size === undefined) continue
       items.push({
@@ -2841,9 +2863,30 @@ export function exportPlan(id: string): ExportPlan {
     packVersion: '1.0.0',
     ramMb: instance.settings.maxRamMb,
     sections,
-    configs: configFiles(root).length,
+    configs: exportableConfigCount(root),
     options
   }
+}
+
+/**
+ * Config files a code can actually carry: same per-file and total limits as
+ * readEmbeddedFiles, so the plan never promises more files than travel.
+ */
+function exportableConfigCount(root: string): number {
+  let count = 0
+  let bytes = 0
+  for (const rel of configFiles(root)) {
+    if (count >= MAX_CODE_FILES) break
+    try {
+      const size = fs.statSync(path.join(root, rel)).size
+      if (size > MAX_CODE_FILE_BYTES || bytes + size > MAX_CODE_FILES_BYTES) continue
+      bytes += size
+      count += 1
+    } catch {
+      // A file removed since the listing simply does not count.
+    }
+  }
+  return count
 }
 
 /** Builds the portable document both a long code and an exported .zip carry. */
@@ -2855,18 +2898,34 @@ export function buildInstanceCode(
     selection?: ExportSelection
     pack?: ExportPackInfo
     expiresAt?: number
+    /** Called once per file so a caller can show a real percentage. */
+    onStep?: (current: number, total: number, detail: string) => void
   } = {}
 ): InstanceCode {
   const root = instanceRoot(instance.id)
   const selection = options.selection
   const mods: InstanceCodeMod[] = []
-  for (const section of EXPORT_SECTIONS) {
+  const content = contentFor(instance.id)
+  // One pass collects what the code can carry, so the progress bar has a total
+  // before the first file is read.
+  const readable = EXPORT_SECTIONS.map((section) => {
     const allowed = sectionKeys(selection, section.part)
-    for (const entry of contentFor(instance.id)) {
-      if (entry.type !== section.type) continue
-      if (allowed && !allowed.has(entry.key)) continue
+    const entries = content.filter((entry) => {
+      if (entry.type !== section.type) return false
+      if (allowed && !allowed.has(entry.key)) return false
       // Local files have no provider to download them from again.
-      if (!onlineSource(entry)) continue
+      return Boolean(onlineSource(entry))
+    })
+    return { section, entries }
+  })
+  const total = readable.reduce((count, group) => count + group.entries.length, 0) + 2
+  let step = 0
+  const report = (detail: string): void => {
+    step += 1
+    options.onStep?.(step, total, detail)
+  }
+  for (const { section, entries } of readable) {
+    for (const entry of entries) {
       mods.push({
         provider: entry.provider as 'modrinth' | 'curseforge',
         projectId: entry.projectId,
@@ -2877,6 +2936,7 @@ export function buildInstanceCode(
         name: entry.name,
         type: section.type === 'mod' ? undefined : section.type
       })
+      report(entry.name)
     }
   }
   // Callers from 0.9.x only knew the two checkboxes, which covered both.
@@ -2889,6 +2949,8 @@ export function buildInstanceCode(
   const name = options.pack?.name?.trim()
   const version = options.pack?.version?.trim()
   const ramMb = options.pack?.ramMb
+  const files = readEmbeddedFiles(root, { configs: includeConfigs, options: includeOptions })
+  report('Packing the config files')
   const code: InstanceCode = {
     schemaVersion: INSTANCE_CODE_SCHEMA,
     kind: INSTANCE_CODE_KIND,
@@ -2899,12 +2961,13 @@ export function buildInstanceCode(
     loaderVersion: instance.loaderVersion,
     group: instance.group,
     mods,
-    files: readEmbeddedFiles(root, { configs: includeConfigs, options: includeOptions }),
+    files,
     pack: version || ramMb ? { name: name || undefined, version: version || undefined, ramMb } : undefined,
     expiresAt: options.expiresAt,
     builtAt: Date.now(),
     launcher: `Unknow Launcher ${app.getVersion()}`
   }
+  report('Done')
   return code
 }
 
@@ -2917,6 +2980,12 @@ async function prepareCode(text: string): Promise<{ code: InstanceCode; shortCod
     return { code: await readGist(id), shortCode: formatShortCode(trimmed) }
   }
   return { code: decodeInstanceCode(trimmed) }
+}
+
+function expiryMessage(code: InstanceCode): string | null {
+  if (!codeExpired(code)) return null
+  const when = new Date(code.expiresAt ?? 0).toLocaleDateString()
+  return `This code expired on ${when}. Ask for a new one.`
 }
 
 function previewFromCode(
@@ -2945,6 +3014,9 @@ function previewFromCode(
 export async function previewImportCode(text: string): Promise<ImportPreview> {
   try {
     const { code, shortCode } = await prepareCode(text)
+    // Read the date before the preview, so an expired code is refused early.
+    const expired = expiryMessage(code)
+    if (expired) throw new Error(expired)
     return previewFromCode(code, 'code', { shortCode })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'This code could not be read.'
@@ -2974,21 +3046,28 @@ export async function previewImportCode(text: string): Promise<ImportPreview> {
  * then every mod is downloaded from its provider and verified by SHA-1. A mod
  * that cannot be downloaded is reported instead of silently disappearing.
  */
-async function applyInstanceCode(code: InstanceCode): Promise<{ instance: Instance; failed: string[] }> {
+async function applyInstanceCode(
+  code: InstanceCode,
+  overridesDir?: string
+): Promise<{ instance: Instance; failed: string[] }> {
   const validation = validateInstanceCode(code)
   if (!validation.ok) throw new Error(validation.errors.join(' '))
   const clean = validation.code
-  if (codeExpired(clean)) {
-    const when = new Date(clean.expiresAt ?? 0).toLocaleDateString()
-    throw new Error(`This code expired on ${when}. Ask for a new one.`)
-  }
+  const expired = expiryMessage(clean)
+  if (expired) throw new Error(expired)
+  // The group in the code is a hint, not a command: importing used to create
+  // a brand-new group in the sidebar for every pack someone opened.
+  const groupName = clean.group?.trim()
+  const knownGroup = groupName
+    ? listGroups().find((group) => group.name.toLowerCase() === groupName.toLowerCase())
+    : undefined
   const instance = await createInstance({
     name: clean.name,
     description: clean.description,
     mcVersion: clean.mcVersion,
     loader: clean.loader,
     loaderVersion: clean.loaderVersion,
-    group: clean.group,
+    group: knownGroup?.name,
     skipStarterMods: true
   })
   const root = instanceRoot(instance.id)
@@ -3002,6 +3081,12 @@ async function applyInstanceCode(code: InstanceCode): Promise<{ instance: Instan
     const target = safeJoin(root, file.path)
     ensureDir(path.dirname(target))
     fs.writeFileSync(target, file.text, 'utf-8')
+  }
+  // Bundled files land before the downloads: a jar that already arrived with
+  // the archive is verified on disk and skipped, instead of being fetched from
+  // the provider and then overwritten by the same file.
+  if (overridesDir && fs.existsSync(overridesDir)) {
+    fs.cpSync(overridesDir, root, { recursive: true, force: true })
   }
 
   const items: InstalledContent[] = []
@@ -3050,7 +3135,7 @@ async function applyInstanceCode(code: InstanceCode): Promise<{ instance: Instan
     }
   })
   saveContent(instance.id, items)
-  return { instance: getInstance(instance.id)!, failed }
+  return { instance: requireInstance(instance.id), failed }
 }
 
 export async function importBundleFromCode(text: string): Promise<ImportResult> {
@@ -3225,14 +3310,14 @@ export async function importBundleFromPath(sourcePath: string): Promise<ImportRe
       const raw = parsePackJson<unknown>(path.join(dir, 'unknow-instance.json'), 'unknow-instance.json')
       const check = validateInstanceCode(raw)
       if (!check.ok) throw new Error(check.errors.join(' '))
-      const { instance, failed } = await applyInstanceCode(check.code)
-      // Bundled overrides (config/, mods/) are copied as they are, never merged
-      // into an existing instance because this one was just created.
-      const overrides = path.join(dir, 'overrides')
-      if (fs.existsSync(overrides)) {
-        fs.cpSync(overrides, instanceRoot(instance.id), { recursive: true, force: true })
-      }
-      const current = getInstance(instance.id)!
+      // Bundled overrides (config/, mods/) go in before the mod downloads are
+      // verified, so nothing is downloaded twice; they are never merged into
+      // an existing instance because this one was just created.
+      const { instance, failed } = await applyInstanceCode(
+        check.code,
+        path.join(dir, 'overrides')
+      )
+      const current = requireInstance(instance.id)
       // Overrides can carry packs, shaders and data packs, not only mods.
       for (const type of ['mod', 'resourcepack', 'shader', 'datapack'] as const) {
         reconcileContentFolder(current, type)
@@ -3264,46 +3349,70 @@ export async function exportInstanceCode(
   if (!instance) throw new Error('Instance not found')
   const days = Math.min(Math.max(1, Math.round(options.expiresInDays ?? 0)), 30)
   const expiresAt = options.short && options.expiresInDays ? Date.now() + days * 86_400_000 : undefined
-  const code = buildInstanceCode(instance, {
-    selection: options.selection,
-    pack: options.pack,
-    expiresAt
+  // A code build is a task too, so the bar has real counts and Cancel works
+  // between two files instead of leaving the user waiting blind.
+  const taskId = tasks.create({
+    title: `Building a code for ${instance.name}`,
+    kind: 'modpack',
+    detail: 'Reading the content',
+    instanceId: id,
+    cancelable: true
   })
-  const counts = `${code.mods.length} item(s), ${code.files.length} config file(s)`
-  const base: ExportCodeResult = {
-    code: '',
-    short: false,
-    length: 0,
-    expiresAt,
-    mods: code.mods.length,
-    configs: code.files.length
-  }
-  if (options.short) {
-    try {
-      const gistId = await createGist(code)
-      const short = SHORT_CODE_PREFIX + encodeShortCode(gistId)
-      mainLog.info(`Built a short code for ${instance.name}: ${counts}`)
-      return { ...base, code: short, short: true, length: short.length }
-    } catch (error) {
-      // Offline, a revoked token or a refused gist: the long code still works.
-      mainLog.warn(
-        `Short code unavailable for ${instance.name}: ${redactSecrets(String(error))}. Using a long code`
-      )
+  const signal = tasks.signal(taskId)
+  try {
+    const code = buildInstanceCode(instance, {
+      selection: options.selection,
+      pack: options.pack,
+      expiresAt,
+      onStep: (current, total, detail) => {
+        if (signal?.aborted) throw new Error('Export cancelled')
+        tasks.progress(taskId, { current, total, detail })
+      }
+    })
+    const counts = `${code.mods.length} item(s), ${code.files.length} config file(s)`
+    const base: ExportCodeResult = {
+      code: '',
+      short: false,
+      length: 0,
+      expiresAt,
+      mods: code.mods.length,
+      configs: code.files.length
     }
-  }
-  const text = encodeInstanceCode(code)
-  if (text.length > MAX_LONG_CODE_CHARS) {
-    throw new Error('This instance is too large for a code. Export a .zip or a .mrpack instead.')
-  }
-  mainLog.info(`Built a long code for ${instance.name}: ${counts}, ${text.length} characters`)
-  return {
-    ...base,
-    code: text,
-    length: text.length,
-    warning:
-      text.length > WARN_LONG_CODE_CHARS
-        ? `This code has ${text.length} characters and may not fit in a chat message. Use a short code or export a file.`
-        : undefined
+    if (options.short) {
+      try {
+        tasks.progress(taskId, { detail: 'Creating a private gist' })
+        const gistId = await createGist(code)
+        const short = SHORT_CODE_PREFIX + encodeShortCode(gistId)
+        mainLog.info(`Built a short code for ${instance.name}: ${counts}`)
+        tasks.finish(taskId, `Built a short code for ${instance.name}`)
+        return { ...base, code: short, short: true, length: short.length }
+      } catch (error) {
+        // Offline, a revoked token or a refused gist: the long code still works.
+        mainLog.warn(
+          `Short code unavailable for ${instance.name}: ${redactSecrets(String(error))}. Using a long code`
+        )
+      }
+    }
+    const text = encodeInstanceCode(code)
+    if (text.length > MAX_LONG_CODE_CHARS) {
+      throw new Error('This instance is too large for a code. Export a .zip or a .mrpack instead.')
+    }
+    mainLog.info(`Built a long code for ${instance.name}: ${counts}, ${text.length} characters`)
+    tasks.finish(taskId, `Built a code for ${instance.name}`)
+    return {
+      ...base,
+      code: text,
+      length: text.length,
+      warning:
+        text.length > WARN_LONG_CODE_CHARS
+          ? `This code has ${text.length} characters and may not fit in a chat message. Use a short code or export a file.`
+          : undefined
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Could not build the code'
+    tasks.finish(taskId, message, true)
+    mainLog.warn(`Code build for ${instance.name} failed: ${redactSecrets(message)}`)
+    throw error
   }
 }
 
@@ -3336,7 +3445,7 @@ export async function exportInstanceFile(
     const entries = contentFor(id).filter((entry) => {
       if (entry.type !== section.type) return false
       if (allowed && !allowed.has(entry.key)) return false
-      return fs.existsSync(path.join(root, entry.relPath))
+      return contentSize(root, entry) !== undefined
     })
     return { section, entries }
   })
@@ -3347,7 +3456,7 @@ export async function exportInstanceFile(
     groups.reduce((count, group) => count + group.entries.length, 0)
   const taskId = tasks.create({
     title: `Exporting ${instance.name}`,
-    kind: 'other',
+    kind: 'modpack',
     detail: format === 'zip' ? 'Writing the .zip bundle' : 'Writing the .mrpack',
     instanceId: id,
     cancelable: true,
@@ -3360,7 +3469,15 @@ export async function exportInstanceFile(
   const safeName = sanitizeFileName(instance.name)
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const downloads = app.getPath('downloads')
-  ensureDir(downloads)
+  // The dialog can send a full path from the save dialog; without it the file
+  // lands in Downloads as before.
+  const target =
+    options.savePath?.trim() ||
+    path.join(
+      downloads,
+      format === 'zip' ? `${safeName}-${stamp}-instance.zip` : `${safeName}-${stamp}.mrpack`
+    )
+  ensureDir(path.dirname(target))
   const skipped: string[] = []
   let exported = 0
   let bytes = 0
@@ -3372,11 +3489,7 @@ export async function exportInstanceFile(
 
   try {
     if (format === 'zip') {
-      const target = path.join(downloads, `${safeName}-${stamp}-instance.zip`)
       const zip = new AdmZip()
-      const document = Buffer.from(JSON.stringify(code, null, 2), 'utf-8')
-      zip.addFile('unknow-instance.json', document)
-      done('unknow-instance.json', document.length)
       for (const file of code.files) {
         check()
         zip.addFile(`overrides/${file.path}`, Buffer.from(file.text, 'utf-8'))
@@ -3402,10 +3515,27 @@ export async function exportInstanceFile(
       }
       for (const world of worlds) {
         check()
-        zip.addLocalFolder(path.join(root, 'saves', world.folder), `overrides/saves/${world.folder}`)
+        const folder = path.join(root, 'saves', world.folder)
+        if (!fs.existsSync(folder)) {
+          skipped.push(world.name)
+          continue
+        }
+        zip.addLocalFolder(folder, `overrides/saves/${world.folder}`)
         done(world.name, world.size)
       }
-      zip.writeZip(target)
+      const document = Buffer.from(JSON.stringify(code, null, 2), 'utf-8')
+      zip.addFile('unknow-instance.json', document)
+      done('unknow-instance.json', document.length)
+      // Written under a temp name and renamed: a failed write used to leave a
+      // truncated .zip in Downloads that looked like a finished export.
+      const partial = `${target}.part`
+      try {
+        zip.writeZip(partial)
+        fs.renameSync(partial, target)
+      } catch (error) {
+        fs.rmSync(partial, { force: true })
+        throw error
+      }
       const message = `Exported ${exported} item(s) to ${path.basename(target)}`
       tasks.finish(taskId, message)
       mainLog.info(
@@ -3414,7 +3544,6 @@ export async function exportInstanceFile(
       return { path: target, format, exported, bytes, skipped }
     }
 
-    const target = path.join(downloads, `${safeName}-${stamp}.mrpack`)
     const zip = new AdmZip()
     const files: MrIndex['files'] = []
     for (const group of groups) {
@@ -3452,7 +3581,12 @@ export async function exportInstanceFile(
     }
     for (const world of worlds) {
       check()
-      zip.addLocalFolder(path.join(root, 'saves', world.folder), `overrides/saves/${world.folder}`)
+      const folder = path.join(root, 'saves', world.folder)
+      if (!fs.existsSync(folder)) {
+        skipped.push(world.name)
+        continue
+      }
+      zip.addLocalFolder(folder, `overrides/saves/${world.folder}`)
       done(world.name, world.size)
     }
     const index: MrIndex = {
@@ -3476,7 +3610,14 @@ export async function exportInstanceFile(
       }
     }
     zip.addFile('modrinth.index.json', Buffer.from(JSON.stringify(index, null, 2), 'utf-8'))
-    zip.writeZip(target)
+    const partial = `${target}.part`
+    try {
+      zip.writeZip(partial)
+      fs.renameSync(partial, target)
+    } catch (error) {
+      fs.rmSync(partial, { force: true })
+      throw error
+    }
     const message = `Exported ${exported} item(s) to ${path.basename(target)}`
     tasks.finish(taskId, message)
     mainLog.info(

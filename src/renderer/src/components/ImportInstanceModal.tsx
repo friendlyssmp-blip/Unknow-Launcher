@@ -11,12 +11,15 @@ import type { GithubStatus, ImportPreview, ImportResult } from '@shared/types'
  * then create a new instance. Nothing is created before the review, and no
  * existing instance is ever overwritten: the importer always adds one.
  */
-/** Short codes are shown in groups of four; a long code is left as it is. */
+/**
+ * Short codes are shown in groups of four; a long code is left as it is.
+ * The `UNK-` prefix stays, so the hint under the field still reads correctly.
+ */
 function groupTyped(value: string): string {
   const trimmed = value.trim()
   if (!trimmed || /^UNK1-/i.test(trimmed)) return value
   if (!/^UNK-?/i.test(trimmed)) return value
-  return formatShortCode(trimmed)
+  return `UNK-${formatShortCode(trimmed)}`
 }
 
 export function ImportInstanceModal({

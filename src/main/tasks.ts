@@ -26,6 +26,8 @@ interface InternalTask extends TaskSnapshot {
   emitTimer: NodeJS.Timeout | null
   /** Last progress event; used to detect a task that stopped reporting. */
   lastUpdateAt: number
+  /** Marked as failed by the watchdog, so a late success can still finish it. */
+  stalled?: boolean
 }
 
 const MAX_TASKS = 60
@@ -114,6 +116,15 @@ class TaskService {
   update(id: string, patch: Partial<TaskSnapshot>): void {
     const task = this.tasks.get(id)
     if (!task || task.state === 'done' || task.state === 'cancelled') return
+    // The watchdog marks a silent task as failed; real progress afterwards
+    // proves it is alive, so the row goes back to running instead of staying
+    // red while the operation keeps working.
+    if (task.stalled && task.state === 'error' && patch.state !== 'error') {
+      task.state = 'running'
+      task.stalled = false
+      task.error = undefined
+      task.endedAt = undefined
+    }
     task.lastUpdateAt = Date.now()
     if (patch.percent !== undefined && Number.isFinite(patch.percent)) {
       const next = Math.max(0, Math.min(100, Math.round(patch.percent)))
@@ -185,8 +196,13 @@ class TaskService {
       clearTimeout(task.emitTimer)
       task.emitTimer = null
     }
-    if (task.state === 'cancelled' || task.state === 'done' || task.state === 'error') return
+    // A task the watchdog gave up on is still allowed to finish: the operation
+    // often completes right after a long silent download, and the row used to
+    // stay red (and below 100 %) even though everything ended fine.
+    if (task.state === 'cancelled' || task.state === 'done') return
+    if (task.state === 'error' && !(task.stalled && !failed)) return
     task.state = failed ? 'error' : 'done'
+    task.stalled = false
     task.detail = detail ?? task.detail
     task.endedAt = Date.now()
     task.lastUpdateAt = task.endedAt
@@ -369,6 +385,7 @@ class TaskService {
       if (task.kind === 'launch') continue
       if (now - task.lastUpdateAt < thresholdMs) continue
       task.state = 'error'
+      task.stalled = true
       task.error = `No progress for ${Math.round(thresholdMs / 1000)} s. Check the log or retry.`
       task.detail = task.error
       task.endedAt = now

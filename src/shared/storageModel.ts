@@ -71,6 +71,39 @@ export function isCloudPath(target: string): boolean {
   return CLOUD_PATTERN.test(target)
 }
 
+/**
+ * Turns a filesystem failure into a sentence a user can act on. Raw Node
+ * messages ("EBUSY: resource busy or locked, rmdir 'C:\\…'") used to reach
+ * the UI as the reason a folder could not be cleaned.
+ */
+export function humanFileError(error: unknown): string {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: string }).code ?? '')
+      : ''
+  switch (code) {
+    case 'ENOENT':
+      return 'The folder or file is no longer there. Scan again to refresh the list.'
+    case 'EACCES':
+    case 'EPERM':
+      return 'Windows refused the change. Close anything using these files and try again.'
+    case 'EBUSY':
+      return 'A file is still in use by another program. Close it and try again.'
+    case 'ENOTEMPTY':
+      return 'The folder received new files while it was being emptied. Try again.'
+    case 'ENOSPC':
+      return 'The disk is full.'
+    case 'EROFS':
+      return 'The folder is on a read-only drive.'
+    default:
+      break
+  }
+  const message = error instanceof Error ? error.message : ''
+  if (!message) return 'The operation failed.'
+  // Anything that still looks like a Node error keeps a readable prefix.
+  return /^[A-Z]+:/.test(message) ? 'Windows could not complete the operation.' : message
+}
+
 export function cloudWarningFor(paths: string[]): string | null {
   const cloud = paths.find((entry) => isCloudPath(entry))
   if (!cloud) return null

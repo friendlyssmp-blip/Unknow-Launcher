@@ -480,6 +480,35 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     (_event, id: string, format: 'zip' | 'mrpack', options?: ExportFileOptions) =>
       exportInstanceFile(id, format, options)
   )
+  // The save dialog only picks a path; the export itself stays in one place.
+  ipcMain.handle(
+    'instances:export-path',
+    async (_event, format: 'zip' | 'mrpack', name: string, version?: string) => {
+      if (!win) throw new Error('Window unavailable')
+      const ext = format === 'mrpack' ? 'mrpack' : 'zip'
+      const clean = (value: string): string =>
+        value
+          .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 60)
+      const base = clean(name) || 'instance'
+      const tag = version ? `-${clean(version)}` : ''
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      const result = await dialog.showSaveDialog(win, {
+        title: `Save the .${ext}`,
+        defaultPath: path.join(
+          app.getPath('downloads'),
+          `${base}${tag}-${stamp}.${ext}`
+        ),
+        filters: [
+          { name: ext === 'zip' ? 'Zip archive' : 'Modrinth pack', extensions: [ext] }
+        ]
+      })
+      if (result.canceled || !result.filePath) return null
+      return result.filePath
+    }
+  )
   ipcMain.handle('instances:preview-import', (_event, sourcePath: string) =>
     previewImportPath(sourcePath)
   )

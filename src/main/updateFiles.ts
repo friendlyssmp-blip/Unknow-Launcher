@@ -341,7 +341,14 @@ export async function runWatchdog(argv: string[]): Promise<void> {
     return
   }
   const lock = readWatchdogLock(request.userData)
-  if (lock && lock.pid !== process.pid && isProcessAlive(lock.pid)) {
+  // The lock written while arming carries the launcher pid, not a guard's: a
+  // guard must not mistake it for a second guard and quit immediately.
+  if (
+    lock &&
+    lock.pid !== process.pid &&
+    lock.pid !== request.launcherPid &&
+    isProcessAlive(lock.pid)
+  ) {
     log(`guard ${lock.pid} is already waiting for ${lock.target}; this one stops`)
     return
   }

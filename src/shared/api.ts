@@ -171,6 +171,12 @@ export interface AppApi {
       format: ExportFileFormat,
       options?: ExportFileOptions
     ): Promise<ExportFileResult>
+    /** Save dialog for the file export; null when the user cancels it. */
+    exportPath(
+      format: ExportFileFormat,
+      name: string,
+      version?: string
+    ): Promise<string | null>
     /** Reads a .zip, .mrpack or instance folder without creating anything. */
     previewImport(sourcePath: string): Promise<ImportPreview>
     importBundle(sourcePath: string): Promise<ImportResult>

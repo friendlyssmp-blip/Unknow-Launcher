@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Loader2, X } from 'lucide-react'
 import { cn } from '../lib/utils'
@@ -149,7 +149,8 @@ export function Modal({
     >
       <div
         className={cn(
-          'flex w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-ink-850 shadow-2xl animate-slide-up',
+          // Capped to the window: the body scrolls and the footer stays on screen.
+          'flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-ink-850 shadow-2xl animate-slide-up',
           fullScreen ? 'h-[92vh] max-w-[97vw]' : widths[size],
           fullScreen && 'max-w-[97vw]'
         )}
@@ -248,6 +249,47 @@ export function Toggle({
         )}
       />
     </button>
+  )
+}
+
+export function Checkbox({
+  checked,
+  indeterminate = false,
+  disabled = false,
+  label,
+  className,
+  onChange
+}: {
+  checked: boolean
+  /** Some, not all, of the rows under it: the box draws a dash. */
+  indeterminate?: boolean
+  disabled?: boolean
+  label: string
+  className?: string
+  onChange: (checked: boolean, shift: boolean) => void
+}): React.JSX.Element {
+  const ref = useRef<HTMLInputElement>(null)
+  const shift = useRef(false)
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate && !checked
+  }, [indeterminate, checked])
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      disabled={disabled}
+      aria-label={label}
+      className={cn(
+        'h-3.5 w-3.5 shrink-0 cursor-pointer accent-accent disabled:cursor-not-allowed disabled:opacity-40',
+        className
+      )}
+      // The click arrives before the change, which is where Shift is read.
+      onClick={(event) => {
+        shift.current = event.shiftKey
+      }}
+      onChange={(event) => onChange(event.target.checked, shift.current)}
+    />
   )
 }
 

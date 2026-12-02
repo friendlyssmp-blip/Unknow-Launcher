@@ -127,6 +127,9 @@ class DownloadManager {
   update(id: string, patch: Partial<DownloadTask>): void {
     const task = this.tasks.get(id)
     if (!task) return
+    // An attempt that failed after the user cancelled it must not turn the
+    // cancelled row back into an error.
+    if (task.state === 'cancelled' && patch.state === 'error') return
     Object.assign(task, patch)
     this.emit()
   }
@@ -203,6 +206,26 @@ const DEFAULT_HEADERS: Record<string, string> = {
   'User-Agent': 'UnknowLauncher/0.1 (Minecraft launcher; +https://github.com/friendlyssmp-blip/Unknow-Launcher)'
 }
 
+/** `Retry-After` as milliseconds, or null when the header is absent/invalid. */
+function retryAfterMs(response: Response): number | null {
+  const raw = response.headers.get('retry-after')?.trim()
+  if (!raw) return null
+  const seconds = Number(raw)
+  if (Number.isFinite(seconds)) return Math.max(0, Math.round(seconds * 1000))
+  const date = Date.parse(raw)
+  if (Number.isNaN(date)) return null
+  return Math.max(0, date - Date.now())
+}
+
+/**
+ * 5xx, 408 and 429 are worth another attempt. 429 carries `Retry-After` and
+ * used to be returned to the caller at once, which made a rate-limited
+ * provider look like a permanent failure.
+ */
+function retryableStatus(status: number): boolean {
+  return status >= 500 || status === 408 || status === 429
+}
+
 export async function fetchWithRetry(
   url: string,
   init: RequestInit = {},
@@ -212,23 +235,43 @@ export async function fetchWithRetry(
   let lastError: unknown
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController()
+    // The timeout used to be ignored whenever the caller passed a signal, so
+    // a hung request never ended. Both are linked to one controller.
+    const onAbort = (): void => controller.abort()
+    if (init.signal) {
+      if (init.signal.aborted) controller.abort()
+      else init.signal.addEventListener('abort', onAbort, { once: true })
+    }
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
       const response = await fetch(url, {
         ...init,
         headers: { ...DEFAULT_HEADERS, ...(init.headers as Record<string, string> | undefined) },
-        signal: init.signal ?? controller.signal
+        signal: controller.signal
       })
-      if (response.status >= 500 && attempt < retries) {
-        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)))
+      if (retryableStatus(response.status) && attempt < retries) {
+        const wait =
+          response.status === 429
+            ? Math.min(15000, retryAfterMs(response) ?? 1000 * (attempt + 1))
+            : 400 * (attempt + 1)
+        // Release the body before waiting, otherwise the socket stays busy.
+        void response.body?.cancel().catch(() => undefined)
+        if (response.status === 429) {
+          mainLog.warn(`${new URL(url).host} is rate limiting requests; waiting ${wait} ms`)
+        }
+        await new Promise((resolve) => setTimeout(resolve, wait))
         continue
       }
       return response
     } catch (error) {
       lastError = error
+      // A cancel is final: retrying it delayed the UI and kept the request
+      // running after the user asked for it to stop.
+      if (init.signal?.aborted) throw new Error('Request cancelled')
       if (attempt < retries) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)))
     } finally {
       clearTimeout(timer)
+      init.signal?.removeEventListener('abort', onAbort)
     }
   }
   throw lastError instanceof Error ? lastError : new Error('Network request failed')
@@ -237,6 +280,9 @@ export async function fetchWithRetry(
 export async function fetchJson<T>(url: string, init: RequestInit = {}, retries = 3): Promise<T> {
   const response = await fetchWithRetry(url, init, retries)
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('The service is limiting requests right now. Wait a minute and try again.')
+    }
     throw new Error(`Request failed (${response.status}) for ${url}`)
   }
   return (await response.json()) as T
@@ -327,7 +373,13 @@ async function transferToFile(
   const tmp = `${dest}.part`
   let received = 0
   let resumeFrom = 0
-  if (fs.existsSync(tmp)) resumeFrom = fs.statSync(tmp).size
+  if (fs.existsSync(tmp)) {
+    const size = fs.statSync(tmp).size
+    // A `.part` that already holds the whole file belongs to an older
+    // attempt; appending to it would corrupt this one.
+    resumeFrom = options.size && size >= options.size ? 0 : size
+    if (!resumeFrom) fs.rmSync(tmp, { force: true })
+  }
 
   const headers: Record<string, string> = { ...(options.headers ?? {}) }
   if (resumeFrom > 0) headers.Range = `bytes=${resumeFrom}-`
@@ -335,6 +387,16 @@ async function transferToFile(
   let response: Response
   try {
     response = await fetchWithRetry(url, { headers, signal: controller.signal }, 2, 60000)
+    if (response.status === 416 && resumeFrom > 0) {
+      // The server cannot continue from this offset any more (the file changed
+      // or the .part belongs to another build). Start over from zero instead
+      // of failing with a bare 416.
+      void response.body?.cancel().catch(() => undefined)
+      fs.rmSync(tmp, { force: true })
+      resumeFrom = 0
+      delete headers.Range
+      response = await fetchWithRetry(url, { headers, signal: controller.signal }, 2, 60000)
+    }
   } catch (error) {
     downloads.fail(taskId, error instanceof Error ? error.message : 'Download failed')
     throw error
@@ -366,7 +428,10 @@ async function transferToFile(
       const { done, value } = await reader.read()
       if (done) break
       if (value) {
-        writeStream.write(Buffer.from(value))
+        // Without this, a fast connection buffers the whole file in memory.
+        if (!writeStream.write(Buffer.from(value))) {
+          await new Promise<void>((resolve) => writeStream.once('drain', resolve))
+        }
         received += value.byteLength
         if (Date.now() - lastEmit > 200) {
           const speed = ((received - lastReceived) * 1000) / Math.max(1, Date.now() - lastEmit)
@@ -410,13 +475,32 @@ export async function downloadToBuffer(url: string, init: RequestInit = {}): Pro
   return Buffer.from(await response.arrayBuffer())
 }
 
-export async function pool<T>(items: T[], limit: number, worker: (item: T, index: number) => Promise<void>): Promise<void> {
+export async function pool<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<void>,
+  signal?: AbortSignal
+): Promise<void> {
   let cursor = 0
+  let stopped = false
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
     for (;;) {
+      // A cancelled batch and a batch with a failed item both stop pulling
+      // new work: the remaining downloads used to keep running after the
+      // caller had already given up (or the user pressed Cancel).
+      if (stopped) return
+      if (signal?.aborted) {
+        stopped = true
+        throw new Error('Operation cancelled')
+      }
       const index = cursor++
       if (index >= items.length) return
-      await worker(items[index], index)
+      try {
+        await worker(items[index], index)
+      } catch (error) {
+        stopped = true
+        throw error
+      }
     }
   })
   await Promise.all(workers)

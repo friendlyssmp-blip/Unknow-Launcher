@@ -104,7 +104,7 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
     const exportItems: Item[] = instances.map((instance) => ({
       id: `export-${instance.id}`,
       label: `Export — ${instance.name}`,
-      hint: 'Code, .zip or .mrpack',
+      hint: 'A code or a file',
       keywords: 'export code zip mrpack share gist exportar codigo compartir',
       icon: <FileArchive size={14} />,
       group: 'Export',

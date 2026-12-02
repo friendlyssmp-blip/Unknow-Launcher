@@ -88,6 +88,8 @@ const api: AppApi = {
     exportPlan: (id) => ipcRenderer.invoke('instances:export-plan', id),
     exportCode: (id, options) => ipcRenderer.invoke('instances:export-code', id, options),
     exportFile: (id, format, options) => ipcRenderer.invoke('instances:export-file', id, format, options),
+    exportPath: (format, name, version) =>
+      ipcRenderer.invoke('instances:export-path', format, name, version),
     previewImport: (sourcePath) => ipcRenderer.invoke('instances:preview-import', sourcePath),
     importBundle: (sourcePath) => ipcRenderer.invoke('instances:import-bundle', sourcePath),
     previewCode: (code) => ipcRenderer.invoke('instances:preview-code', code),

@@ -4,6 +4,7 @@ import { listInstances } from './instances'
 import { mainLog } from './logger'
 
 let tray: Tray | null = null
+let refreshTimer: NodeJS.Timeout | null = null
 
 function iconPath(): string {
   if (app.isPackaged) return path.join(process.resourcesPath, 'icon.png')
@@ -31,6 +32,7 @@ export function createTray(win: BrowserWindow, onQuit: () => void): void {
       {
         label: 'Show Unknow Launcher',
         click: () => {
+          if (win.isDestroyed()) return
           win.show()
           win.focus()
         }
@@ -39,6 +41,7 @@ export function createTray(win: BrowserWindow, onQuit: () => void): void {
       ...recent.map((instance) => ({
         label: instance.name,
         click: () => {
+          if (win.isDestroyed()) return
           win.show()
           win.webContents.send('tray:play', instance.id)
         }
@@ -61,15 +64,21 @@ export function createTray(win: BrowserWindow, onQuit: () => void): void {
 
   rebuild()
   tray.on('double-click', () => {
+    if (win.isDestroyed()) return
     win.show()
     win.focus()
   })
-  const refresh = setInterval(rebuild, 30000)
-  refresh.unref?.()
+  refreshTimer = setInterval(rebuild, 30000)
+  refreshTimer.unref?.()
   mainLog.info('Tray icon created')
 }
 
 export function destroyTray(): void {
+  // The timer used to keep rebuilding a tray that no longer exists.
+  if (refreshTimer) {
+    clearInterval(refreshTimer)
+    refreshTimer = null
+  }
   tray?.destroy()
   tray = null
 }

@@ -34,6 +34,7 @@ function bundle(entry, name) {
 const schema = bundle('src/shared/instanceCode.ts', 'instance-code.cjs')
 const codec = bundle('src/main/instanceCodec.ts', 'instance-codec.cjs')
 const safeZip = bundle('src/main/safeZip.ts', 'safe-zip.cjs')
+const storageModel = bundle('src/shared/storageModel.ts', 'storage-model.cjs')
 
 after(() => fs.rmSync(work, { recursive: true, force: true }))
 
@@ -307,6 +308,20 @@ describe('export surface', () => {
   })
 })
 
+describe('human file errors', () => {
+  test('a missing path asks for a fresh scan', () => {
+    assert.match(storageModel.humanFileError(Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })), /no longer there/)
+  })
+
+  test('a locked file names the program in the way of the change', () => {
+    assert.match(storageModel.humanFileError(Object.assign(new Error('EBUSY: locked'), { code: 'EBUSY' })), /still in use/)
+  })
+
+  test('a raw Node message never reaches the user', () => {
+    assert.equal(storageModel.humanFileError(new Error('EPERM: operation not permitted, rmdir')), 'Windows could not complete the operation.')
+  })
+})
+
 describe('archive safety', () => {
   const outside = (name) => path.join(work, 'escape-target', name)
 
@@ -372,6 +387,37 @@ describe('archive safety', () => {
       () => safeZip.extractArchive(file, path.join(work, 'big-out'), { entryBytes: 1024 }),
       /larger than/
     )
+  })
+
+  test('entries that differ only by letter case are refused', () => {
+    const zip = new AdmZip()
+    zip.addFile('mods/a.jar', Buffer.from('first'))
+    zip.addFile('Mods/a.jar', Buffer.from('second'))
+    const file = path.join(work, 'case.zip')
+    zip.writeZip(file)
+    const target = path.join(work, 'case-out')
+    assert.throws(() => safeZip.extractArchive(file, target), /twice/)
+    assert.equal(fs.existsSync(path.join(target, 'mods', 'a.jar')), false)
+  })
+
+  test('a duplicated entry is refused instead of overwritten', () => {
+    // AdmZip folds a repeated addFile into one entry, so the duplicate is
+    // written the way a crafted download carries it: two stored names.
+    const file = path.join(work, 'duplicate.zip')
+    const zip = new AdmZip()
+    zip.addFile('mods/a.jar', Buffer.from('one'))
+    zip.addFile('mods/b.jar', Buffer.from('two'))
+    zip.writeZip(file)
+    const bytes = fs.readFileSync(file)
+    const needle = Buffer.from('mods/b.jar')
+    const twin = Buffer.from('mods/a.jar')
+    for (let at = bytes.indexOf(needle); at >= 0; at = bytes.indexOf(needle, at + 1)) {
+      twin.copy(bytes, at)
+    }
+    fs.writeFileSync(file, bytes)
+    const target = path.join(work, 'duplicate-out')
+    assert.throws(() => safeZip.extractArchive(file, target), /twice/)
+    assert.equal(fs.existsSync(path.join(target, 'mods', 'a.jar')), false)
   })
 
   test('too many entries are refused before extraction', () => {

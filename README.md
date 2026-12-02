@@ -78,11 +78,14 @@ All captures use a demo profile with sample instances, servers and mods. To refr
   quick group filters.
 - Import **By code** or **By file**: a code, a CurseForge zip, a Modrinth `.mrpack`, a Prism/MultiMC
   instance or an exported Unknow instance, always after a preview and never over an existing instance.
-- Export in three steps — **Format**, **Content**, **Result** — a code, a `.zip` copy or a `.mrpack`, then
-  what travels inside: mods, resource packs, shaders, data packs, configs, options and, for files, worlds.
-  Launcher data always travels. A short code is used when GitHub is connected and a long one otherwise, and
-  an optional 7-day expiry deletes the gist. Export never offers a direct link.
-- Exports show progress and Cancel in the Tasks card; the result lists what was written and what was skipped.
+- Export in two ways — **Export with code** and **Export as .zip or .mrpack** — both with the same content
+  screen: mods, resource packs, shaders, data packs, configs, options and, for files, worlds. Launcher data
+  always travels, and the steps read **Choose · Content · Code** or **Choose · Content · Format · Download**.
+  The footer keeps Back, Continue and the live count on screen while only the body scrolls.
+- A short code is used when GitHub is connected and a long one otherwise, and an optional 7-day expiry deletes
+  the gist. Export never offers a direct link.
+- Exports show real progress with Cancel in the dialog and in the Tasks card; the result lists what was
+  written and what was skipped, and a file can be saved wherever you choose.
 
 ### Loaders
 

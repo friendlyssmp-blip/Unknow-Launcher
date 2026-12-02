@@ -746,6 +746,8 @@ export interface ExportFileOptions {
   includeLocalMods?: boolean
   /** Kept for older callers: same as `selection.configs`. */
   includeConfigs?: boolean
+  /** Full target from the save dialog; absent writes into Downloads. */
+  savePath?: string
 }
 
 export interface ExportFileResult {

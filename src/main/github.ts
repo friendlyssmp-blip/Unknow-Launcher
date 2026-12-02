@@ -248,14 +248,26 @@ export async function signInGithub(): Promise<GithubStatus> {
   }
 }
 
-/** Turns a stored 401/403 into one clear message and drops the dead token. */
+/**
+ * Turns a rejected request into one clear message. Only 401 means the token is
+ * dead: 403 also covers a secondary rate limit and a missing scope, and signing
+ * the user out for those threw away a token that still worked.
+ */
 function authorizeFailure(error: unknown): Error {
   const message = error instanceof Error ? error.message : String(error)
-  if (message.includes('(401)') || message.includes('(403)')) {
+  if (message.includes('(401)')) {
     signOutGithub()
     return new Error('GitHub rejected the token. Connect the account again.')
   }
+  if (message.includes('(403)') || message.includes('(429)')) {
+    return new Error('GitHub is limiting requests right now. Wait a minute and try again.')
+  }
   return new Error(redactSecrets(message))
+}
+
+/** Short, single-line text safe to place in GitHub metadata. */
+function gistName(name: string): string {
+  return name.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
 }
 
 function readGistRecords(): GistRecord[] {
@@ -295,6 +307,15 @@ function writeGistRecords(records: GistRecord[]): void {
   }
 }
 
+/** A delete answers 204 with no body, so the status is what counts. */
+async function deleteGist(id: string, token: string): Promise<void> {
+  const response = await fetch(`${API}/gists/${id}`, {
+    method: 'DELETE',
+    headers: headers(token, true)
+  })
+  if (!response.ok) throw new Error(`Request failed (${response.status}) for ${API}/gists/${id}`)
+}
+
 function rememberGist(id: string, expiresAt: number): void {
   const records = readGistRecords().filter((record) => record.id !== id)
   records.push({ id, expiresAt })
@@ -319,10 +340,7 @@ export async function purgeExpiredGists(now = Date.now()): Promise<number> {
   const keep: GistRecord[] = records.filter((record) => record.expiresAt > now)
   for (const record of expired) {
     try {
-      await fetchJson(`${API}/gists/${record.id}`, {
-        method: 'DELETE',
-        headers: headers(stored.token, true)
-      })
+      await deleteGist(record.id, stored.token)
       removed += 1
     } catch (error) {
       // Offline or a dead token: retry on the next start.
@@ -343,7 +361,9 @@ export async function createGist(code: InstanceCode): Promise<string> {
       method: 'POST',
       headers: { ...headers(stored.token, true), 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        description: `Unknow Launcher — ${code.name} (Minecraft ${code.mcVersion})`,
+        // The name is cleaned first: it comes from a free-text field and used
+        // to reach GitHub metadata with its newlines and control characters.
+        description: `Unknow Launcher — ${gistName(code.name)} (Minecraft ${gistName(code.mcVersion)})`,
         public: false,
         files: { [GIST_FILE]: { content: JSON.stringify(code) } }
       })

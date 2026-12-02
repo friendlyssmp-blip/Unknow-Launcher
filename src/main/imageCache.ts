@@ -54,7 +54,13 @@ function folder(): string {
 function extensionFor(url: string, contentType: string | null): string {
   const fromType = (contentType ?? '').split('/')[1]?.split(';')[0]?.toLowerCase()
   if (fromType && IMAGE_EXTENSIONS.has(fromType)) return fromType
-  const fromUrl = path.extname(new URL(url).pathname).slice(1).toLowerCase()
+  let fromUrl = ''
+  try {
+    fromUrl = path.extname(new URL(url).pathname).slice(1).toLowerCase()
+  } catch {
+    // A malformed URL still has a content type or falls back to PNG.
+    fromUrl = ''
+  }
   return IMAGE_EXTENSIONS.has(fromUrl) ? fromUrl : 'png'
 }
 
@@ -75,15 +81,17 @@ export function imageUrl(url: string | undefined, fallback?: string): string | u
   if (!url) return fallback ? imageUrl(fallback) : undefined
   if (url.startsWith('unknow://') || url.startsWith('data:') || url.startsWith('/media/')) return url
   const key = keyFor(url)
-  const all = store.get()
-  const existing = all[key]
+  const existing = store.get()[key]
   const urls = [url, ...(fallback && fallback !== url ? [fallback] : [])]
   if (!existing) {
-    all[key] = { urls, at: Date.now() }
-    store.set(all)
+    store.update((all) => {
+      all[key] = { urls, at: Date.now() }
+    })
   } else if (urls.some((entry) => !existing.urls.includes(entry))) {
-    all[key] = { ...existing, urls: [...new Set([...existing.urls, ...urls])] }
-    store.set(all)
+    store.update((all) => {
+      const current = all[key] ?? existing
+      all[key] = { ...current, urls: [...new Set([...current.urls, ...urls])] }
+    })
   }
   return `unknow://img/${key}`
 }
@@ -129,10 +137,20 @@ export function loadImage(key: string): Promise<string | null> {
             break
           }
           const target = path.join(folder(), `${key}.${extensionFor(url, response.headers.get('content-type'))}`)
-          fs.writeFileSync(target, buffer)
-          const current = store.get()
-          current[key] = { ...(current[key] ?? entry), file: target, at: Date.now(), error: undefined, failAt: undefined }
-          store.set(current)
+          // Written next to its final name first: a crash mid-write used to
+          // leave a truncated image that was then served as a broken picture.
+          const partial = `${target}.part`
+          fs.writeFileSync(partial, buffer)
+          fs.renameSync(partial, target)
+          store.update((current) => {
+            current[key] = {
+              ...(current[key] ?? entry),
+              file: target,
+              at: Date.now(),
+              error: undefined,
+              failAt: undefined
+            }
+          })
           mainLog.info(`Cached image ${key} from ${new URL(url).host}`)
           return target
         } catch (error) {
@@ -141,9 +159,13 @@ export function loadImage(key: string): Promise<string | null> {
         }
       }
     }
-    const current = store.get()
-    current[key] = { ...(current[key] ?? entry), failAt: Date.now(), error: attempts.slice(0, 3).join('; ') }
-    store.set(current)
+    store.update((current) => {
+      current[key] = {
+        ...(current[key] ?? entry),
+        failAt: Date.now(),
+        error: attempts.slice(0, 3).join('; ')
+      }
+    })
     mainLog.warn(`Image ${key} could not be loaded (${attempts.slice(0, 3).join('; ')})`)
     return null
   })().finally(() => inflight.delete(key))
@@ -170,8 +192,7 @@ export function prefetchImages(urls: (string | undefined)[], limit = 6): void {
 }
 
 export function clearImageCache(): void {
-  const all = store.get()
-  for (const entry of Object.values(all)) {
+  for (const entry of Object.values(store.get())) {
     if (entry.file) fs.rmSync(entry.file, { force: true })
   }
   store.set({})

@@ -1,3 +1,28 @@
+<!-- 0.9.3 -->
+Unknow Launcher 0.9.3 splits Export in two: **Export with code** and **Export as .zip or .mrpack**, both with the same content screen. Continue is never off screen again.
+
+## Changed
+
+- **Two ways out.** The three format cards are gone. The first step offers a code to paste in a chat, or a file to save; the steps read **1 Choose · 2 Content · 3 Code** or **1 Choose · 2 Content · 3 Format · 4 Download**.
+- **One content screen.** Code and file share the picker (mods, resource packs, shaders, data packs, configs, options and, for files, worlds) with the same presets, search and Select all / None. The selection survives Back.
+- **A pinned footer.** The dialog never grows past the window: the header and the footer stay put while only the body scrolls, so Continue and Generate code are always visible, even in a small window, with the live count and size next to Back.
+
+## Fixed
+
+- **Checkboxes answer.** A section box shows a dash when the selection is partial; Shift+click selects the range between two rows; Select all follows the search and None clears every section, including the rows a search is hiding.
+- **The licence box works.** Ticking "Include local mods" in a .mrpack takes the local jars and clears them again when unticked.
+- **All selected reads Everything.** It used to read Custom when the other sections were empty.
+
+## Added
+
+- **Real progress and Cancel while building a code.** A code build is now a task, with per-file counts, an honest percentage, Cancel between files and one card next to the file export.
+- **A save location.** The file path offers **Choose location** with the system save dialog, and "Export another format" reuses the same selection.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (**199 checks**, 10 new for the shared selection rules) and `npm run build` pass.
+- Not verified from here: the dialog was not driven on screen and no export was written from a running launcher.
+
 <!-- 0.9.2 -->
 Unknow Launcher 0.9.2 rebuilds Export around three steps: a format, what travels inside, and a result you can read before you share it.
 

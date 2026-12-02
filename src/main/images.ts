@@ -85,21 +85,59 @@ export function inspectImageFile(file: string, options: { allowAnimated?: boolea
   if (!allowAnimated && ANIMATED_FORMATS.includes(format)) {
     throw new Error('Animated images are not allowed for this slot. Use a PNG or JPG.')
   }
-  const { width, height } = readSize(buffer)
+  let width = 0
+  let height = 0
+  try {
+    const size = readSize(buffer)
+    width = size.width
+    height = size.height
+  } catch {
+    // A truncated header still names a usable image; the dimensions are optional.
+  }
   return { format, width, height, animated: ANIMATED_FORMATS.includes(format), bytes: stat.size }
 }
 
 /** Copies the image next to the target's base name, dropping old versions. */
-export function importImage(sourcePath: string, targetBase: string, options?: { allowAnimated?: boolean }): string {
+export function importImage(
+  sourcePath: string,
+  targetBase: string,
+  options?: { allowAnimated?: boolean }
+): string {
   const info = inspectImageFile(sourcePath, options)
   const extension = info.format === 'jpg' ? 'jpg' : info.format
   const target = `${targetBase}.${extension}`
   fs.mkdirSync(path.dirname(target), { recursive: true })
+  // The copy lands next to the target and is renamed into place, so a failed
+  // copy no longer deletes the icon the instance already had.
+  const temp = `${target}.${process.pid}.tmp`
+  try {
+    fs.copyFileSync(sourcePath, temp)
+    try {
+      fs.renameSync(temp, target)
+    } catch (error) {
+      const code = (error as { code?: string }).code
+      if (!code || !['EPERM', 'EACCES', 'EBUSY', 'EEXIST'].includes(code)) throw error
+      // Windows keeps a handle on the old image for a moment.
+      fs.rmSync(target, { force: true })
+      fs.renameSync(temp, target)
+    }
+  } catch (error) {
+    try {
+      fs.rmSync(temp, { force: true })
+    } catch {
+      // Nothing else to clean up.
+    }
+    const code = (error as { code?: string }).code
+    if (code === 'ENOSPC') throw new Error('The disk is full, so the image could not be saved.')
+    if (code === 'EACCES' || code === 'EPERM' || code === 'EBUSY') {
+      throw new Error('Windows is using that file. Close the instance folder and try again.')
+    }
+    throw new Error('That image could not be saved. Pick another file.')
+  }
   for (const stale of ['png', 'jpg', 'jpeg', 'gif', 'webp']) {
     const candidate = `${targetBase}.${stale}`
-    if (candidate !== target && fs.existsSync(candidate)) fs.rmSync(candidate, { force: true })
+    if (candidate !== target) fs.rmSync(candidate, { force: true })
   }
-  fs.copyFileSync(sourcePath, target)
   return target
 }
 
