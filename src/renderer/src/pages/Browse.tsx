@@ -18,11 +18,12 @@ export function BrowsePage(): React.JSX.Element {
           <Search size={19} className="text-accent" /> Browse
         </h1>
         <p className="mt-0.5 text-xs text-neutral-500">
-          Search CurseForge and Modrinth together. Compatible versions and loaders are preselected per instance.
+          Search CurseForge and Modrinth together. Compatible versions and loaders are preselected
+          per instance.
         </p>
       </div>
       <div className="min-h-0 flex-1">
-        <ContentBrowser key={key} initialType="mod" />
+        <ContentBrowser key={key} initialType="mod" initialQuery={route.query} />
       </div>
     </div>
   )

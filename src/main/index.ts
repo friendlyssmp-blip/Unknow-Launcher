@@ -27,7 +27,7 @@ import { migrateGroups } from './groups'
 import { createTray, destroyTray } from './tray'
 import { initUpdater, setBeforeQuitHook, setRunningGamesProbe, setUpdaterSink, verifyPendingUpdate } from './updater'
 import { discordRpc } from './rpc'
-import { logger, mainLog } from './logger'
+import { logger, mainLog, setDebugLogging } from './logger'
 import { cleanStaleWatchdogFiles, isWatchdogRun, runWatchdog } from './updateFiles'
 import { startPerfMonitor, watchWindowResponsiveness } from './perf'
 import { loadImage } from './imageCache'
@@ -472,6 +472,7 @@ async function bootstrap(): Promise<void> {
   const settings = settingsStore.get()
   setInstancesDir(settings.instancesDir)
   setCacheDir(settings.cacheDir)
+  setDebugLogging(settings.debugLogging)
   ensureBaseDirs()
   registerMediaProtocol()
 

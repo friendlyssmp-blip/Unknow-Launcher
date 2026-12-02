@@ -79,7 +79,8 @@ function isImage(buffer: Buffer): boolean {
  */
 export function imageUrl(url: string | undefined, fallback?: string): string | undefined {
   if (!url) return fallback ? imageUrl(fallback) : undefined
-  if (url.startsWith('unknow://') || url.startsWith('data:') || url.startsWith('/media/')) return url
+  if (url.startsWith('unknow://') || url.startsWith('data:') || url.startsWith('/media/'))
+    return url
   const key = keyFor(url)
   const existing = store.get()[key]
   const urls = [url, ...(fallback && fallback !== url ? [fallback] : [])]
@@ -136,7 +137,10 @@ export function loadImage(key: string): Promise<string | null> {
             attempts.push(`${url} → not an image (${buffer.length} bytes)`)
             break
           }
-          const target = path.join(folder(), `${key}.${extensionFor(url, response.headers.get('content-type'))}`)
+          const target = path.join(
+            folder(),
+            `${key}.${extensionFor(url, response.headers.get('content-type'))}`
+          )
           // Written next to its final name first: a crash mid-write used to
           // leave a truncated image that was then served as a broken picture.
           const partial = `${target}.part`
@@ -175,12 +179,14 @@ export function loadImage(key: string): Promise<string | null> {
 
 /** Warms the cache for the images a page is about to show. */
 export function prefetchImages(urls: (string | undefined)[], limit = 6): void {
-  const keys = [...new Set(
-    urls
-      .filter((url): url is string => Boolean(url))
-      .map((url) => url.replace(/^unknow:\/\/img\//, ''))
-      .filter((key) => /^[0-9a-f]{24}$/.test(key))
-  )].slice(0, 60)
+  const keys = [
+    ...new Set(
+      urls
+        .filter((url): url is string => Boolean(url))
+        .map((url) => url.replace(/^unknow:\/\/img\//, ''))
+        .filter((key) => /^[0-9a-f]{24}$/.test(key))
+    )
+  ].slice(0, 60)
   if (!keys.length) return
   let cursor = 0
   const next = (): void => {
@@ -189,6 +195,18 @@ export function prefetchImages(urls: (string | undefined)[], limit = 6): void {
     void loadImage(key).finally(next)
   }
   for (let index = 0; index < Math.min(limit, keys.length); index += 1) next()
+}
+
+/**
+ * The file behind an `unknow://img/<key>` URL, if it is already on disk.
+ * Used to give an instance a permanent copy of the modpack logo instead of a
+ * cache key that a cleared cache would turn into a broken image.
+ */
+export async function cachedImageFile(url: string | undefined): Promise<string | null> {
+  if (!url?.startsWith('unknow://img/')) return null
+  const key = url.slice('unknow://img/'.length)
+  if (!/^[0-9a-f]{24}$/.test(key)) return null
+  return loadImage(key)
 }
 
 export function clearImageCache(): void {

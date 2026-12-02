@@ -157,7 +157,7 @@ import {
   installUpdate
 } from './updater'
 import { discordRpc } from './rpc'
-import { mainLog } from './logger'
+import { mainLog, setDebugLogging } from './logger'
 import { DEFAULT_SETTINGS } from '../shared/defaults'
 import { buildSettingsFile, readSettingsFile } from '../shared/settingsSchema'
 import { cancelStorageScan, cleanStorage, lastStorageScan, scanStorage, setStorageEvents } from './storage'
@@ -213,6 +213,7 @@ function applySettingsSideEffects(settings: AppSettings): void {
     console.warn('Could not apply the content watcher settings', error)
   }
   applyProxy(settings.proxy)
+  setDebugLogging(settings.debugLogging)
   downloads.pump()
 }
 

@@ -20,7 +20,14 @@ import { CurseForgeIcon, ModrinthIcon, ProviderBadge } from './ProviderIcon'
 import { cn, formatDate, formatNumber, loaderLabel, mediaUrl } from '../lib/utils'
 import { installToast } from '../lib/live'
 import { reloadHint } from '@shared/contentTypes'
-import type { ContentType, Instance, InstalledContent, Provider, ProviderFilter, SearchHit } from '@shared/types'
+import type {
+  ContentType,
+  Instance,
+  InstalledContent,
+  Provider,
+  ProviderFilter,
+  SearchHit
+} from '@shared/types'
 
 const TYPES: { value: ContentType; label: string }[] = [
   { value: 'mod', label: 'Mods' },
@@ -45,11 +52,14 @@ const PAGE_SIZE = 24
 export function ContentBrowser({
   instance,
   initialType = 'mod',
+  initialQuery = '',
   onInstalled,
   compact = false
 }: {
   instance?: Instance
   initialType?: ContentType
+  /** Search text carried by a palette entry or a Discover collection card. */
+  initialQuery?: string
   onInstalled?: () => void
   compact?: boolean
 }): React.JSX.Element {
@@ -59,12 +69,14 @@ export function ContentBrowser({
   // A vanilla destination cannot load mods or shaders at all, with or without
   // an `instance` prop (the Browse page installs into a picked target).
   const vanilla = (instance ?? target)?.loader === 'vanilla'
-  const allowedTypes = vanilla ? TYPES.filter((entry) => ['resourcepack', 'datapack', 'world'].includes(entry.value)) : TYPES
+  const allowedTypes = vanilla
+    ? TYPES.filter((entry) => ['resourcepack', 'datapack', 'world'].includes(entry.value))
+    : TYPES
   const [provider, setProvider] = useState<ProviderFilter>('both')
   const [type, setType] = useState<ContentType>(
     vanilla && (initialType === 'mod' || initialType === 'shader') ? 'resourcepack' : initialType
   )
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [debounced, setDebounced] = useState('')
   const [sort, setSort] = useState('popularity')
   const [category, setCategory] = useState('')
@@ -99,7 +111,8 @@ export function ContentBrowser({
   const sentinel = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (vanilla && (type === 'mod' || type === 'shader' || type === 'modpack')) setType('resourcepack')
+    if (vanilla && (type === 'mod' || type === 'shader' || type === 'modpack'))
+      setType('resourcepack')
   }, [vanilla, type])
 
   useEffect(() => {
@@ -115,7 +128,11 @@ export function ContentBrowser({
       .catch(() => undefined)
   }, [target?.id, type, instance, onInstalled])
 
-  const normalizeName = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const normalizeName = (value: string): string =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
   // Identity is the project, not the provider: a pack installed from Modrinth is
   // still "installed" when the same project is listed by CurseForge.
   const installedFor = (hit: SearchHit): InstalledContent | undefined =>
@@ -236,12 +253,29 @@ export function ContentBrowser({
 
   useEffect(() => {
     void search(0, true)
-  }, [provider, type, debounced, sort, category, useMc, useLoader, target?.id, target?.mcVersion, target?.loader])
+  }, [
+    provider,
+    type,
+    debounced,
+    sort,
+    category,
+    useMc,
+    useLoader,
+    target?.id,
+    target?.mcVersion,
+    target?.loader
+  ])
 
   useEffect(() => {
     if (!sentinel.current) return
     const observer = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting && !loading && !loadingMore && results.length > 0 && results.length < total) {
+      if (
+        entries[0]?.isIntersecting &&
+        !loading &&
+        !loadingMore &&
+        results.length > 0 &&
+        results.length < total
+      ) {
         void search(results.length, false)
       }
     })
@@ -330,7 +364,9 @@ export function ContentBrowser({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={cn('border-b border-white/5 bg-ink-850/60', compact ? 'px-5 py-3' : 'px-1 pb-3')}>
+      <div
+        className={cn('border-b border-white/5 bg-ink-850/60', compact ? 'px-5 py-3' : 'px-1 pb-3')}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center rounded-lg border border-white/5 bg-ink-800 p-0.5">
             {(['curseforge', 'modrinth', 'both'] as ProviderFilter[]).map((value) => (
@@ -340,7 +376,9 @@ export function ContentBrowser({
                 title={value === 'both' ? 'CurseForge + Modrinth' : undefined}
                 className={cn(
                   'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors',
-                  provider === value ? 'bg-ink-600 text-white shadow-sm' : 'text-neutral-500 hover:text-neutral-200'
+                  provider === value
+                    ? 'bg-ink-600 text-white shadow-sm'
+                    : 'text-neutral-500 hover:text-neutral-200'
                 )}
               >
                 {value === 'curseforge' && <CurseForgeIcon size={12} className="text-[#f16436]" />}
@@ -350,14 +388,25 @@ export function ContentBrowser({
             ))}
           </div>
 
-          <Select value={type} onChange={(event) => setType(event.target.value as ContentType)} className="h-8 w-[140px] text-[11.5]">
-            {allowedTypes.filter((entry) => !instance || entry.value !== 'modpack').map((entry) => (
-              <option key={entry.value} value={entry.value}>{entry.label}</option>
-            ))}
+          <Select
+            value={type}
+            onChange={(event) => setType(event.target.value as ContentType)}
+            className="h-8 w-[140px] text-[11.5]"
+          >
+            {allowedTypes
+              .filter((entry) => !instance || entry.value !== 'modpack')
+              .map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
+                </option>
+              ))}
           </Select>
 
           <div className="relative min-w-[180px] flex-1">
-            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" />
+            <Search
+              size={13}
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500"
+            />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -366,28 +415,50 @@ export function ContentBrowser({
             />
           </div>
 
-          <Select value={sort} onChange={(event) => setSort(event.target.value)} className="h-8 w-[140px] text-[11.5px]">
-            {SORTS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
+          <Select
+            value={sort}
+            onChange={(event) => setSort(event.target.value)}
+            className="h-8 w-[140px] text-[11.5px]"
+          >
+            {SORTS.map((entry) => (
+              <option key={entry.value} value={entry.value}>
+                {entry.label}
+              </option>
+            ))}
           </Select>
 
           {provider !== 'both' && categories.length > 0 && (
-            <Select value={category} onChange={(event) => setCategory(event.target.value)} className="h-8 w-[140px] text-[11.5px]">
+            <Select
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+              className="h-8 w-[140px] text-[11.5px]"
+            >
               <option value="">All categories</option>
-              {categories.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name}</option>)}
+              {categories.map((entry) => (
+                <option key={entry.slug} value={entry.slug}>
+                  {entry.name}
+                </option>
+              ))}
             </Select>
           )}
 
           <div className="flex items-center rounded-lg border border-white/5 bg-ink-800 p-0.5">
             <button
               onClick={() => setView('list')}
-              className={cn('rounded p-1.5', view === 'list' ? 'bg-ink-600 text-white' : 'text-neutral-500 hover:text-white')}
+              className={cn(
+                'rounded p-1.5',
+                view === 'list' ? 'bg-ink-600 text-white' : 'text-neutral-500 hover:text-white'
+              )}
               title="List view"
             >
               <List size={13} />
             </button>
             <button
               onClick={() => setView('grid')}
-              className={cn('rounded p-1.5', view === 'grid' ? 'bg-ink-600 text-white' : 'text-neutral-500 hover:text-white')}
+              className={cn(
+                'rounded p-1.5',
+                view === 'grid' ? 'bg-ink-600 text-white' : 'text-neutral-500 hover:text-white'
+              )}
               title="Grid view"
             >
               <Grid2x2 size={13} />
@@ -406,7 +477,11 @@ export function ContentBrowser({
           {/* The destination is always visible: every action below depends on
               it, and switching instances is one click away. */}
           <span className="text-[10px] uppercase tracking-wider text-neutral-600">Install to</span>
-          <Select value={target?.id ?? ''} onChange={(event) => setTargetId(event.target.value)} className="h-7 w-[170px] text-[11px]">
+          <Select
+            value={target?.id ?? ''}
+            onChange={(event) => setTargetId(event.target.value)}
+            className="h-7 w-[170px] text-[11px]"
+          >
             {instances.length === 0 && <option value="">No instances</option>}
             {!target && <option value="">Pick an instance</option>}
             {instances.map((entry) => (
@@ -417,17 +492,31 @@ export function ContentBrowser({
           </Select>
           {instance && (
             <>
-              {useMc && <FilterChip label={`Minecraft ${instance.mcVersion}`} onRemove={() => setUseMc(false)} />}
+              {useMc && (
+                <FilterChip
+                  label={`Minecraft ${instance.mcVersion}`}
+                  onRemove={() => setUseMc(false)}
+                />
+              )}
               {useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
-                <FilterChip label={loaderLabel(instance.loader)} onRemove={() => setUseLoader(false)} />
+                <FilterChip
+                  label={loaderLabel(instance.loader)}
+                  onRemove={() => setUseLoader(false)}
+                />
               )}
               {!useMc && (
-                <button onClick={() => setUseMc(true)} className="rounded-md border border-dashed border-white/10 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-200">
+                <button
+                  onClick={() => setUseMc(true)}
+                  className="rounded-md border border-dashed border-white/10 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-200"
+                >
                   + Minecraft {instance.mcVersion}
                 </button>
               )}
               {!useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
-                <button onClick={() => setUseLoader(true)} className="rounded-md border border-dashed border-white/10 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-200">
+                <button
+                  onClick={() => setUseLoader(true)}
+                  className="rounded-md border border-dashed border-white/10 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-200"
+                >
                   + {loaderLabel(instance.loader)}
                 </button>
               )}
@@ -443,13 +532,22 @@ export function ContentBrowser({
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {selection.size > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-accent/25 bg-accent/[0.06] px-3 py-2">
-            <span className="text-[11px] font-medium text-neutral-200">{selection.size} selected</span>
-            <span className="text-[10px] text-neutral-500">They download in parallel, up to your limit.</span>
+            <span className="text-[11px] font-medium text-neutral-200">
+              {selection.size} selected
+            </span>
+            <span className="text-[10px] text-neutral-500">
+              They download in parallel, up to your limit.
+            </span>
             <div className="flex-1" />
             <Button variant="ghost" size="xs" onClick={() => setSelection(new Set())}>
               Clear
             </Button>
-            <Button variant="primary" size="sm" disabled={!target} onClick={() => void installSelected()}>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!target}
+              onClick={() => void installSelected()}
+            >
               <Download size={12} /> Install {selection.size} selected
             </Button>
           </div>
@@ -462,35 +560,50 @@ export function ContentBrowser({
         {vanilla && (
           <div className="mb-3 flex items-start gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-neutral-400">
             <AlertTriangle size={12} className="mt-0.5 shrink-0 text-neutral-500" />
-            Vanilla does not support mods or shaders. Use Fabric, Forge, NeoForge or Quilt for those; resource packs,
-            data packs and worlds install normally.
+            Vanilla does not support mods or shaders. Use Fabric, Forge, NeoForge or Quilt for
+            those; resource packs, data packs and worlds install normally.
           </div>
         )}
-        {installing.size > 0 && progress && (!progress.instanceId || progress.instanceId === target?.id) && (
-          <div className="mb-3 rounded-lg border border-accent/20 bg-accent/[0.05] px-3 py-2">
-            <div className="flex items-center justify-between gap-3 text-[11px]">
-              <span className="flex min-w-0 items-center gap-2 text-neutral-300">
-                <Spinner size={11} className="shrink-0 text-accent" />
-                <span className="truncate">{progress.detail ?? progress.stage}</span>
-              </span>
-              <span className="shrink-0 text-neutral-500">
-                {Math.round((progress.current / Math.max(1, progress.total)) * 100)}%
-              </span>
+        {installing.size > 0 &&
+          progress &&
+          (!progress.instanceId || progress.instanceId === target?.id) && (
+            <div className="mb-3 rounded-lg border border-accent/20 bg-accent/[0.05] px-3 py-2">
+              <div className="flex items-center justify-between gap-3 text-[11px]">
+                <span className="flex min-w-0 items-center gap-2 text-neutral-300">
+                  <Spinner size={11} className="shrink-0 text-accent" />
+                  <span className="truncate">{progress.detail ?? progress.stage}</span>
+                </span>
+                <span className="shrink-0 text-neutral-500">
+                  {Math.round((progress.current / Math.max(1, progress.total)) * 100)}%
+                </span>
+              </div>
+              <ProgressBar
+                className="mt-2"
+                value={progress.current}
+                max={Math.max(1, progress.total)}
+              />
             </div>
-            <ProgressBar className="mt-2" value={progress.current} max={Math.max(1, progress.total)} />
-          </div>
-        )}
+          )}
         {error ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <Package size={28} className="text-neutral-700" />
             <p className="mt-3 text-sm font-medium text-neutral-300">Search is unavailable</p>
             <p className="mt-1 max-w-md text-xs text-neutral-500">{error}</p>
-            <Button variant="secondary" size="sm" className="mt-4" onClick={() => void search(0, true)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-4"
+              onClick={() => void search(0, true)}
+            >
               Try again
             </Button>
           </div>
         ) : loading ? (
-          <div className={cn(view === 'grid' ? 'grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4' : 'space-y-2')}>
+          <div
+            className={cn(
+              view === 'grid' ? 'grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4' : 'space-y-2'
+            )}
+          >
             {Array.from({ length: view === 'grid' ? 8 : 9 }).map((_, index) =>
               view === 'grid' ? (
                 <Skeleton key={index} className="h-[180px]" />
@@ -518,7 +631,10 @@ export function ContentBrowser({
                   key={key}
                   className="group flex flex-col rounded-xl border border-white/5 bg-ink-800 p-3 transition-colors hover:border-white/10"
                 >
-                  <button className="flex items-start gap-2.5 text-left" onClick={() => setDetail({ provider: hit.provider, id: hit.id })}>
+                  <button
+                    className="flex items-start gap-2.5 text-left"
+                    onClick={() => setDetail({ provider: hit.provider, id: hit.id })}
+                  >
                     <RemoteImage
                       src={hit.iconUrl}
                       seed={hit.name}
@@ -527,18 +643,26 @@ export function ContentBrowser({
                       className="h-12 w-12 shrink-0 border border-white/10"
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-[12.5px] font-semibold text-neutral-100">{hit.name}</p>
+                      <p className="truncate text-[12.5px] font-semibold text-neutral-100">
+                        {hit.name}
+                      </p>
                       <p className="truncate text-[10.5px] text-neutral-500">by {hit.author}</p>
                       <div className="mt-1 flex items-center gap-1">
                         <ProviderBadge provider={hit.provider} compact />
-                        <span className="text-[10px] text-neutral-600">{formatNumber(hit.downloads)}</span>
+                        <span className="text-[10px] text-neutral-600">
+                          {formatNumber(hit.downloads)}
+                        </span>
                       </div>
                     </div>
                   </button>
-                  <p className="mt-2 line-clamp-2 min-h-[30px] text-[10.5px] leading-relaxed text-neutral-500">{hit.summary}</p>
+                  <p className="mt-2 line-clamp-2 min-h-[30px] text-[10.5px] leading-relaxed text-neutral-500">
+                    {hit.summary}
+                  </p>
                   <div className="mt-2 flex-1" />
                   <Button
-                    variant={isInstalled ? (entry?.updateFileId ? 'secondary' : 'danger') : 'primary'}
+                    variant={
+                      isInstalled ? (entry?.updateFileId ? 'secondary' : 'danger') : 'primary'
+                    }
                     size="sm"
                     className="w-full"
                     onClick={() => {
@@ -607,26 +731,51 @@ export function ContentBrowser({
                     className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10"
                     aria-label={`Open ${hit.name}`}
                   >
-                    <RemoteImage src={hit.iconUrl} seed={hit.name} letter rounded="rounded-lg" className="h-11 w-11" />
+                    <RemoteImage
+                      src={hit.iconUrl}
+                      seed={hit.name}
+                      letter
+                      rounded="rounded-lg"
+                      className="h-11 w-11"
+                    />
                   </button>
-                  <button className="min-w-0 flex-1 text-left" onClick={() => setDetail({ provider: hit.provider, id: hit.id })}>
+                  <button
+                    className="min-w-0 flex-1 text-left"
+                    onClick={() => setDetail({ provider: hit.provider, id: hit.id })}
+                  >
                     <div className="flex items-center gap-2">
-                      <p className="truncate text-[12.5px] font-semibold text-neutral-100">{hit.name}</p>
+                      <p className="truncate text-[12.5px] font-semibold text-neutral-100">
+                        {hit.name}
+                      </p>
                       <span className="text-[10px] text-neutral-600">by {hit.author}</span>
                       <ProviderBadge provider={hit.provider} />
                     </div>
-                    <p className="mt-0.5 line-clamp-1 text-[11px] text-neutral-500">{hit.summary}</p>
+                    <p className="mt-0.5 line-clamp-1 text-[11px] text-neutral-500">
+                      {hit.summary}
+                    </p>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       {hit.categories.slice(0, 3).map((category) => (
-                        <span key={category} className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-neutral-500">{category}</span>
+                        <span
+                          key={category}
+                          className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-neutral-500"
+                        >
+                          {category}
+                        </span>
                       ))}
                       {hit.versions.slice(0, 3).map((version) => (
-                        <span key={version} className="rounded bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] text-neutral-600">{version}</span>
+                        <span
+                          key={version}
+                          className="rounded bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] text-neutral-600"
+                        >
+                          {version}
+                        </span>
                       ))}
                     </div>
                   </button>
                   <div className="hidden w-24 shrink-0 text-right md:block">
-                    <p className="text-[11px] font-medium text-neutral-300">{formatNumber(hit.downloads)}</p>
+                    <p className="text-[11px] font-medium text-neutral-300">
+                      {formatNumber(hit.downloads)}
+                    </p>
                     <p className="text-[9.5px] text-neutral-600">downloads</p>
                   </div>
                   <div className="hidden w-24 shrink-0 text-right lg:block">
@@ -634,7 +783,9 @@ export function ContentBrowser({
                     <p className="text-[9.5px] text-neutral-600">updated</p>
                   </div>
                   <Button
-                    variant={isInstalled ? (entry?.updateFileId ? 'secondary' : 'danger') : 'primary'}
+                    variant={
+                      isInstalled ? (entry?.updateFileId ? 'secondary' : 'danger') : 'primary'
+                    }
                     size="sm"
                     className="w-[150px] shrink-0 px-2 text-[10.5px]"
                     onClick={() => {
@@ -679,7 +830,9 @@ export function ContentBrowser({
           </div>
         )}
         {!loading && results.length > 0 && results.length >= total && (
-          <p className="py-4 text-center text-[10.5px] text-neutral-700">End of results · {formatNumber(total)} projects</p>
+          <p className="py-4 text-center text-[10.5px] text-neutral-700">
+            End of results · {formatNumber(total)} projects
+          </p>
         )}
       </div>
 
@@ -690,7 +843,11 @@ export function ContentBrowser({
         instanceId={target?.id}
         onClose={() => setDetail(null)}
         onInstalled={() => {
-          if (target) void window.api.instances.content(target.id, type).then(setInstalled).catch(() => undefined)
+          if (target)
+            void window.api.instances
+              .content(target.id, type)
+              .then(setInstalled)
+              .catch(() => undefined)
           onInstalled?.()
         }}
       />
@@ -699,7 +856,11 @@ export function ContentBrowser({
         open={Boolean(picker)}
         onClose={() => setPicker(null)}
         title="Install to which instance?"
-        subtitle={picker ? `${picker.hit.name} installs the newest file that matches the instance's version and loader.` : undefined}
+        subtitle={
+          picker
+            ? `${picker.hit.name} installs the newest file that matches the instance's version and loader.`
+            : undefined
+        }
         size="sm"
       >
         <div className="space-y-1.5">
@@ -727,9 +888,11 @@ export function ContentBrowser({
                   Minecraft {entry.mcVersion} · {loaderLabel(entry.loader)}
                 </p>
               </div>
-              {entry.loader === 'vanilla' && picker && (picker.hit.type === 'mod' || picker.hit.type === 'shader') && (
-                <Badge color="yellow">No loader</Badge>
-              )}
+              {entry.loader === 'vanilla' &&
+                picker &&
+                (picker.hit.type === 'mod' || picker.hit.type === 'shader') && (
+                  <Badge color="yellow">No loader</Badge>
+                )}
             </button>
           ))}
         </div>
@@ -741,11 +904,19 @@ export function ContentBrowser({
   )
 }
 
-function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }): React.JSX.Element {
+function FilterChip({
+  label,
+  onRemove
+}: {
+  label: string
+  onRemove: () => void
+}): React.JSX.Element {
   return (
     <span className="flex items-center gap-1 rounded-md border border-accent/20 bg-accent-soft px-2 py-1 text-[10px] font-medium text-accent">
       {label}
-      <button onClick={onRemove} className="text-accent/70 hover:text-accent"><X size={10} /></button>
+      <button onClick={onRemove} className="text-accent/70 hover:text-accent">
+        <X size={10} />
+      </button>
     </span>
   )
 }

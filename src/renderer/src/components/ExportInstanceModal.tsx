@@ -11,20 +11,13 @@ import {
   RefreshCw
 } from 'lucide-react'
 import { Button, Modal, ProgressBar, Skeleton } from './ui'
-import { GithubConnect } from './GithubConnect'
 import { ExportContentPicker } from './ExportContentPicker'
 import { countOf, defaultContent, exportSelectionOf, sizeOf } from '@shared/exportSelection'
 import type { ExportContentState, ExportFormat } from '@shared/exportSelection'
 import { cn, formatBytes } from '../lib/utils'
 import { useApp } from '../store'
 import { groupCode } from '@shared/instanceCode'
-import type {
-  ExportCodeResult,
-  ExportFileResult,
-  ExportPlan,
-  GithubStatus,
-  Instance
-} from '@shared/types'
+import type { ExportCodeResult, ExportFileResult, ExportPlan, Instance } from '@shared/types'
 
 /** The two ways out: a code to paste, or a file to save. */
 type Way = 'code' | 'file'
@@ -41,7 +34,7 @@ const WAYS: { id: Way; title: string; line: string; note: string; icon: React.Re
     id: 'code',
     title: 'Export with code',
     line: 'Share the instance as a code you can paste in a chat.',
-    note: 'The importer downloads the online content again; local files stay out.',
+    note: 'No account on either side. The importer downloads the online content again; local files stay out.',
     icon: <Code2 size={20} />
   },
   {
@@ -89,9 +82,6 @@ export function ExportInstanceModal({
   const [plan, setPlan] = useState<ExportPlan | null>(null)
   const [content, setContent] = useState<ExportContentState | null>(null)
   const [loadingPlan, setLoadingPlan] = useState(false)
-  const [github, setGithub] = useState<GithubStatus | null>(null)
-  const [connectOpen, setConnectOpen] = useState(false)
-  const [expires, setExpires] = useState(0)
   const [savePath, setSavePath] = useState<string | null>(null)
   const [code, setCode] = useState<ExportCodeResult | null>(null)
   const [file, setFile] = useState<ExportFileResult | null>(null)
@@ -112,19 +102,13 @@ export function ExportInstanceModal({
     setFile(null)
     setError(null)
     setCopied(false)
-    setExpires(0)
     setSavePath(null)
-    setConnectOpen(false)
     setLoadingPlan(true)
     window.api.instances
       .exportPlan(instance.id)
       .then(setPlan)
       .catch(() => setError("Couldn't read the instance. Close the dialog and try again."))
       .finally(() => setLoadingPlan(false))
-    window.api.github
-      .status()
-      .then(setGithub)
-      .catch(() => setGithub(null))
   }, [open, instance.id])
 
   // Slide and fade the new step in; reduce motion keeps the opacity only.
@@ -140,9 +124,7 @@ export function ExportInstanceModal({
     const mine = tasks.filter(
       (entry) => entry.instanceId === instance.id && entry.kind === 'modpack'
     )
-    return (
-      mine.find((entry) => entry.state === 'running' || entry.state === 'queued') ?? null
-    )
+    return mine.find((entry) => entry.state === 'running' || entry.state === 'queued') ?? null
   }, [tasks, instance.id])
 
   const activeFormat: ExportFormat = way === 'code' ? 'code' : format
@@ -150,15 +132,7 @@ export function ExportInstanceModal({
   const size = plan && content ? sizeOf(plan, content) : 0
   const labels = way ? STEP_LABELS[way] : ['Choose']
   const activeIndex =
-    step === 'choose'
-      ? 0
-      : step === 'content'
-        ? 1
-        : step === 'format'
-          ? 2
-          : way === 'code'
-            ? 2
-            : 3
+    step === 'choose' ? 0 : step === 'content' ? 1 : step === 'format' ? 2 : way === 'code' ? 2 : 3
 
   const choose = (next: Way): void => {
     if (!plan) return
@@ -197,7 +171,7 @@ export function ExportInstanceModal({
     }
   }
 
-  const generate = async (days = expires, shortOverride?: boolean): Promise<void> => {
+  const generate = async (): Promise<void> => {
     if (!plan || !content) return
     setBusy(true)
     setError(null)
@@ -212,8 +186,7 @@ export function ExportInstanceModal({
         await window.api.instances.exportCode(instance.id, {
           selection: exportSelectionOf(content),
           pack,
-          expiresInDays: days || undefined,
-          short: shortOverride ?? github?.connected === true
+          short: true
         })
       )
       setStep('result')
@@ -287,7 +260,9 @@ export function ExportInstanceModal({
     <div className="rounded-xl border border-white/5 bg-ink-800 p-3">
       <div className="flex items-center gap-2">
         <p className="text-[11.5px] text-neutral-300">
-          {way === 'code' ? 'Building the code' : `Writing the ${format === 'mrpack' ? '.mrpack' : '.zip'}`}
+          {way === 'code'
+            ? 'Building the code'
+            : `Writing the ${format === 'mrpack' ? '.mrpack' : '.zip'}`}
         </p>
         <span className="ml-auto tabular text-[11px] text-neutral-400">
           {percent !== undefined ? `${Math.round(percent)}%` : ''}
@@ -348,12 +323,7 @@ export function ExportInstanceModal({
     if (step === 'format') {
       return (
         <div className="flex items-center gap-2">
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => void writeFile()}
-            disabled={busy}
-          >
+          <Button variant="primary" size="sm" onClick={() => void writeFile()} disabled={busy}>
             {busy ? <Loader2 size={13} className="animate-spin" /> : null}
             {`Export ${format === 'mrpack' ? '.mrpack' : '.zip'}`}
           </Button>
@@ -375,7 +345,7 @@ export function ExportInstanceModal({
     if (step === 'content') return 'Choose what travels inside it.'
     if (step === 'format') return 'Pick a file format and where to save it.'
     if (way === 'code') {
-      return 'Share this code; anyone can import it from the Import button.'
+      return 'Share this code; anyone can import it from the Import button, without signing in.'
     }
     return 'The file is written where you chose.'
   }
@@ -402,7 +372,10 @@ export function ExportInstanceModal({
       }
     >
       <div className="space-y-3">
-        <ol className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-neutral-500" aria-label="Steps">
+        <ol
+          className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-neutral-500"
+          aria-label="Steps"
+        >
           {labels.map((label, index) => (
             <li key={label} className="flex items-center gap-1.5">
               <span
@@ -531,8 +504,8 @@ export function ExportInstanceModal({
                   </span>
                 </div>
                 <p className="mt-2 border-t border-white/5 pt-2 text-[10px] leading-relaxed text-neutral-500">
-                  Written under a temporary name and renamed when it is complete, so a failed
-                  export never leaves a half file behind.
+                  Written under a temporary name and renamed when it is complete, so a failed export
+                  never leaves a half file behind.
                 </p>
               </div>
             </div>
@@ -569,7 +542,7 @@ export function ExportInstanceModal({
                   )}
                   <p className="mt-2 text-[10.5px] text-neutral-500">
                     {code.mods} items · {code.configs} config files
-                    {code.short ? ' · in a private gist' : ' · works offline'}
+                    {code.short ? ' · no account needed' : ' · works offline'}
                   </p>
                   {code.warning && (
                     <p className="mt-1.5 text-[10.5px] leading-relaxed text-amber-300">
@@ -577,27 +550,10 @@ export function ExportInstanceModal({
                     </p>
                   )}
                   {code.short && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-white/5 pt-2">
-                      <label className="text-[10.5px] text-neutral-400" htmlFor="code-expiry">
-                        Expires
-                      </label>
-                      <select
-                        id="code-expiry"
-                        value={expires}
-                        onChange={(event) => {
-                          const days = Number(event.target.value)
-                          setExpires(days)
-                          void generate(days)
-                        }}
-                        className="h-7 rounded-lg border border-white/5 bg-ink-800 px-2 text-[10.5px] text-neutral-300"
-                      >
-                        <option value={0}>Never expires</option>
-                        <option value={7}>7 days</option>
-                      </select>
-                      <span className="text-[10px] text-neutral-500">
-                        A 7-day code is deleted once the date passes.
-                      </span>
-                    </div>
+                    <p className="mt-2 border-t border-white/5 pt-2 text-[10px] leading-relaxed text-neutral-500">
+                      Anyone with this code can read the pack list. No account, token, world or
+                      local path travels inside it. Keep it to people you trust.
+                    </p>
                   )}
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <Button
@@ -608,28 +564,7 @@ export function ExportInstanceModal({
                     >
                       <RefreshCw size={11} /> Regenerate
                     </Button>
-                    {!code.short && (
-                      <button
-                        type="button"
-                        onClick={() => setConnectOpen((value) => !value)}
-                        className="text-[10.5px] text-accent hover:underline"
-                      >
-                        Want a shorter code? Connect GitHub
-                      </button>
-                    )}
                   </div>
-                  {connectOpen && !github?.connected && (
-                    <div className="mt-2">
-                      <GithubConnect
-                        status={github}
-                        onChange={(next) => {
-                          setGithub(next)
-                          // The state update is async, so the flag is passed along.
-                          if (next.connected) void generate(expires, true)
-                        }}
-                      />
-                    </div>
-                  )}
                 </div>
               )}
 

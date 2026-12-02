@@ -355,7 +355,7 @@ export async function purgeExpiredGists(now = Date.now()): Promise<number> {
 
 export async function createGist(code: InstanceCode): Promise<string> {
   const stored = readStored()
-  if (!stored) throw new Error('Connect GitHub before creating a short code.')
+  if (!stored) throw new Error('Connect GitHub before creating a gist code.')
   try {
     const result = await fetchJson<{ id?: string }>(`${API}/gists`, {
       method: 'POST',
@@ -380,7 +380,11 @@ export async function createGist(code: InstanceCode): Promise<string> {
 
 export async function readGist(id: string): Promise<InstanceCode> {
   const stored = readStored()
-  if (!stored) throw new Error('Connect GitHub to read a short code.')
+  if (!stored) {
+    throw new Error(
+      'This code was made by an older launcher and needs a GitHub account. Ask for a new code.'
+    )
+  }
   if (!/^[0-9a-f]{32}$/i.test(id)) throw new Error('This short code is not valid.')
   try {
     const result = await fetchJson<{

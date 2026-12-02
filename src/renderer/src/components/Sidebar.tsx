@@ -17,7 +17,6 @@ import { useApp } from '../store'
 import { cn } from '../lib/utils'
 import { SkinFace } from './SkinFace'
 import { Modal, Button, IconButton, Kbd } from './ui'
-import discordLogo from '../assets/logos/Discord_logo.svg'
 import brandIcon from '../assets/brand/icon.png'
 
 function GithubMark({ className }: { className?: string }): React.JSX.Element {
@@ -52,7 +51,6 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
   const instances = useApp((state) => state.instances)
   const settings = useApp((state) => state.settings)
   const setSettings = useApp((state) => state.setSettings)
-  const toast = useApp((state) => state.toast)
   const [helpOpen, setHelpOpen] = useState(false)
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1120)
 
@@ -256,14 +254,6 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
         </button>
 
         <div className={cn('mt-1 flex items-center gap-0.5', collapsed ? 'justify-center' : 'px-0.5')}>
-          <IconButton
-            className="h-6 w-6"
-            onClick={() => toast('info', 'There is no Discord yet')}
-            title="Discord"
-            aria-label="Discord"
-          >
-            <img src={discordLogo} alt="" className="h-3 w-3" />
-          </IconButton>
           <IconButton
             className="h-6 w-6"
             onClick={() => void window.api.app.openExternal('https://github.com/friendlyssmp-blip/Unknow-Launcher')}

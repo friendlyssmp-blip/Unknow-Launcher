@@ -1,3 +1,31 @@
+<!-- 0.9.5 -->
+Unknow Launcher 0.9.5 makes instance codes work without a GitHub account, fixes the logos that never loaded and puts the buttons that did nothing to work.
+
+## Changed
+
+- **Codes need no sign-in.** **Export with code** now uploads the pack document anonymously and hands back a six-character code (`UNK-XXXXXX`) with no account, token or GitHub connection on either side. The import reads it with one request; the GitHub connect card is gone from both dialogs.
+- **The long code is still the fallback.** When the share host is unreachable, the exporter writes the offline code instead of failing, and the result card says which one you got.
+- **Old codes are still readable.** Codes made by 0.9.0–0.9.4 point at a private gist and still import, but they ask for the GitHub account that created them; the dialog now says so instead of offering a sign-in card.
+- **Browse takes the search term.** A palette entry or a Discover card opens Browse with its query already in the field, and a vanilla instance only offers resource packs, data packs and worlds.
+- **The short-code result is honest.** It lists items and configs, says the code needs no account, and states that anyone holding it can read the pack list.
+
+## Fixed
+
+- **Modpack logos load.** A cached logo could finish before the image was wired up and stay invisible at opacity 0, which looked like a logo that never loads; it is now checked on mount, and a source that 404s draws the fallback instead of a broken glyph.
+- **A logo survives a cleared cache.** An imported modpack keeps a local copy of its icon inside the instance folder, so clearing the image cache no longer leaves it blank.
+- **Discover filters reach the provider.** The preload forwarded neither the Minecraft version nor the loader, so every featured row ignored the two selects at the top.
+- **Sort works.** The Sort button next to a content list toggled nothing; it now switches between name and recently added and shows which one is active, staying in step with the order select.
+- **Debug logging is applied.** Settings → Advanced → Debug logging saved the flag but never changed the log level; it now applies on launch and as soon as the setting changes.
+
+## Removed
+
+- **The Discord button.** It only answered "There is no Discord yet" and opened nothing, so the sidebar keeps GitHub and Help only.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (**201 checks**) and `npm run build` pass.
+- Not verified: the working screens were not driven in the running app, so there are no screenshots of these changes.
+
 <!-- 0.9.4 -->
 Unknow Launcher 0.9.4 is a quieter launcher: the shell and Home were rebuilt around flat surfaces, hairline borders and a 4 px rhythm, and the effects that cost the most frames are gone.
 

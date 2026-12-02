@@ -363,8 +363,14 @@ export function ContentTable({
             <span className="rounded bg-black/20 px-1 text-[10px]">{updateCount}</span>
           </Button>
         )}
-        <Button variant="secondary" size="sm" className="hidden sm:flex">
-          <ArrowUpDown size={12} /> Sort
+        <Button
+          variant="secondary"
+          size="sm"
+          className="hidden sm:flex"
+          onClick={() => setSort((current) => (current === 'name' ? 'recent' : 'name'))}
+          title={`Sorted by ${sort === 'name' ? 'name' : 'recently added'}`}
+        >
+          <ArrowUpDown size={12} /> {sort === 'name' ? 'Name' : 'Recent'}
         </Button>
       </div>
 

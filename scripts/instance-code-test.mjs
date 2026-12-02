@@ -106,7 +106,13 @@ describe('schema', () => {
   })
 
   test('unsafe embedded paths are refused', () => {
-    for (const bad of ['../escape.json', 'C:/Windows/win.ini', '/etc/passwd', 'config/../../x', 'CON.txt']) {
+    for (const bad of [
+      '../escape.json',
+      'C:/Windows/win.ini',
+      '/etc/passwd',
+      'config/../../x',
+      'CON.txt'
+    ]) {
       const result = schema.validateInstanceCode(document({ files: [{ path: bad, text: '{}' }] }))
       assert.equal(result.ok, false, `${bad} should be refused`)
     }
@@ -116,7 +122,9 @@ describe('schema', () => {
 
   test('the embedded file budget is enforced', () => {
     const big = 'x'.repeat(schema.MAX_CODE_FILE_BYTES + 1)
-    const result = schema.validateInstanceCode(document({ files: [{ path: 'config/big.json', text: big }] }))
+    const result = schema.validateInstanceCode(
+      document({ files: [{ path: 'config/big.json', text: big }] })
+    )
     assert.equal(result.ok, false)
     assert.match(result.errors.join(' '), /larger than 200 KB/)
   })
@@ -158,7 +166,10 @@ describe('long code', () => {
   })
 
   test('a damaged payload is refused', () => {
-    assert.throws(() => codec.decodeInstanceCode(`${schema.LONG_CODE_PREFIX}not-base64!`), /damaged/)
+    assert.throws(
+      () => codec.decodeInstanceCode(`${schema.LONG_CODE_PREFIX}not-base64!`),
+      /damaged/
+    )
     const encoded = codec.encodeInstanceCode(schema.validateInstanceCode(document()).code)
     const cut = `${encoded.slice(0, 20)}${encoded.slice(24)}`
     assert.throws(() => codec.decodeInstanceCode(cut), /damaged/)
@@ -174,34 +185,49 @@ describe('long code', () => {
     const payload = zlib
       .gzipSync(Buffer.from(JSON.stringify(document({ kind: 'other' }))))
       .toString('base64url')
-    assert.throws(() => codec.decodeInstanceCode(schema.LONG_CODE_PREFIX + payload), /not an Unknow/)
+    assert.throws(
+      () => codec.decodeInstanceCode(schema.LONG_CODE_PREFIX + payload),
+      /not an Unknow/
+    )
   })
 })
 
 describe('short code', () => {
-  const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+  test('a share id becomes a code with no account and back', () => {
+    const code = schema.encodeShareCode('0lkk7q')
+    assert.equal(code, 'UNK-0LKK7Q')
+    assert.deepEqual(schema.decodeShortCode(code), { host: 'share', id: '0lkk7q' })
+  })
 
-  test('a gist id becomes 26 characters and back', () => {
+  test('a share code survives lower case, UNK-, spaces and dashes', () => {
+    assert.deepEqual(schema.decodeShortCode('unk-tf cy-l2'), { host: 'share', id: 'tfcyl2' })
+    assert.deepEqual(schema.decodeShortCode('UNK-0LKK7Q'), { host: 'share', id: '0lkk7q' })
+  })
+
+  test('a share id must be six letters or digits', () => {
+    assert.throws(() => schema.encodeShareCode('short'))
+    assert.equal(schema.decodeShortCode('UNK-ABCD'), null)
+    assert.equal(schema.decodeShortCode('UNK-ABC!23'), null)
+  })
+
+  test('a legacy gist code still decodes as a GitHub target', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
     const short = schema.encodeShortCode(id)
     assert.equal(short.length, 26)
-    assert.equal(schema.decodeShortCode(short), id)
+    assert.deepEqual(schema.decodeShortCode(short), { host: 'github', id })
   })
 
-  test('it survives lower case, UNK- and the Crockford look-alikes', () => {
+  test('legacy codes still accept the Crockford look-alikes', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
     const short = schema.encodeShortCode(id)
     const typed = `unk-${short.toLowerCase().replace(/0/g, 'o').replace(/1/g, 'i')}`
-    assert.equal(schema.decodeShortCode(typed), id)
-  })
-
-  test('a wrong length or an unknown character is refused', () => {
-    assert.equal(schema.decodeShortCode('UNK-ABCD'), null)
-    assert.equal(schema.decodeShortCode('U'.repeat(26)), null)
+    assert.deepEqual(schema.decodeShortCode(typed), { host: 'github', id })
   })
 
   test('it is displayed in groups of four', () => {
-    const short = schema.encodeShortCode(id)
-    assert.equal(schema.formatShortCode(short).replace(/ /g, ''), short)
-    assert.match(schema.formatShortCode(short), /^[0-9A-Z]{4}( [0-9A-Z]{4})* [0-9A-Z]{2}$/)
+    const short = schema.encodeShareCode('0lkk7q')
+    assert.equal(schema.formatShortCode(short).replace(/ /g, ''), '0LKK7Q')
+    assert.equal(schema.formatShortCode(short), '0LKK 7Q')
   })
 
   test('a long code is never mistaken for a short one', () => {
@@ -272,10 +298,8 @@ describe('export metadata', () => {
   })
 
   test('a short code is grouped in fours for the result card', () => {
-    const short = schema.encodeShortCode('0f8fad5b-d9cb-469f-a165-70867728950e')
-    const grouped = schema.groupCode(`UNK-${short}`)
-    assert.equal(grouped.replace(/-/g, ''), short)
-    assert.match(grouped, /^[0-9A-Z]{4}-/)
+    const grouped = schema.groupCode(schema.encodeShareCode('0lkk7q'))
+    assert.equal(grouped, 'UNK-0LKK-7Q')
   })
 
   test('a long code is never grouped', () => {
@@ -292,33 +316,44 @@ describe('export surface', () => {
     assert.equal(/direct link|share link/i.test(dialog), false)
   })
 
-  test('the old technical tags are gone from the export dialog', () => {
+  test('the export dialog no longer asks for an account', () => {
     const dialog = read('components/ExportInstanceModal.tsx')
-    for (const tag of ['Long code · works offline', 'Short code · GitHub', 'includes config']) {
+    for (const tag of ['Long code · works offline', 'Short code · GitHub', 'Connect GitHub']) {
       assert.equal(dialog.includes(tag), false, `${tag} should be gone`)
     }
-    assert.match(dialog, /1 Format|STEP_LABELS/)
-    assert.match(dialog, /Connect GitHub/)
+    assert.equal(/GitHub|gist/i.test(dialog), false)
+    assert.match(dialog, /no account/i)
   })
 
-  test('the GitHub dialog shows no configuration message', () => {
-    const dialog = read('components/GithubConnect.tsx')
-    assert.equal(/client id is configured/i.test(dialog), false)
-    assert.equal(/GITHUB_CLIENT_ID/i.test(dialog), false)
+  test('the import dialog reads a code without an account', () => {
+    const dialog = read('components/ImportInstanceModal.tsx')
+    assert.equal(/GitHub|GithubConnect|gist/i.test(dialog), false)
+    assert.equal(/requiresGithub/.test(dialog), false)
   })
 })
 
 describe('human file errors', () => {
   test('a missing path asks for a fresh scan', () => {
-    assert.match(storageModel.humanFileError(Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })), /no longer there/)
+    assert.match(
+      storageModel.humanFileError(
+        Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })
+      ),
+      /no longer there/
+    )
   })
 
   test('a locked file names the program in the way of the change', () => {
-    assert.match(storageModel.humanFileError(Object.assign(new Error('EBUSY: locked'), { code: 'EBUSY' })), /still in use/)
+    assert.match(
+      storageModel.humanFileError(Object.assign(new Error('EBUSY: locked'), { code: 'EBUSY' })),
+      /still in use/
+    )
   })
 
   test('a raw Node message never reaches the user', () => {
-    assert.equal(storageModel.humanFileError(new Error('EPERM: operation not permitted, rmdir')), 'Windows could not complete the operation.')
+    assert.equal(
+      storageModel.humanFileError(new Error('EPERM: operation not permitted, rmdir')),
+      'Windows could not complete the operation.'
+    )
   })
 })
 
@@ -354,7 +389,10 @@ describe('archive safety', () => {
     const target = path.join(work, 'normal-out')
     const result = safeZip.extractArchive(file, target)
     assert.equal(result.files, 2)
-    assert.equal(fs.readFileSync(path.join(target, 'overrides/config/mod.toml'), 'utf-8'), 'enabled = true')
+    assert.equal(
+      fs.readFileSync(path.join(target, 'overrides/config/mod.toml'), 'utf-8'),
+      'enabled = true'
+    )
   })
 
   test('a ../ entry is refused and writes nothing outside', () => {
@@ -369,13 +407,19 @@ describe('archive safety', () => {
     zip.addFile('CON.txt', Buffer.from('nope'))
     const file = path.join(work, 'reserved.zip')
     zip.writeZip(file)
-    assert.throws(() => safeZip.extractArchive(file, path.join(work, 'reserved-out')), /unsafe path/)
+    assert.throws(
+      () => safeZip.extractArchive(file, path.join(work, 'reserved-out')),
+      /unsafe path/
+    )
   })
 
   test('a corrupt archive is refused with a readable error', () => {
     const file = path.join(work, 'corrupt.zip')
     fs.writeFileSync(file, 'not a zip at all')
-    assert.throws(() => safeZip.extractArchive(file, path.join(work, 'corrupt-out')), /could not be opened/)
+    assert.throws(
+      () => safeZip.extractArchive(file, path.join(work, 'corrupt-out')),
+      /could not be opened/
+    )
   })
 
   test('an entry over the size limit is refused', () => {

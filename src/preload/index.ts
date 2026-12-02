@@ -171,7 +171,8 @@ const api: AppApi = {
     files: (provider, id, mcVersion, loader) => ipcRenderer.invoke('content:files', provider, id, mcVersion, loader),
     install: (instanceId, provider, type, projectId, fileId) =>
       ipcRenderer.invoke('content:install', instanceId, provider, type, projectId, fileId),
-    featured: (type, limit) => ipcRenderer.invoke('content:featured', type, limit),
+    featured: (type, limit, mcVersion, loader) =>
+      ipcRenderer.invoke('content:featured', type, limit, mcVersion, loader),
     categories: (provider, type) => ipcRenderer.invoke('content:categories', provider, type),
     installModpack: (provider, projectId, fileId) =>
       ipcRenderer.invoke('content:install-modpack', provider, projectId, fileId),

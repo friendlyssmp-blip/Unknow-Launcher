@@ -12,3 +12,8 @@ log.initialize()
 
 export const logger = log
 export const mainLog = log.scope('main')
+
+/** Settings → Advanced → Debug logging. Info stays readable on its own. */
+export function setDebugLogging(enabled: boolean): void {
+  log.transports.file.level = enabled ? 'debug' : 'info'
+}

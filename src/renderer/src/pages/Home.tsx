@@ -21,7 +21,15 @@ import { Button, Skeleton, Spinner } from '../components/ui'
 import { SkinFace } from '../components/SkinFace'
 import { ProjectDetailModal } from '../components/ProjectDetailModal'
 import { useCachedResource } from '../lib/cache'
-import { cn, formatNumber, formatPlaytime, instanceIcon, loaderLabel, timeAgo, totalPlaytime } from '../lib/utils'
+import {
+  cn,
+  formatNumber,
+  formatPlaytime,
+  instanceIcon,
+  loaderLabel,
+  timeAgo,
+  totalPlaytime
+} from '../lib/utils'
 import type { SearchHit, VersionSummary } from '@shared/types'
 
 interface NewsItem {
@@ -39,14 +47,32 @@ interface LatestVersions {
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 
-function Panel({ children, className }: { children: React.ReactNode; className?: string }): React.JSX.Element {
-  return <section className={cn('rounded-xl border border-white/[0.07] bg-ink-850', className)}>{children}</section>
+function Panel({
+  children,
+  className
+}: {
+  children: React.ReactNode
+  className?: string
+}): React.JSX.Element {
+  return (
+    <section className={cn('rounded-xl border border-white/[0.07] bg-ink-850', className)}>
+      {children}
+    </section>
+  )
 }
 
-function PanelLabel({ children, action }: { children: React.ReactNode; action?: React.ReactNode }): React.JSX.Element {
+function PanelLabel({
+  children,
+  action
+}: {
+  children: React.ReactNode
+  action?: React.ReactNode
+}): React.JSX.Element {
   return (
     <div className="flex h-7 items-center justify-between gap-2">
-      <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">{children}</p>
+      <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">
+        {children}
+      </p>
       {action}
     </div>
   )
@@ -71,7 +97,9 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
 
   // Every feed is cached: the dashboard paints from the last response and
   // refreshes behind it. When the network is gone the content stays visible.
-  const news = useCachedResource<NewsItem[]>('home.news', () => window.api.news.list(), { ttlMs: 30 * MINUTE })
+  const news = useCachedResource<NewsItem[]>('home.news', () => window.api.news.list(), {
+    ttlMs: 30 * MINUTE
+  })
   const versions = useCachedResource<LatestVersions>(
     'home.versions',
     async () => {
@@ -109,10 +137,13 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
   const offline = news.offline || versions.offline || packs.offline
   const latestRelease = versions.data?.release?.id
   const outdatedInstance = instances.find(
-    (instance) => instance.loader !== 'vanilla' && latestRelease && instance.mcVersion !== latestRelease
+    (instance) =>
+      instance.loader !== 'vanilla' && latestRelease && instance.mcVersion !== latestRelease
   )
   const version = changelog.data?.version ?? update.currentVersion ?? '0.0.0'
-  const releaseCount = latestRelease ? instances.filter((instance) => instance.mcVersion === latestRelease).length : 0
+  const releaseCount = latestRelease
+    ? instances.filter((instance) => instance.mcVersion === latestRelease).length
+    : 0
 
   const play = async (id: string): Promise<void> => {
     setPlaying(id)
@@ -148,7 +179,11 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
     return 'Good evening'
   })()
 
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+  const today = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric'
+  })
 
   return (
     <div className="mx-auto w-full max-w-[1120px] px-4 py-3.5">
@@ -183,7 +218,9 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
               <Clock size={9} />
               {formatPlaytime(totalPlaytime(instances))}
             </span>
-            {mostPlayed && <span className="hidden truncate sm:inline">Most played: {mostPlayed.name}</span>}
+            {mostPlayed && (
+              <span className="hidden truncate sm:inline">Most played: {mostPlayed.name}</span>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -201,19 +238,25 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
           {recent ? (
             <Panel>
               <div className="flex items-center gap-2.5 p-3">
-                <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-ink-800">
-                  {instanceIcon(recent) ? (
-                    <img src={instanceIcon(recent)} alt="" className="h-full w-full object-cover" draggable={false} />
-                  ) : (
-                    <Boxes size={15} className="mx-auto mt-3 text-neutral-600" />
-                  )}
+                <div className="relative h-10 w-10 shrink-0">
+                  <RemoteImage
+                    src={instanceIcon(recent)}
+                    seed={recent.name}
+                    letter
+                    rounded="rounded-lg"
+                    className="h-full w-full border border-white/10"
+                  />
                   {recent.status === 'running' && (
                     <span className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-ink-850" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">Continue</p>
-                  <p className="mt-0.5 truncate text-[13.5px] font-semibold leading-tight text-white">{recent.name}</p>
+                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">
+                    Continue
+                  </p>
+                  <p className="mt-0.5 truncate text-[13.5px] font-semibold leading-tight text-white">
+                    {recent.name}
+                  </p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[10px] text-neutral-500">
                     <span>{loaderLabel(recent.loader)}</span>
                     <span className="text-neutral-700">·</span>
@@ -255,7 +298,8 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
             <Panel className="border-dashed p-4">
               <p className="text-[12px] font-medium text-neutral-200">No instances yet</p>
               <p className="mt-0.5 max-w-md text-[10.5px] leading-relaxed text-neutral-500">
-                Create one and the launcher takes care of Java, the game files and every mod it needs.
+                Create one and the launcher takes care of Java, the game files and every mod it
+                needs.
               </p>
               <Button variant="primary" size="sm" className="mt-2.5" onClick={onCreate}>
                 <Plus size={11} strokeWidth={2.5} /> Create instance
@@ -287,21 +331,27 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                         index > 0 && 'border-t border-white/[0.04]'
                       )}
                     >
-                      <div className="relative h-6 w-6 shrink-0 overflow-hidden rounded border border-white/10 bg-ink-800">
-                        {icon ? (
-                          <img src={icon} alt="" className="h-full w-full object-cover" draggable={false} />
-                        ) : (
-                          <Boxes size={11} className="mx-auto mt-1.5 text-neutral-600" />
-                        )}
-                      </div>
+                      <RemoteImage
+                        src={icon}
+                        seed={instance.name}
+                        letter
+                        rounded="rounded"
+                        className="h-6 w-6 shrink-0 border border-white/10"
+                      />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[11.5px] font-medium text-neutral-200">{instance.name}</p>
+                        <p className="truncate text-[11.5px] font-medium text-neutral-200">
+                          {instance.name}
+                        </p>
                         <p className="mt-0.5 flex items-center gap-1 text-[9px] text-neutral-600">
-                          <span className="rounded bg-white/[0.06] px-1 py-0.5 text-neutral-400">MC {instance.mcVersion}</span>
+                          <span className="rounded bg-white/[0.06] px-1 py-0.5 text-neutral-400">
+                            MC {instance.mcVersion}
+                          </span>
                           <span className="rounded bg-white/[0.06] px-1 py-0.5 text-neutral-400">
                             {loaderLabel(instance.loader)}
                           </span>
-                          <span className="hidden truncate sm:inline">{timeAgo(instance.lastPlayed)}</span>
+                          <span className="hidden truncate sm:inline">
+                            {timeAgo(instance.lastPlayed)}
+                          </span>
                         </p>
                       </div>
                       <button
@@ -336,10 +386,26 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
 
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {[
-              { label: 'Browse content', icon: <Download size={12} />, onClick: () => navigate({ page: 'browse' }) },
-              { label: 'Discover', icon: <TrendingUp size={12} />, onClick: () => navigate({ page: 'discover' }) },
-              { label: 'Servers', icon: <Server size={12} />, onClick: () => navigate({ page: 'servers' }) },
-              { label: 'Skins', icon: <Shirt size={12} />, onClick: () => navigate({ page: 'skins' }) }
+              {
+                label: 'Browse content',
+                icon: <Download size={12} />,
+                onClick: () => navigate({ page: 'browse' })
+              },
+              {
+                label: 'Discover',
+                icon: <TrendingUp size={12} />,
+                onClick: () => navigate({ page: 'discover' })
+              },
+              {
+                label: 'Servers',
+                icon: <Server size={12} />,
+                onClick: () => navigate({ page: 'servers' })
+              },
+              {
+                label: 'Skins',
+                icon: <Shirt size={12} />,
+                onClick: () => navigate({ page: 'skins' })
+              }
             ].map((action) => (
               <button
                 key={action.label}
@@ -354,7 +420,9 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
 
           <Panel className="p-2">
             <div className="flex items-center justify-between px-1">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">Popular modpacks</p>
+              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">
+                Popular modpacks
+              </p>
               <button
                 onClick={() => navigate({ page: 'discover' })}
                 className="flex items-center gap-1 text-[10px] text-neutral-500 transition-colors hover:text-neutral-200"
@@ -369,7 +437,9 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                 <Skeleton className="h-9" />
               </div>
             ) : (packs.data ?? []).length === 0 ? (
-              <p className="px-1 py-2 text-[10px] text-neutral-600">Modpacks are unavailable right now.</p>
+              <p className="px-1 py-2 text-[10px] text-neutral-600">
+                Modpacks are unavailable right now.
+              </p>
             ) : (
               <div className="mt-1">
                 {(packs.data ?? []).slice(0, 3).map((pack) => (
@@ -386,7 +456,9 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                       className="h-7 w-7 shrink-0"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11px] font-medium text-neutral-200">{pack.name}</span>
+                      <span className="block truncate text-[11px] font-medium text-neutral-200">
+                        {pack.name}
+                      </span>
                       <span className="block truncate text-[9.5px] text-neutral-600">
                         by {pack.author} · {formatNumber(pack.downloads)} downloads
                       </span>
@@ -402,8 +474,15 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
         <div className="min-w-0 space-y-3">
           <Panel className="p-3">
             <div className="flex items-center gap-1.5">
-              <span className={cn('h-1.5 w-1.5 rounded-full', updateReady ? 'bg-accent' : 'bg-emerald-400')} />
-              <p className="flex-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">Launcher</p>
+              <span
+                className={cn(
+                  'h-1.5 w-1.5 rounded-full',
+                  updateReady ? 'bg-accent' : 'bg-emerald-400'
+                )}
+              />
+              <p className="flex-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">
+                Launcher
+              </p>
               <span className="text-[9.5px] text-neutral-600">v{version}</span>
             </div>
             <p className="mt-1.5 text-[11.5px] font-medium text-white">
@@ -414,7 +493,11 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                 : 'Up to date'}
             </p>
             <p className="mt-0.5 text-[10px] text-neutral-500">
-              {update.status === 'downloading' ? `Downloading ${update.percent ?? 0}%` : updateReady ? 'Restart to finish' : 'Stable channel'}
+              {update.status === 'downloading'
+                ? `Downloading ${update.percent ?? 0}%`
+                : updateReady
+                  ? 'Restart to finish'
+                  : 'Stable channel'}
             </p>
             {updateReady && (
               <Button
@@ -452,7 +535,8 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                         year: 'numeric'
                       })
                     : 'Unavailable'}
-                  <span className="text-neutral-700"> · </span>Snapshot {versions.data?.snapshot?.id ?? '—'}
+                  <span className="text-neutral-700"> · </span>Snapshot{' '}
+                  {versions.data?.snapshot?.id ?? '—'}
                 </p>
                 {latestRelease && (
                   <p className="mt-1.5 text-[10px] text-neutral-500">
@@ -464,7 +548,9 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                     onClick={() => navigate({ page: 'instance', instanceId: outdatedInstance.id })}
                     className="mt-1.5 flex items-center gap-1 text-[10px] text-accent hover:underline"
                   >
-                    <span className="truncate">{outdatedInstance.name} runs {outdatedInstance.mcVersion}</span>
+                    <span className="truncate">
+                      {outdatedInstance.name} runs {outdatedInstance.mcVersion}
+                    </span>
                     <ArrowRight size={9} className="shrink-0" />
                   </button>
                 )}
@@ -476,7 +562,9 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
             <PanelLabel
               action={
                 <button
-                  onClick={() => void window.api.app.openExternal('https://www.minecraft.net/en-us/news')}
+                  onClick={() =>
+                    void window.api.app.openExternal('https://www.minecraft.net/en-us/news')
+                  }
                   className="text-neutral-600 transition-colors hover:text-neutral-300"
                   aria-label="Open Minecraft news"
                 >
@@ -503,10 +591,15 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                     className="flex w-full items-start gap-2 rounded-md py-1.5 text-left transition-colors hover:bg-white/[0.03]"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-[10.5px] leading-snug text-neutral-300">{item.title}</span>
+                      <span className="line-clamp-2 text-[10.5px] leading-snug text-neutral-300">
+                        {item.title}
+                      </span>
                       <span className="mt-0.5 block text-[9px] text-neutral-600">
                         {item.date
-                          ? new Date(item.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                          ? new Date(item.date).toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric'
+                            })
                           : 'Minecraft'}
                       </span>
                     </span>

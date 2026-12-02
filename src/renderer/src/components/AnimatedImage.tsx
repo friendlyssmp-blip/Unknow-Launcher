@@ -86,6 +86,9 @@ export function AnimatedImage({
   const [hovered, setHovered] = useState(false)
   const [poster, setPoster] = useState<string | undefined>()
   const [failed, setFailed] = useState(false)
+  // A src that 404s draws nothing instead of the browser's broken glyph; the
+  // gradient or the Boxes icon behind it is the fallback.
+  const [broken, setBroken] = useState(false)
   const [inView, setInView] = useState(true)
   const imageRef = useRef<HTMLImageElement | null>(null)
 
@@ -95,6 +98,8 @@ export function AnimatedImage({
   const staticNow =
     animated &&
     (forceStatic || mode === 'paused' || !focused || !inView || (mode === 'reduced' && !hovered))
+
+  useEffect(() => setBroken(false), [src])
 
   useEffect(() => {
     const node = imageRef.current
@@ -120,7 +125,7 @@ export function AnimatedImage({
     }
   }, [staticNow, src])
 
-  if (!src) return null
+  if (!src || broken) return null
   const showOriginal = !staticNow || failed || !poster
   return (
     <img
@@ -133,7 +138,7 @@ export function AnimatedImage({
       loading="lazy"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onError={() => setFailed(true)}
+      onError={() => setBroken(true)}
     />
   )
 }

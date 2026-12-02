@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import { FileArchive, FolderOpen, KeyRound, Loader2, ShieldCheck } from 'lucide-react'
 import { Badge, Button, Modal } from './ui'
-import { GithubConnect } from './GithubConnect'
 import { cn } from '../lib/utils'
 import { formatShortCode } from '@shared/instanceCode'
-import type { GithubStatus, ImportPreview, ImportResult } from '@shared/types'
+import type { ImportPreview, ImportResult } from '@shared/types'
 
 /**
  * Import flow: pick a file, a folder or paste a code, review what it contains,
@@ -35,7 +34,6 @@ export function ImportInstanceModal({
   const [sourcePath, setSourcePath] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [preview, setPreview] = useState<ImportPreview | null>(null)
-  const [github, setGithub] = useState<GithubStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -43,18 +41,7 @@ export function ImportInstanceModal({
   useEffect(() => {
     if (!open) return
     setError(null)
-    window.api.github
-      .status()
-      .then(setGithub)
-      .catch(() => setGithub(null))
   }, [open])
-
-  useEffect(() => {
-    if (mode !== 'code' || !preview?.requiresGithub || !github?.connected) return
-    // The account was connected while the dialog was open: read it again.
-    void reviewCode()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [github?.connected])
 
   const reset = (): void => {
     setSourcePath(null)
@@ -168,7 +155,7 @@ export function ImportInstanceModal({
               variant="primary"
               size="sm"
               onClick={() => void run()}
-              disabled={!preview || preview.requiresGithub || importing || busy}
+              disabled={!preview || importing || busy}
             >
               {importing ? <Loader2 size={13} className="animate-spin" /> : null}
               {importing ? 'Importing…' : 'Import'}
@@ -189,7 +176,12 @@ export function ImportInstanceModal({
               <Button variant="secondary" size="sm" onClick={() => void pickFile()} disabled={busy}>
                 <FileArchive size={13} /> Choose .zip or .mrpack
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => void pickFolder()} disabled={busy}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void pickFolder()}
+                disabled={busy}
+              >
                 <FolderOpen size={13} /> Choose instance folder
               </Button>
             </div>
@@ -220,10 +212,10 @@ export function ImportInstanceModal({
             </Button>
             {!/^UNK-/i.test(code.trim()) && code.trim() !== '' && (
               <p className="text-[10.5px] leading-relaxed text-amber-300">
-                Long codes start with UNK1- and short codes with UNK-. Short codes are read-only gists.
+                Long codes start with UNK1- and short codes with UNK-. A short code needs no
+                account.
               </p>
             )}
-            <GithubConnect status={github} onChange={setGithub} />
           </div>
         )}
 
@@ -234,12 +226,15 @@ export function ImportInstanceModal({
         )}
 
         {error && (
-          <p className="rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-red-400" role="alert">
+          <p
+            className="rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-red-400"
+            role="alert"
+          >
             {error}
           </p>
         )}
 
-        {preview && !preview.requiresGithub && (
+        {preview && (
           <div className="rounded-xl border border-white/5 bg-ink-800 p-3">
             <div className="flex flex-wrap items-center gap-1.5">
               <p className="mr-auto min-w-0 truncate text-[13px] font-semibold text-white">

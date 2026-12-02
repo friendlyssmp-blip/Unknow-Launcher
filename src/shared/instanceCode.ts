@@ -6,8 +6,12 @@ import type { Loader } from './types'
  * Two shapes exist:
  * - long code: `UNK1-` + base64url(gzip(JSON)), self-contained and readable
  *   without an account.
- * - short code: `UNK-` + Crockford base32 of a gist id, 26 characters, which
- *   points at a private gist and needs a GitHub sign-in to read.
+ * - short code: `UNK-` + 6 characters, the id of an anonymous upload. It needs
+ *   no account on either side; any launcher can read it.
+ *
+ * Codes made by 0.9.0–0.9.4 point at a private gist instead: 26 Crockford
+ * characters that still decode for anyone who already has a GitHub token. They
+ * are read-only compatibility, never created any more.
  *
  * The document only ever describes content the importer has to download again
  * or files it can write. Accounts, tokens, local paths and worlds are never
@@ -96,8 +100,7 @@ export interface InstanceCodeSummary {
 }
 
 export type CodeValidation =
-  | { ok: true; code: InstanceCode; warnings: string[] }
-  | { ok: false; errors: string[] }
+  { ok: true; code: InstanceCode; warnings: string[] } | { ok: false; errors: string[] }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -110,7 +113,10 @@ export function utf8Length(value: string): number {
 
 function text(value: unknown, limit: number): string {
   if (typeof value !== 'string') return ''
-  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit)
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim()
+    .slice(0, limit)
 }
 
 /**
@@ -179,7 +185,8 @@ export function validateInstanceCode(raw: unknown): CodeValidation {
       errors.push('One entry in the mod list is not an object.')
       continue
     }
-    const provider = entry.provider === 'curseforge' || entry.provider === 'modrinth' ? entry.provider : null
+    const provider =
+      entry.provider === 'curseforge' || entry.provider === 'modrinth' ? entry.provider : null
     const projectId = text(entry.projectId, 64)
     const fileId = text(entry.fileId, 64)
     if (!provider || !projectId || !fileId) {
@@ -285,7 +292,7 @@ export function codeExpired(code: InstanceCode, now = Date.now()): boolean {
 export function groupCode(code: string): string {
   const value = code.trim()
   if (!value.toUpperCase().startsWith(SHORT_CODE_PREFIX)) return value
-  return normalizeShortCode(value).replace(/(.{4})(?=.)/g, '$1-')
+  return SHORT_CODE_PREFIX + normalizeShortCode(value).replace(/(.{4})(?=.)/g, '$1-')
 }
 
 export function summarizeInstanceCode(code: InstanceCode): InstanceCodeSummary {
@@ -305,7 +312,21 @@ export function summarizeInstanceCode(code: InstanceCode): InstanceCodeSummary {
 
 /** Crockford base32: no I, L, O or U, so a typed code has one reading. */
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-const SHORT_CODE_LENGTH = 26
+/** Legacy gist codes from 0.9.0–0.9.4. */
+const LEGACY_CODE_LENGTH = 26
+/** Anonymous share codes: the id of an upload, six lower-case letters/digits. */
+export const SHARE_CODE_LENGTH = 6
+/** The id is lower case on the host; the code is upper case so it reads well. */
+const SHARE_ID = /^[a-z0-9]{6}$/
+
+export type ShortCodeTarget = { host: 'share'; id: string } | { host: 'github'; id: string }
+
+/** Builds the 8-character code for a host id such as `0lkk7q`. */
+export function encodeShareCode(id: string): string {
+  const clean = id.trim().toLowerCase()
+  if (!SHARE_ID.test(clean)) throw new Error('A share code needs a six-character host id.')
+  return SHORT_CODE_PREFIX + clean.toUpperCase()
+}
 
 export function encodeShortCode(id: string): string {
   const hex = id.replace(/-/g, '').toLowerCase()
@@ -327,7 +348,7 @@ export function encodeShortCode(id: string): string {
     value &= (1 << bits) - 1
   }
   if (bits > 0) out += CROCKFORD[(value << (5 - bits)) & 31]
-  if (out.length !== SHORT_CODE_LENGTH) throw new Error('The short code could not be built.')
+  if (out.length !== LEGACY_CODE_LENGTH) throw new Error('The short code could not be built.')
   return out
 }
 
@@ -337,17 +358,27 @@ export function normalizeShortCode(input: string): string {
     .toUpperCase()
     .replace(/^UNK-?/, '')
     .replace(/[^0-9A-Z]/g, '')
-    .replace(/O/g, '0')
-    .replace(/[IL]/g, '1')
 }
 
-export function decodeShortCode(input: string): string | null {
+/**
+ * Reads either shape. A six-character code points at an anonymous upload and
+ * needs nothing else; the 26-character form is a legacy gist and only works
+ * for a launcher that still has a GitHub token, so the caller decides.
+ */
+export function decodeShortCode(input: string): ShortCodeTarget | null {
   const code = normalizeShortCode(input)
-  if (code.length !== SHORT_CODE_LENGTH) return null
+  if (code.length === SHARE_CODE_LENGTH) {
+    const lower = code.toLowerCase()
+    return SHARE_ID.test(lower) ? { host: 'share', id: lower } : null
+  }
+  // Legacy codes were read out loud and typed by hand: accept the Crockford
+  // look-alikes there only, since a share id may legitimately use i, l or o.
+  const decoded = code.replace(/[IL]/g, '1').replace(/O/g, '0')
+  if (decoded.length !== LEGACY_CODE_LENGTH) return null
   let value = 0
   let bits = 0
   const bytes: number[] = []
-  for (const char of code) {
+  for (const char of decoded) {
     const index = CROCKFORD.indexOf(char)
     if (index < 0) return null
     value = (value << 5) | index
@@ -361,7 +392,10 @@ export function decodeShortCode(input: string): string | null {
   // 128 bits are 16 bytes; the two spare bits of the last character must be 0.
   if (bytes.length !== 16 || value !== 0) return null
   const hex = bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+  return {
+    host: 'github',
+    id: `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+  }
 }
 
 /** `ABCD EFGH IJKL MNOP QRST UVWX YZ` for reading it out loud. */
@@ -372,5 +406,5 @@ export function formatShortCode(input: string): string {
 }
 
 export function shortCodeLength(): number {
-  return SHORT_CODE_LENGTH
+  return SHARE_CODE_LENGTH
 }

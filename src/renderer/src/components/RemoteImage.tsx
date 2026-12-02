@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from '../lib/utils'
 
 /**
@@ -55,10 +55,20 @@ export function RemoteImage({
   rounded?: string
 }): React.JSX.Element {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>(src ? 'loading' : 'error')
+  const imageRef = useRef<HTMLImageElement | null>(null)
 
   useEffect(() => {
     setState(src ? 'loading' : 'error')
   }, [src])
+
+  // A cached image can finish before React attached `onLoad` (the custom
+  // protocol answers from disk): without this check it would stay at opacity
+  // 0 forever and look like a logo that never loads.
+  useEffect(() => {
+    const image = imageRef.current
+    if (!image || state !== 'loading' || !image.complete) return
+    setState(image.naturalWidth > 0 ? 'ready' : 'error')
+  }, [src, state])
 
   if (!src || state === 'error') {
     return (
@@ -84,6 +94,7 @@ export function RemoteImage({
     <div className={cn('relative overflow-hidden', rounded, className)}>
       {state === 'loading' && <div className="absolute inset-0 animate-pulse bg-white/[0.07]" />}
       <img
+        ref={imageRef}
         src={src}
         alt={alt}
         loading="lazy"

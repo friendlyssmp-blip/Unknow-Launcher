@@ -2,7 +2,8 @@ export type Loader = 'vanilla' | 'fabric' | 'legacyfabric' | 'forge' | 'neoforge
 export type ContentType = 'mod' | 'resourcepack' | 'shader' | 'datapack' | 'world' | 'modpack'
 export type Provider = 'curseforge' | 'modrinth'
 export type ProviderFilter = Provider | 'both'
-export type GameStatus = 'idle' | 'preparing' | 'downloading' | 'launching' | 'running' | 'exited' | 'crashed'
+export type GameStatus =
+  'idle' | 'preparing' | 'downloading' | 'launching' | 'running' | 'exited' | 'crashed'
 
 export interface JavaInfo {
   path: string
@@ -171,15 +172,7 @@ export interface AppSettings {
 }
 
 export type StorageCategoryId =
-  | 'instances'
-  | 'shared'
-  | 'runtimes'
-  | 'caches'
-  | 'backups'
-  | 'logs'
-  | 'trash'
-  | 'app'
-  | 'other'
+  'instances' | 'shared' | 'runtimes' | 'caches' | 'backups' | 'logs' | 'trash' | 'app' | 'other'
 
 /** One measurable folder: an instance, a runtime, a cache or a log folder. */
 export interface StorageEntry {
@@ -439,7 +432,8 @@ export interface ScreenshotDiffEvent {
 }
 
 /** One long-running operation shown by the global task bar. */
-export type TaskKind = 'launch' | 'java' | 'mods' | 'clean' | 'update' | 'modpack' | 'download' | 'other'
+export type TaskKind =
+  'launch' | 'java' | 'mods' | 'clean' | 'update' | 'modpack' | 'download' | 'other'
 export type TaskState = 'queued' | 'running' | 'done' | 'error' | 'cancelled'
 
 export interface TaskSnapshot {
@@ -554,7 +548,8 @@ export interface SkinProfile {
 }
 
 export interface UpdateState {
-  status: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
+  status:
+    'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
   /** Version of the running build, for “current vs available” labels. */
   currentVersion?: string
   version?: string
@@ -652,8 +647,6 @@ export interface ImportPreview {
   /** Config files embedded in the code or bundled in the archive. */
   configs: number
   warnings: string[]
-  /** A short code needs a GitHub account before it can be read. */
-  requiresGithub: boolean
   shortCode?: string
 }
 
@@ -663,7 +656,7 @@ export interface ExportCodeResult {
   length: number
   /** Shown when the code is long enough to be awkward in a chat. */
   warning?: string
-  /** Epoch ms after which a short code stops working; absent means never. */
+  /** Only legacy gist codes carried an expiry; new codes never do. */
   expiresAt?: number
   /** Content the importer has to download again. */
   mods?: number
@@ -734,7 +727,7 @@ export interface ExportCodeOptions {
   pack?: ExportPackInfo
   /** Short codes record when they stop working; ignored by long codes. */
   expiresInDays?: number
-  /** Ask for a gist code; falls back to a long code when it fails. */
+  /** Ask for a short code; falls back to a long code when the host fails. */
   short?: boolean
 }
 
