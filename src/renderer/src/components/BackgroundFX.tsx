@@ -55,14 +55,6 @@ const STAR_COLORS = [
   'rgba(169, 196, 255, 0.92)'
 ]
 
-// Three blobs instead of five: each one is a full-screen blur, and the
-// backdrop already provides most of the colour.
-const AURORAS = [
-  { color: '43, 79, 216', top: '-14%', left: '-10%', size: '50vw', duration: '28s', delay: '0s' },
-  { color: '76, 125, 255', top: '4%', left: '56%', size: '46vw', duration: '32s', delay: '-7s' },
-  { color: '108, 123, 255', top: '52%', left: '-12%', size: '54vw', duration: '26s', delay: '-13s' }
-]
-
 /** One soft halo per colour, painted once and reused with drawImage. */
 const glowSprites = new Map<string, HTMLCanvasElement>()
 
@@ -255,7 +247,6 @@ function drawStarField(
 
 export function BackgroundFX(): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const cursorRef = useRef<HTMLDivElement | null>(null)
   const settings = useApp((state) => state.settings)
   const instances = useApp((state) => state.instances)
 
@@ -482,12 +473,6 @@ export function BackgroundFX(): React.JSX.Element {
     const onPointer = (event: PointerEvent): void => {
       pointerTargetX = (event.clientX / window.innerWidth) * 2 - 1
       pointerTargetY = (event.clientY / window.innerHeight) * 2 - 1
-      // Transform only: moving the light never invalidates the document styles.
-      const glow = cursorRef.current
-      if (glow) {
-        glow.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`
-        glow.style.opacity = '1'
-      }
     }
 
     const syncPause = (): void => {
@@ -568,11 +553,13 @@ export function BackgroundFX(): React.JSX.Element {
       className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
       style={{ opacity: 0.45 + intensity * 0.55 }}
     >
+      {/* One static wash instead of three blurred, animated blobs: the whole
+          backdrop is a single layer the compositor can cache. */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse at 72% -10%, rgb(var(--accent) / 0.14), transparent 55%), radial-gradient(ellipse at 50% 120%, rgba(30, 58, 158, 0.24), transparent 62%), var(--surface-950)'
+            'radial-gradient(ellipse at 62% -18%, rgb(var(--accent) / 0.1), transparent 58%), linear-gradient(180deg, #060912 0%, var(--surface-950) 55%)'
         }}
       />
       {backgroundImage && (
@@ -584,35 +571,7 @@ export function BackgroundFX(): React.JSX.Element {
           draggable={false}
         />
       )}
-      {!settings?.staticBackground &&
-        AURORAS.map((aurora) => (
-          <div
-            key={`${aurora.color}-${aurora.top}-${aurora.left}`}
-            className="aurora-blob"
-            style={{
-              top: aurora.top,
-              left: aurora.left,
-              width: aurora.size,
-              height: aurora.size,
-              background: `radial-gradient(circle, rgba(${aurora.color}, 0.42), transparent 62%)`,
-              ['--aurora-duration' as string]: aurora.duration,
-              ['--aurora-delay' as string]: aurora.delay
-            }}
-          />
-        ))}
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-      <div className="absolute inset-0 hidden overflow-hidden md:block">
-        <div
-          ref={cursorRef}
-          className="absolute left-0 top-0 h-[720px] w-[720px] rounded-full opacity-0"
-          style={{
-            margin: '-360px 0 0 -360px',
-            background: 'radial-gradient(circle, rgb(var(--accent) / 0.07), transparent 70%)',
-            willChange: 'transform, opacity',
-            transition: 'opacity 240ms ease'
-          }}
-        />
-      </div>
       <div className="bg-grain" />
       {/* Haze at the bottom keeps the task bar readable over the stars. */}
       <div

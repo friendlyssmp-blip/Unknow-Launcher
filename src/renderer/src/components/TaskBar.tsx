@@ -236,7 +236,7 @@ export function TaskBar(): React.JSX.Element | null {
       >
         <div
           className={cn(
-            'pointer-events-auto w-[380px] max-w-[92vw] overflow-hidden rounded-xl border border-white/10 bg-ink-850/95 shadow-2xl backdrop-blur',
+            'pointer-events-auto w-[380px] max-w-[92vw] overflow-hidden rounded-xl border border-white/10 bg-ink-850 shadow-xl',
             animate && 'task-panel-in'
           )}
           onMouseEnter={() => setHovering(true)}
@@ -274,7 +274,7 @@ export function TaskBar(): React.JSX.Element | null {
 
           {tasksOpen && (
             <div className={cn('max-h-[52vh] overflow-y-auto', animate && 'animate-slide-up')}>
-              <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-white/5 bg-ink-850/95 px-3 py-2 backdrop-blur">
+              <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-white/5 bg-ink-850 px-3 py-2">
                 <p className="text-[11px] font-semibold text-white">Tasks</p>
                 {active.length > 0 && (
                   <Badge color="accent">

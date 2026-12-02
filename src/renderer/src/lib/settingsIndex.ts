@@ -232,7 +232,7 @@ const RAW_OPTIONS: SettingsOption[] = [
     id: 'appearance-animations',
     section: 'appearance',
     title: 'Reduce animations',
-    description: 'Turns off the intro motion, tilt, ripples and background movement.',
+    description: 'Turns off the intro motion, card tilt and background movement.',
     keywords: ['animations', 'motion', 'reduce', 'animaciones', 'movimiento', 'transiciones', 'reducir']
   },
   {

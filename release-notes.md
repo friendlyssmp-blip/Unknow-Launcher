@@ -1,3 +1,24 @@
+<!-- 0.9.4 -->
+Unknow Launcher 0.9.4 is a quieter launcher: the shell and Home were rebuilt around flat surfaces, hairline borders and a 4 px rhythm, and the effects that cost the most frames are gone.
+
+## Changed
+
+- **Home is a dashboard, not a landing page.** Greeting with your real stats, a Continue card for the last instance, a compact instance list with a play button per row, four shortcuts and the popular modpacks. A short right column carries the launcher update, the latest Minecraft release, news and the active account.
+- **A denser shell.** The title bar is 32 px, the top bar 44 px and the sidebar 202 px with 32 px rows. One accent is used for the primary action and the active item; everything else is a neutral fill.
+- **Flat controls.** Buttons lost the gradient, the glow and the click ripple; badges lost their borders; modals, headings and empty states are tighter. The radius scale is now 6/8/10/12 px.
+- **Progress bars are still.** The moving shimmer is gone; the fill shows the real percentage.
+
+## Performance
+
+- Removed the three 50 vw aurora layers that animated a 44 px blur with `screen` blending, and the halo that followed the cursor. The background is one static wash plus the existing starfield.
+- The app surface is opaque, so the animated background is no longer re-composited behind every screen, and the task panel no longer uses a backdrop blur.
+- Page and hover motion is limited to transform and opacity at 110–150 ms, and still follows Reduce motion.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (**199 checks**) and `npm run build` pass.
+- Not verified: the new screens were not driven on screen, so there are no screenshots yet.
+
 <!-- 0.9.3 -->
 Unknow Launcher 0.9.3 splits Export in two: **Export with code** and **Export as .zip or .mrpack**, both with the same content screen. Continue is never off screen again.
 

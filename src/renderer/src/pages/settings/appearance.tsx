@@ -245,7 +245,7 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
         <Row
           id="appearance-animations"
           title="Reduce animations"
-          description="Turns off the intro motion, tilt, ripples and background movement. Follows the system setting too."
+          description="Turns off the intro motion, card tilt and background movement. Follows the system setting too."
           onReset={() => reset('animations')}
         >
           <Toggle checked={!settings.animations} onChange={(value) => patch({ animations: !value })} />

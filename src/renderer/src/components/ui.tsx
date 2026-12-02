@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Loader2, X } from 'lucide-react'
 import { cn } from '../lib/utils'
@@ -14,47 +14,32 @@ export function Button({
   onClick,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }): React.JSX.Element {
-  const [ripples, setRipples] = useState<{ id: number; x: number; y: number }[]>([])
+  // Flat, quiet buttons: one accent fill for the main action, a translucent
+  // fill for everything else. No gradient, no glow, no per-click state.
   const variants: Record<ButtonVariant, string> = {
-    // White on the brand gradient keeps the label above WCAG AA.
-    primary: 'brand-gradient text-white hover:brightness-110 brand-glow',
-    secondary: 'bg-ink-700 text-neutral-200 hover:bg-ink-600 border border-white/5',
-    ghost: 'text-neutral-400 hover:text-white hover:bg-white/5',
-    outline: 'border border-ink-500 text-neutral-300 hover:border-neutral-500 hover:text-white',
-    danger: 'bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20',
-    success: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/25'
+    primary: 'bg-accent text-ink-950 hover:bg-accent-hover',
+    secondary: 'bg-white/[0.06] text-neutral-200 hover:bg-white/[0.1]',
+    ghost: 'text-neutral-400 hover:text-white hover:bg-white/[0.06]',
+    outline: 'border border-white/10 text-neutral-300 hover:border-white/20 hover:text-white',
+    danger: 'bg-red-500/10 text-red-400 hover:bg-red-500/20',
+    success: 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
   }
   const sizes: Record<ButtonSize, string> = {
-    xs: 'h-6 px-2 text-[11px] gap-1 rounded-md',
-    sm: 'h-8 px-3 text-xs gap-1.5 rounded-lg',
-    md: 'h-9 px-4 text-[13px] gap-2 rounded-lg',
-    lg: 'h-11 px-6 text-sm gap-2 rounded-xl'
+    xs: 'h-6 px-2 text-[10.5px] gap-1 rounded-md',
+    sm: 'h-7 px-2.5 text-[11.5px] gap-1.5 rounded-md',
+    md: 'h-8 px-3 text-[12px] gap-1.5 rounded-lg',
+    lg: 'h-9 px-4 text-[12.5px] gap-2 rounded-lg'
   }
   return (
     <button
       {...props}
-      onClick={(event) => {
-        if (props.disabled) return
-        const rect = event.currentTarget.getBoundingClientRect()
-        const id = Date.now() + Math.random()
-        setRipples((current) => [...current, { id, x: event.clientX - rect.left, y: event.clientY - rect.top }])
-        window.setTimeout(() => setRipples((current) => current.filter((ripple) => ripple.id !== id)), 560)
-        onClick?.(event)
-      }}
       className={cn(
-        'press-scale relative inline-flex items-center justify-center overflow-hidden font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+        'press-scale inline-flex items-center justify-center font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         variants[variant],
         sizes[size],
         className
       )}
     >
-      {ripples.length > 0 && (
-        <span className="ripple-layer" aria-hidden>
-          {ripples.map((ripple) => (
-            <span key={ripple.id} className="ripple-dot" style={{ left: ripple.x, top: ripple.y }} />
-          ))}
-        </span>
-      )}
       {children}
     </button>
   )
@@ -69,7 +54,7 @@ export function IconButton({
     <button
       {...props}
       className={cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40',
+        'inline-flex h-7 w-7 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40',
         className
       )}
     >
@@ -88,19 +73,19 @@ export function Badge({
   className?: string
 }): React.JSX.Element {
   const colors = {
-    neutral: 'bg-white/5 text-neutral-400 border-white/5',
-    accent: 'bg-accent-soft text-accent border-accent/20',
-    green: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-    blue: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
-    purple: 'bg-accent/10 text-accent border-accent/20',
-    red: 'bg-red-500/10 text-red-400 border-red-500/20',
-    yellow: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-    orange: 'bg-[#f16436]/10 text-[#ff8a5c] border-[#f16436]/25'
+    neutral: 'bg-white/[0.06] text-neutral-400',
+    accent: 'bg-accent/10 text-accent',
+    green: 'bg-emerald-500/10 text-emerald-400',
+    blue: 'bg-sky-500/10 text-sky-400',
+    purple: 'bg-accent/10 text-accent',
+    red: 'bg-red-500/10 text-red-400',
+    yellow: 'bg-amber-500/10 text-amber-400',
+    orange: 'bg-[#f16436]/10 text-[#ff8a5c]'
   }
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] font-medium leading-none',
+        'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none',
         colors[color],
         className
       )}
@@ -150,22 +135,22 @@ export function Modal({
       <div
         className={cn(
           // Capped to the window: the body scrolls and the footer stays on screen.
-          'flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-ink-850 shadow-2xl animate-slide-up',
+          'flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-white/10 bg-ink-850 shadow-2xl animate-slide-up',
           fullScreen ? 'h-[92vh] max-w-[97vw]' : widths[size],
           fullScreen && 'max-w-[97vw]'
         )}
       >
-        <div className="flex items-start justify-between border-b border-white/5 px-5 py-4">
-          <div>
-            <h2 className="text-base font-semibold text-white">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-xs text-neutral-500">{subtitle}</p>}
+        <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] px-4 py-3">
+          <div className="min-w-0">
+            <h2 className="truncate text-[13.5px] font-semibold text-white">{title}</h2>
+            {subtitle && <p className="mt-0.5 truncate text-[11px] text-neutral-500">{subtitle}</p>}
           </div>
-          <IconButton onClick={onClose} aria-label="Close">
-            <X size={16} />
+          <IconButton onClick={onClose} aria-label="Close" className="-mr-1 -mt-0.5">
+            <X size={15} />
           </IconButton>
         </div>
-        <div className={cn('min-h-0 flex-1 overflow-y-auto', fullScreen ? 'p-0' : 'p-5')}>{children}</div>
-        {footer && <div className="border-t border-white/5 bg-ink-900/40 px-5 py-3">{footer}</div>}
+        <div className={cn('min-h-0 flex-1 overflow-y-auto', fullScreen ? 'p-0' : 'p-4')}>{children}</div>
+        {footer && <div className="border-t border-white/[0.06] bg-ink-900/40 px-4 py-2.5">{footer}</div>}
       </div>
     </div>,
     document.body
@@ -319,7 +304,7 @@ export function ProgressBar({
   return (
     <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-white/5', className)}>
       <div
-        className={cn('shimmer-bar h-full rounded-full transition-[width] duration-200', colors[color])}
+        className={cn('h-full rounded-full transition-[width] duration-200', colors[color])}
         style={{ width: `${percent}%` }}
       />
     </div>
@@ -350,7 +335,7 @@ export function EmptyState({
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
       {icon && (
-        <div className="empty-float mb-4 rounded-2xl border border-accent/15 bg-accent/[0.06] p-4 text-accent/80">{icon}</div>
+        <div className="mb-3 rounded-xl border border-white/[0.07] bg-white/[0.03] p-3.5 text-neutral-400">{icon}</div>
       )}
       <h3 className="text-sm font-semibold text-neutral-200">{title}</h3>
       {description && <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-neutral-500">{description}</p>}
@@ -369,10 +354,10 @@ export function SectionHeading({
   action?: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="mb-4 flex items-end justify-between gap-4">
-      <div>
-        <h2 className="text-[15px] font-semibold text-white">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-xs text-neutral-500">{subtitle}</p>}
+    <div className="mb-2 flex items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="text-[12px] font-semibold text-neutral-200">{title}</h2>
+        {subtitle && <p className="mt-0.5 truncate text-[10.5px] text-neutral-600">{subtitle}</p>}
       </div>
       {action}
     </div>

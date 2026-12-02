@@ -175,9 +175,9 @@ function Shell(): React.JSX.Element {
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar onCreate={() => setCreateOpen(true)} />
-        {/* Opaque enough to not need a backdrop filter: a full-window blur over
-            the animated starfield re-blurs the backdrop on every frame. */}
-        <div className="flex min-w-0 flex-1 flex-col bg-ink-900/80">
+        {/* Solid surface, no alpha: the animated background is never
+            re-composited behind the whole app on every frame. */}
+        <div className="flex min-w-0 flex-1 flex-col bg-ink-900">
           <TopBar onCreate={() => setCreateOpen(true)} />
           <main className="min-h-0 flex-1 overflow-y-auto">
             <div key={pageKey} className="page-in min-h-full">

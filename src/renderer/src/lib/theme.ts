@@ -272,11 +272,13 @@ export const tokens = {
       info: '#7FA2FF'
     }
   },
+  // Compact scale: controls are 6 px, cards 8 px, panels 10 px. Nothing on
+  // screen needs a 22 px corner, and the tighter radius reads calmer.
   radius: {
-    sm: '10px',
-    md: '14px',
-    lg: '18px',
-    xl: '22px',
+    sm: '6px',
+    md: '8px',
+    lg: '10px',
+    xl: '12px',
     pill: '999px'
   },
   spacing: {
@@ -286,9 +288,9 @@ export const tokens = {
     section: '28px'
   },
   shadow: {
-    raise: '0 12px 32px -22px rgba(2, 4, 10, 0.95)',
-    float: '0 24px 60px -30px rgba(2, 4, 10, 0.95)',
-    accent: '0 12px 34px -16px rgba(76, 125, 255, 0.45)'
+    raise: '0 6px 18px -14px rgba(2, 4, 10, 0.9)',
+    float: '0 16px 40px -26px rgba(2, 4, 10, 0.95)',
+    accent: '0 8px 20px -14px rgba(76, 125, 255, 0.4)'
   },
   font: {
     // Sora gives headlines and counters their own voice; Inter carries the UI.
