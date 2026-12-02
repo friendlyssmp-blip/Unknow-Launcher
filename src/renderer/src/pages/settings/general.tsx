@@ -1,10 +1,34 @@
+import { useState } from 'react'
 import { Download, Upload } from 'lucide-react'
+import type { RpcStatus } from '@shared/types'
 import { useApp } from '../../store'
 import { Button, Select, Toggle } from '../../components/ui'
 import { Panel, Row, SectionHeader, type SectionProps } from './parts'
 
 export function GeneralSection({ settings, patch, reset }: SectionProps): React.JSX.Element {
   const { toast, setSettings } = useApp()
+  const [rpc, setRpc] = useState<RpcStatus | null>(null)
+  const [testing, setTesting] = useState(false)
+
+  const testPresence = async (): Promise<void> => {
+    setTesting(true)
+    try {
+      setRpc(await window.api.rpc.test())
+    } catch (error) {
+      setRpc(null)
+      toast('error', error instanceof Error ? error.message : 'Discord did not answer.')
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  const rpcHint = !rpc
+    ? 'Publishes what Discord would show right now, and whether it answered.'
+    : !rpc.enabled
+      ? 'Discord Rich Presence is off; nothing is sent.'
+      : rpc.connected
+        ? `Connected as ${rpc.account ?? 'your Discord account'} · ${rpc.activity ?? 'nothing shown right now'}`
+        : 'Discord isn’t running. The launcher will connect on its own once it opens.'
 
   const exportSettings = async (): Promise<void> => {
     try {
@@ -81,15 +105,74 @@ export function GeneralSection({ settings, patch, reset }: SectionProps): React.
         </Row>
       </Panel>
 
-      <Panel title="Integrations" onReset={() => reset('discordRpc')}>
+      <Panel
+        title="Discord Rich Presence"
+        description="Your Discord profile shows the section you are on, the game you are playing and the loader. Nothing else is shared."
+        onReset={() => {
+          reset('discordRpc')
+          reset('discordShowInstance')
+          reset('discordShowTime')
+          reset('discordShowActivity')
+        }}
+      >
         <Row
           id="general-discord-rpc"
-          title="Discord Rich Presence"
-          description="Shows the launcher and the running game in your Discord status. Nothing else is shared."
+          title="Enable Discord Rich Presence"
+          description="Turning it off removes the presence immediately, even while playing."
           onReset={() => reset('discordRpc')}
         >
           <Toggle checked={settings.discordRpc} onChange={(value) => patch({ discordRpc: value })} />
         </Row>
+        <Row
+          id="general-discord-instance"
+          title="Show instance name"
+          description="Off reads “Playing Minecraft” instead of the pack name."
+          onReset={() => reset('discordShowInstance')}
+        >
+          <Toggle
+            checked={settings.discordShowInstance}
+            disabled={!settings.discordRpc}
+            onChange={(value) => patch({ discordShowInstance: value })}
+          />
+        </Row>
+        <Row
+          id="general-discord-time"
+          title="Show time played"
+          description="A timer that starts when Minecraft opens."
+          onReset={() => reset('discordShowTime')}
+        >
+          <Toggle
+            checked={settings.discordShowTime}
+            disabled={!settings.discordRpc}
+            onChange={(value) => patch({ discordShowTime: value })}
+          />
+        </Row>
+        <Row
+          id="general-discord-activity"
+          title="Show launcher activity"
+          description="Sections, installs and launches. Off keeps the presence only while a game runs."
+          onReset={() => reset('discordShowActivity')}
+        >
+          <Toggle
+            checked={settings.discordShowActivity}
+            disabled={!settings.discordRpc}
+            onChange={(value) => patch({ discordShowActivity: value })}
+          />
+        </Row>
+        <Row id="general-discord-test" title="Test presence" description={rpcHint}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void testPresence()}
+            disabled={testing}
+          >
+            {testing ? 'Checking…' : 'Test presence'}
+          </Button>
+        </Row>
+        <p className="px-4 pb-3 text-[10.5px] leading-relaxed text-neutral-600">
+          Only the section, the instance name, the Minecraft version and the loader are sent. Never
+          paths, accounts, Microsoft usernames, server addresses or the mods you have installed.
+        </p>
       </Panel>
 
       <Panel title="Backup" description="A JSON file with every option on these pages.">

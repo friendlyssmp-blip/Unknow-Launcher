@@ -214,6 +214,8 @@ function applySettingsSideEffects(settings: AppSettings): void {
   }
   applyProxy(settings.proxy)
   setDebugLogging(settings.debugLogging)
+  // Turning the presence off clears it at once; turning it on reconnects.
+  discordRpc.refresh()
   downloads.pump()
 }
 
@@ -791,13 +793,13 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('updater:changelog', () => getChangelogForCurrentVersion())
   ipcMain.handle('news:list', () => fetchNews())
 
-  ipcMain.handle('rpc:set-activity', (_event, activity: { details?: string; state?: string; startTimestamp?: number } | null) => {
-    if (!settingsStore.get().discordRpc) {
-      discordRpc.setActivity(null)
-      return
-    }
-    discordRpc.setActivity(activity)
+  // The renderer only names the page it is showing; the main process decides
+  // what may reach Discord, so no free-form text can be pushed into a profile.
+  ipcMain.handle('rpc:set-section', (_event, section: string) => {
+    discordRpc.setSection(String(section).slice(0, 32))
   })
+  ipcMain.handle('rpc:status', () => discordRpc.status())
+  ipcMain.handle('rpc:test', () => discordRpc.test())
   ipcMain.handle('shell:notify', (_event, title: string, body: string) => {
     if (Notification.isSupported()) new Notification({ title, body }).show()
   })

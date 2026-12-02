@@ -244,7 +244,9 @@ que falle nunca bloquea la creación de la instancia: aparece como omitido en el
 
 - Paleta de comandos con `Ctrl+K`, y `Alt+←` / `Alt+→` para atrás y adelante.
 - Bandeja del sistema con instancias recientes, mostrar ventana, abrir carpeta de datos y salir.
-- Discord Rich Presence opcional (`DISCORD_CLIENT_ID`); desactivado salvo que se active en Ajustes.
+- Discord Rich Presence, activado por defecto: la sección en la que estás, el juego con su versión de
+  Minecraft y su loader, y las instalaciones en curso con progreso real. Cuatro interruptores en
+  Ajustes → General deciden qué se envía, y **Test presence** dice si Discord respondió.
 - Avisos (toasts), esqueletos, estados vacíos y mensajes de error en lugar de fallos silenciosos.
 - Interfaz solo en inglés, con todos los datos guardados localmente.
 
@@ -311,7 +313,7 @@ npm run dev
 | Variable            | Obligatoria | Uso                                                          |
 | ------------------- | ----------- | ------------------------------------------------------------ |
 | `MS_CLIENT_ID`      | No          | Anulación de desarrollo del client ID público de Microsoft.  |
-| `DISCORD_CLIENT_ID` | No          | ID de la aplicación de Discord para Rich Presence.           |
+| `DISCORD_CLIENT_ID` | No          | Sustituye el ID de aplicación de Discord incluido en la build. |
 
 `.env` está en `.gitignore`. Las builds de release incluyen un client ID público de Microsoft en
 [`src/shared/msClientId.ts`](src/shared/msClientId.ts), así que los jugadores nunca crean una app de Azure ni

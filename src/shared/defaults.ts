@@ -35,6 +35,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   proxy: '',
   debugLogging: false,
   discordRpc: true,
+  discordShowInstance: true,
+  discordShowTime: true,
+  discordShowActivity: true,
   // The content list follows the disk on its own; the forced Refresh button is
   // still there, this only controls the background watcher.
   watchContentChanges: true,

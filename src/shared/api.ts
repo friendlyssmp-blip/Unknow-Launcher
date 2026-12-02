@@ -34,6 +34,7 @@ import type {
   PlayEvent,
   ProgressInfo,
   ProjectDetail,
+  RpcStatus,
   ScreenshotDiffEvent,
   ScreenshotInfo,
   SearchQuery,
@@ -345,7 +346,11 @@ export interface AppApi {
     list(): Promise<{ title: string; link: string; date: string; summary: string }[]>
   }
   rpc: {
-    setActivity(activity: { details?: string; state?: string; startTimestamp?: number } | null): Promise<void>
+    /** The page the window is showing, so the presence follows the router. */
+    setSection(section: string): Promise<void>
+    status(): Promise<RpcStatus>
+    /** Publishes the current state now and reports whether Discord answered. */
+    test(): Promise<RpcStatus>
   }
   shell: {
     showNotification(title: string, body: string): Promise<void>

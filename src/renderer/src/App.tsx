@@ -115,6 +115,11 @@ function Shell(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
+    // The presence follows this router instead of keeping a second screen state.
+    void window.api.rpc.setSection(route.page)
+  }, [route.page])
+
+  useEffect(() => {
     const unsubscribe = window.api.instances.onTrayPlay((instanceId) => {
       navigate({ page: 'instance', instanceId })
       void window.api.instances.play(instanceId).catch((error) => {

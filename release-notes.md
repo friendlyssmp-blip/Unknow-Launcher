@@ -1,3 +1,29 @@
+<!-- 0.9.8 -->
+Unknow Launcher 0.9.8 gives a share code room to be typed — nine boxes, paste anywhere — and puts the launcher in Discord, with the section you are on, the game you are playing and the installs in progress.
+
+## Changed
+
+- **Import by code is nine boxes.** One box per character: typing moves to the next one, Backspace steps back, the arrows, Home and End move around, and the code is checked as soon as the ninth character lands. The boxes turn green with the pack they found and red with the reason when the code is wrong.
+- **Paste works anywhere.** Ctrl+V in any box, or the **Paste** button, spreads the whole code across the boxes; a long `UNK1-` code opens the long-code field on its own instead of being cut to nine characters.
+- **Six-character codes still import.** A code from 0.9.5 or 0.9.6 fills the first six boxes and says to press **Check code**, because nine characters are read automatically and six are not.
+
+## Added
+
+- **Discord Rich Presence.** The launcher shows what you are doing in your Discord profile: *Browsing the launcher* with the section, *Launching Minecraft…*, *Installing mods* with a real *12 of 74*, and *Playing <instance>* with *Minecraft 1.21.4 · Fabric* and a timer. It works out of the box: the application ID ships in the build and `DISCORD_CLIENT_ID` or `discord-client.json` can replace it. Legacy Fabric reads as Fabric.
+- **It waits for Discord.** Closed Discord is not an error and never a dialog: the launcher keeps working and reconnects on its own, retrying after 30 seconds, 60, two minutes and then every five minutes. One update is sent every 15 seconds at most, always the newest state.
+- **Four switches and a test.** Settings → General → Discord Rich Presence holds Enable, Show instance name, Show time played and Show launcher activity, all findable in `Ctrl+K`, plus **Test presence**, which says *Connected as …* or *Discord isn’t running*.
+
+## Privacy
+
+- The profile carries the section, the instance name, the Minecraft version and the loader. Never a path, an account, a Microsoft username, a server address or the list of mods. Turning the switch off clears the presence immediately, and the client and its timers are released.
+- There is no server presence, because the launcher cannot know which server you joined. The setting is left out rather than shipped doing nothing.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (**222 checks**, 14 new for the presence) and `npm run build` pass.
+- The shipped application ID was used against a running Discord client: it answered `ready`, published the idle activity, and the log shows one send per state change and none inside the 15-second window.
+- Not verified: the imported-code boxes were not looked at on screen, a second account was not used to read the profile, and the playing/timer state was not exercised. The art assets (`app_logo`, `fabric`, `forge`, `neoforge`, `quilt`, `vanilla`) have to exist in the Discord application; a missing key falls back to the app logo.
+
 <!-- 0.9.7 -->
 Unknow Launcher 0.9.7 makes a share code nine characters long: six that name the pack and three that check it, so a mistyped code is refused instead of opening a different pack.
 

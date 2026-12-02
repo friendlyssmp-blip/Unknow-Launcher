@@ -239,7 +239,9 @@ blocks instance creation; it appears as a skipped item in the progress panel and
 
 - Command palette with `Ctrl+K`, and `Alt+←` / `Alt+→` for back and forward.
 - System tray with recent instances, show window, open data folder and quit.
-- Optional Discord Rich Presence (`DISCORD_CLIENT_ID`); off unless enabled in Settings.
+- Discord Rich Presence, on by default: the section you are on, the game you are playing with its
+  Minecraft version and loader, and running installs with real progress. Four switches in
+  Settings → General decide what is sent, and **Test presence** says whether Discord answered.
 - Toast notifications, skeletons, empty states and error messages instead of silent failures.
 - English-only interface, with all user data stored locally.
 
@@ -304,7 +306,7 @@ npm run dev
 | Variable            | Required | Purpose                                                      |
 | ------------------- | -------- | ------------------------------------------------------------ |
 | `MS_CLIENT_ID`      | No       | Development override for the embedded public Microsoft client ID. |
-| `DISCORD_CLIENT_ID` | No       | Discord application ID for Rich Presence.                    |
+| `DISCORD_CLIENT_ID` | No       | Overrides the Discord application ID embedded in the build.   |
 
 `.env` is git-ignored. Release builds embed a public Microsoft client ID in
 [`src/shared/msClientId.ts`](src/shared/msClientId.ts), so players never create an Azure app or paste an ID.

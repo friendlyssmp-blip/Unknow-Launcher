@@ -414,10 +414,11 @@ function wireEvents(): void {
         const instance = getInstance(event.instanceId)
         const settings = settingsStore.get()
         if (settings.discordRpc && instance) {
-          discordRpc.setActivity({
-            details: instance.name.slice(0, 100),
-            state: `Minecraft ${instance.mcVersion}`,
-            startTimestamp: Date.now()
+          discordRpc.setGame({
+            name: instance.name,
+            mcVersion: instance.mcVersion,
+            loader: instance.loader,
+            startedAt: Date.now()
           })
         }
         if (settings.afterLaunch === 'minimize') mainWindow?.minimize()
@@ -427,14 +428,21 @@ function wireEvents(): void {
         }
       }
       if (event.status === 'exited' || event.status === 'crashed') {
-        discordRpc.setActivity(
-          settingsStore.get().discordRpc ? { details: 'In the launcher', startTimestamp: Date.now() } : null
-        )
+        // Back to browsing; the section the window shows is already known.
+        discordRpc.setGame(null)
+      } else if (event.status !== 'running') {
+        // Preparing and launching: one line, no timer yet.
+        discordRpc.setLaunching(getInstance(event.instanceId)?.name ?? null)
       }
     },
     log: (event) => send('instances:log', event),
     progress: (info) => {
       send('content:progress', info)
+      // A running install is the one state worth showing outside the window.
+      if (info.done) discordRpc.clearProgress()
+      else if (info.stage === 'content' && info.total > 0) {
+        discordRpc.setProgress('Installing mods', info.current, info.total)
+      }
       // One task per instance and pipeline, so the global bar shows launches,
       // Java runtimes, loader installs and content downloads together.
       if (info.instanceId) {
@@ -535,7 +543,8 @@ async function bootstrap(): Promise<void> {
   }, 2500)
 
   if (settings.discordRpc) {
-    discordRpc.setActivity({ details: 'In the launcher', state: 'Idle', startTimestamp: Date.now() })
+    // Asynchronous on purpose: a closed Discord must never delay the window.
+    discordRpc.start('Home')
   }
 }
 
