@@ -58,6 +58,10 @@ import type {
   ContentDiffEvent,
   ContentFile,
   ContentType,
+  ExportCodeResult,
+  ExportFileFormat,
+  ExportFileOptions,
+  ImportPreview,
   ImportResult,
   Instance,
   InstanceCreateInput,
@@ -77,6 +81,26 @@ import { DEFAULT_SETTINGS } from '../shared/defaults'
 import { compareMcVersions } from '../shared/mcVersion'
 import { contentLabel, requiresRestart, restartSensitiveKeys } from '../shared/contentTypes'
 import { removedRowKeys } from '../shared/contentDiff'
+import {
+  INSTANCE_CODE_KIND,
+  INSTANCE_CODE_SCHEMA,
+  MAX_CODE_FILE_BYTES,
+  MAX_CODE_FILES,
+  MAX_CODE_FILES_BYTES,
+  SHORT_CODE_PREFIX,
+  WARN_LONG_CODE_CHARS,
+  decodeShortCode,
+  encodeShortCode,
+  formatShortCode,
+  safeCodePath,
+  summarizeInstanceCode,
+  utf8Length,
+  validateInstanceCode
+} from '../shared/instanceCode'
+import type { InstanceCode, InstanceCodeFile, InstanceCodeMod } from '../shared/instanceCode'
+import { decodeInstanceCode, encodeInstanceCode } from './instanceCodec'
+import { createGist, readGist } from './github'
+import { extractArchive } from './safeZip'
 
 type EventSink = (event: PlayEvent) => void
 type LogSink = (event: { instanceId: string; line: LogLine }) => void
@@ -2512,7 +2536,7 @@ export async function installModpackFromProvider(
   })
   const extractDir = path.join(tempDir, 'extracted')
   ensureDir(extractDir)
-  new AdmZip(archive).extractAllTo(extractDir, true)
+  extractArchive(archive, extractDir)
   const instance = await installModpackFromSource(provider, extractDir, {
     name: project.name,
     summary: project.summary,
@@ -2609,9 +2633,11 @@ export async function importFromPath(sourcePath: string): Promise<ImportResult> 
   ensureDir(tempDir)
   try {
     try {
-      new AdmZip(sourcePath).extractAllTo(tempDir, true)
-    } catch {
-      throw new Error('This archive could not be opened. It may be corrupt or not a .zip/.mrpack file.')
+      extractArchive(sourcePath, tempDir)
+    } catch (error) {
+      throw error instanceof Error
+        ? error
+        : new Error('This archive could not be opened. It may be corrupt or not a .zip/.mrpack file.')
     }
     const markers = ['modrinth.index.json', 'manifest.json', 'instance.json', 'mmc-pack.json']
     if (!markers.some((name) => fs.existsSync(path.join(tempDir, name)))) {
@@ -2631,6 +2657,562 @@ export async function importFromPath(sourcePath: string): Promise<ImportResult> 
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true })
   }
+}
+
+/* --------------------------- import and export --------------------------- */
+
+const CONFIG_EXTENSIONS = new Set([
+  '.json',
+  '.json5',
+  '.toml',
+  '.cfg',
+  '.conf',
+  '.txt',
+  '.properties',
+  '.yaml',
+  '.yml',
+  '.snbt',
+  '.mcmeta',
+  '.lang',
+  '.js',
+  '.zs'
+])
+
+/** Text files under config/, so a code carries the settings that matter. */
+function configFiles(root: string, folder = 'config', depth = 0): string[] {
+  const dir = path.join(root, folder)
+  if (depth > 4 || !fs.existsSync(dir)) return []
+  const out: string[] = []
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue
+    const rel = path.join(folder, entry.name)
+    if (entry.isDirectory()) {
+      out.push(...configFiles(root, rel, depth + 1))
+      continue
+    }
+    if (CONFIG_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) out.push(rel)
+  }
+  return out
+}
+
+function readEmbeddedFiles(root: string): InstanceCodeFile[] {
+  const files: InstanceCodeFile[] = []
+  let bytes = 0
+  const add = (rel: string): void => {
+    if (files.length >= MAX_CODE_FILES) return
+    try {
+      const absolute = path.join(root, rel)
+      if (fs.statSync(absolute).size > MAX_CODE_FILE_BYTES) return
+      const text = fs.readFileSync(absolute, 'utf-8')
+      const size = utf8Length(text)
+      if (size > MAX_CODE_FILE_BYTES || bytes + size > MAX_CODE_FILES_BYTES) return
+      const safe = safeCodePath(rel)
+      if (!safe) return
+      bytes += size
+      files.push({ path: safe, text })
+    } catch {
+      // A locked or removed file is simply left out of the code.
+    }
+  }
+  add('options.txt')
+  add('servers.dat')
+  for (const rel of configFiles(root)) add(rel)
+  return files
+}
+
+/** Builds the portable document both a long code and an exported .zip carry. */
+export function buildInstanceCode(
+  instance: Instance,
+  options: { includeConfigs?: boolean } = {}
+): InstanceCode {
+  const root = instanceRoot(instance.id)
+  const mods: InstanceCodeMod[] = []
+  for (const entry of contentFor(instance.id)) {
+    if (entry.type !== 'mod') continue
+    if (entry.provider !== 'curseforge' && entry.provider !== 'modrinth') continue
+    // Local files have no provider to download them from again.
+    if (entry.projectId.startsWith('local:') || !entry.versionId) continue
+    let size: number | undefined
+    try {
+      size = fs.statSync(path.join(root, entry.relPath)).size
+    } catch {
+      size = entry.sizeBytes
+    }
+    mods.push({
+      provider: entry.provider,
+      projectId: entry.projectId,
+      fileId: entry.versionId,
+      sha1: entry.sha1,
+      size,
+      fileName: entry.fileName,
+      name: entry.name
+    })
+  }
+  const code: InstanceCode = {
+    schemaVersion: INSTANCE_CODE_SCHEMA,
+    kind: INSTANCE_CODE_KIND,
+    name: instance.name,
+    description: instance.description || undefined,
+    mcVersion: instance.mcVersion ?? '',
+    loader: instance.loader ?? 'vanilla',
+    loaderVersion: instance.loaderVersion,
+    group: instance.group,
+    mods,
+    files: options.includeConfigs === false ? [] : readEmbeddedFiles(root),
+    builtAt: Date.now(),
+    launcher: `Unknow Launcher ${app.getVersion()}`
+  }
+  return code
+}
+
+async function prepareCode(text: string): Promise<{ code: InstanceCode; shortCode?: string }> {
+  const trimmed = text.trim()
+  if (!trimmed) throw new Error('Paste an instance code first.')
+  if (trimmed.toUpperCase().startsWith(SHORT_CODE_PREFIX)) {
+    const id = decodeShortCode(trimmed)
+    if (!id) throw new Error('This short code is not valid. Check the groups of four characters.')
+    return { code: await readGist(id), shortCode: formatShortCode(trimmed) }
+  }
+  return { code: decodeInstanceCode(trimmed) }
+}
+
+function previewFromCode(
+  code: InstanceCode,
+  source: ImportPreview['source'],
+  extra: { shortCode?: string; warnings?: string[] } = {}
+): ImportPreview {
+  const summary = summarizeInstanceCode(code)
+  return {
+    source,
+    kind: 'unknow',
+    name: summary.name,
+    mcVersion: summary.mcVersion,
+    loader: summary.loader,
+    loaderVersion: summary.loaderVersion,
+    description: summary.description,
+    mods: summary.mods,
+    localMods: 0,
+    configs: summary.configs,
+    warnings: [...(extra.warnings ?? [])],
+    requiresGithub: false,
+    shortCode: extra.shortCode
+  }
+}
+
+export async function previewImportCode(text: string): Promise<ImportPreview> {
+  try {
+    const { code, shortCode } = await prepareCode(text)
+    return previewFromCode(code, 'code', { shortCode })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'This code could not be read.'
+    // A short code without a token needs a sign-in before anything is read.
+    if (message.includes('Connect GitHub')) {
+      const code = formatShortCode(text)
+      return {
+        source: 'code',
+        kind: 'unknow',
+        name: '',
+        mcVersion: '',
+        loader: 'vanilla',
+        mods: 0,
+        localMods: 0,
+        configs: 0,
+        warnings: [message],
+        requiresGithub: true,
+        shortCode: code
+      }
+    }
+    throw error
+  }
+}
+
+/**
+ * Creates the instance and fills it: embedded config files are written first,
+ * then every mod is downloaded from its provider and verified by SHA-1. A mod
+ * that cannot be downloaded is reported instead of silently disappearing.
+ */
+async function applyInstanceCode(code: InstanceCode): Promise<{ instance: Instance; failed: string[] }> {
+  const validation = validateInstanceCode(code)
+  if (!validation.ok) throw new Error(validation.errors.join(' '))
+  const clean = validation.code
+  const instance = await createInstance({
+    name: clean.name,
+    description: clean.description,
+    mcVersion: clean.mcVersion,
+    loader: clean.loader,
+    loaderVersion: clean.loaderVersion,
+    group: clean.group,
+    skipStarterMods: true
+  })
+  const root = instanceRoot(instance.id)
+  for (const file of clean.files) {
+    const target = safeJoin(root, file.path)
+    ensureDir(path.dirname(target))
+    fs.writeFileSync(target, file.text, 'utf-8')
+  }
+
+  const items: InstalledContent[] = []
+  const failed: string[] = []
+  let done = 0
+  notifyContentProgress({
+    stage: 'modpack',
+    current: 0,
+    total: Math.max(1, clean.mods.length),
+    detail: `Reading code... Found ${clean.mods.length} mods.`,
+    instanceId: instance.id
+  })
+  await pool(clean.mods, 4, async (mod) => {
+    try {
+      const file = await getContentFile(mod.provider, mod.projectId, mod.fileId)
+      const entry: InstalledContent = {
+        key: `${mod.provider}:${mod.projectId}`,
+        provider: mod.provider,
+        projectId: mod.projectId,
+        name: mod.name ?? file.name,
+        fileName: sanitizeFileName(mod.fileName ?? file.fileName),
+        relPath: '',
+        type: 'mod',
+        versionId: file.id,
+        versionName: file.name,
+        author: 'Instance code',
+        sha1: file.sha1 ?? mod.sha1,
+        enabled: true,
+        installedAt: Date.now(),
+        url: file.url
+      }
+      await downloadContentFile(instance, entry, file, 'mod')
+      items.push(entry)
+    } catch (error) {
+      failed.push(mod.name ?? `${mod.provider}:${mod.projectId}`)
+      mainLog.warn(`Code mod ${mod.provider}:${mod.projectId} could not be installed`, error)
+    } finally {
+      done += 1
+      notifyContentProgress({
+        stage: 'modpack',
+        current: done,
+        total: Math.max(1, clean.mods.length),
+        detail: `Downloading ${done}/${clean.mods.length} mods...`,
+        instanceId: instance.id
+      })
+    }
+  })
+  saveContent(instance.id, items)
+  return { instance: getInstance(instance.id)!, failed }
+}
+
+export async function importBundleFromCode(text: string): Promise<ImportResult> {
+  const { code } = await prepareCode(text)
+  const { instance, failed } = await applyInstanceCode(code)
+  const message = failed.length
+    ? `Imported ${instance.name} with ${failed.length} mod(s) missing: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`
+    : `Imported ${instance.name}`
+  return { instances: [instance], message }
+}
+
+const SOURCE_MARKERS: { file: string; kind: ImportPreview['kind'] }[] = [
+  { file: 'unknow-instance.json', kind: 'unknow' },
+  { file: 'modrinth.index.json', kind: 'mrpack' },
+  { file: 'manifest.json', kind: 'curseforge' },
+  { file: 'instance.json', kind: 'instance' },
+  { file: 'mmc-pack.json', kind: 'prism' }
+]
+
+function detectSourceKind(dir: string): ImportPreview['kind'] | null {
+  const marker = SOURCE_MARKERS.find((entry) => fs.existsSync(path.join(dir, entry.file)))
+  return marker?.kind ?? null
+}
+
+/**
+ * Runs `fn` against a folder: an instance folder is used as it is, an archive
+ * is extracted into a temporary folder that is always removed afterwards.
+ */
+async function withSourceDir<T>(
+  sourcePath: string,
+  fn: (dir: string, kind: ImportPreview['kind']) => Promise<T>
+): Promise<T> {
+  let stat: fs.Stats
+  try {
+    stat = fs.statSync(sourcePath)
+  } catch {
+    throw new Error('That file or folder no longer exists.')
+  }
+  if (stat.isDirectory()) {
+    const kind = detectSourceKind(sourcePath)
+    if (!kind) {
+      throw new Error('This folder is not a Minecraft instance. Expected instance.json, mmc-pack.json or a modpack.')
+    }
+    return fn(sourcePath, kind)
+  }
+  if (!/\.(zip|mrpack)$/i.test(sourcePath)) {
+    throw new Error('Select a .zip, a .mrpack or an instance folder.')
+  }
+  const tempDir = path.join(cacheDir(), 'imports', crypto.randomUUID())
+  ensureDir(tempDir)
+  try {
+    const extracted = extractArchive(sourcePath, tempDir)
+    mainLog.info(`Import archive ${path.basename(sourcePath)}: ${extracted.files} file(s), ${extracted.bytes} bytes`)
+    const kind = detectSourceKind(tempDir)
+    if (!kind) {
+      throw new Error('This archive is not a Minecraft modpack. Use an exported .zip, an .mrpack or a CurseForge pack.')
+    }
+    return await fn(tempDir, kind)
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+}
+
+async function describeSource(dir: string, kind: ImportPreview['kind']): Promise<ImportPreview> {
+  const base: ImportPreview = {
+    source: 'file',
+    kind,
+    name: path.basename(dir),
+    mcVersion: '',
+    loader: 'vanilla',
+    mods: 0,
+    localMods: countJars(path.join(dir, 'mods')) + countJars(path.join(dir, 'overrides', 'mods')),
+    configs: 0,
+    warnings: [],
+    requiresGithub: false
+  }
+  if (kind === 'unknow') {
+    const raw = parsePackJson<unknown>(path.join(dir, 'unknow-instance.json'), 'unknow-instance.json')
+    const check = validateInstanceCode(raw)
+    if (!check.ok) throw new Error(check.errors.join(' '))
+    const preview = previewFromCode(check.code, 'file', { warnings: check.warnings })
+    return { ...preview, localMods: base.localMods }
+  }
+  if (kind === 'mrpack') {
+    const index = parsePackJson<MrIndex>(path.join(dir, 'modrinth.index.json'), 'modrinth.index.json')
+    const loader = index.dependencies['fabric-loader']
+      ? 'fabric'
+      : index.dependencies['quilt-loader']
+        ? 'quilt'
+        : index.dependencies.neoforge
+          ? 'neoforge'
+          : index.dependencies.forge
+            ? 'forge'
+            : 'vanilla'
+    return {
+      ...base,
+      name: index.name || base.name,
+      description: index.summary,
+      mcVersion: index.dependencies.minecraft ?? '',
+      loader,
+      loaderVersion:
+        index.dependencies[`${loader}-loader`] ?? index.dependencies[loader] ?? undefined,
+      mods: Array.isArray(index.files) ? index.files.length : 0
+    }
+  }
+  if (kind === 'curseforge') {
+    const manifest = parsePackJson<CfManifest>(path.join(dir, 'manifest.json'), 'manifest.json')
+    if (manifest.manifestType && manifest.manifestType !== 'minecraftModpack') {
+      throw new Error('This zip is a CurseForge addon, not a modpack.')
+    }
+    const primary = (manifest.minecraft?.modLoaders ?? []).find((entry) => entry.primary)
+    const parsed = primary ? parseLoaderId(primary.id) : { loader: 'vanilla' as Loader, version: '' }
+    return {
+      ...base,
+      kind: 'curseforge',
+      name: manifest.name || base.name,
+      mcVersion: manifest.minecraft?.version ?? '',
+      loader: parsed.loader,
+      loaderVersion: parsed.version || undefined,
+      mods: Array.isArray(manifest.files) ? manifest.files.length : 0
+    }
+  }
+  if (kind === 'instance') {
+    const source = parsePackJson<Partial<Instance>>(path.join(dir, 'instance.json'), 'instance.json')
+    return {
+      ...base,
+      kind: 'instance',
+      name: source.name ?? base.name,
+      description: source.description,
+      mcVersion: source.mcVersion ?? '',
+      loader: source.loader ?? 'vanilla',
+      loaderVersion: source.loaderVersion,
+      mods: 0
+    }
+  }
+  const pack = parsePackJson<{ components: { uid: string; version: string }[] }>(
+    path.join(dir, 'mmc-pack.json'),
+    'mmc-pack.json'
+  )
+  const find = (uid: string): string | undefined =>
+    pack.components.find((entry) => entry.uid === uid)?.version
+  const loader: Loader = find('net.neoforged')
+    ? 'neoforge'
+    : find('net.fabricmc.fabric-loader')
+      ? 'fabric'
+      : find('org.quiltmc.quilt-loader')
+        ? 'quilt'
+        : find('net.minecraftforge')
+          ? 'forge'
+          : 'vanilla'
+  return {
+    ...base,
+    kind: 'prism',
+    name: base.name,
+    mcVersion: find('net.minecraft') ?? '',
+    loader,
+    loaderVersion:
+      find('net.neoforged') ??
+      find('net.fabricmc.fabric-loader') ??
+      find('org.quiltmc.quilt-loader') ??
+      find('net.minecraftforge')
+  }
+}
+
+export async function previewImportPath(sourcePath: string): Promise<ImportPreview> {
+  return withSourceDir(sourcePath, (dir, kind) => describeSource(dir, kind))
+}
+
+export async function importBundleFromPath(sourcePath: string): Promise<ImportResult> {
+  return withSourceDir(sourcePath, async (dir, kind) => {
+    if (kind === 'unknow') {
+      const raw = parsePackJson<unknown>(path.join(dir, 'unknow-instance.json'), 'unknow-instance.json')
+      const check = validateInstanceCode(raw)
+      if (!check.ok) throw new Error(check.errors.join(' '))
+      const { instance, failed } = await applyInstanceCode(check.code)
+      // Bundled overrides (config/, mods/) are copied as they are, never merged
+      // into an existing instance because this one was just created.
+      const overrides = path.join(dir, 'overrides')
+      if (fs.existsSync(overrides)) {
+        fs.cpSync(overrides, instanceRoot(instance.id), { recursive: true, force: true })
+      }
+      const current = getInstance(instance.id)!
+      reconcileContentFolder(current, 'mod')
+      const message = failed.length
+        ? `Imported ${instance.name} with ${failed.length} mod(s) missing: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`
+        : `Imported ${instance.name}`
+      return { instances: [getInstance(instance.id) ?? current], message }
+    }
+    const issues: string[] = []
+    const instance = await installModpackFromSource(
+      kind === 'curseforge' ? 'curseforge' : 'modrinth',
+      dir,
+      { name: path.basename(sourcePath).replace(/\.(zip|mrpack)$/i, '') },
+      (message) => issues.push(message)
+    )
+    const message = issues.length
+      ? `Imported ${instance.name} with warnings: ${issues.join(' ')}`
+      : `Imported ${instance.name}`
+    return { instances: [instance], message }
+  })
+}
+
+export async function exportInstanceCode(
+  id: string,
+  options: { short?: boolean } = {}
+): Promise<ExportCodeResult> {
+  const instance = getInstance(id)
+  if (!instance) throw new Error('Instance not found')
+  const code = buildInstanceCode(instance)
+  if (options.short) {
+    const gistId = await createGist(code)
+    const short = SHORT_CODE_PREFIX + encodeShortCode(gistId)
+    return { code: short, short: true, length: short.length }
+  }
+  const text = encodeInstanceCode(code)
+  return {
+    code: text,
+    short: false,
+    length: text.length,
+    warning:
+      text.length > WARN_LONG_CODE_CHARS
+        ? `This code has ${text.length} characters and may not fit in a chat message. Use a short code or export a file.`
+        : undefined
+  }
+}
+
+export async function exportInstanceFile(
+  id: string,
+  format: ExportFileFormat,
+  options: ExportFileOptions = {}
+): Promise<string> {
+  const instance = getInstance(id)
+  if (!instance) throw new Error('Instance not found')
+  const root = instanceRoot(id)
+  const safeName = sanitizeFileName(instance.name)
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  const downloads = app.getPath('downloads')
+  ensureDir(downloads)
+  const includeConfigs = options.includeConfigs !== false
+  const zip = new AdmZip()
+
+  if (format === 'zip') {
+    const target = path.join(downloads, `${safeName}-${stamp}-instance.zip`)
+    const code = buildInstanceCode(instance, { includeConfigs })
+    zip.addFile('unknow-instance.json', Buffer.from(JSON.stringify(code, null, 2), 'utf-8'))
+    for (const file of code.files) {
+      zip.addFile(`overrides/${file.path}`, Buffer.from(file.text, 'utf-8'))
+    }
+    if (options.includeLocalMods) {
+      const modsDir = path.join(root, 'mods')
+      if (fs.existsSync(modsDir)) zip.addLocalFolder(modsDir, 'overrides/mods')
+    }
+    zip.writeZip(target)
+    mainLog.info(`Exported ${instance.name} as ${target}`)
+    return target
+  }
+
+  const target = path.join(downloads, `${safeName}-${stamp}.mrpack`)
+  const files: MrIndex['files'] = []
+  const local: string[] = []
+  for (const entry of contentFor(id)) {
+    if (entry.type !== 'mod') continue
+    const absolute = path.join(root, entry.relPath)
+    if (!fs.existsSync(absolute)) continue
+    if (entry.url && entry.sha1 && !entry.projectId.startsWith('local:')) {
+      files.push({
+        path: entry.relPath.replace(/\\/g, '/'),
+        hashes: { sha1: entry.sha1 },
+        downloads: [entry.url],
+        fileSize: fs.statSync(absolute).size
+      })
+      continue
+    }
+    local.push(absolute)
+  }
+  const index: MrIndex = {
+    formatVersion: 1,
+    game: 'minecraft',
+    versionId: '1.0.0',
+    name: instance.name,
+    summary: instance.description,
+    files,
+    dependencies: {
+      minecraft: instance.mcVersion,
+      ...(instance.loader === 'fabric' && instance.loaderVersion
+        ? { 'fabric-loader': instance.loaderVersion }
+        : instance.loader === 'quilt' && instance.loaderVersion
+          ? { 'quilt-loader': instance.loaderVersion }
+          : instance.loader === 'forge' && instance.loaderVersion
+            ? { forge: instance.loaderVersion }
+            : instance.loader === 'neoforge' && instance.loaderVersion
+              ? { neoforge: instance.loaderVersion }
+              : {})
+    }
+  }
+  zip.addFile('modrinth.index.json', Buffer.from(JSON.stringify(index, null, 2), 'utf-8'))
+  if (includeConfigs) {
+    const configDir = path.join(root, 'config')
+    if (fs.existsSync(configDir)) zip.addLocalFolder(configDir, 'overrides/config')
+    const optionsFile = path.join(root, 'options.txt')
+    if (fs.existsSync(optionsFile)) zip.addLocalFile(optionsFile, 'overrides')
+  }
+  // Local jars travel as overrides, which Modrinth documents as user content.
+  for (const absolute of local) zip.addLocalFile(absolute, 'overrides/mods')
+  zip.writeZip(target)
+  mainLog.info(
+    `Exported ${instance.name} as ${target} (${files.length} downloaded mod(s), ${local.length} local file(s))`
+  )
+  return target
 }
 
 /* ------------------------------- backups ------------------------------- */

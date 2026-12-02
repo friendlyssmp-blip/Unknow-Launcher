@@ -85,6 +85,12 @@ const api: AppApi = {
     repair: (id) => ipcRenderer.invoke('instances:repair', id),
     openFolder: (id) => ipcRenderer.invoke('instances:open-folder', id),
     exportModpack: (id, format) => ipcRenderer.invoke('instances:export', id, format),
+    exportCode: (id, options) => ipcRenderer.invoke('instances:export-code', id, options),
+    exportFile: (id, format, options) => ipcRenderer.invoke('instances:export-file', id, format, options),
+    previewImport: (sourcePath) => ipcRenderer.invoke('instances:preview-import', sourcePath),
+    importBundle: (sourcePath) => ipcRenderer.invoke('instances:import-bundle', sourcePath),
+    previewCode: (code) => ipcRenderer.invoke('instances:preview-code', code),
+    importCode: (code) => ipcRenderer.invoke('instances:import-code', code),
     importFromFile: () => ipcRenderer.invoke('instances:import-file'),
     importPath: (path) => ipcRenderer.invoke('instances:import-path', path),
     backup: (id) => ipcRenderer.invoke('instances:backup', id),
@@ -121,6 +127,13 @@ const api: AppApi = {
     onContentDiff: (cb) => on('instances:content-diff', cb),
     onScreenshotsChanged: (cb) => on('instances:screenshots-changed', cb),
     onTrayPlay: (cb) => on('tray:play', cb)
+  },
+  github: {
+    status: () => ipcRenderer.invoke('github:status'),
+    signIn: () => ipcRenderer.invoke('github:sign-in'),
+    cancel: () => ipcRenderer.invoke('github:cancel'),
+    signOut: () => ipcRenderer.invoke('github:sign-out'),
+    onDeviceCode: (cb) => on('github:device-code', cb)
   },
   modtools: {
     status: (instanceId) => ipcRenderer.invoke('modtools:status', instanceId),

@@ -8,7 +8,13 @@ import type {
   ContentFile,
   DeviceCodeInfo,
   DownloadTask,
+  ExportCodeResult,
+  ExportFileFormat,
+  ExportFileOptions,
   FeaturedServer,
+  GithubDeviceInfo,
+  GithubStatus,
+  ImportPreview,
   ImportResult,
   Instance,
   InstanceCreateInput,
@@ -152,6 +158,16 @@ export interface AppApi {
     repair(id: string): Promise<void>
     openFolder(id: string): Promise<void>
     exportModpack(id: string, format: 'mrpack' | 'curseforge'): Promise<string>
+    /** Builds a portable code; `short` needs a connected GitHub account. */
+    exportCode(id: string, options?: { short?: boolean }): Promise<ExportCodeResult>
+    /** Writes a .zip bundle or an .mrpack into Downloads. */
+    exportFile(id: string, format: ExportFileFormat, options?: ExportFileOptions): Promise<string>
+    /** Reads a .zip, .mrpack or instance folder without creating anything. */
+    previewImport(sourcePath: string): Promise<ImportPreview>
+    importBundle(sourcePath: string): Promise<ImportResult>
+    /** Reads a long code, or a short one once GitHub is connected. */
+    previewCode(code: string): Promise<ImportPreview>
+    importCode(code: string): Promise<ImportResult>
     importFromFile(): Promise<ImportResult>
     importPath(path: string): Promise<ImportResult>
     backup(id: string): Promise<string>
@@ -197,6 +213,14 @@ export interface AppApi {
     /** New or deleted images in screenshots/, for the Screenshots tab. */
     onScreenshotsChanged(cb: (event: ScreenshotDiffEvent) => void): Unsubscribe
     onTrayPlay(cb: (instanceId: string) => void): Unsubscribe
+  }
+  github: {
+    status(): Promise<GithubStatus>
+    /** Runs the Device Flow; the code arrives through `onDeviceCode`. */
+    signIn(): Promise<GithubStatus>
+    cancel(): Promise<void>
+    signOut(): Promise<GithubStatus>
+    onDeviceCode(cb: (info: GithubDeviceInfo) => void): Unsubscribe
   }
   modtools: {
     /** Everything the two mod actions need to know before opening. */

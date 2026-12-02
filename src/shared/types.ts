@@ -636,6 +636,58 @@ export interface ImportResult {
   message: string
 }
 
+/** What the Import dialog shows before it creates anything. */
+export interface ImportPreview {
+  source: 'file' | 'folder' | 'code'
+  kind: 'unknow' | 'mrpack' | 'curseforge' | 'prism' | 'instance'
+  name: string
+  mcVersion: string
+  loader: Loader
+  loaderVersion?: string
+  description?: string
+  /** Mods that are downloaded again from their provider. */
+  mods: number
+  /** Mods that travel inside the file and are copied as they are. */
+  localMods: number
+  /** Config files embedded in the code or bundled in the archive. */
+  configs: number
+  warnings: string[]
+  /** A short code needs a GitHub account before it can be read. */
+  requiresGithub: boolean
+  shortCode?: string
+}
+
+export interface ExportCodeResult {
+  code: string
+  short: boolean
+  length: number
+  /** Shown when the code is long enough to be awkward in a chat. */
+  warning?: string
+}
+
+export type ExportFileFormat = 'zip' | 'mrpack'
+
+export interface ExportFileOptions {
+  /** Copies the mods folder into the file; only honoured by .zip and .mrpack. */
+  includeLocalMods?: boolean
+  /** Embeds config/ and options.txt instead of only the mod list. */
+  includeConfigs?: boolean
+}
+
+export interface GithubStatus {
+  /** `GITHUB_CLIENT_ID` (or github-client.json) is present. */
+  configured: boolean
+  connected: boolean
+  login?: string
+}
+
+export interface GithubDeviceInfo {
+  verificationUri: string
+  userCode: string
+  expiresIn: number
+  interval: number
+}
+
 /** Everything the delete confirmation needs before anything is touched. */
 export interface InstanceDeleteInfo {
   id: string

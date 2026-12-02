@@ -56,8 +56,14 @@ import {
   deleteScreenshot,
   deleteWorld,
   duplicateInstance,
+  exportInstanceCode,
+  exportInstanceFile,
   exportLogs,
   exportModpack,
+  importBundleFromCode,
+  importBundleFromPath,
+  previewImportCode,
+  previewImportPath,
   focusInstanceContent,
   getInstance,
   refreshContentWatchSettings,
@@ -98,6 +104,7 @@ import {
 } from './providers'
 import { addServer, featuredServers, listServers, pingServer, pingServers, removeServer } from './servers'
 import { safeRel } from './modtools/fsio'
+import { cancelGithubSignIn, githubStatus, setGithubDeviceSink, signInGithub, signOutGithub } from './github'
 
 /** Opens one instance file in Explorer, never a path outside the instance. */
 function revealModFile(instanceId: string, relPath: string): void {
@@ -156,6 +163,7 @@ import { cancelStorageScan, cleanStorage, lastStorageScan, scanStorage, setStora
 import type {
   AppSettings,
   ContentType,
+  ExportFileOptions,
   InstanceCreateInput,
   InstancePatch,
   Loader,
@@ -461,6 +469,28 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     return importFromPath(result.filePaths[0])
   })
   ipcMain.handle('instances:import-path', (_event, sourcePath: string) => importFromPath(sourcePath))
+  ipcMain.handle('instances:export-code', (_event, id: string, options?: { short?: boolean }) =>
+    exportInstanceCode(id, options)
+  )
+  ipcMain.handle(
+    'instances:export-file',
+    (_event, id: string, format: 'zip' | 'mrpack', options?: ExportFileOptions) =>
+      exportInstanceFile(id, format, options)
+  )
+  ipcMain.handle('instances:preview-import', (_event, sourcePath: string) =>
+    previewImportPath(sourcePath)
+  )
+  ipcMain.handle('instances:import-bundle', (_event, sourcePath: string) =>
+    importBundleFromPath(sourcePath)
+  )
+  ipcMain.handle('instances:preview-code', (_event, code: string) => previewImportCode(code))
+  ipcMain.handle('instances:import-code', (_event, code: string) => importBundleFromCode(code))
+
+  ipcMain.handle('github:status', () => githubStatus())
+  ipcMain.handle('github:sign-in', () => signInGithub())
+  ipcMain.handle('github:cancel', () => cancelGithubSignIn())
+  ipcMain.handle('github:sign-out', () => signOutGithub())
+  setGithubDeviceSink((info) => send('github:device-code', info))
   ipcMain.handle('instances:backup', (_event, id: string) => createBackup(id))
   ipcMain.handle('instances:backups', (_event, id: string) => listBackups(id))
   ipcMain.handle('instances:restore', (_event, id: string, backupPath: string) => restoreBackup(id, backupPath))

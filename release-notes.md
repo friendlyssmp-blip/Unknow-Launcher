@@ -1,26 +1,34 @@
-<!-- 0.8.0 -->
-Unknow Launcher 0.8.0 replaces the four separate mod actions with one Mod Manager, and makes an update leave the folder exactly as it should: one jar per mod, and nothing in the trash that Undo cannot bring back.
+<!-- 0.9.0 -->
+Unknow Launcher 0.9.0 adds Import and Export for instances: a portable code, a `.zip` bundle or an `.mrpack`, plus **Edit** and **Export** in the right-click menu.
+
+## Added
+
+- **Import from anywhere.** The Import button opens one dialog with two tabs: a file or folder, or a code. It reads an exported `.zip`, an `.mrpack`, a CurseForge pack, a Prism instance or the instance folder itself, and shows a preview first: name, Minecraft version, loader, how many mods are downloaded again, how many travel in the file, and how many config files it carries. Nothing is created before you press **Import**.
+- **Portable codes.** A long code is `UNK1-` followed by the compressed JSON of the instance: metadata, the Modrinth and CurseForge ids of every mod, and the small text configs under `config/` (up to 200 KB each). No account, token, local path or world is ever part of it. A code longer than 4,000 characters says so; one over 100,000 is refused.
+- **Short codes.** `UNK-` plus 26 Crockford base32 characters point at a private GitHub gist, so a code fits in a chat message. Reading one needs a GitHub account connected with the Device Flow and only the `gist` scope; typing tolerates lower case and `O`/`I`/`L`.
+- **Export code, Export file.** The new **Export** menu entry opens a dialog. A long code works offline; a short code needs GitHub. A file is written to Downloads as a `.zip` bundle or an `.mrpack`, with `config/` and `options.txt` by default and, only when you tick the box, the local jars (with the licence warning shown).
+- **Edit.** The right-click menu now has **Edit**, which opens the existing instance settings where the icon and banner already live.
 
 ## Changed
 
-- **One Mod Manager.** Clean mods, Technical detail, Solve incompatible mods and Update modpack are now five tabs of one panel: **Overview, Updates, Clean, Compatibility and Modpack**. Every tab reads the same analysis, so the list, the counters, the health bar and the tabs can no longer disagree. The old entry points open the matching tab.
-- **One main button.** The mods list has a single **Mod Manager** button with a findings badge, plus a contextual **Update all (N)**. Right-click keeps the per-row actions.
-- **Fix everything safe.** A guided **Scan → Review → Apply** flow that applies only compatible updates and exact duplicate removals, with a review first and Undo afterwards.
-- **Duplicates are found by the mod itself.** Copies are grouped by the mod id inside the jar plus its loader, or by an identical file hash. The provider project is no longer an identity, so one mod matched by CurseForge and by Modrinth is one mod instead of two.
-- **Disabled copies are shown as such.** A `.jar.disabled` next to its active jar is listed as **disabled copy** and is never removed as a duplicate.
-- **One compatibility matcher.** Ranges, `26.3.x` lines, patch releases, Maven ranges and loader tags are read by the same code everywhere.
+- **Change icon, Change banner and Export modpack left the menu.** They are inside the Edit settings and the Export dialog now, so the menu no longer has three actions that opened a file picker on click.
+- **Import is a review, not a race.** Imports create a new folder (with a ` (2)` suffix when needed) and never write into an existing instance.
+- **Progress is honest.** A code import reports "Downloading n/total mods" with the same cancelable card as an install; a mod that cannot be downloaded is counted and named instead of disappearing.
+
+## Security
+
+- **No zip-slip.** Every archive is extracted by a new guarded reader: absolute paths, drive letters, `..`, symlinks, Windows reserved names, more than 20,000 entries and more than 4 GB are refused before a byte is written. This covers downloads from providers too, which used `extractAllTo` before.
+- **Mods are downloaded, not trusted.** Every file is fetched over HTTPS from Modrinth or CurseForge and checked by SHA-1 and size; the code only names ids.
+- **GitHub token.** Encrypted with Electron `safeStorage` (DPAPI on Windows) in `github-secrets.json`, memory-only when the OS cannot encrypt. It is never logged, never reaches the renderer and never enters a code. `GITHUB_CLIENT_ID` is read from the environment or `github-client.json` in the launcher data folder.
 
 ## Fixed
 
-- **A second jar next to the one it was replacing.** The installed file was looked up by `provider:projectId`, so installing the same mod through the other provider wrote a copy beside the old one (Placeholder API 3.2.0 next to 3.1.0, Sodium `+mc26.3` next to `-mc26.3`). It is now matched by the mod id, and after every review the folder is read again locally: a leftover copy is reported and moved to the trash.
-- **Undo could delete the only copy.** Undo restored what it could and then removed the trash anyway. It now keeps the trash and stops with a clear message when a file cannot be restored, and a journal with no files left no longer offers Undo.
-- **A replacement was not verified.** The download used to land in `mods/` directly. It now downloads to `.unknow-tmp/`, checks size, SHA-1 and the mod id, moves the old jar to the trash, renames the new one in, checks the folder, and rolls back on any failure. The folder watcher pauses during the swap, so it never reports the old file leaving and the new one arriving as two changes.
-- **An empty provider answer was cached for six hours**, which is why a mod could say "No build for this Minecraft version" for the rest of the session. Empty answers are now kept for a minute.
-- **A build for another Minecraft version could be installed.** The provider path compared versions exactly and fell back to the newest file overall. It now uses the same matcher as the Mod Manager and returns nothing when there is no compatible build.
-- **Health.** A disabled copy is its own grey bucket and does not lower the score; every mod still falls in exactly one bucket, and the sum is checked by a test.
+- A `.mrpack` export wrote the instance metadata over `overrides/instance.json` instead of an index file the importer could read.
+- Exports overwrote the same file in Downloads every time; they are now timestamped.
+- A local `.mrpack` export dropped every local jar silently; it now reports how many files were listed and how many are local.
 
 ## Checks
 
-- `npm run typecheck` (main, preload, renderer), `npm test` (**145 checks**, 9 of them new for duplicate identity, disabled copies, leftovers and the bucket invariant) and `npm run build` pass.
-- The audit ran against a real Fabric 26.3 instance: 74 jars on disk, 74 manifest entries, 74 content rows, no orphan rows, no temporary files.
-- Not verified from this environment: the Mod Manager was not driven on screen, so its layout and the new tab badges still need a pass on a machine with a real instance; the 0.8.0 installer is built by CI and was not executed here.
+- `npm run typecheck`, `npm test` (**172 checks**, 27 new for the schema, both code shapes, redaction and the archive guard) and `npm run build` pass.
+- The archive guard was tested against a real archive patched to carry `../escape.txt`: the import is refused and nothing is written outside the folder.
+- Not verified from this environment: the Import and Export dialogs were not driven on screen, and the 0.9.0 installer is built by CI, so it was not run here.

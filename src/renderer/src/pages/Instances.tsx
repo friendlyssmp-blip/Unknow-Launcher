@@ -15,10 +15,11 @@ import {
 import { useApp } from '../store'
 import { InstanceCard } from '../components/InstanceCard'
 import { GroupsPanel } from '../components/GroupsPanel'
+import { ImportInstanceModal } from '../components/ImportInstanceModal'
 import { AnimatedImage } from '../components/AnimatedImage'
 import { Button, EmptyState, IconButton, Select, Skeleton } from '../components/ui'
 import { cn, mediaUrl, totalPlaytime } from '../lib/utils'
-import type { Instance, InstanceGroup, Loader } from '@shared/types'
+import type { ImportResult, Instance, InstanceGroup, Loader } from '@shared/types'
 
 interface Section {
   key: string
@@ -36,7 +37,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
   const [groups, setGroups] = useState<InstanceGroup[]>([])
   const [groupsOpen, setGroupsOpen] = useState(false)
   const [groupFilter, setGroupFilter] = useState<'all' | 'ungrouped' | string>('all')
-  const [importing, setImporting] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [dragging, setDragging] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
@@ -117,20 +118,11 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
     })
   }
 
-  const importInstance = async (): Promise<void> => {
-    setImporting(true)
-    try {
-      const result = await window.api.instances.importFromFile()
-      if (result.instances.length) {
-        await loadGroups()
-        toast('success', result.message)
-        navigate({ page: 'instance', instanceId: result.instances[0].id })
-      }
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Import failed')
-    } finally {
-      setImporting(false)
-    }
+  const imported = async (result: ImportResult): Promise<void> => {
+    setImportOpen(false)
+    await loadGroups()
+    toast('success', result.message)
+    if (result.instances.length) navigate({ page: 'instance', instanceId: result.instances[0].id })
   }
 
   const openGroupSettings = (group: InstanceGroup): void => {
@@ -180,7 +172,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
           <Button variant="primary" size="sm" onClick={onCreate}>
             <Plus size={13} /> Create instance
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => void importInstance()} disabled={importing}>
+          <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
             <Import size={13} /> Import
           </Button>
           <Button variant="secondary" size="sm" onClick={() => setGroupsOpen(true)}>
@@ -282,7 +274,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
               <Button variant="primary" onClick={onCreate}>
                 <Plus size={14} /> Create instance
               </Button>
-              <Button variant="secondary" onClick={() => void importInstance()}>
+              <Button variant="secondary" onClick={() => setImportOpen(true)}>
                 <Import size={14} /> Import modpack
               </Button>
             </div>
@@ -399,6 +391,12 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
           })}
         </div>
       )}
+
+      <ImportInstanceModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={(result) => void imported(result)}
+      />
 
       <GroupsPanel
         open={groupsOpen}

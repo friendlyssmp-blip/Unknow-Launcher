@@ -12,10 +12,10 @@ import {
   FileArchive,
   FolderOpen,
   FolderPlus,
-  Image as ImageIcon,
   Loader2,
   Minus,
   PackageOpen,
+  Pencil,
   Play,
   Plus,
   Settings2,
@@ -25,6 +25,7 @@ import {
 import { useApp } from '../store'
 import { AnimatedImage } from './AnimatedImage'
 import { DeleteInstanceDialog } from './DeleteInstanceDialog'
+import { ExportInstanceModal } from './ExportInstanceModal'
 import { ModManager, modToolsHint, type ModManagerTab } from './ModManager'
 import { Badge, Button, Modal } from './ui'
 import { useTilt } from '../lib/useTilt'
@@ -70,6 +71,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
   const [moving, setMoving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [modTools, setModTools] = useState<ModManagerTab | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   // Both actions are refused while the game runs, with the reason on the row.
   const modToolsDisabled = modToolsHint(instance.loader, running)
@@ -167,28 +169,6 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
 
   const closeMenu = (): void => setMenu(null)
 
-  const changeImage = async (): Promise<void> => {
-    closeMenu()
-    try {
-      await window.api.instances.setIcon(instance.id)
-      await refreshInstances()
-      toast('success', 'Instance image updated')
-    } catch (error) {
-      if (error instanceof Error && error.message !== 'No image selected') toast('error', error.message)
-    }
-  }
-
-  const changeBanner = async (): Promise<void> => {
-    closeMenu()
-    try {
-      await window.api.instances.setBanner(instance.id)
-      await refreshInstances()
-      toast('success', 'Banner updated')
-    } catch (error) {
-      if (error instanceof Error && error.message !== 'No image selected') toast('error', error.message)
-    }
-  }
-
   /** Keyboard/screen-reader alternative to dropping the card on a group. */
   const moveToGroup = async (group: InstanceGroup | null): Promise<void> => {
     setMoving(true)
@@ -213,20 +193,6 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
       navigate({ page: 'instance', instanceId: copy.id })
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Duplicate failed')
-    }
-  }
-
-  const exportPack = async (): Promise<void> => {
-    closeMenu()
-    setBusy(true)
-    try {
-      const output = await window.api.instances.exportModpack(instance.id, 'mrpack')
-      toast('success', `Exported to ${output}`)
-      void window.api.app.showItemInFolder(output)
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Export failed')
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -267,15 +233,13 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
                 onClick={() => { closeMenu(); setModTools('overview') }}
               />
               <div className="my-1 border-t border-white/5" />
-              <MenuItem icon={<Settings2 size={13} />} label="Instance settings" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'settings' }) }} />
+              <MenuItem icon={<Pencil size={13} />} label="Edit" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'settings' }) }} />
+              <MenuItem icon={<Download size={13} />} label="Export…" onClick={() => { closeMenu(); setExportOpen(true) }} />
               <div className="my-1 border-t border-white/5" />
               <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { closeMenu(); void window.api.instances.openFolder(instance.id) }} />
-              <MenuItem icon={<ImageIcon size={13} />} label="Change icon" onClick={() => void changeImage()} />
-              <MenuItem icon={<ImageIcon size={13} />} label="Change banner" onClick={() => void changeBanner()} />
               <MenuItem icon={<FolderPlus size={13} />} label="Move to group…" onClick={() => { closeMenu(); setGroupOpen(true) }} />
               <div className="my-1 border-t border-white/5" />
               <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
-              <MenuItem icon={<Download size={13} />} label="Export modpack" onClick={() => void exportPack()} />
               <MenuItem icon={<FileArchive size={13} />} label="Export logs (.zip)" onClick={() => void exportLogs()} />
               <MenuItem icon={<ArchiveRestore size={13} />} label="Backup now" onClick={() => { closeMenu(); void window.api.instances.backup(instance.id).then(() => toast('success', 'Backup created')).catch((error: unknown) => toast('error', error instanceof Error ? error.message : 'Backup failed')) }} />
               <div className="my-1 border-t border-white/5" />
@@ -345,6 +309,12 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           onClose={() => setModTools(null)}
         />
       )}
+
+      <ExportInstanceModal
+        open={exportOpen}
+        instance={instance}
+        onClose={() => setExportOpen(false)}
+      />
 
       <DeleteInstanceDialog
         instance={instance}
