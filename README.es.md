@@ -244,9 +244,9 @@ que falle nunca bloquea la creación de la instancia: aparece como omitido en el
 
 - Paleta de comandos con `Ctrl+K`, y `Alt+←` / `Alt+→` para atrás y adelante.
 - Bandeja del sistema con instancias recientes, mostrar ventana, abrir carpeta de datos y salir.
-- Discord Rich Presence, activado por defecto: la sección en la que estás, el juego con su versión de
-  Minecraft y su loader, y las instalaciones en curso con progreso real. Cuatro interruptores en
-  Ajustes → General deciden qué se envía, y **Test presence** dice si Discord respondió.
+- Discord Rich Presence, activado por defecto y con un solo interruptor en Ajustes → General: la sección
+  en la que estás, el juego con su versión de Minecraft y su loader, y las instalaciones en curso con
+  progreso real. Espera en silencio si Discord está cerrado y se reconecta solo.
 - Avisos (toasts), esqueletos, estados vacíos y mensajes de error en lugar de fallos silenciosos.
 - Interfaz solo en inglés, con todos los datos guardados localmente.
 

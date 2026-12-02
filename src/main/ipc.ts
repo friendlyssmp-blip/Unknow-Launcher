@@ -798,8 +798,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('rpc:set-section', (_event, section: string) => {
     discordRpc.setSection(String(section).slice(0, 32))
   })
-  ipcMain.handle('rpc:status', () => discordRpc.status())
-  ipcMain.handle('rpc:test', () => discordRpc.test())
+
   ipcMain.handle('shell:notify', (_event, title: string, body: string) => {
     if (Notification.isSupported()) new Notification({ title, body }).show()
   })

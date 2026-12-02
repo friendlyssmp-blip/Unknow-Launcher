@@ -34,6 +34,7 @@ import { ContentTable } from '../components/ContentTable'
 import { ModTable } from '../components/ModTable'
 import { BrowseModal } from '../components/BrowseModal'
 import { AnimatedImage } from '../components/AnimatedImage'
+import { InstanceLogo } from '../components/InstanceLogo'
 import { InstanceSettingsModal } from '../components/InstanceSettingsModal'
 import { ModManager, type ModManagerTab } from '../components/ModManager'
 import { cn, formatBytes, formatDate, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
@@ -435,9 +436,11 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
           </button>
 
           <div className="flex flex-wrap items-start gap-4">
-            <div className="h-[74px] w-[74px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-accent/25 to-ink-700 shadow-xl">
-              {icon ? <AnimatedImage src={icon} className="h-full w-full object-cover" /> : <Boxes size={26} className="m-auto mt-6 text-neutral-500" />}
-            </div>
+            <InstanceLogo
+              instance={instance}
+              size="lg"
+              className="rounded-xl border border-white/10 bg-gradient-to-br from-accent/25 to-ink-700 shadow-xl"
+            />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-xl font-semibold tracking-tight text-white">{instance.name}</h1>

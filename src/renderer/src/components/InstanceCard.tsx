@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArchiveRestore,
-  Boxes,
   Calendar,
   Check,
   Clock,
@@ -26,10 +25,11 @@ import { useApp } from '../store'
 import { AnimatedImage } from './AnimatedImage'
 import { DeleteInstanceDialog } from './DeleteInstanceDialog'
 import { ExportInstanceModal } from './ExportInstanceModal'
+import { InstanceLogo } from './InstanceLogo'
 import { ModManager, modToolsHint, type ModManagerTab } from './ModManager'
 import { Badge, Button, Modal } from './ui'
 import { useTilt } from '../lib/useTilt'
-import { cn, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
+import { cn, formatPlaytime, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
 import type { Instance, InstanceGroup } from '@shared/types'
 
 const LOADER_COLORS: Record<string, string> = {
@@ -61,7 +61,6 @@ function LoaderBadge({ instance, className }: { instance: Instance; className?: 
 export function InstanceCard({ instance, view }: { instance: Instance; view: 'grid' | 'list' }): React.JSX.Element {
   const { navigate, toast, refreshInstances } = useApp()
   const tilt = useTilt(4)
-  const icon = instanceIcon(instance)
   const banner = mediaUrl(instance.banner)
   const running = instance.status === 'running'
   const starting = ['preparing', 'launching', 'downloading'].includes(instance.status)
@@ -334,13 +333,14 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           onContextMenu={openMenu}
           className="group flex w-full items-center gap-3.5 rounded-xl border border-white/5 bg-ink-800/70 px-3 py-2.5 text-left transition-colors hover:border-white/10 hover:bg-ink-800"
         >
-          <div className={cn('flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
-            {icon ? (
-              <AnimatedImage src={icon} className="h-full w-full object-contain p-0.5" />
-            ) : (
-              <Boxes size={16} className="text-neutral-400" />
+          <InstanceLogo
+            instance={instance}
+            size="sm"
+            className={cn(
+              'rounded-lg border border-white/10 bg-gradient-to-br',
+              LOADER_COLORS[instance.loader]
             )}
-          </div>
+          />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <p className="truncate text-[13px] font-semibold text-neutral-100">{instance.name}</p>
@@ -409,12 +409,10 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
               src={banner}
               className="h-full w-full object-cover object-center opacity-90 transition-transform duration-500 group-hover:scale-105"
             />
-          ) : icon ? (
-            <div className="absolute inset-0 flex items-center justify-center bg-ink-850">
-              <AnimatedImage src={icon} className="h-16 w-16 object-contain" />
-            </div>
           ) : (
-            <div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'radial-gradient(circle at 30% 20%, rgba(255,255,255,0.25), transparent 55%)' }} />
+            <div className="absolute inset-0 flex items-center justify-center bg-ink-850">
+              <InstanceLogo instance={instance} size="md" className="rounded-xl" />
+            </div>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/20 to-transparent" />
           <div className="absolute left-2.5 top-2.5 flex gap-1">
@@ -433,14 +431,12 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           )}
         </div>
         <div className="flex flex-1 flex-col p-3">
-          <div className="flex items-start gap-2.5">
-            <div className="-mt-8 flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-ink-800 bg-ink-750 p-0.5 shadow-lg">
-              {icon ? (
-                <AnimatedImage src={icon} className="h-full w-full object-contain" />
-              ) : (
-                <Boxes size={18} className="text-neutral-500" />
-              )}
-            </div>
+          <div className="flex items-start gap-3">
+            <InstanceLogo
+              instance={instance}
+              size="md"
+              className="-mt-12 rounded-xl border-2 border-ink-800 bg-ink-750 shadow-lg"
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-neutral-100">{instance.name}</p>
               <p className="mt-0.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-relaxed text-neutral-500">

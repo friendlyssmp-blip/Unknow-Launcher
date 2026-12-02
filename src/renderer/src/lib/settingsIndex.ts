@@ -122,34 +122,6 @@ const RAW_OPTIONS: SettingsOption[] = [
     keywords: ['discord', 'rich presence', 'rpc', 'estado', 'presencia']
   },
   {
-    id: 'general-discord-instance',
-    section: 'general',
-    title: 'Show instance name on Discord',
-    description: 'Off reads "Playing Minecraft" instead of the instance name.',
-    keywords: ['discord', 'instance', 'name', 'privacy', 'privacidad', 'nombre', 'instancia']
-  },
-  {
-    id: 'general-discord-time',
-    section: 'general',
-    title: 'Show time played on Discord',
-    description: 'A play timer that starts when Minecraft opens.',
-    keywords: ['discord', 'time', 'timer', 'played', 'tiempo', 'contador', 'cronometro']
-  },
-  {
-    id: 'general-discord-activity',
-    section: 'general',
-    title: 'Show launcher activity on Discord',
-    description: 'Sections, installs and launches; off keeps the presence while playing only.',
-    keywords: ['discord', 'activity', 'browsing', 'sections', 'actividad', 'navegando', 'privacidad']
-  },
-  {
-    id: 'general-discord-test',
-    section: 'general',
-    title: 'Test Discord presence',
-    description: 'Publishes the current state and says whether Discord is connected.',
-    keywords: ['discord', 'test', 'connected', 'probar', 'conectado', 'estado']
-  },
-  {
     id: 'general-export',
     section: 'general',
     title: 'Export settings',

@@ -71,7 +71,8 @@ export function AnimatedImage({
   className,
   style,
   forceStatic = false,
-  draggable = false
+  draggable = false,
+  onLoad
 }: {
   src?: string
   alt?: string
@@ -80,6 +81,8 @@ export function AnimatedImage({
   /** Used for places that must never animate, like the window icon preview. */
   forceStatic?: boolean
   draggable?: boolean
+  /** The drawn image, so a caller can read its natural size (pixel art). */
+  onLoad?: (image: HTMLImageElement) => void
 }): React.JSX.Element | null {
   const mode = useApp((state) => state.settings?.animationMode ?? 'full')
   const focused = useApp((state) => state.focused)
@@ -138,6 +141,7 @@ export function AnimatedImage({
       loading="lazy"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      onLoad={(event) => onLoad?.(event.currentTarget)}
       onError={() => setBroken(true)}
     />
   )

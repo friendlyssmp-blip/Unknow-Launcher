@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../store'
 import { RemoteImage } from '../components/RemoteImage'
+import { InstanceLogo } from '../components/InstanceLogo'
 import { Button, Skeleton, Spinner } from '../components/ui'
 import { SkinFace } from '../components/SkinFace'
 import { ProjectDetailModal } from '../components/ProjectDetailModal'
@@ -25,7 +26,6 @@ import {
   cn,
   formatNumber,
   formatPlaytime,
-  instanceIcon,
   loaderLabel,
   timeAgo,
   totalPlaytime
@@ -238,13 +238,11 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
           {recent ? (
             <Panel>
               <div className="flex items-center gap-2.5 p-3">
-                <div className="relative h-10 w-10 shrink-0">
-                  <RemoteImage
-                    src={instanceIcon(recent)}
-                    seed={recent.name}
-                    letter
-                    rounded="rounded-lg"
-                    className="h-full w-full border border-white/10"
+                <div className="relative shrink-0">
+                  <InstanceLogo
+                    instance={recent}
+                    size="sm"
+                    className="rounded-lg border border-white/10"
                   />
                   {recent.status === 'running' && (
                     <span className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-ink-850" />
@@ -321,7 +319,6 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
               <div className="overflow-hidden rounded-xl border border-white/[0.07] bg-ink-850">
                 {recentList.map((instance, index) => {
                   const isRunning = instance.status === 'running'
-                  const icon = instanceIcon(instance)
                   return (
                     <div
                       key={instance.id}
@@ -331,12 +328,10 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                         index > 0 && 'border-t border-white/[0.04]'
                       )}
                     >
-                      <RemoteImage
-                        src={icon}
-                        seed={instance.name}
-                        letter
-                        rounded="rounded"
-                        className="h-6 w-6 shrink-0 border border-white/10"
+                      <InstanceLogo
+                        instance={instance}
+                        size="xs"
+                        className="rounded border border-white/10"
                       />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[11.5px] font-medium text-neutral-200">

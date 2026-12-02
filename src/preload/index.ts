@@ -231,9 +231,7 @@ const api: AppApi = {
     list: () => ipcRenderer.invoke('news:list')
   },
   rpc: {
-    setSection: (section) => ipcRenderer.invoke('rpc:set-section', section),
-    status: () => ipcRenderer.invoke('rpc:status'),
-    test: () => ipcRenderer.invoke('rpc:test')
+    setSection: (section) => ipcRenderer.invoke('rpc:set-section', section)
   },
   shell: {
     showNotification: (title, body) => ipcRenderer.invoke('shell:notify', title, body)

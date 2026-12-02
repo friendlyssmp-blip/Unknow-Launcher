@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { Client, type SetActivity } from '@xhayper/discord-rpc'
-import type { AppSettings, Loader, RpcStatus } from '@shared/types'
+import type { Loader } from '@shared/types'
 import { DATA_DIR } from './paths'
 import { mainLog } from './logger'
 import { settingsStore } from './store'
@@ -81,7 +81,6 @@ export function presenceSection(route: string): string {
 
 class DiscordPresence {
   private client: Client | null = null
-  private connectedAs: string | null = null
   private enabled = false
   private stopped = true
   private section = 'Home'
@@ -172,29 +171,6 @@ class DiscordPresence {
     this.schedule()
   }
 
-  status(): RpcStatus {
-    const settings = settingsStore.get()
-    const activity = this.activity(settings)
-    return {
-      enabled: Boolean(settings.discordRpc),
-      connected: Boolean(this.client?.isConnected),
-      account: this.connectedAs,
-      activity: activity
-        ? [activity.details, activity.state].filter(Boolean).join(' · ') || null
-        : null
-    }
-  }
-
-  /** The Settings button: publish the current state now and report the link. */
-  async test(): Promise<RpcStatus> {
-    const settings = settingsStore.get()
-    if (!settings.discordRpc) return this.status()
-    this.enabled = true
-    this.stopped = false
-    await this.send(true)
-    return this.status()
-  }
-
   /** Launcher closing, or the setting turned off: wipe the profile first. */
   stop(reason = 'stopped'): void {
     const wasActive = this.enabled || this.client !== null
@@ -209,7 +185,6 @@ class DiscordPresence {
     this.delivered = false
     const client = this.client
     this.client = null
-    this.connectedAs = null
     if (client) {
       try {
         void Promise.resolve(client.user?.clearActivity()).catch(() => undefined)
@@ -244,7 +219,7 @@ class DiscordPresence {
     }, wait)
   }
 
-  private activity(settings: AppSettings): SetActivity | null {
+  private activity(): SetActivity {
     const base: SetActivity = {
       largeImageKey: 'app_logo',
       largeImageText: 'Unknow Launcher',
@@ -255,23 +230,15 @@ class DiscordPresence {
       const loader = LOADER_LABEL[this.game.loader] ?? 'Vanilla'
       return {
         ...base,
-        details: (settings.discordShowInstance ? `Playing ${this.game.name}` : 'Playing Minecraft').slice(
-          0,
-          128
-        ),
+        details: `Playing ${this.game.name}`.slice(0, 128),
         state: `Minecraft ${this.game.mcVersion} · ${loader}`.slice(0, 128),
-        startTimestamp: settings.discordShowTime ? this.game.startedAt : undefined,
+        startTimestamp: this.game.startedAt,
         smallImageKey: LOADER_ASSET[this.game.loader] ?? 'app_logo',
         smallImageText: loader
       }
     }
-    if (!settings.discordShowActivity) return null
     if (this.launching) {
-      return {
-        ...base,
-        details: 'Launching Minecraft…',
-        state: settings.discordShowInstance ? this.launching.slice(0, 128) : undefined
-      }
+      return { ...base, details: 'Launching Minecraft…', state: this.launching.slice(0, 128) }
     }
     if (this.progress && this.progress.total > 0) {
       const done = Math.min(this.progress.done, this.progress.total)
@@ -288,18 +255,11 @@ class DiscordPresence {
     if (!this.enabled || this.stopped || this.sending) return
     const settings = settingsStore.get()
     if (!settings.discordRpc) return
-    const activity = this.activity(settings)
-    const payload = activity ? JSON.stringify(activity) : 'off'
+    const activity = this.activity()
+    const payload = JSON.stringify(activity)
     if (!force && payload === this.lastPayload) return
     this.sending = true
     try {
-      if (!activity) {
-        this.lastSentAt = Date.now()
-        this.lastPayload = payload
-        this.delivered = true
-        await this.clearActivity()
-        return
-      }
       this.lastSentAt = Date.now()
       const client = await this.ensureClient()
       if (!client?.user) {
@@ -315,7 +275,6 @@ class DiscordPresence {
         mainLog.info('Discord Rich Presence: activity sent')
       } catch (error) {
         mainLog.warn('Discord Rich Presence could not send the activity', error)
-        this.connectedAs = null
         this.delivered = false
         this.scheduleRetry()
       }
@@ -333,7 +292,6 @@ class DiscordPresence {
     if (!this.client) {
       const client = new Client({ clientId: this.clientId() })
       client.on('ready', () => {
-        this.connectedAs = client.user?.username ?? null
         this.retryIndex = 0
         // `login()` resolves before Discord announces the client, so a state
         // that never reached it is sent once from here. A state that already
@@ -345,7 +303,6 @@ class DiscordPresence {
         mainLog.info('Discord Rich Presence connected')
       })
       client.on('disconnected', () => {
-        this.connectedAs = null
         mainLog.warn('Discord Rich Presence lost the connection; Discord may have closed')
         this.scheduleRetry()
       })
@@ -362,20 +319,8 @@ class DiscordPresence {
       return client
     } catch {
       // Discord closed is the common case: stay quiet and try again later.
-      this.connectedAs = null
       this.scheduleRetry()
       return null
-    }
-  }
-
-  private async clearActivity(): Promise<void> {
-    const user = this.client?.user
-    if (!user) return
-    try {
-      await user.clearActivity()
-      mainLog.info('Discord Rich Presence cleared')
-    } catch (error) {
-      mainLog.warn('Discord Rich Presence could not be cleared', error)
     }
   }
 

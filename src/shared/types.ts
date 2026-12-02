@@ -141,12 +141,6 @@ export interface AppSettings {
   proxy: string
   debugLogging: boolean
   discordRpc: boolean
-  /** Off: Discord reads "Playing Minecraft" instead of the instance name. */
-  discordShowInstance: boolean
-  /** Off: the presence carries no play timer. */
-  discordShowTime: boolean
-  /** Off: presence only while a game runs, never while browsing. */
-  discordShowActivity: boolean
   /** How many world backups to keep per instance. */
   maxBackups: number
   /** Follow the instance folders on disk and update the list without Refresh. */
@@ -790,16 +784,6 @@ export interface InstanceDeleteResult {
   backupsDeleted: number
   /** Instance folder that survived the delete, so the UI can offer a retry. */
   leftoverPath?: string
-}
-
-/** Discord Rich Presence as the Settings button reports it, locally only. */
-export interface RpcStatus {
-  enabled: boolean
-  connected: boolean
-  /** Discord display name, read from the local client; never sent anywhere. */
-  account: string | null
-  /** What the profile would read right now, or null when nothing is sent. */
-  activity: string | null
 }
 
 export interface PlayEvent {

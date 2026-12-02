@@ -97,7 +97,8 @@ test('the activity carries a short label and the app logo, nothing personal', ()
   assert.match(activity, /largeImageKey: 'app_logo'/)
   assert.match(activity, /smallImageKey: LOADER_ASSET\[this\.game\.loader\]/)
   assert.match(activity, /Browsing the launcher/)
-  assert.match(activity, /Playing Minecraft/)
+  assert.match(activity, /details: `Playing \$\{this\.game\.name\}`/)
+  assert.match(activity, /startTimestamp: this\.game\.startedAt/)
   for (const forbidden of ['partyId', 'joinSecret', 'spectateSecret', 'matchSecret']) {
     assert.ok(!activity.includes(forbidden), `the activity does not set ${forbidden}`)
   }
@@ -113,31 +114,31 @@ test('only https buttons, and no more than two', () => {
   assert.equal(buttons, 1, 'the buttons are declared in one place')
 })
 
-test('the privacy settings exist, with the documented defaults', () => {
-  for (const key of ['discordRpc', 'discordShowInstance', 'discordShowTime', 'discordShowActivity']) {
-    assert.match(types, new RegExp(`${key}: boolean`), `${key} is part of AppSettings`)
-  }
+test('one switch is the whole setting, and it defaults to on', () => {
+  assert.match(types, /discordRpc: boolean/)
   assert.match(defaults, /discordRpc: true/)
-  assert.match(defaults, /discordShowInstance: true/)
-  assert.match(defaults, /discordShowTime: true/)
-  assert.match(defaults, /discordShowActivity: true/)
-  assert.ok(!types.includes('discordShowServer'), 'nothing claims server sharing that is not built')
+  // Presence always carries the instance, the timer and the browsing states;
+  // there are no extra switches, so none of these may come back.
+  for (const retired of ['discordShowInstance', 'discordShowTime', 'discordShowActivity', 'discordShowServer']) {
+    assert.ok(!types.includes(retired), `${retired} is not a setting`)
+    assert.ok(!defaults.includes(retired), `${retired} has no default`)
+    assert.ok(!rpc.includes(retired), `${retired} does not change what is sent`)
+  }
 })
 
-test('every setting is searchable, and the panel has a test button', () => {
-  for (const id of [
-    'general-discord-rpc',
+test('the panel keeps one row, and the retired rows are gone', () => {
+  assert.ok(settingsIndex.includes("id: 'general-discord-rpc'"), 'the switch is indexed for Ctrl+K')
+  assert.ok(general.includes('id="general-discord-rpc"'), 'the switch is a row in Settings')
+  for (const removed of [
     'general-discord-instance',
     'general-discord-time',
     'general-discord-activity',
     'general-discord-test'
   ]) {
-    assert.ok(settingsIndex.includes(`id: '${id}'`), `${id} is indexed for Ctrl+K`)
-    assert.ok(general.includes(`id="${id}"`), `${id} is a row in Settings`)
+    assert.ok(!settingsIndex.includes(removed), `${removed} left the search index`)
+    assert.ok(!general.includes(removed), `${removed} left the panel`)
   }
-  assert.match(general, /window\.api\.rpc\.test\(\)/)
-  assert.match(general, /Connected as/)
-  assert.match(general, /Discord isn’t running/)
+  assert.ok(!general.includes('Test presence'), 'there is no test button to explain')
 })
 
 test('the renderer can only name a page, not write the presence', () => {

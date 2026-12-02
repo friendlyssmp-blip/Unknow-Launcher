@@ -239,9 +239,9 @@ blocks instance creation; it appears as a skipped item in the progress panel and
 
 - Command palette with `Ctrl+K`, and `Alt+←` / `Alt+→` for back and forward.
 - System tray with recent instances, show window, open data folder and quit.
-- Discord Rich Presence, on by default: the section you are on, the game you are playing with its
-  Minecraft version and loader, and running installs with real progress. Four switches in
-  Settings → General decide what is sent, and **Test presence** says whether Discord answered.
+- Discord Rich Presence, on by default and controlled by one switch in Settings → General: the section
+  you are on, the game you are playing with its Minecraft version and loader, and running installs with
+  real progress. It waits quietly when Discord is closed and reconnects on its own.
 - Toast notifications, skeletons, empty states and error messages instead of silent failures.
 - English-only interface, with all user data stored locally.
 

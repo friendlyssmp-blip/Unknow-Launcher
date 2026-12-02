@@ -1,3 +1,24 @@
+<!-- 0.9.9 -->
+Unknow Launcher 0.9.9 makes the instance logo readable at a glance — the same box is 64 to 84 px instead of 48 — and leaves Discord Rich Presence with one switch, because the other three only made the same profile longer.
+
+## Changed
+
+- **The instance logo is more than twice the area.** A card in the grid shows it at 64–84 px (48 px before), the instance header at 76–96 px, a list row at 56 px and `Ctrl+K` at 24 px. It is still the original image drawn with `object-fit: contain`: nothing is stretched, nothing is cropped, and the name, the loader, the version and the Play button keep their place.
+- **Pixel art stays sharp.** An icon of 128 px or less is drawn with `image-rendering: pixelated` instead of the smooth filter, which is what turned a 64 px Minecraft icon into a blurry smear.
+- **One size, defined once.** The four sizes are tokens in `index.css` (`--instance-logo`, `-lg`, `-sm`, `-xs`) read by a single `InstanceLogo` component, so My Instances, the list view, Home, the instance header and the command palette can no longer disagree.
+- **No logo, same box.** An instance without a logo shows the default Boxes icon in the same square, so the cards of a row stay aligned.
+- **Discord is one switch.** Settings → General keeps *Enable Discord Rich Presence*; *Show instance name*, *Show time played*, *Show launcher activity* and the *Test presence* button are gone, and the profile always carries what those switches used to turn on.
+
+## Fixed
+
+- **The logo no longer uses `object-cover`.** A wide icon was cropped in the card and in the instance header; both now contain it.
+- **A missing icon leaves no gap.** The default icon fills the same box at the same size instead of shrinking the slot.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (**222 checks**) and `npm run build` pass.
+- Not verified: the new sizes were not looked at on screen, and Windows display scaling at 125% and 150% was not exercised. The sizes are CSS pixels, so they follow the scale factor like the rest of the window; the 64 px minimum holds when the window is narrow.
+
 <!-- 0.9.8 -->
 Unknow Launcher 0.9.8 gives a share code room to be typed — nine boxes, paste anywhere — and puts the launcher in Discord, with the section you are on, the game you are playing and the installs in progress.
 

@@ -15,9 +15,10 @@ import {
   Sparkles
 } from 'lucide-react'
 import { useApp } from '../store'
+import { InstanceLogo } from './InstanceLogo'
 import { Kbd } from './ui'
 import { SETTINGS_OPTIONS, SETTINGS_SECTIONS } from '../lib/settingsIndex'
-import { cn, instanceIcon, loaderLabel } from '../lib/utils'
+import { cn, loaderLabel } from '../lib/utils'
 
 interface Item {
   id: string
@@ -114,11 +115,7 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
       id: `instance-${instance.id}`,
       label: instance.name,
       hint: `Minecraft ${instance.mcVersion} · ${instance.loader}`,
-      icon: instanceIcon(instance) ? (
-        <img src={instanceIcon(instance)} alt="" className="h-5 w-5 rounded object-cover" />
-      ) : (
-        <Boxes size={14} />
-      ),
+      icon: <InstanceLogo instance={instance} size="xs" className="rounded" />,
       group: 'Instances',
       run: () => navigate({ page: 'instance', instanceId: instance.id })
     }))
