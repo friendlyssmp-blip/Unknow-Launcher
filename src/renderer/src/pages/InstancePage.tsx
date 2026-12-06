@@ -34,6 +34,7 @@ import { ContentListTable } from '../components/ContentListTable'
 import { BrowseModal } from '../components/BrowseModal'
 import { AnimatedImage } from '../components/AnimatedImage'
 import { InstanceLogo } from '../components/InstanceLogo'
+import { LogoEditor } from '../components/LogoEditor'
 import { InstanceSettingsModal } from '../components/InstanceSettingsModal'
 import { cn, formatBytes, formatDate, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
 import type { ContentType, InstalledContent, Instance, LogLine, ScreenshotInfo, WorldInfo } from '@shared/types'
@@ -59,6 +60,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const modsCounted = useRef(false)
   const [browseOpen, setBrowseOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [logoOpen, setLogoOpen] = useState(false)
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
@@ -431,11 +433,21 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
           </button>
 
           <div className="flex flex-wrap items-start gap-4">
-            <InstanceLogo
-              instance={instance}
-              size="lg"
-              className="rounded-xl border border-white/10 bg-gradient-to-br from-accent/25 to-ink-700 shadow-xl"
-            />
+            <button
+              type="button"
+              onClick={() => setLogoOpen(true)}
+              title="Change the instance logo"
+              className="group relative shrink-0 rounded-xl"
+            >
+              <InstanceLogo
+                instance={instance}
+                size="lg"
+                className="rounded-xl border border-white/10 bg-gradient-to-br from-accent/25 to-ink-700 shadow-xl"
+              />
+              <span className="pointer-events-none absolute inset-0 hidden items-center justify-center rounded-xl bg-black/55 text-[10px] font-medium text-white group-hover:flex">
+                Change logo
+              </span>
+            </button>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-xl font-semibold tracking-tight text-white">{instance.name}</h1>
@@ -525,6 +537,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                   )}
                   <MenuItem icon={<Settings2 size={13} />} label="Launch options" onClick={() => { setMenuPos(null); setSettingsOpen(true) }} />
                   <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { setMenuPos(null); void window.api.instances.openFolder(instanceId) }} />
+                  <MenuItem icon={<ImageIcon size={13} />} label="Change logo…" onClick={() => { setMenuPos(null); setLogoOpen(true) }} />
                   <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
                   <MenuItem icon={<Download size={13} />} label="Export…" onClick={() => { setMenuPos(null); setExportOpen(true) }} />
                   <div className="my-1 border-t border-white/5" />
@@ -843,6 +856,16 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
         onInstalled={() => {
           setRefreshKey((value) => value + 1)
           void loadCounts()
+        }}
+      />
+
+      <LogoEditor
+        open={logoOpen}
+        instance={instance}
+        onClose={() => setLogoOpen(false)}
+        onSaved={(updated) => {
+          setInstance(updated)
+          setRefreshKey((value) => value + 1)
         }}
       />
 

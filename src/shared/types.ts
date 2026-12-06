@@ -127,6 +127,8 @@ export interface SavedTheme {
 
 export interface AppSettings {
   accent: string
+  /** Colour the panels and the window take; null keeps the preset surface. */
+  backgroundColor: string | null
   /** Midnight presets; `custom` derives every variant from `accent`. */
   theme: 'midnight' | 'deep-ocean' | 'obsidian' | 'custom'
   compact: boolean

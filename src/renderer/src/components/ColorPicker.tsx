@@ -368,6 +368,16 @@ export function ColorPicker({
           <RotateCcw size={10} /> Reset
         </Button>
       </div>
+
+      {/* The value the picker is emitting, written out at the bottom. */}
+      <div className="flex items-center justify-between border-t border-white/[0.06] pt-2">
+        <span className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-neutral-600">
+          Hex
+        </span>
+        <span className="tabular font-mono text-[11px] uppercase tracking-wide text-neutral-300">
+          {formatHex(color)}
+        </span>
+      </div>
     </div>
   )
 }

@@ -79,6 +79,39 @@ const OBSIDIAN: ThemeSurface = {
   500: '#2F3744'
 }
 
+type Rgb = { r: number; g: number; b: number }
+
+function mix(from: Rgb, to: Rgb, amount: number): Rgb {
+  const step = clamp(amount, 0, 1)
+  return {
+    r: from.r + (to.r - from.r) * step,
+    g: from.g + (to.g - from.g) * step,
+    b: from.b + (to.b - from.b) * step
+  }
+}
+
+/**
+ * The chosen background colour becomes the whole surface ramp: the window stays
+ * near-black, the panels take the colour and the raised cards a lighter step,
+ * so the text keeps the same 950..500 shape the presets have.
+ */
+function surfaceFrom(hex: string): ThemeSurface | null {
+  const base = parseHex(hex)
+  if (!base) return null
+  const black = { r: 4, g: 6, b: 13 }
+  const white = { r: 255, g: 255, b: 255 }
+  return {
+    950: toHex(mix(base, black, 0.78)),
+    900: toHex(mix(base, black, 0.6)),
+    850: toHex(mix(base, black, 0.48)),
+    800: toHex(mix(base, black, 0.34)),
+    750: toHex(mix(base, black, 0.2)),
+    700: toHex(mix(base, black, 0.08)),
+    600: toHex(mix(base, white, 0.06)),
+    500: toHex(mix(base, white, 0.16))
+  }
+}
+
 export const THEME_PRESETS: Record<Exclude<ThemeId, 'custom'>, ThemePreset> = {
   midnight: {
     id: 'midnight',
@@ -235,7 +268,7 @@ function alphaOf(hex: string): number {
 
 /** Resolves the active palette for one settings snapshot. */
 export function resolveTheme(
-  settings: Pick<AppSettings, 'accent' | 'theme' | 'backgroundPaletteMode'>,
+  settings: Pick<AppSettings, 'accent' | 'theme' | 'backgroundColor' | 'backgroundPaletteMode'>,
   palette?: ThemePalette | null
 ): {
   id: ThemeId
@@ -250,13 +283,15 @@ export function resolveTheme(
   alpha: number
 } {
   const id = normalizeTheme(settings.theme)
+  // A colour the user picked wins over the preset surface; null keeps it.
+  const chosen = settings.backgroundColor ? surfaceFrom(settings.backgroundColor) : null
   const base =
     id === 'custom'
       ? {
           id,
           label: 'Custom',
           ...deriveAccent(settings.accent),
-          surface: MIDNIGHT,
+          surface: chosen ?? MIDNIGHT,
           alpha: alphaOf(settings.accent)
         }
       : (() => {
@@ -269,7 +304,7 @@ export function resolveTheme(
             active: preset.active,
             secondary: preset.secondary,
             fuchsia: preset.fuchsia,
-            surface: preset.surface,
+            surface: chosen ?? preset.surface,
             alpha: 1
           }
         })()
@@ -369,7 +404,7 @@ function legibleOnWhite(hex: string): string {
  * the theme changes, so CSS transitions between presets without a reload.
  */
 export function applyTheme(
-  settings: Pick<AppSettings, 'accent' | 'theme' | 'backgroundPaletteMode'>,
+  settings: Pick<AppSettings, 'accent' | 'theme' | 'backgroundColor' | 'backgroundPaletteMode'>,
   palette?: ThemePalette | null
 ): void {
   try {

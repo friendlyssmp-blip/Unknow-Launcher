@@ -188,14 +188,26 @@ async function loginMinecraft(xsts: { token: string; uhs: string }): Promise<Tok
 }
 
 async function fetchMcProfile(accessToken: string): Promise<McProfile> {
-  const response = await fetch(MC_PROFILE_URL, {
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' }
-  })
+  // A profile read asks for nothing new: a 429 or a 5xx just waits for the
+  // Retry-After and tries again, so the user never sees the raw failure.
+  const response = await fetchWithRetry(
+    MC_PROFILE_URL,
+    { headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' } },
+    2,
+    20_000
+  )
   if (response.status === 404) {
     throw new Error('This Microsoft account does not own Minecraft: Java Edition.')
   }
   if (response.status === 401 || response.status === 403) throw new UnauthorizedError()
-  if (!response.ok) throw new Error('Could not load your Minecraft profile.')
+  if (response.status === 429) {
+    throw new Error('Minecraft is rate-limiting the launcher. Wait a minute and open Skins again.')
+  }
+  if (!response.ok) {
+    throw new Error(
+      `Could not load your Minecraft profile (HTTP ${response.status}). Try again in a moment.`
+    )
+  }
   return (await response.json()) as McProfile
 }
 
@@ -501,28 +513,45 @@ export function removeAccount(id: string): void {
   accountsStore.set({ accounts, activeId: file.activeId === id ? (accounts[0]?.id ?? null) : file.activeId })
 }
 
+/** The last profile the service answered, so a rate limit keeps the capes. */
+const lastSkinProfile = new Map<string, SkinProfile>()
+
 export async function getSkinProfile(): Promise<SkinProfile> {
   const account = await ensureValidMinecraftSession()
   if (account.type === 'offline') return getOfflineSkinProfile(account)
-  const profile = await withUnauthorizedRetry(account, (token) => fetchMcProfile(token))
-  const skin = profile.skins?.find((entry) => entry.state === 'ACTIVE')
-  const url = skin?.url ?? account.skinUrl
-  const capes = profile.capes ?? []
-  // Cape sheets are fetched here as data URLs so no CSP or http URL can break them.
-  const capeTextures = await Promise.all(capes.map((cape) => textureDataUrl(cape.url)))
-  return {
-    skinUrl: url,
-    textureDataUrl: await textureDataUrl(url),
-    model: skin?.variant === 'SLIM' ? 'slim' : 'classic',
-    source: 'microsoft',
-    needsReauth: false,
-    capes: capes.map((cape, index) => ({
-      id: cape.id,
-      alias: cape.alias,
-      url: cape.url.replace(/^http:\/\//i, 'https://'),
-      textureDataUrl: capeTextures[index],
-      active: cape.state === 'ACTIVE'
-    }))
+  try {
+    const profile = await withUnauthorizedRetry(account, (token) => fetchMcProfile(token))
+    const skin = profile.skins?.find((entry) => entry.state === 'ACTIVE')
+    const url = skin?.url ?? account.skinUrl
+    const capes = profile.capes ?? []
+    // Cape sheets are fetched here as data URLs so no CSP or http URL can break them.
+    const capeTextures = await Promise.all(capes.map((cape) => textureDataUrl(cape.url)))
+    const result: SkinProfile = {
+      skinUrl: url,
+      textureDataUrl: await textureDataUrl(url),
+      model: skin?.variant === 'SLIM' ? 'slim' : 'classic',
+      source: 'microsoft',
+      needsReauth: false,
+      capes: capes.map((cape, index) => ({
+        id: cape.id,
+        alias: cape.alias,
+        url: cape.url.replace(/^http:\/\//i, 'https://'),
+        textureDataUrl: capeTextures[index],
+        active: cape.state === 'ACTIVE'
+      }))
+    }
+    lastSkinProfile.set(account.id, result)
+    return result
+  } catch (error) {
+    // A rate limit or a hiccup shows the capes the last read returned instead
+    // of an empty panel that blames the account. A dead session still asks
+    // for a new sign-in, because the cached capes would only be half true.
+    const cached = lastSkinProfile.get(account.id)
+    if (cached && !(error instanceof SessionExpiredError)) {
+      mainLog.warn('Reusing the last Minecraft profile: the fresh read failed', error)
+      return { ...cached, needsReauth: Boolean(account.needsReauth) }
+    }
+    throw error
   }
 }
 
@@ -545,7 +574,9 @@ async function assertMinecraftContent(response: Response, kind: 'skin' | 'cape')
     )
   }
   if (response.status === 429) {
-    throw new Error('Minecraft is limiting skin changes. Wait a minute and try again.')
+    throw new Error(
+      'Minecraft allows one skin or cape change per minute, and the limit is still running. Wait a minute and try again.'
+    )
   }
   if (response.status === 400 || response.status === 403) {
     throw new Error(

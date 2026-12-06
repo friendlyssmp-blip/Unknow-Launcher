@@ -3,7 +3,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { exec } from 'node:child_process'
 import AdmZip from 'adm-zip'
-import { app } from 'electron'
+import { app, nativeImage } from 'electron'
 import {
   BACKUPS_DIR,
   LOGS_DIR,
@@ -2812,6 +2812,33 @@ export async function installModpackFromProvider(
   })
   fs.rmSync(tempDir, { recursive: true, force: true })
   return instance
+}
+
+/**
+ * Writes the square the user cut as `logo.png` inside the instance, so the
+ * card and the header show exactly that part and the file travels with an
+ * export. A null data URL removes the logo and the card shows the box icon.
+ */
+export async function setInstanceLogo(id: string, dataUrl: string | null): Promise<Instance> {
+  const instance = getInstance(id)
+  if (!instance) throw new Error('Instance not found')
+  const root = instanceRoot(id)
+  const target = path.join(root, 'logo.png')
+  if (!dataUrl) {
+    try {
+      fs.rmSync(target, { force: true })
+    } catch (error) {
+      mainLog.warn('Could not remove the instance logo file', error)
+    }
+    return updateInstance(id, { icon: undefined })
+  }
+  const image = nativeImage.createFromDataURL(dataUrl)
+  const size = image.getSize()
+  if (!size.width || !size.height) throw new Error('That image could not be read.')
+  ensureDir(root)
+  // nativeImage keeps the alpha channel, so a cut-out logo stays cut out.
+  fs.writeFileSync(target, image.toPNG())
+  return updateInstance(id, { icon: target })
 }
 
 export async function exportModpack(id: string, format: 'mrpack' | 'curseforge'): Promise<string> {

@@ -183,6 +183,17 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
             onChange={(hex) => patch({ theme: 'custom', accent: hex })}
           />
         </Row>
+        <Row
+          id="appearance-background-color"
+          title="Background colour"
+          description="The window and the panels take this tint. The accent above stays a separate setting."
+          onReset={() => reset('backgroundColor')}
+        >
+          <ColorPicker
+            value={settings.backgroundColor ?? '#0A1020'}
+            onChange={(hex) => patch({ backgroundColor: hex })}
+          />
+        </Row>
       </Panel>
 
       <Panel

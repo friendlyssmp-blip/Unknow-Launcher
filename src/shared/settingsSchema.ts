@@ -113,6 +113,13 @@ export function migrateSettings(raw: unknown): MigrationResult {
     ? DEFAULT_SETTINGS.accent
     : sanitizeHex(source.accent, DEFAULT_SETTINGS.accent)
 
+  // The background colour is optional: an empty or invalid value keeps the
+  // preset surface instead of painting every panel black.
+  const background = typeof source.backgroundColor === 'string' ? source.backgroundColor.trim() : ''
+  settings.backgroundColor = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(background)
+    ? background.toUpperCase()
+    : null
+
   for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof AppSettings)[]) {
     if (key === 'theme' || key === 'accent') continue
     const fallback = DEFAULT_SETTINGS[key]

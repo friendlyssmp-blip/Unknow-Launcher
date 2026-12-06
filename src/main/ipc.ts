@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DATA_DIR, LOGS_DIR, RUNTIMES_DIR, cacheDir, instanceDir, instancesDir, setCacheDir, setInstancesDir } from './paths'
+import { setInstanceLogo } from './instances'
 import {
   accountsStore,
   contentStore,
@@ -434,6 +435,9 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     return instance
   })
   ipcMain.handle('instances:update', (_event, id: string, patch: InstancePatch) => updateInstance(id, patch))
+  ipcMain.handle('instances:set-logo', (_event, id: string, dataUrl: string | null) =>
+    setInstanceLogo(id, dataUrl)
+  )
   ipcMain.handle('instances:delete-info', (_event, id: string) => instanceDeleteInfo(id))
   ipcMain.handle('instances:remove', (_event, id: string, options?: { deleteBackups?: boolean }) =>
     deleteInstance(id, options)

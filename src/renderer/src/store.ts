@@ -160,7 +160,12 @@ export const useApp = create<AppState>((set, get) => ({
 
   init: async () => {
     // Publish the design tokens before anything paints.
-    applyTheme({ accent: '#4C7DFF', theme: 'midnight', backgroundPaletteMode: 'auto' })
+    applyTheme({
+      accent: '#4C7DFF',
+      theme: 'midnight',
+      backgroundColor: null,
+      backgroundPaletteMode: 'auto'
+    })
     try {
       const [settings, accounts, active, instances, downloads, update, tasks] = await Promise.all([
         window.api.settings.get(),

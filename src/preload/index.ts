@@ -74,6 +74,7 @@ const api: AppApi = {
     get: (id) => ipcRenderer.invoke('instances:get', id),
     create: (input: InstanceCreateInput) => ipcRenderer.invoke('instances:create', input),
     update: (id, patch: InstancePatch) => ipcRenderer.invoke('instances:update', id, patch),
+    setLogo: (id, dataUrl) => ipcRenderer.invoke('instances:set-logo', id, dataUrl),
     deleteInfo: (id) => ipcRenderer.invoke('instances:delete-info', id),
     remove: (id, options) => ipcRenderer.invoke('instances:remove', id, options),
     purge: (path) => ipcRenderer.invoke('instances:purge', path),

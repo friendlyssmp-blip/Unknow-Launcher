@@ -1,3 +1,25 @@
+<!-- 0.9.13 -->
+Unknow Launcher 0.9.13 fixes the cape errors, cuts the instance logo out of any image and adds a second colour for the background.
+
+## Fixed
+
+- **Changing or removing a cape** no longer ends with "Could not load your Minecraft profile". A profile read now waits and retries on a 429/5xx, and when the skin service still refuses, the launcher shows the capes the last read returned instead of an empty panel. A finished change no longer re-reads the profile inside the same minute (that second read was the one being rate-limited).
+- The rate-limit message now says what it is: one skin or cape change per minute.
+
+## Added
+
+- **Instance logo editor**: click the instance logo or use *Change logo…* in the instance menu. Choose any PNG, JPG, WebP or GIF, drag the square and use the zoom slider (1x–4x) to pick the part that shows; it saves a 256x256 transparent PNG inside the instance, with *Remove logo* to go back to the box icon.
+- **A transparent logo is shown without the box** behind it; an opaque one keeps the panel colour.
+- **Background colour** is now its own setting next to the accent (Theme → Background colour), with a picker that writes the hex value at the bottom and builds the surface ramp from the chosen colour.
+
+## Improved
+
+- **Skins** has the Elytra switch right under the player, next to Pause rotation, so the model can be seen with an elytra.
+
+## Checks
+
+- `npm run typecheck` and `npm test` (**228 checks**) pass.
+- Not verified on screen: the cape toggle, the logo crop, the elytra switch and the background colour were not driven, and a real skin upload still needs a Microsoft token.
 <!-- 0.9.12 -->
 Unknow Launcher 0.9.12 adds the Unknow cape and elytra to the Capes section. They ship with the launcher, so every account sees them and they work offline.
 

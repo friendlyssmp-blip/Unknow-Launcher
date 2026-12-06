@@ -14,7 +14,7 @@ import {
   X
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, EmptyState, Field, Modal, Segmented, Skeleton, Spinner, TextInput } from '../components/ui'
+import { Badge, Button, EmptyState, Field, Modal, Segmented, Skeleton, Spinner, TextInput, Toggle } from '../components/ui'
 import { cn, mediaUrl, skinHead } from '../lib/utils'
 import unknowCapeTexture from '../assets/capes/unknow-cape.png'
 import unknowElytraTexture from '../assets/capes/unknow-elytra.png'
@@ -32,12 +32,16 @@ function SkinPreview({
   model,
   cape,
   backEquipment = 'cape',
+  rotating,
+  onRotate,
   fallbackUrl
 }: {
   texture?: string
   model: SkinModel
   cape?: string
   backEquipment?: 'cape' | 'elytra'
+  rotating: boolean
+  onRotate: () => void
   fallbackUrl?: string
 }): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -50,7 +54,6 @@ function SkinPreview({
   } | null>(null)
   const [failed, setFailed] = useState(false)
   const [mounted, setMounted] = useState(false)
-  const [rotating, setRotating] = useState(true)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -142,7 +145,7 @@ function SkinPreview({
       )}
       {mounted && (
         <button
-          onClick={() => setRotating((value) => !value)}
+          onClick={onRotate}
           className="absolute bottom-1 right-1 rounded-md bg-black/40 px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-black/60"
         >
           {rotating ? 'Pause rotation' : 'Rotate'}
@@ -200,6 +203,8 @@ export function SkinsPage(): React.JSX.Element {
   const [capeBusy, setCapeBusy] = useState<string | null>(null)
   /** Bundled texture shown on the model instead of the account cape. */
   const [localCape, setLocalCape] = useState<'cape' | 'elytra' | null>(null)
+  /** Owned here so the pause button sits under the player, next to Elytra. */
+  const [rotating, setRotating] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedTexture, setSelectedTexture] = useState<string | undefined>(undefined)
   const [renameEntry, setRenameEntry] = useState<SkinLibraryEntry | null>(null)
@@ -510,8 +515,10 @@ export function SkinsPage(): React.JSX.Element {
     }
     try {
       await window.api.skins.setCape(next)
+      // No re-read here: the click already flipped the tile, and asking for the
+      // profile again inside the same minute is exactly what the skin service
+      // rate-limits (the second error the user saw over a finished change).
       toast('success', next ? 'Cape equipped' : 'Cape removed')
-      await load(true)
     } catch (error) {
       if (before) setProfile(before)
       toast('error', error instanceof Error ? error.message : 'Could not change your cape')
@@ -552,24 +559,44 @@ export function SkinsPage(): React.JSX.Element {
 
           <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
             <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
-              <div className="checker mb-3 flex items-center justify-center overflow-hidden rounded-xl border border-white/5">
-                {loading ? (
-                  <Skeleton className="h-[360px] w-full" />
-                ) : (
-                  <SkinPreview
-                    texture={texture}
-                    model={previewModel}
-                    cape={
-                      localCape
-                        ? localCape === 'cape'
-                          ? unknowCapeTexture
-                          : unknowElytraTexture
-                        : (activeCape?.textureDataUrl ?? activeCape?.url)
-                    }
-                    backEquipment={localCape === 'elytra' ? 'elytra' : 'cape'}
-                    fallbackUrl={skinHead(activeAccount.uuid, 160)}
-                  />
-                )}
+              <div className="mb-3 overflow-hidden rounded-xl border border-white/5">
+                <div className="checker flex items-center justify-center">
+                  {loading ? (
+                    <Skeleton className="h-[360px] w-full" />
+                  ) : (
+                    <SkinPreview
+                      texture={texture}
+                      model={previewModel}
+                      cape={
+                        localCape
+                          ? localCape === 'cape'
+                            ? unknowCapeTexture
+                            : unknowElytraTexture
+                          : (activeCape?.textureDataUrl ?? activeCape?.url)
+                      }
+                      backEquipment={localCape === 'elytra' ? 'elytra' : 'cape'}
+                      rotating={rotating}
+                      onRotate={() => setRotating((value) => !value)}
+                      fallbackUrl={skinHead(activeAccount.uuid, 160)}
+                    />
+                  )}
+                </div>
+                {/* Right under the player: the elytra switch, then Pause. */}
+                <div className="flex items-center justify-between gap-2 border-t border-white/5 bg-ink-850 px-2.5 py-1.5">
+                  <label className="flex cursor-pointer items-center gap-2 text-[10.5px] text-neutral-400">
+                    <Toggle
+                      checked={localCape === 'elytra'}
+                      onChange={(value) => setLocalCape(value ? 'elytra' : null)}
+                    />
+                    Elytra
+                  </label>
+                  <button
+                    onClick={() => setRotating((value) => !value)}
+                    className="rounded-md bg-black/40 px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-black/60"
+                  >
+                    {rotating ? 'Pause rotation' : 'Rotate'}
+                  </button>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">

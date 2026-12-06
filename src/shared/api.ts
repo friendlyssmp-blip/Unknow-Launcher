@@ -141,6 +141,8 @@ export interface AppApi {
     get(id: string): Promise<Instance | null>
     create(input: InstanceCreateInput): Promise<Instance>
     update(id: string, patch: InstancePatch): Promise<Instance>
+    /** Saves the square the user picked as the logo; null removes it. */
+    setLogo(id: string, dataUrl: string | null): Promise<Instance>
     /** Disk usage, mods, worlds and backups shown in the delete dialog. */
     deleteInfo(id: string): Promise<InstanceDeleteInfo>
     remove(id: string, options?: { deleteBackups?: boolean }): Promise<InstanceDeleteResult>
