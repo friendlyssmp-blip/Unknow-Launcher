@@ -36,6 +36,21 @@ function buildInstaller(publish) {
   }
 }
 
+/** The notes for this version, read from release-notes.md. */
+function releaseNotes(version) {
+  try {
+    const text = fs.readFileSync('release-notes.md', 'utf8')
+    const marker = `<!-- ${version} -->`
+    const start = text.indexOf(marker)
+    if (start < 0) return ''
+    const from = start + marker.length
+    const next = text.indexOf('<!--', from)
+    return text.slice(from, next < 0 ? undefined : next).trim()
+  } catch {
+    return ''
+  }
+}
+
 function hasGh() {
   try {
     execSync('gh --version', { stdio: 'ignore' })
@@ -50,6 +65,12 @@ try {
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
   const version = pkg.version
   const tag = `v${version}`
+  const notes = releaseNotes(version)
+  const notesFile = path.join('dist', 'release-notes.md')
+  if (notes) {
+    fs.mkdirSync('dist', { recursive: true })
+    fs.writeFileSync(notesFile, `${notes}\n`)
+  }
 
   run('npm run build')
   buildInstaller('never')
@@ -83,7 +104,10 @@ try {
 
   if (hasGh()) {
     const quoted = artifacts.map((file) => `"${file}"`).join(' ')
-    run(`gh release create ${tag} ${quoted} --title "Unknow Launcher ${tag}" --notes "Unknow Launcher ${tag}"`)
+    const notesArg = notes
+      ? `--notes-file "${notesFile}"`
+      : `--notes "Unknow Launcher ${tag}"`
+    run(`gh release create ${tag} ${quoted} --title "Unknow Launcher ${tag}" ${notesArg}`)
     console.log(`\nPublished GitHub Release ${tag}.`)
   } else {
     console.log('\ngh CLI not found. Publishing with electron-builder instead...')

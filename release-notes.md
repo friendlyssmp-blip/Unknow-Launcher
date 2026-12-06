@@ -1,3 +1,30 @@
+<!-- 0.9.10 -->
+Unknow Launcher 0.9.10 rebuilds the Mods tab around one table that really replaces the `.jar`, asks before installing the dependencies a new build needs, and closes the old Mod Manager.
+
+## Changed
+
+- **One table for Mods, Resource Packs, Shaders and Data Packs.** Columns for the checkbox, the icon with the file name, the action, the author, the environment, the active toggle and the delete button. The header sorts by name, a search filters the rows, Refresh re-reads the folder, and **Update all** carries its count in a badge: with zero updates the badge is hidden and the button disabled.
+- **Update really replaces the file.** The newer build is downloaded to a hidden `.jar.tmp` in `mods/`, checked by size and SHA-1, the old jar is moved to a backup, the temp is renamed in and the backup removed. A locked file says so instead of leaving two jars, and a failure restores the old one. The row changes to **Updating**, then **Retry** or **Up to date**, without reloading the list.
+- **Update all** applies three updates at a time with global progress and a summary of the ones that worked and failed. There are no duplicates in `mods/`, the same flow covers resource packs and shaders, and every error is a toast plus a log line.
+- **The selection bar** adds **Update selected**, **Disable** and **Delete**. Delete asks first and offers Undo, and the row shows the required dependencies that are missing, with the mods that carry them.
+- **Author, environment and enabled state** come from the manifests (`fabric.mod.json`, `quilt.mod.json`, `META-INF/mods.toml`, `mcmod.info`), cached by path, size and time. A pack without a manifest uses its content index.
+- **Settings** keeps the release channel for updates and **Clear mod caches**; the rest of the old mod settings are gone.
+
+## Added
+
+- **Dependencies after an update, with confirmation.** Once a new build is applied, the scan names the required mods it declares and that are not installed. A dialog lists each dependency and which updated mod needs it; nothing is installed without pressing **Install N**. Each one is looked up by its mod id on CurseForge and Modrinth, resolved to the newest build for this Minecraft version and loader, downloaded to a hidden temp file, verified by size and SHA-1 and renamed in. Failures are reported per dependency, and a copy already installed is never downloaded again.
+
+## Removed
+
+- The **Mod Manager** button and its `11` badge, and the old update table.
+- The plan/apply engine: cleaning and duplicate removal, the incompatibility resolver, the pack update planner, the migration planner, the operation journal with snapshots and trash, undo and history, and the dry-run preview. The settings that only those flows used are gone too.
+- The scan no longer checks newer builds per project; updates are checked only by the new service.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (**228 checks**) and `npm run build` pass.
+- Not verified: the table was not driven on screen from this environment, so there are no screenshots and the confirmation dialog was not clicked.
+
 <!-- 0.9.9 -->
 Unknow Launcher 0.9.9 makes the instance logo readable at a glance — the same box is 64 to 84 px instead of 48 — and leaves Discord Rich Presence with one switch, because the other three only made the same profile longer.
 
