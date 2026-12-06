@@ -1,0 +1,911 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  CircleHelp,
+  Download,
+  FileText,
+  FolderOpen,
+  Globe2,
+  Loader2,
+  Monitor,
+  Package,
+  RefreshCw,
+  Search,
+  Server,
+  Trash2,
+  UploadCloud
+} from 'lucide-react'
+import { useApp } from '../store'
+import { Button, EmptyState, IconButton, Modal, Skeleton, Toggle } from './ui'
+import { cn, formatBytes, formatDate } from '../lib/utils'
+import type {
+  ContentApplyResult,
+  ContentDependents,
+  ContentType,
+  ContentUpdateRow,
+  Instance
+} from '@shared/types'
+
+/**
+ * The installed-content table used by Mods, Resource Packs, Shaders and Data
+ * Packs. One row per file, one source of truth (the folder), and every action
+ * on the row itself:
+ *
+ *   checkbox · icon + name/file · action · author · env · active · delete
+ *
+ * "Update" downloads the newest build and really replaces the old file. A
+ * failure is reported per row, never swallowed, and a file that is open in
+ * Minecraft says so instead of leaving the folder half changed.
+ */
+
+const ROW_HEIGHT = 64
+const GRID =
+  'grid grid-cols-[24px_minmax(0,1fr)_132px_112px_58px_50px_34px] items-center gap-3'
+
+const ICON_TONES = [
+  'from-sky-500/40 to-indigo-600/30',
+  'from-emerald-500/40 to-teal-600/30',
+  'from-amber-500/40 to-orange-600/30',
+  'from-fuchsia-500/40 to-purple-600/30',
+  'from-rose-500/40 to-red-600/30'
+]
+
+const TYPE_LABEL: Partial<Record<ContentType, string>> = {
+  mod: 'mod',
+  resourcepack: 'resource pack',
+  shader: 'shader pack',
+  datapack: 'data pack'
+}
+
+function normalize(value: string): string {
+  return value.replace(/\\/g, '/').toLowerCase()
+}
+
+function RowIcon({ row, size = 34 }: { row: ContentUpdateRow; size?: number }): React.JSX.Element {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [row.iconUrl])
+  const label = (row.name || row.fileName).trim().charAt(0).toUpperCase() || '?'
+  const tone = ICON_TONES[(row.name.length + (row.projectId?.length ?? 0)) % ICON_TONES.length]
+  return (
+    <div
+      className="shrink-0 overflow-hidden rounded-lg border border-white/10 bg-ink-750"
+      style={{ width: size, height: size }}
+    >
+      {row.iconUrl && !failed ? (
+        <img
+          src={row.iconUrl}
+          alt=""
+          className="h-full w-full object-cover"
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <div
+          className={cn(
+            'flex h-full w-full items-center justify-center bg-gradient-to-br font-semibold text-white/75',
+            tone
+          )}
+          style={{ fontSize: Math.round(size * 0.4) }}
+        >
+          {label}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EnvIcon({ value }: { value: ContentUpdateRow['environment'] }): React.JSX.Element {
+  if (value === 'client') {
+    return (
+      <span title="Client only" className="flex justify-center text-sky-300/80">
+        <Monitor size={14} />
+      </span>
+    )
+  }
+  if (value === 'server') {
+    return (
+      <span title="Server only" className="flex justify-center text-emerald-300/80">
+        <Server size={14} />
+      </span>
+    )
+  }
+  if (value === 'both') {
+    return (
+      <span title="Client and server" className="flex justify-center gap-0.5 text-neutral-300">
+        <Monitor size={13} />
+        <Server size={13} />
+      </span>
+    )
+  }
+  return (
+    <span title="The jar does not declare a side" className="flex justify-center text-neutral-600">
+      <CircleHelp size={13} />
+    </span>
+  )
+}
+
+function ActionCell({
+  row,
+  busy,
+  disabled,
+  onUpdate
+}: {
+  row: ContentUpdateRow
+  busy: boolean
+  disabled: boolean
+  onUpdate: () => void
+}): React.JSX.Element {
+  if (row.status === 'update') {
+    return (
+      <button
+        type="button"
+        onClick={onUpdate}
+        disabled={busy || disabled}
+        title={row.detail}
+        className={cn(
+          'flex h-7 w-full items-center justify-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition-colors',
+          'border-white/15 bg-white/[0.04] text-neutral-100 hover:border-accent/60 hover:bg-accent/10',
+          'disabled:cursor-default disabled:opacity-60'
+        )}
+      >
+        {busy ? (
+          <Loader2 size={11} className="animate-spin" />
+        ) : (
+          <Download size={11} className="text-accent" />
+        )}
+        <span className="truncate">{busy ? 'Updating...' : 'Update'}</span>
+      </button>
+    )
+  }
+  if (row.status === 'checking') {
+    return (
+      <span className="flex items-center gap-1.5 text-[10.5px] text-neutral-500" title={row.detail}>
+        <Loader2 size={11} className="animate-spin" /> Checking…
+      </span>
+    )
+  }
+  if (row.status === 'error') {
+    return (
+      <button
+        type="button"
+        onClick={onUpdate}
+        disabled={disabled}
+        title={row.detail}
+        className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-red-400/30 bg-red-500/[0.06] px-2 text-[11px] font-medium text-red-300 hover:bg-red-500/10 disabled:opacity-50"
+      >
+        <RefreshCw size={11} /> Retry
+      </button>
+    )
+  }
+  if (row.status === 'up-to-date') {
+    return (
+      <span
+        title={row.detail}
+        className="flex h-7 w-full cursor-default items-center justify-center gap-1.5 rounded-md border border-white/[0.06] px-2 text-[10.5px] text-neutral-500"
+      >
+        <CheckCircle2 size={11} className="text-emerald-500" /> Up to date
+      </span>
+    )
+  }
+  if (row.status === 'local') {
+    return (
+      <span title={row.detail} className="flex h-7 items-center justify-center text-[10px] text-neutral-500">
+        Local
+      </span>
+    )
+  }
+  return (
+    <span title={row.detail} className="flex h-7 items-center justify-center text-[10px] text-neutral-600">
+      Unknown
+    </span>
+  )
+}
+
+export function ContentListTable({
+  instance,
+  type,
+  onCountChange
+}: {
+  instance: Instance
+  type: ContentType
+  onCountChange?: (count: number) => void
+}): React.JSX.Element {
+  const { toast } = useApp()
+  const [rows, setRows] = useState<ContentUpdateRow[]>([])
+  const [checkedAt, setCheckedAt] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [checking, setChecking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [sortDir, setSortDir] = useState<1 | -1>(1)
+  const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [working, setWorking] = useState<Set<string>>(new Set())
+  const [updatingAll, setUpdatingAll] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<ContentUpdateRow[] | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [dependents, setDependents] = useState<ContentDependents | null>(null)
+  const [dependentsLoading, setDependentsLoading] = useState(false)
+  const [info, setInfo] = useState<ContentUpdateRow | null>(null)
+
+  const mounted = useRef(true)
+  // The newest answer wins: an older report never overwrites a fresher table.
+  const loadSeq = useRef(0)
+  // One download batch at a time: the backend already runs three at once.
+  const busy = useRef(false)
+  const countRef = useRef(onCountChange)
+  countRef.current = onCountChange
+  const label = TYPE_LABEL[type] ?? 'file'
+
+  const load = useCallback(
+    async (force: boolean, silent = false): Promise<void> => {
+      const request = ++loadSeq.current
+      setChecking(true)
+      try {
+        const report = await window.api.content.updates(instance.id, type, force)
+        if (!mounted.current || request !== loadSeq.current) return
+        setRows(report.rows)
+        setCheckedAt(report.checkedAt)
+        countRef.current?.(report.rows.length)
+        setError(report.error ?? null)
+        if (report.error) toast('error', report.error)
+      } catch (failure) {
+        if (!mounted.current || request !== loadSeq.current) return
+        const message = failure instanceof Error ? failure.message : 'Could not check this folder'
+        setError(message)
+        toast('error', message)
+      } finally {
+        if (mounted.current && request === loadSeq.current) {
+          setLoading(false)
+          if (!silent) setChecking(false)
+        }
+      }
+    },
+    [instance.id, type, toast]
+  )
+
+  useEffect(() => {
+    mounted.current = true
+    setLoading(true)
+    setRows([])
+    setChecked(new Set())
+    setCheckedAt(null)
+    void load(false)
+    return () => {
+      mounted.current = false
+    }
+  }, [instance.id, type])
+
+  // Rows streamed while the hashes and the providers are answered.
+  useEffect(() => {
+    return window.api.content.onUpdatesProgress((event) => {
+      if (event.instanceId !== instance.id || event.type !== type) return
+      setRows((current) => {
+        // Only the ids already painted are replaced; a manual edit (toggle,
+        // delete, update) is never undone by a slower stream.
+        const byPath = new Map(event.rows.map((row) => [row.relPath, row]))
+        return current.length
+          ? current.map((row) => byPath.get(row.relPath) ?? row)
+          : event.rows
+      })
+      setLoading(false)
+    })
+  }, [instance.id, type])
+
+  useEffect(() => {
+    return window.api.content.onApplyProgress((event) => {
+      if (event.instanceId !== instance.id || event.type !== type) return
+      setProgress({ done: event.index, total: event.total })
+    })
+  }, [instance.id, type])
+
+  // A jar copied from Explorer, the game or another tool is re-checked once
+  // the folder settles; the check is debounced so a download is not scanned
+  // ten times while it is being written.
+  const loadRef = useRef(load)
+  loadRef.current = load
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const unsubscribe = window.api.instances.onContentChange((event) => {
+      if (event.instanceId !== instance.id || busy.current) return
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = null
+        void loadRef.current(true)
+      }, 900)
+    })
+    return () => {
+      if (timer) clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [instance.id, type])
+
+  const updateRows = rows.filter((row) => row.status === 'update')
+  const checkedRows = rows.filter((row) => checked.has(row.relPath))
+  const checkedUpdates = checkedRows.filter((row) => row.status === 'update')
+
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    return rows
+      .filter((row) =>
+        term
+          ? `${row.name} ${row.fileName} ${row.author ?? ''} ${row.projectId ?? ''}`
+              .toLowerCase()
+              .includes(term)
+          : true
+      )
+      .sort((a, b) => a.name.localeCompare(b.name) * sortDir)
+  }, [rows, query, sortDir])
+
+  const toggleChecked = (relPath: string, value: boolean): void => {
+    setChecked((current) => {
+      const next = new Set(current)
+      if (value) next.add(relPath)
+      else next.delete(relPath)
+      return next
+    })
+  }
+
+  const toggleAll = (value: boolean): void => {
+    setChecked(value ? new Set(visible.map((row) => row.relPath)) : new Set())
+  }
+
+  /** Applies one result without reloading the table or losing the scroll. */
+  const mergeResult = (result: ContentApplyResult): void => {
+    const done = new Map(result.updated.map((entry) => [normalize(entry.previousRelPath), entry]))
+    const failed = new Map(result.failed.map((entry) => [normalize(entry.relPath), entry]))
+    setRows((current) =>
+      current.map((row) => {
+        const updated = done.get(normalize(row.relPath))
+        if (updated) {
+          return {
+            ...row,
+            relPath: updated.relPath,
+            fileName: updated.fileName,
+            name: updated.name,
+            version: updated.version ?? row.latestVersion ?? row.version,
+            status: 'up-to-date' as const,
+            detail: 'Updated just now.',
+            downloadUrl: undefined,
+            sha1: undefined,
+            latestFileName: undefined
+          }
+        }
+        const failure = failed.get(normalize(row.relPath))
+        if (failure) return { ...row, status: 'error' as const, detail: failure.error }
+        return row
+      })
+    )
+    setChecked((current) => {
+      const next = new Set<string>()
+      for (const key of current) {
+        const updated = done.get(normalize(key))
+        if (updated) next.add(updated.relPath)
+        else if (!failed.has(normalize(key))) next.add(key)
+      }
+      return next
+    })
+  }
+
+  const runUpdates = async (targets: ContentUpdateRow[]): Promise<void> => {
+    const paths = targets.filter((row) => row.status === 'update').map((row) => row.relPath)
+    if (!paths.length || busy.current) return
+    busy.current = true
+    setUpdatingAll(true)
+    setProgress({ done: 0, total: paths.length })
+    const workingPaths = new Set(paths)
+    setWorking((current) => new Set([...current, ...workingPaths]))
+    try {
+      const result = await window.api.content.applyUpdates(instance.id, type, paths)
+      mergeResult(result)
+      if (result.updated.length) {
+        toast(
+          result.failed.length ? 'error' : 'success',
+          `${result.updated.length} ${label}${result.updated.length === 1 ? '' : 's'} updated` +
+            (result.failed.length ? ` · ${result.failed.length} failed` : ''),
+          undefined,
+          'Updates'
+        )
+      }
+      for (const failure of result.failed.slice(0, 6)) {
+        toast('error', `${failure.name}: ${failure.error}`)
+      }
+      for (const alert of result.alerts.slice(0, 6)) {
+        toast('info', alert, undefined, 'Missing dependency')
+      }
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'The update could not be applied'
+      setError(message)
+      toast('error', message)
+    } finally {
+      busy.current = false
+      setUpdatingAll(false)
+      setProgress(null)
+      setWorking((current) => {
+        const next = new Set(current)
+        for (const path of workingPaths) next.delete(path)
+        return next
+      })
+    }
+  }
+
+  const toggleRow = async (row: ContentUpdateRow, enabled: boolean): Promise<void> => {
+    // Optimistic, with the real answer written back: a locked file used to
+    // leave the switch flipped while nothing changed on disk.
+    setRows((current) =>
+      current.map((entry) =>
+        entry.relPath === row.relPath
+          ? {
+              ...entry,
+              enabled,
+              relPath: entry.relPath.replace(/\.disabled$/i, '') + (enabled ? '' : '.disabled'),
+              fileName: entry.fileName.replace(/\.disabled$/i, '') + (enabled ? '' : '.disabled')
+            }
+          : entry
+      )
+    )
+    try {
+      await window.api.content.setEnabled(instance.id, type, row.relPath, enabled)
+    } catch (failure) {
+      setRows((current) =>
+        current.map((entry) =>
+          normalize(entry.relPath) === normalize(row.relPath)
+            ? { ...entry, enabled: row.enabled, relPath: row.relPath, fileName: row.fileName }
+            : entry
+        )
+      )
+      toast('error', failure instanceof Error ? failure.message : 'Could not toggle this file')
+    }
+  }
+
+  const toggleMany = async (enabled: boolean): Promise<void> => {
+    const targets = checkedRows.filter((row) => row.enabled !== enabled)
+    for (const row of targets) await toggleRow(row, enabled)
+  }
+
+  const askDelete = (targets: ContentUpdateRow[]): void => {
+    if (!targets.length) return
+    setPendingDelete(targets)
+    setDependents(null)
+    if (type === 'mod' && targets.length === 1) {
+      setDependentsLoading(true)
+      window.api.content
+        .dependents(instance.id, type, targets[0].relPath)
+        .then((result) => setDependents(result.dependents.length ? result : null))
+        .catch(() => setDependents(null))
+        .finally(() => setDependentsLoading(false))
+    }
+  }
+
+  const confirmDelete = async (): Promise<void> => {
+    if (!pendingDelete) return
+    const targets = pendingDelete
+    setDeleting(true)
+    try {
+      const trashed = await window.api.instances.deleteContents(
+        instance.id,
+        targets.map((row) => row.relPath)
+      )
+      const gone = new Set(targets.map((row) => normalize(row.relPath)))
+      setRows((current) => current.filter((row) => !gone.has(normalize(row.relPath))))
+      setChecked((current) => new Set([...current].filter((key) => !gone.has(normalize(key)))))
+      countRef.current?.(Math.max(0, rows.length - targets.length))
+      setPendingDelete(null)
+      const ids = trashed.map((entry) => entry.id)
+      const name = targets.length === 1 ? targets[0].name : `${targets.length} files`
+      toast(
+        'success',
+        `${name} moved to the instance trash.`,
+        ids.length
+          ? {
+              label: 'Undo',
+              run: () => {
+                void window.api.instances
+                  .restoreTrash(instance.id, ids)
+                  .then((count) => {
+                    toast('success', `${count} file${count === 1 ? '' : 's'} restored`)
+                    return load(true)
+                  })
+                  .catch((failure) =>
+                    toast('error', failure instanceof Error ? failure.message : 'Could not restore the file')
+                  )
+              }
+            }
+          : undefined,
+        'Deleted'
+      )
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'Could not delete this file')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  if (loading && !rows.length) {
+    return (
+      <div className="space-y-2 p-4">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <Skeleton key={index} className="h-14" />
+        ))}
+      </div>
+    )
+  }
+
+  if (!rows.length) {
+    return (
+      <div>
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/5 px-4 py-2.5">
+          <div className="flex-1" />
+          <IconButton
+            onClick={() => void load(true)}
+            title="Check the folder and the providers again"
+            aria-label="Check for updates"
+          >
+            <RefreshCw size={14} className={checking ? 'animate-spin' : ''} />
+          </IconButton>
+        </div>
+        {error ? (
+          <EmptyState
+            icon={<AlertTriangle size={26} />}
+            title="Could not read the folder"
+            description={`${error} The files are still on disk; retry the check.`}
+            action={
+              <Button variant="secondary" size="sm" onClick={() => void load(true)} disabled={checking}>
+                <RefreshCw size={12} /> Retry
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={<Package size={26} />}
+            title={`No ${TYPE_LABEL[type] ?? 'files'} installed`}
+            description="Use Add Content to browse CurseForge and Modrinth. Files copied into the folder appear here too."
+          />
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/5 px-4 py-2.5">
+        <div className="relative min-w-[170px] flex-1">
+          <Search
+            size={12}
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500"
+          />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={`Search installed ${TYPE_LABEL[type] ?? 'files'}...`}
+            className="h-8 w-full rounded-lg border border-white/5 bg-ink-800 pl-8 pr-3 text-[11.5px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
+          />
+        </div>
+        <IconButton
+          onClick={() => void load(true)}
+          disabled={checking}
+          title="Check the folder and the providers again"
+          aria-label="Check for updates"
+        >
+          <RefreshCw size={14} className={checking ? 'animate-spin' : ''} />
+        </IconButton>
+        <div className="flex-1" />
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!updateRows.length || updatingAll}
+          onClick={() => void runUpdates(updateRows)}
+          title={
+            updateRows.length
+              ? `Replace the ${updateRows.length} file${updateRows.length === 1 ? '' : 's'} that have a newer build`
+              : 'Every file is up to date'
+          }
+        >
+          <UploadCloud size={12} className={updatingAll ? 'animate-pulse' : ''} />
+          Update all
+          {updateRows.length > 0 && (
+            <span className="rounded bg-amber-400/20 px-1.5 text-[10px] font-semibold text-amber-200">
+              {updateRows.length}
+            </span>
+          )}
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-1.5 text-[10px] text-neutral-600">
+        <span>
+          {rows.length} installed · {updateRows.length} update{updateRows.length === 1 ? '' : 's'} · last check{' '}
+          {checkedAt ? formatDate(checkedAt) : '—'}
+        </span>
+        {progress && (
+          <span className="flex items-center gap-1 text-accent">
+            <Loader2 size={10} className="animate-spin" /> Updating {progress.done}/{progress.total}...
+          </span>
+        )}
+        <div className="flex-1" />
+        {error && (
+          <span className="flex items-center gap-1 text-amber-300" title={error}>
+            <AlertTriangle size={10} /> {error}
+          </span>
+        )}
+      </div>
+
+      {checked.size > 0 && (
+        <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-accent/30 bg-accent/[0.06] px-3 py-1.5">
+          <span className="text-[11px] font-medium text-neutral-100">{checked.size} selected</span>
+          {checkedUpdates.length > 0 && (
+            <Button
+              size="xs"
+              variant="secondary"
+              disabled={updatingAll}
+              onClick={() => void runUpdates(checkedUpdates)}
+            >
+              <Download size={10} /> Update selected ({checkedUpdates.length})
+            </Button>
+          )}
+          <Button size="xs" variant="secondary" onClick={() => void toggleMany(false)}>
+            Disable
+          </Button>
+          <Button size="xs" variant="secondary" onClick={() => void toggleMany(true)}>
+            Enable
+          </Button>
+          <Button size="xs" variant="danger" onClick={() => askDelete(checkedRows)}>
+            <Trash2 size={10} /> Delete {checked.size}
+          </Button>
+          <button
+            onClick={() => setChecked(new Set())}
+            className="text-[10px] text-neutral-500 hover:text-white"
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
+      <div className="mt-1 overflow-x-auto">
+        <div className="min-w-[640px]">
+          <div
+            className={cn(
+              GRID,
+              'border-b border-white/5 px-4 py-2 text-[10px] uppercase tracking-wider text-neutral-600'
+            )}
+          >
+            <input
+              type="checkbox"
+              checked={visible.length > 0 && checked.size === visible.length}
+              onChange={(event) => toggleAll(event.target.checked)}
+              className="accent-[rgb(var(--accent))]"
+              aria-label="Select every file shown"
+            />
+            <button
+              onClick={() => setSortDir((current) => (current === 1 ? -1 : 1))}
+              className="flex items-center gap-1 text-left font-medium hover:text-neutral-300"
+              title={`Sorted by name ${sortDir === 1 ? 'A→Z' : 'Z→A'}`}
+            >
+              Name
+              {sortDir === 1 ? <ArrowUp size={10} /> : <ArrowDown size={10} />}
+            </button>
+            <span className="font-medium">Action</span>
+            <span className="font-medium">Author</span>
+            <span className="text-center font-medium">Env</span>
+            <span className="text-center font-medium">Active</span>
+            <span aria-hidden />
+          </div>
+
+          {visible.map((row) => {
+            const isChecked = checked.has(row.relPath)
+            const isWorking = working.has(row.relPath)
+            return (
+              <div
+                key={row.relPath}
+                style={{ height: ROW_HEIGHT }}
+                className={cn(
+                  GRID,
+                  'border-b border-white/[0.03] px-4 transition-colors',
+                  isChecked ? 'bg-accent/[0.06]' : 'hover:bg-white/[0.02]'
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={isChecked}
+                  onChange={(event) => toggleChecked(row.relPath, event.target.checked)}
+                  className="accent-[rgb(var(--accent))]"
+                  aria-label={`Select ${row.name}`}
+                />
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <RowIcon row={row} />
+                  <div className="min-w-0">
+                    <button
+                      onClick={() => setInfo(row)}
+                      title="View file details"
+                      className={cn(
+                        'block max-w-full truncate text-left text-[12px] font-semibold hover:text-accent hover:underline',
+                        row.enabled ? 'text-neutral-100' : 'text-neutral-500 line-through'
+                      )}
+                    >
+                      {row.name}
+                    </button>
+                    <p className="truncate text-[10px] text-neutral-600" title={row.fileName}>
+                      {row.fileName}
+                    </p>
+                  </div>
+                </div>
+                <ActionCell
+                  row={row}
+                  busy={isWorking}
+                  disabled={updatingAll || isWorking}
+                  onUpdate={() => (row.status === 'error' ? void load(true) : void runUpdates([row]))}
+                />
+                <span className="truncate text-[11px] text-neutral-400" title={row.author}>
+                  {row.author ?? '—'}
+                </span>
+                <EnvIcon value={row.environment} />
+                <div className="flex justify-center">
+                  <Toggle checked={row.enabled} onChange={(value) => void toggleRow(row, value)} />
+                </div>
+                <div className="flex justify-center">
+                  <button
+                    onClick={() => askDelete([row])}
+                    className="rounded p-1 text-neutral-600 transition-colors hover:bg-red-500/10 hover:text-red-400"
+                    title={`Delete ${row.name}`}
+                    aria-label={`Delete ${row.name}`}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+
+          {visible.length === 0 && (
+            <p className="py-10 text-center text-xs text-neutral-500">
+              No files match this search.
+            </p>
+          )}
+        </div>
+      </div>
+
+      <Modal
+        open={Boolean(pendingDelete)}
+        onClose={() => (deleting ? undefined : setPendingDelete(null))}
+        title={pendingDelete && pendingDelete.length > 1 ? `Delete ${pendingDelete.length} files` : 'Delete file'}
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" disabled={deleting} onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" size="sm" disabled={deleting} onClick={() => void confirmDelete()}>
+              {deleting ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Move to trash
+            </Button>
+          </div>
+        }
+      >
+        {pendingDelete && (
+          <div className="space-y-3 text-[11.5px] leading-relaxed text-neutral-400">
+            <p>
+              Delete{' '}
+              <span className="font-medium text-neutral-100">
+                {pendingDelete.length === 1 ? pendingDelete[0].name : `${pendingDelete.length} files`}
+              </span>
+              ? Nothing is lost: the file moves to this instance's trash and Undo brings it back.
+            </p>
+            {dependentsLoading && <p className="text-neutral-500">Checking which mods need it…</p>}
+            {dependents && (
+              <div className="rounded-lg border border-amber-400/25 bg-amber-500/[0.06] px-3 py-2 text-amber-100/80">
+                <p className="flex items-center gap-1.5 font-medium text-amber-200">
+                  <AlertTriangle size={12} />
+                  {dependents.modName} is required by {dependents.dependents.length} mod
+                  {dependents.dependents.length === 1 ? '' : 's'}
+                </p>
+                <p className="mt-1">{dependents.dependents.join(', ')}</p>
+              </div>
+            )}
+            <p className="text-neutral-500">
+              {instance.status === 'running'
+                ? 'Minecraft is running: the change applies on the next restart.'
+                : 'The file leaves the folder now and can be restored from the trash.'}
+            </p>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(info)}
+        onClose={() => setInfo(null)}
+        title={info?.name ?? 'File details'}
+        subtitle={info ? `${info.fileName} · ${instance.name}` : undefined}
+        size="sm"
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            {info && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void window.api.content.reveal(instance.id, type, info.relPath)}
+              >
+                <FolderOpen size={12} /> Show in folder
+              </Button>
+            )}
+            {info?.provider && info.projectId && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  void window.api.app.openExternal(
+                    info.provider === 'modrinth'
+                      ? `https://modrinth.com/project/${info.projectId}`
+                      : `https://www.curseforge.com/minecraft/${type === 'mod' ? 'mc-mods' : type === 'shader' ? 'shaders' : type === 'datapack' ? 'data-packs' : 'texture-packs'}/${info.projectId}`
+                  )
+                }
+              >
+                Open project page
+              </Button>
+            )}
+            <Button variant="secondary" size="sm" onClick={() => setInfo(null)}>
+              Close
+            </Button>
+          </div>
+        }
+      >
+        {info && (
+          <dl className="space-y-1.5 text-[11px] text-neutral-400">
+            <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-neutral-600">File</dt>
+              <dd className="min-w-0 break-all">{info.fileName}</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-neutral-600">Version</dt>
+              <dd>{info.version ?? info.latestVersion ?? 'Unknown'}</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-neutral-600">Status</dt>
+              <dd className="flex items-center gap-1.5">
+                {info.status === 'update' ? <RefreshCw size={10} className="text-amber-300" /> : <CheckCircle2 size={10} className="text-emerald-500" />}
+                {info.status === 'update' ? `Update to ${info.latestVersion}` : 'Up to date'}
+              </dd>
+            </div>
+            {info.author && (
+              <div className="flex gap-2">
+                <dt className="w-24 shrink-0 text-neutral-600">Author</dt>
+                <dd>{info.author}</dd>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-neutral-600">Active</dt>
+              <dd>{info.enabled ? 'Yes' : `No (${info.fileName})`}</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-neutral-600">Environment</dt>
+              <dd className="capitalize">{info.environment ?? 'unknown'}</dd>
+            </div>
+            {info.size !== undefined && (
+              <div className="flex gap-2">
+                <dt className="w-24 shrink-0 text-neutral-600">Download size</dt>
+                <dd>{formatBytes(info.size)}</dd>
+              </div>
+            )}
+            {info.provider && (
+              <div className="flex gap-2">
+                <dt className="w-24 shrink-0 text-neutral-600">Provider</dt>
+                <dd className="capitalize">{info.provider}</dd>
+              </div>
+            )}
+            {info.detail && (
+              <div className="flex gap-2">
+                <dt className="w-24 shrink-0 text-neutral-600">Detail</dt>
+                <dd className="min-w-0 break-words">{info.detail}</dd>
+              </div>
+            )}
+            {!info.provider && (
+              <p className="flex items-center gap-1.5 pt-1 text-[10px] text-neutral-600">
+                <FileText size={10} /> Local file: installed outside CurseForge or Modrinth, so there is no update source.
+              </p>
+            )}
+          </dl>
+        )}
+      </Modal>
+    </div>
+  )
+}

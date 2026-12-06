@@ -3,6 +3,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import AdmZip from 'adm-zip'
 import type { Loader, ModDependency, ModMetadata, ModNested } from '../../shared/types'
+import { parseTolerantJson } from './json'
 
 /**
  * Pure jar reading: manifests, icons, nested jars and hashes. Nothing here
@@ -101,13 +102,18 @@ export function parseJar(filePath: string, loader: Loader): ParsedJar {
   }
 }
 
-/** Used for jars whose manifest is unreadable, so the UI still shows a name. */
+/**
+ * Used for jars whose manifest is unreadable, so the UI still shows a name.
+ * It never invents a mod id: the first word of the file name is not an id
+ * (entity_model_features, entity_sound_features and entity_texture_features
+ * all start with "entity"), and that guess made three different mods look
+ * like copies of one.
+ */
 export function fallbackByFileName(fileName: string): ModMetadata {
   const base = fileName.replace(/\.disabled$/i, '').replace(/\.jar$/i, '')
   const words = base.split(/[-_+ ]+/).filter(Boolean)
   const version = versionFromFileName(fileName)
   return {
-    modId: words[0]?.toLowerCase(),
     name: words.slice(0, Math.min(3, Math.max(1, words.length - 1))).join(' ') || base,
     version,
     versionFromFile: Boolean(version),
@@ -168,7 +174,8 @@ function fromFabric(raw: Record<string, unknown>): ModMetadata {
     depends: dependenciesOf(depends),
     breaks: dependenciesOf(breaks, 'incompatible'),
     iconInZip: typeof raw.icon === 'string' ? raw.icon : iconFromMap(raw.icon),
-    environment: str(raw.environment)
+    environment: str(raw.environment),
+    authors: people(raw.authors)
   }
 }
 
@@ -197,7 +204,8 @@ function fromQuilt(raw: Record<string, unknown>): ModMetadata {
     depends: depends.map((entry) => dependency(entry, 'required')).filter(isDependency),
     breaks: breaks.map((entry) => dependency(entry, 'incompatible')).filter(isDependency),
     iconInZip: typeof metadata.icon === 'string' ? metadata.icon : iconFromMap(metadata.icon),
-    environment: str(raw.environment)
+    environment: str(raw.environment),
+    authors: people(metadata.authors ?? raw.authors)
   }
 }
 
@@ -239,7 +247,8 @@ function fromToml(text: string, kind: 'forge' | 'neoforge'): ModMetadata {
     depends,
     breaks,
     iconInZip: fields.logoFile || undefined,
-    environment: undefined
+    environment: undefined,
+    authors: people(fields.authors)
   }
 }
 
@@ -262,7 +271,8 @@ function fromMcmodInfo(raw: Record<string, unknown>): ModMetadata {
     provides: [],
     depends: required.filter((entry) => !BASE_IDS.has(entry.modId.toLowerCase())),
     breaks: [],
-    iconInZip: str(first.logoFile)
+    iconInZip: str(first.logoFile),
+    authors: people(first.authorList ?? first.author)
   }
 }
 
@@ -532,13 +542,9 @@ function readText(zip: AdmZip, name: string): string | null {
 function readJson(zip: AdmZip, name: string): Record<string, unknown> | null {
   const text = readText(zip, name)
   if (!text) return null
-  try {
-    const parsed = JSON.parse(text) as unknown
-    if (Array.isArray(parsed)) return { modList: parsed }
-    return isRecord(parsed) ? parsed : null
-  } catch {
-    return null
-  }
+  const parsed = parseTolerantJson(text)
+  if (Array.isArray(parsed)) return { modList: parsed }
+  return isRecord(parsed) ? parsed : null
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -547,6 +553,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function str(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+/** Authors are a string, a list of strings or a list of `{ name }` objects. */
+function people(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;]/) : []
+  return list
+    .map((entry) => (isRecord(entry) ? str(entry.name) : str(entry)))
+    .filter(isString)
+    .map((entry) => entry.replace(/<[^>]*>/g, '').trim())
+    .filter(Boolean)
+    .slice(0, 8)
 }
 
 function stringList(value: unknown): string[] {

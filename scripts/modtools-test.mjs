@@ -88,7 +88,10 @@ const imports = (file) => `'${path.join(projectRoot, file).replace(/\\/g, '/')}'
 fs.writeFileSync(
   ENTRY,
   `
-export { scanInstanceMods, diagnoseScan, isOutdated, availableIds, classifyMod, summarizeMods, HEALTH_ORDER, HEALTH_OK, duplicateGroups, modIdentity, findLeftoverCopies, flagsFor } from ${imports('src/main/modtools/scan.ts')}
+export { scanInstanceMods, diagnoseScan, isOutdated, availableIds, classifyMod, summarizeMods, HEALTH_ORDER, HEALTH_OK, duplicateGroups, findLeftoverCopies, flagsFor } from ${imports('src/main/modtools/scan.ts')}
+export { identityOf, identityKeys, sameMod, confirmedSource } from ${imports('src/main/modtools/identity.ts')}
+export { readInstalledIndex, writeInstalledIndex, installedIndexFrom, sourceFromIndex, installedIndexPath } from ${imports('src/main/modtools/installedIndex.ts')}
+export { parseTolerantJson } from ${imports('src/main/modtools/json.ts')}
 export { tasks } from ${imports('src/main/tasks.ts')}
 export { requiresRestart, restartSensitiveKeys, reloadHint } from ${imports('src/shared/contentTypes.ts')}
 export { rangeVerdict, satisfiesRange, mcCompatibility, loaderAccepts, mcTargetMatches } from ${imports('src/main/modtools/versions.ts')}
@@ -465,12 +468,14 @@ describe('problem detection', () => {
     assert.ok(plan.unresolved.some((line) => /Solve incompatible mods/.test(line)))
   })
 
-  test('two dirty spellings of the same build are one duplicate', async () => {
+  test('two dirty spellings of the same bytes are one duplicate', async () => {
     const root = instanceFolder('dirty-versions')
-    writeJar(path.join(root, 'mods', 'zeta-0.167.0-26.3.jar'), {
+    const first = path.join(root, 'mods', 'zeta-0.167.0-26.3.jar')
+    writeJar(first, {
       'fabric.mod.json': fabricMeta({ id: 'zeta', name: 'Zeta', version: '0.167.0-26.3' })
     })
-    writeJar(path.join(root, 'mods', 'zeta-0.167.0+26.3.jar'), { 'assets/zeta/note.txt': 'no manifest' })
+    // The same build saved under the other separator, byte for byte.
+    fs.copyFileSync(first, path.join(root, 'mods', 'zeta-0.167.0+26.3.jar'))
     const instance = makeInstance()
     const result = await scan(root, instance)
     assert.equal(result.summary.duplicates, 1, result.files.map((file) => `${file.fileName}:${file.duplicateOf ?? '-'}`).join(', '))
@@ -952,6 +957,172 @@ describe('cancelling a scan', () => {
   })
 })
 
+/* ---------------------------- manifest reading ---------------------------- */
+
+describe('manifest reading', () => {
+  test('a manifest with a raw control character is still read', async () => {
+    const root = instanceFolder('raw-control-char')
+    const raw = (id, name) =>
+      `{\n  "schemaVersion": 1,\n  "id": "${id}",\n  "version": "1.0.0",\n  "name": "${name}",\n  "description": "First line\nSecond line\tand a tab",\n  "depends": { "minecraft": ">=26.3- <26.4-" }\n}`
+    const trio = [
+      ['entity_model_features-3.3.12.jar', 'entity_model_features', 'Entity Model Features'],
+      ['entity_sound_features-0.8.2.jar', 'entity_sound_features', 'Entity Sound Features'],
+      ['entity_texture_features-7.2.8.jar', 'entity_texture_features', 'Entity Texture Features']
+    ]
+    for (const [file, id, name] of trio) {
+      writeJar(path.join(root, 'mods', file), { 'fabric.mod.json': raw(id, name) })
+    }
+    const result = await scan(root)
+    assert.deepEqual(
+      result.files.map((file) => file.meta.modId).sort(),
+      ['entity_model_features', 'entity_sound_features', 'entity_texture_features']
+    )
+    assert.equal(result.summary.broken, 0)
+    // The invented "entity" id used to turn three mods into three copies.
+    assert.equal(result.summary.duplicates, 0)
+  })
+
+  test('a BOM, a trailing comma and a Windows path are read, not guessed', () => {
+    const text = '\uFEFF{"id":"example","path":"C:\\Users\\Sodium\\icon.png","list":[1,2,],}'
+    assert.deepEqual(mods.parseTolerantJson(text), {
+      id: 'example',
+      path: 'C:\\Users\\Sodium\\icon.png',
+      list: [1, 2]
+    })
+    // Damage beyond that is still a broken file, never a guess.
+    assert.equal(mods.parseTolerantJson('{"id":'), null)
+  })
+
+  test('a jar without a manifest gets a name but never an invented mod id', () => {
+    const file = path.join(work, 'entity_model_features-3.3.12.jar')
+    writeJar(file, { 'assets/entity/note.txt': 'no manifest' })
+    const parsed = mods.parseModFile(file, 'fabric')
+    assert.equal(parsed.meta.modId, undefined)
+    assert.match(parsed.meta.name, /entity model features/i)
+    assert.equal(parsed.meta.version, '3.3.12')
+  })
+})
+
+/* ------------------------------ file identity ------------------------------ */
+
+describe('file identity', () => {
+  const record = (fileName, extra = {}) => ({
+    fileName,
+    sizeBytes: 10,
+    meta: { modId: undefined, loaders: [] },
+    ...extra
+  })
+
+  test('the declared mod id is the identity', () => {
+    const identity = mods.identityOf(record('anything.jar', { meta: { modId: ' Zeta ', loaders: ['Fabric'] } }))
+    assert.equal(identity.modId, 'zeta')
+    assert.equal(identity.key, 'm:zeta')
+    assert.equal(identity.evidence, 'mod-id')
+  })
+
+  test('a name search is never identity', () => {
+    const approximate = { provider: 'modrinth', projectId: 'sodium', confidence: 'name' }
+    assert.equal(mods.confirmedSource(approximate), undefined)
+    const identity = mods.identityOf(record('sodium.jar', { source: approximate }))
+    assert.equal(identity.evidence, 'unknown')
+    assert.equal(
+      mods.sameMod(
+        record('sodium.jar', { source: approximate }),
+        record('sodium-extra.jar', { source: approximate })
+      ),
+      false
+    )
+  })
+
+  test('a project matched by hash is identity even without metadata', () => {
+    const source = { provider: 'curseforge', projectId: '394468', confidence: 'hash' }
+    assert.equal(mods.confirmedSource(source), source)
+    assert.equal(mods.identityOf(record('a.jar', { source })).key, 'p:curseforge:394468')
+    assert.equal(mods.sameMod(record('a.jar', { source }), record('b.jar', { source })), true)
+  })
+
+  test('identical bytes are identity and two unknown jars are not', () => {
+    const hashes = { sha1: 'abc', sha512: 'def', murmur2: 1 }
+    assert.equal(mods.sameMod(record('one.jar', { hashes }), record('two.jar', { hashes })), true)
+    const first = record('entity_model_features-1.jar')
+    const second = record('entity_sound_features-1.jar')
+    assert.notEqual(mods.identityOf(first).key, mods.identityOf(second).key)
+    assert.equal(mods.sameMod(first, second), false)
+  })
+})
+
+/* ---------------------------- installed index ---------------------------- */
+
+describe('installed index', () => {
+  const scannedFile = (relPath, extra = {}) => ({
+    relPath,
+    fileName: path.posix.basename(relPath),
+    enabled: true,
+    sizeBytes: 10,
+    modified: 1,
+    meta: { modId: undefined, loaders: [], mcVersions: [], provides: [], depends: [], breaks: [] },
+    hashes: { sha1: 'abc', sha512: 'def', murmur2: 1 },
+    copyCount: 1,
+    missing: [],
+    conflicts: [],
+    flags: [],
+    ...extra
+  })
+
+  test('a scan records every installed jar atomically', async () => {
+    const root = goldenFolder('index-scan')
+    const instance = makeInstance()
+    await scan(root, instance)
+    const index = mods.readInstalledIndex(root, instance.id)
+    assert.equal(Object.keys(index.mods).length, 4)
+    assert.equal(index.mods['mods/sodium.jar'].modId, 'sodium')
+    assert.ok(index.mods['mods/sodium.jar'].sha1)
+    assert.equal(fs.existsSync(`${mods.installedIndexPath(root)}.tmp`), false)
+  })
+
+  test('a corrupt or foreign index is ignored instead of failing the scan', () => {
+    const root = instanceFolder('index-corrupt')
+    fs.mkdirSync(path.join(root, '.unknow'), { recursive: true })
+    fs.writeFileSync(mods.installedIndexPath(root), '{not json')
+    assert.deepEqual(mods.readInstalledIndex(root, 'instance-1'), {
+      version: 1,
+      instanceId: 'instance-1',
+      mods: {}
+    })
+    mods.writeInstalledIndex(root, mods.installedIndexFrom('instance-1', []))
+    assert.deepEqual(mods.readInstalledIndex(root, 'instance-2'), {
+      version: 1,
+      instanceId: 'instance-2',
+      mods: {}
+    })
+  })
+
+  test('a cached source is only reused for the same bytes', () => {
+    const root = instanceFolder('index-source')
+    const instance = makeInstance()
+    const source = { provider: 'modrinth', projectId: 'sodium', versionId: 'v1', confidence: 'hash' }
+    mods.writeInstalledIndex(
+      root,
+      mods.installedIndexFrom(instance.id, [scannedFile('mods/sodium.jar', { source })])
+    )
+    const index = mods.readInstalledIndex(root, instance.id)
+    const reused = mods.sourceFromIndex(index, { relPath: 'mods/sodium.jar', hashes: { sha1: 'abc' } })
+    assert.equal(reused.provider, 'modrinth')
+    assert.equal(reused.projectId, 'sodium')
+    // A replaced file must not inherit the old identity.
+    assert.equal(
+      mods.sourceFromIndex(index, { relPath: 'mods/sodium.jar', hashes: { sha1: 'zzz' } }),
+      undefined
+    )
+    // A source that was never confirmed by a hash is never stored at all.
+    const approximate = mods.installedIndexFrom(instance.id, [
+      scannedFile('mods/x.jar', { source: { provider: 'modrinth', projectId: 'x', confidence: 'name' } })
+    ])
+    assert.equal(approximate.mods['mods/x.jar'].source, undefined)
+    assert.equal(fs.existsSync(`${mods.installedIndexPath(root)}.tmp`), false)
+  })
+})
+
 /* ---------------------------- duplicate identity ---------------------------- */
 
 /** A normalized file record, the shape the scanner produces. */
@@ -993,12 +1164,13 @@ describe('duplicate identity', () => {
     assert.equal(groups.filter((group) => group.length > 1).length, 0)
   })
 
-  test('a jar without metadata joins a family with a single id', () => {
+  test('a jar without metadata is never merged with a declared id', () => {
     const groups = mods.duplicateGroups([
       modFile('zeta-0.167.0-26.3.jar', 'zeta', '0.167.0-26.3'),
       modFile('zeta-0.167.0+26.3.jar', undefined, undefined)
     ])
-    assert.equal(groups.length, 1)
+    assert.equal(groups.length, 2)
+    assert.equal(groups.filter((group) => group.length > 1).length, 0)
   })
 
   test('a jar without metadata is never merged with two different ids', () => {

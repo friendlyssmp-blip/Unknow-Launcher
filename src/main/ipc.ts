@@ -43,7 +43,6 @@ import { listVersions } from './minecraft'
 import { listLoaderVersions, loaderMatrix } from './loaders'
 import {
   backupWorld,
-  checkContentUpdates,
   clearLogs,
   createBackup,
   createInstance,
@@ -93,7 +92,6 @@ import {
   setInstanceGroup,
   suggestedRam,
   toggleContent,
-  updateContent,
   updateInstance
 } from './instances'
 import {
@@ -117,24 +115,14 @@ function revealModFile(instanceId: string, relPath: string): void {
   }
 }
 import {
-  applyModPlan,
-  cancelModTask,
-  clearModToolsCache,
-  modToolDiagnose,
-  modToolHistory,
-  modToolScan,
-  modToolStatus,
-  modToolUpdatesCheck,
-  planIncompatibleMods,
-  planModTools,
-  setModEnabled,
-  setModToolEvents,
-  setModUpdateEvents,
-  setModChangeEvents,
-  undoModTools,
-  updateOneMod,
-  type PlanOptions
-} from './modtools'
+  applyContentUpdates,
+  clearContentUpdateCache,
+  contentDependents,
+  contentUpdatesCheck,
+  invalidateContentUpdates,
+  setContentEnabled
+} from './modtools/contentUpdates'
+import { clearModToolsCache } from './modtools'
 import { clampParallel, downloads } from './net'
 import { tasks } from './tasks'
 import type { TaskSnapshot } from '../shared/types'
@@ -587,37 +575,6 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('instances:delete-mods', (_event, id: string, relPaths: string[]) => deleteModFiles(id, relPaths))
   ipcMain.handle('instances:trash', (_event, id: string) => listTrash(id))
   ipcMain.handle('instances:restore-trash', (_event, id: string, ids: string[]) => restoreTrash(id, ids))
-  // Reverse dependency lookup for the delete confirmation: the scan already
-  // parses every jar, so no extra reading happens here.
-  ipcMain.handle('instances:content-dependents', async (_event, id: string, key: string) => {
-    try {
-      const scan = await modToolScan(id)
-      const fileName = key.replace(/\.disabled$/i, '')
-      const target = scan.files.find(
-        (file) => file.relPath === key || file.relPath === fileName || file.fileName === key || file.fileName === fileName
-      )
-      if (!target) return { modName: '', dependents: [] }
-      const ids = new Set(
-        [target.meta.modId, ...target.meta.provides, ...(target.meta.nested?.flatMap((nested) => nested.provides) ?? [])].filter(
-          (value): value is string => Boolean(value)
-        )
-      )
-      const dependents = scan.files
-        .filter(
-          (file) =>
-            file.relPath !== target.relPath &&
-            file.meta.depends.some((dependency) => dependency.type !== 'optional' && ids.has(dependency.modId))
-        )
-        .map((file) => file.meta.name ?? file.fileName)
-        .slice(0, 12)
-      return { modName: target.meta.name ?? target.fileName, dependents }
-    } catch (error) {
-      mainLog.warn('Could not check which mods depend on this file', error)
-      return { modName: '', dependents: [] }
-    }
-  })
-  ipcMain.handle('instances:check-updates', (_event, id: string) => checkContentUpdates(id))
-  ipcMain.handle('instances:update-content', (_event, id: string, keys: string[]) => updateContent(id, keys))
   ipcMain.handle('instances:logs', (_event, id: string) => readLogs(id))
   ipcMain.handle('instances:clear-logs', (_event, id: string) => clearLogs(id))
   ipcMain.handle('instances:export-logs', (_event, id: string) => exportLogs(id))
@@ -631,40 +588,33 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   )
   ipcMain.handle('instances:backup-world', (_event, id: string, folder: string) => backupWorld(id, folder))
 
-  // Mod tools: every operation reports through one progress channel and is
-  // mirrored into the global task bar, so a scan is visible outside the dialog.
-  setModToolEvents((info) => {
-    send('modtools:progress', info)
-    const key = `mods:${info.taskId}`
-    tasks.trackProgress(
-      { key, title: modTaskTitle(info.operation), kind: modTaskKind(info.operation), instanceId: info.instanceId, total: info.total },
-      { ...info, done: info.done, failed: info.failed }
-    )
+  // Installed content: one check for the whole table, one progress event per
+  // file while an update downloads, and the same replacement path for mods,
+  // resource packs, shaders and data packs.
+  ipcMain.handle('content:updates', (_event, id: string, type: ContentType, force?: boolean) =>
+    contentUpdatesCheck(id, type, force, (event) => send('content:updates-progress', event))
+  )
+  ipcMain.handle('content:apply-updates', (_event, id: string, type: ContentType, relPaths: string[]) =>
+    applyContentUpdates(id, type, relPaths, (event) => send('content:apply-progress', event))
+  )
+  ipcMain.handle(
+    'content:set-enabled',
+    (_event, id: string, type: ContentType, relPath: string, enabled: boolean) =>
+      setContentEnabled(id, type, relPath, enabled)
+  )
+  ipcMain.handle('content:dependents', (_event, id: string, type: ContentType, relPath: string) =>
+    contentDependents(id, type, relPath)
+  )
+  ipcMain.handle('content:reveal', (_event, id: string, _type: ContentType, relPath: string) =>
+    revealModFile(id, relPath)
+  )
+  ipcMain.handle('content:invalidate', (_event, id: string, type: ContentType) =>
+    invalidateContentUpdates(id, type)
+  )
+  ipcMain.handle('content:clear-caches', () => {
+    clearContentUpdateCache()
+    clearModToolsCache()
   })
-  // Rows that arrive while a check runs, so the Mods tab paints immediately.
-  setModUpdateEvents((event) => send('modtools:updates-progress', event))
-  // One step per file while a review is applied, for the update dialog.
-  setModChangeEvents((event) => send('modtools:change-progress', event))
-  ipcMain.handle('modtools:status', (_event, id: string) => modToolStatus(id))
-  ipcMain.handle('modtools:scan', (_event, id: string) => modToolScan(id))
-  ipcMain.handle('modtools:plan', (_event, id: string, action: ModToolAction, options?: PlanOptions) =>
-    planModTools(id, action, options)
-  )
-  ipcMain.handle('modtools:plan-incompatible', (_event, id: string) => planIncompatibleMods(id))
-  ipcMain.handle('modtools:apply', (_event, id: string, planId: string, changeIds: string[]) =>
-    applyModPlan(id, planId, changeIds)
-  )
-  ipcMain.handle('modtools:cancel', (_event, taskId: string) => cancelModTask(taskId))
-  ipcMain.handle('modtools:undo', (_event, id: string, reportId: string) => undoModTools(id, reportId))
-  ipcMain.handle('modtools:history', (_event, id: string) => modToolHistory(id))
-  ipcMain.handle('modtools:toggle', (_event, id: string, relPath: string, enabled: boolean) =>
-    setModEnabled(id, relPath, enabled)
-  )
-  ipcMain.handle('modtools:updates', (_event, id: string, force?: boolean) => modToolUpdatesCheck(id, force))
-  ipcMain.handle('modtools:update-one', (_event, id: string, relPath: string) => updateOneMod(id, relPath))
-  ipcMain.handle('modtools:diagnose', (_event, id: string) => modToolDiagnose(id))
-  ipcMain.handle('modtools:reveal', (_event, id: string, relPath: string) => revealModFile(id, relPath))
-  ipcMain.handle('modtools:clear-caches', () => clearModToolsCache())
 
   // Tasks: one list for the whole launcher.
   tasks.setSink((list) => {
@@ -842,35 +792,6 @@ function syncTaskbarProgress(list: TaskSnapshot[]): void {
   } catch {
     // Taskbar progress is unavailable on some Linux shells.
   }
-}
-
-function modTaskTitle(operation: string): string {
-  switch (operation) {
-    case 'scan':
-    case 'identify':
-      return 'Scanning mods'
-    case 'clean':
-      return 'Cleaning mods'
-    case 'update':
-      return 'Updating mods'
-    case 'migrate':
-      return 'Migrating instance'
-    case 'update-pack':
-      return 'Updating modpack'
-    case 'apply':
-      return 'Applying mod changes'
-    case 'undo':
-      return 'Restoring mods'
-    default:
-      return 'Mod tools'
-  }
-}
-
-function modTaskKind(operation: string): TaskSnapshot['kind'] {
-  if (operation === 'clean') return 'clean'
-  if (operation === 'update') return 'update'
-  if (operation === 'update-pack' || operation === 'migrate') return 'modpack'
-  return 'mods'
 }
 
 export { send }

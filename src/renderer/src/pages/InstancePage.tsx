@@ -30,13 +30,11 @@ import { useApp } from '../store'
 import { DeleteInstanceDialog } from '../components/DeleteInstanceDialog'
 import { ExportInstanceModal } from '../components/ExportInstanceModal'
 import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, Select, Skeleton, Spinner, Toggle } from '../components/ui'
-import { ContentTable } from '../components/ContentTable'
-import { ModTable } from '../components/ModTable'
+import { ContentListTable } from '../components/ContentListTable'
 import { BrowseModal } from '../components/BrowseModal'
 import { AnimatedImage } from '../components/AnimatedImage'
 import { InstanceLogo } from '../components/InstanceLogo'
 import { InstanceSettingsModal } from '../components/InstanceSettingsModal'
-import { ModManager, type ModManagerTab } from '../components/ModManager'
 import { cn, formatBytes, formatDate, formatPlaytime, instanceIcon, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
 import type { ContentType, InstalledContent, Instance, LogLine, ScreenshotInfo, WorldInfo } from '@shared/types'
 
@@ -84,7 +82,6 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [restarting, setRestarting] = useState(false)
   const [bannerHidden, setBannerHidden] = useState(false)
-  const [manager, setManager] = useState<ModManagerTab | null>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const menuBtnRef = useRef<HTMLButtonElement>(null)
 
@@ -98,8 +95,6 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
     if (route.page !== 'instance' || route.instanceId !== instanceId) return
     if (route.action === 'browse') setBrowseOpen(true)
     if (route.action === 'settings') setSettingsOpen(true)
-    if (route.action === 'clean') setManager('clean')
-    if (route.action === 'update-pack') setManager('modpack')
     if (route.action === 'export') setExportOpen(true)
   }, [route.action, route.instanceId, route.page, instanceId])
 
@@ -684,22 +679,17 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                 </div>
               )}
             </div>
-          ) : contentTab === 'mod' ? (
-            <ModTable
-              key={`mod-${refreshKey}`}
-              instance={instance}
-              onCountChange={(count) => {
-                modsCounted.current = true
-                setCounts((current) => ({ ...current, mod: count }))
-              }}
-              onOpenManager={setManager}
-            />
           ) : (
-            <ContentTable
+            <ContentListTable
               key={`${contentTab}-${refreshKey}`}
-              instanceId={instanceId}
+              instance={instance}
               type={contentTab}
-              onCountChange={(count) => setCounts((current) => ({ ...current, [contentTab]: count }))}
+              onCountChange={(count) => {
+                // The Mods tab owns its number: its check is the one that
+                // also replaces files and duplicates.
+                if (contentTab === 'mod') modsCounted.current = true
+                setCounts((current) => ({ ...current, [contentTab]: count }))
+              }}
             />
           )}
         </div>
@@ -852,16 +842,6 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
           void loadCounts()
         }}
       />
-
-      {manager && (
-        <ModManager
-          open
-          instance={instance}
-          initialTab={manager}
-          onClose={() => setManager(null)}
-          onChanged={() => setRefreshKey((value) => value + 1)}
-        />
-      )}
 
       <InstanceSettingsModal
         instance={instance}

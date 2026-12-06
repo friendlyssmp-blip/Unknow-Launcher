@@ -4,9 +4,7 @@ import {
   Command,
   Compass,
   Download,
-  Eraser,
   FileArchive,
-  PackageOpen,
   Plus,
   Search,
   Server,
@@ -80,27 +78,6 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
       group: 'Settings',
       run: () => navigate({ page: 'settings', section: option.section, focus: option.id })
     }))
-    // One pair of mod actions per instance, searchable by name.
-    const modToolItems: Item[] = instances.flatMap((instance) => [
-      {
-        id: `clean-${instance.id}`,
-        label: `Mod Manager — ${instance.name}`,
-        hint: `Clean duplicates and outdated builds · Minecraft ${instance.mcVersion}`,
-        keywords: 'mods clean duplicates outdated incompatible mod manager limpiar duplicados desactualizados',
-        icon: <Eraser size={14} />,
-        group: 'Mod tools',
-        run: () => navigate({ page: 'instance', instanceId: instance.id, action: 'clean' })
-      },
-      {
-        id: `update-pack-${instance.id}`,
-        label: `Mod Manager — ${instance.name} (updates)`,
-        hint: `Updates, compatibility and modpack · Minecraft ${instance.mcVersion}`,
-        keywords: 'update modpack migrate version mod manager actualizar migrar',
-        icon: <PackageOpen size={14} />,
-        group: 'Mod tools',
-        run: () => navigate({ page: 'instance', instanceId: instance.id, action: 'update-pack' })
-      }
-    ])
     // Export opens the same three steps the instance menu does.
     const exportItems: Item[] = instances.map((instance) => ({
       id: `export-${instance.id}`,
@@ -138,7 +115,6 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
 
     const all = [
       ...actions,
-      ...modToolItems,
       ...exportItems,
       ...settingItems,
       ...instanceItems,

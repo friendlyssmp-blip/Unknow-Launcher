@@ -2323,37 +2323,6 @@ export function trashEntry(instanceId: string, id: string): TrashRecord | null {
   return readTrash(instanceId).find((record) => record.id === id) ?? null
 }
 
-export async function checkContentUpdates(instanceId: string): Promise<InstalledContent[]> {
-  const instance = getInstance(instanceId)
-  if (!instance) return []
-  const items = [...contentFor(instanceId)]
-  await pool(
-    items.filter((entry) => !entry.projectId.startsWith('local:')),
-    4,
-    async (entry) => {
-      try {
-        const latest = await findCompatibleFile(
-          entry.provider,
-          entry.projectId,
-          instance.mcVersion,
-          instance.loader
-        )
-        if (latest && latest.id !== entry.versionId) {
-          entry.updateFileId = latest.id
-          entry.updateVersion = latest.name
-        } else {
-          entry.updateFileId = undefined
-          entry.updateVersion = undefined
-        }
-      } catch {
-        // ignore per-item network errors
-      }
-    }
-  )
-  saveContent(instanceId, items)
-  return items
-}
-
 /**
  * Keeps the content index in sync when a jar is replaced by the mod tools
  * outside `installContent`: the row keeps its provider, project and new build
@@ -2370,6 +2339,8 @@ export function recordContentUpdate(
     versionName?: string
     provider?: 'curseforge' | 'modrinth'
     projectId?: string
+    /** Kept when the file was replaced while it was disabled. */
+    enabled?: boolean
   }
 ): void {
   const items = [...contentFor(instanceId)]
@@ -2401,7 +2372,7 @@ export function recordContentUpdate(
     relPath: next.relPath,
     versionId: next.versionId ?? entry.versionId,
     versionName: next.versionName ?? entry.versionName,
-    enabled: true,
+    enabled: next.enabled ?? true,
     installedAt: Date.now(),
     sizeBytes,
     modifiedAt,
@@ -2426,34 +2397,6 @@ export function restoreContentRows(instanceId: string, rows: InstalledContent[])
   }
   saveContent(instanceId, items)
   mainLog.info(`Restored ${rows.length} content row(s) for ${instanceId}`)
-}
-
-export async function updateContent(instanceId: string, keys: string[]): Promise<number> {
-  const instance = getInstance(instanceId)
-  if (!instance) return 0
-  const items = [...contentFor(instanceId)]
-  const touched: string[] = []
-  let updated = 0
-  for (const key of keys) {
-    const entry = items.find((item) => item.key === key)
-    if (!entry?.updateFileId) continue
-    const file = await getContentFile(entry.provider, entry.projectId, entry.updateFileId)
-    const oldPath = path.join(instanceRoot(instanceId), entry.relPath)
-    await downloadContentFile(instance, entry, file, entry.type)
-    if (oldPath !== path.join(instanceRoot(instanceId), entry.relPath))
-      fs.rmSync(oldPath, { force: true })
-    fs.rmSync(`${oldPath}.disabled`, { force: true })
-    entry.versionId = file.id
-    entry.versionName = file.name
-    entry.enabled = true
-    entry.updateFileId = undefined
-    entry.updateVersion = undefined
-    touched.push(key)
-    updated++
-  }
-  saveContent(instanceId, items)
-  markPendingRestart(instanceId, touched)
-  return updated
 }
 
 /* ------------------------------- modpacks ------------------------------- */

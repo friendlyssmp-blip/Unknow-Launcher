@@ -17,6 +17,8 @@ import { pool } from '../net'
 import { Worker } from 'node:worker_threads'
 import { getCachedHash, hashKey, setCachedHash, cachedApi } from './cache'
 import { identifyFiles } from './identify'
+import { identityKeys } from './identity'
+import { installedIndexFrom, readInstalledIndex, sourceFromIndex, writeInstalledIndex } from './installedIndex'
 import { storeIcon } from './iconCache'
 import { readManifest, writeManifest } from './manifest'
 import { rememberScan } from './recent'
@@ -219,6 +221,20 @@ export async function scanInstanceMods(
 
   const files: ModFileInfo[] = []
   const manifests = readManifest(root, instance.id)
+  const index = readInstalledIndex(root, instance.id)
+
+  /**
+   * Identity recorded by earlier scans is instant; the manifest keeps the
+   * store happy and the index keeps what this scan already confirmed when
+   * the manifest was rewritten, lost or never written at all. The index only
+   * answers for the same bytes (see `sourceFromIndex`).
+   */
+  const recoverSources = (): void => {
+    for (const file of files) {
+      if (file.source) continue
+      file.source = manifests.mods[file.relPath]?.source ?? sourceFromIndex(index, file)
+    }
+  }
 
   if (names.length) {
     const worker = await scanWithWorker(modsDir, instance.loader, onProgress, signal)
@@ -248,11 +264,10 @@ export async function scanInstanceMods(
     }
   }
 
-  // Sources already in the manifest are instant; hashing and the network are
-  // not. Emit what the disk says right now so the table never waits on them.
-  for (const file of files) {
-    if (!file.source) file.source = manifests.mods[file.relPath]?.source
-  }
+  // Sources already in the manifest or the index are instant; hashing and the
+  // network are not. Emit what the disk says right now so the table never
+  // waits on them.
+  recoverSources()
   let lastEmit = 0
   const emitPartial = (phase: ScanPartial['phase'], done: number, total: number, checked: string[]): void => {
     if (!onFiles) return
@@ -318,9 +333,7 @@ export async function scanInstanceMods(
     }
   }
   abortIfCancelled(signal)
-  for (const file of files) {
-    if (!file.source) file.source = manifests.mods[file.relPath]?.source
-  }
+  recoverSources()
 
   // A jar without an icon of its own gets the project logo, so the generated
   // letter stays the last resort instead of the first answer.
@@ -412,6 +425,9 @@ export async function scanInstanceMods(
     if (!files.some((file) => file.relPath === relPath)) delete mods[relPath]
   }
   writeManifest(root, { ...manifests, mods })
+  // The manifest belongs to the store; this index keeps what the scan learned,
+  // so a lost manifest or a locked jar does not force the identity again.
+  writeInstalledIndex(root, installedIndexFrom(instance.id, files))
 
   mainLog.info(
     `Mod scan for ${instance.name}: ${summary.total} mods, ${summary.duplicates} duplicates, ${summary.outdated} outdated, ${summary.incompatible} incompatible, ${summary.unknown} unknown, health ${summary.health ?? '—'}`
@@ -585,17 +601,6 @@ async function latestBuild(
 }
 
 /**
- * The same mod is often saved twice with different separators — 0.167.0-26.3
- * and 0.167.0+26.3 — so copies are grouped by the file name without its
- * version, not by the raw name.
- */
-function fileFamily(fileName: string): string {
-  const base = fileName.replace(/\.jar(\.disabled)?$/i, '').toLowerCase()
-  const cut = base.search(/[-_+ ]v?\d/)
-  return (cut > 0 ? base.slice(0, cut) : base).replace(/[-_+ ]+$/, '') || base
-}
-
-/**
  * The second opinion: the provider matched a jar by hash, and the jar declares
  * a mod id. When one provider project is installed as two different mod ids,
  * the metadata and the API disagree, so the case is logged and the two jars
@@ -620,32 +625,14 @@ function logIdentityDiscrepancies(files: ModFileInfo[]): void {
   }
 }
 
-/** How the launcher recognises a mod: its own id plus the loader it was built for. */
-export interface ModIdentity {
-  /** Lowercased mod id declared inside the jar, when it declares one. */
-  modId?: string
-  /** Loader tags the jar declares, used by the technical detail. */
-  loaders: string[]
-  /** Stable key used to group copies: `m:<id>`, or `f:<family>` without metadata. */
-  key: string
-}
-
-export function modIdentity(file: ModFileInfo): ModIdentity {
-  const modId = file.meta.modId?.trim().toLowerCase() || undefined
-  const loaders = [...new Set(file.meta.loaders.map((loader) => loader.toLowerCase()))].sort()
-  return { modId, loaders, key: modId ? `m:${modId}` : `f:${fileFamily(file.fileName)}` }
-}
-
 /**
- * Two jars are the same mod when they declare the same mod id, or when their
- * bytes are identical (an exact copy). The provider project is not an identity:
- * the same jar can be matched by CurseForge or by Modrinth depending on which
- * hash answered first, and that is how the installer wrote a second copy next
- * to the one it was replacing.
+ * Two jars are the same mod when they share evidence (see `identity.ts`):
+ * the same declared mod id, the same provider project matched by a hash, or
+ * identical bytes. A file name and an approximate name search are not
+ * identity, so a jar with no evidence is never merged with another mod.
  *
- * A jar with no metadata falls back to its file name without the version, so
- * `0.167.0-26.3` and `0.167.0+26.3` still pair. Those loose files only join
- * a family that holds a single mod id; with two ids they are left alone.
+ * A `.jar.disabled` next to its active jar is grouped with it and reported
+ * as a disabled copy, never as a duplicate.
  */
 export function duplicateGroups(files: ModFileInfo[]): ModFileInfo[][] {
   const parent = new Map<ModFileInfo, ModFileInfo>()
@@ -667,15 +654,7 @@ export function duplicateGroups(files: ModFileInfo[]): ModFileInfo[][] {
   const byKey = new Map<string, ModFileInfo>()
   for (const file of files) {
     parent.set(file, file)
-    // Both keys are added for every file: the family pairs the dirty
-    // spellings of one build, and the id pairs copies saved under another
-    // name. `splitByIdentity` then keeps different ids apart.
-    const keys = [`f:${fileFamily(file.fileName)}`]
-    const modId = modIdentity(file).modId
-    if (modId) keys.push(`m:${modId}`)
-    const hash = file.hashes?.sha1?.toLowerCase() ?? file.hashes?.sha512?.toLowerCase()
-    if (hash) keys.push(`h:${hash}`)
-    for (const key of keys) {
+    for (const key of identityKeys(file)) {
       const seen = byKey.get(key)
       if (seen) union(seen, file)
       else byKey.set(key, file)
@@ -689,34 +668,7 @@ export function duplicateGroups(files: ModFileInfo[]): ModFileInfo[][] {
     list.push(file)
     groups.set(root, list)
   }
-  const result: ModFileInfo[][] = []
-  for (const list of groups.values()) result.push(...splitByIdentity(list))
-  return result
-}
-
-/**
- * Splits one family by the mod id it declares. Two ids mean two different
- * mods, and a jar without metadata is never attached to one of them by a
- * shared file-name prefix: that false duplicate could delete a real mod.
- */
-function splitByIdentity(list: ModFileInfo[]): ModFileInfo[][] {
-  const identified = list.filter((file) => file.meta.modId)
-  const loose = list.filter((file) => !file.meta.modId)
-  if (!identified.length) return [list]
-  const buckets = new Map<string, ModFileInfo[]>()
-  for (const file of identified) {
-    const id = file.meta.modId?.toLowerCase() ?? ''
-    const bucket = buckets.get(id) ?? []
-    bucket.push(file)
-    buckets.set(id, bucket)
-  }
-  if (buckets.size === 1) {
-    // The family holds a single id, so the jar without metadata is its copy.
-    const only = [...buckets.values()][0]
-    only.push(...loose)
-    return [only]
-  }
-  return [...buckets.values(), ...loose.map((file) => [file])]
+  return [...groups.values()]
 }
 
 function markDuplicates(files: ModFileInfo[]): void {

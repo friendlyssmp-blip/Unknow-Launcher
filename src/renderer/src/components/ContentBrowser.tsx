@@ -190,10 +190,11 @@ export function ContentBrowser({
     if (!target) return
     setRemoving((current) => new Set(current).add(hit.id))
     try {
-      const count = await window.api.instances.updateContent(target.id, [entry.key])
+      const result = await window.api.content.applyUpdates(target.id, entry.type, [entry.relPath])
       setInstalled(await window.api.instances.content(target.id, type))
       onInstalled?.()
-      toast('success', `${count} file${count === 1 ? '' : 's'} updated`)
+      if (result.updated.length) toast('success', `${hit.name} updated`)
+      for (const failure of result.failed) toast('error', `${failure.name}: ${failure.error}`)
     } catch (failure) {
       toast('error', failure instanceof Error ? failure.message : 'Could not update this item')
     } finally {

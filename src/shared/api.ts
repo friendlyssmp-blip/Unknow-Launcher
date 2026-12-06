@@ -53,18 +53,10 @@ import type {
   ContentTrashEntry,
   ContentDependents,
   ContentType,
-  ModDiagnosis,
-  ModPlan,
-  ModPlanTarget,
-  ModScanResult,
-  ModUpdateReport,
-  ModUpdateProgress,
-  ModChangeProgress,
-  ModToolAction,
-  ModToolHistoryEntry,
-  ModToolProgress,
-  ModToolReport,
-  ModToolStatus
+  ContentApplyProgress,
+  ContentApplyResult,
+  ContentUpdateProgress,
+  ContentUpdateReport
 } from './types'
 
 export type Unsubscribe = () => void
@@ -210,8 +202,6 @@ export interface AppApi {
     restoreTrash(id: string, ids: string[]): Promise<number>
     /** Mods that declare the selected file as a required dependency. */
     contentDependents(id: string, key: string): Promise<ContentDependents>
-    checkContentUpdates(id: string): Promise<InstalledContent[]>
-    updateContent(id: string, keys: string[]): Promise<number>
     logs(id: string): Promise<LogLine[]>
     clearLogs(id: string): Promise<void>
     exportLogs(id: string): Promise<string>
@@ -237,35 +227,6 @@ export interface AppApi {
     signOut(): Promise<GithubStatus>
     onDeviceCode(cb: (info: GithubDeviceInfo) => void): Unsubscribe
   }
-  modtools: {
-    /** Everything the two mod actions need to know before opening. */
-    status(instanceId: string): Promise<ModToolStatus>
-    scan(instanceId: string): Promise<ModScanResult>
-    /** Dry-run: returns the review list, never touches the mods folder. */
-    plan(instanceId: string, action: ModToolAction, options?: Partial<ModPlanTarget>): Promise<ModPlan>
-    /** Review with only the mods that are incompatible with this instance. */
-    planIncompatible(instanceId: string): Promise<ModPlan>
-    apply(instanceId: string, planId: string, changeIds: string[]): Promise<ModToolReport>
-    cancel(taskId: string): Promise<void>
-    undo(instanceId: string, reportId: string): Promise<ModToolReport>
-    history(instanceId: string): Promise<ModToolHistoryEntry[]>
-    /** Enables or disables a mod by renaming its jar. */
-    toggle(instanceId: string, relPath: string, enabled: boolean): Promise<void>
-    /** Per-mod status for the Mods tab; cached unless `force` is set. */
-    updates(instanceId: string, force?: boolean): Promise<ModUpdateReport>
-    /** Updates a single mod right away, without the review dialog. */
-    updateOne(instanceId: string, relPath: string): Promise<ModToolReport>
-    /** Partial rows that arrive while a check is running. */
-    onUpdatesProgress(cb: (event: ModUpdateProgress) => void): Unsubscribe
-    /** Per-file state while an update review is being applied. */
-    onChangeProgress(cb: (event: ModChangeProgress) => void): Unsubscribe
-    /** "Ver detalle técnico": the evidence behind every verdict. */
-    diagnose(instanceId: string): Promise<ModDiagnosis>
-    /** Shows one mod file in Explorer. */
-    reveal(instanceId: string, relPath: string): Promise<void>
-    clearCaches(): Promise<void>
-    onProgress(cb: (info: ModToolProgress) => void): Unsubscribe
-  }
   tasks: {
     list(): Promise<TaskSnapshot[]>
     log(id: string): Promise<string>
@@ -282,6 +243,22 @@ export interface AppApi {
     featured(type: ContentType, limit?: number, mcVersion?: string, loader?: Loader): Promise<SearchResults>
     categories(provider: 'curseforge' | 'modrinth', type: ContentType): Promise<{ name: string; slug: string }[]>
     installModpack(provider: 'curseforge' | 'modrinth', projectId: string, fileId?: string): Promise<Instance>
+    /** One row per installed file, with the newest compatible build. */
+    updates(instanceId: string, type: ContentType, force?: boolean): Promise<ContentUpdateReport>
+    /** Replaces the selected files; each one reports its own outcome. */
+    applyUpdates(instanceId: string, type: ContentType, relPaths: string[]): Promise<ContentApplyResult>
+    /** Enables or disables one file by renaming it. */
+    setEnabled(instanceId: string, type: ContentType, relPath: string, enabled: boolean): Promise<void>
+    /** Mods that declare the selected file as a required dependency. */
+    dependents(instanceId: string, type: ContentType, relPath: string): Promise<ContentDependents>
+    /** Shows one installed file in Explorer. */
+    reveal(instanceId: string, type: ContentType, relPath: string): Promise<void>
+    /** Rows streamed while the hashes and the providers are answered. */
+    onUpdatesProgress(cb: (event: ContentUpdateProgress) => void): Unsubscribe
+    /** Per-file state while an update downloads and replaces. */
+    onApplyProgress(cb: (event: ContentApplyProgress) => void): Unsubscribe
+    /** Drops the cached checks and the metadata read from the jars. */
+    clearCaches(): Promise<void>
     onProgress(cb: (info: ProgressInfo & { instanceId?: string }) => void): Unsubscribe
   }
   downloads: {

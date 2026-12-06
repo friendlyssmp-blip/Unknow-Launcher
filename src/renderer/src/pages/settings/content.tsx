@@ -29,7 +29,7 @@ export function ContentSection({ settings, patch, reset }: SectionProps): React.
 
   const clearModCaches = async (): Promise<void> => {
     try {
-      await window.api.modtools.clearCaches()
+      await window.api.content.clearCaches()
       toast('success', 'Mod caches cleared')
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'The mod caches could not be cleared.')
@@ -150,8 +150,8 @@ export function ContentSection({ settings, patch, reset }: SectionProps): React.
       </Panel>
 
       <Panel
-        title="Mod tools"
-        description="Nothing is ever deleted: removed files go to the instance trash and every run can be undone."
+        title="Installed content"
+        description="The channel and the caches used by the checks in the Mods, Resource Packs, Shaders and Data Packs tabs."
         onReset={() => {
           reset('modtoolsChannel')
           reset('modtoolsCheckUpdates')

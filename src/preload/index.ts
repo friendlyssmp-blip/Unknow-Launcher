@@ -114,8 +114,6 @@ const api: AppApi = {
     trash: (id) => ipcRenderer.invoke('instances:trash', id),
     restoreTrash: (id, ids) => ipcRenderer.invoke('instances:restore-trash', id, ids),
     contentDependents: (id, key) => ipcRenderer.invoke('instances:content-dependents', id, key),
-    checkContentUpdates: (id) => ipcRenderer.invoke('instances:check-updates', id),
-    updateContent: (id, keys) => ipcRenderer.invoke('instances:update-content', id, keys),
     logs: (id) => ipcRenderer.invoke('instances:logs', id),
     clearLogs: (id) => ipcRenderer.invoke('instances:clear-logs', id),
     exportLogs: (id) => ipcRenderer.invoke('instances:export-logs', id),
@@ -138,26 +136,6 @@ const api: AppApi = {
     signOut: () => ipcRenderer.invoke('github:sign-out'),
     onDeviceCode: (cb) => on('github:device-code', cb)
   },
-  modtools: {
-    status: (instanceId) => ipcRenderer.invoke('modtools:status', instanceId),
-    scan: (instanceId) => ipcRenderer.invoke('modtools:scan', instanceId),
-    plan: (instanceId, action, options) => ipcRenderer.invoke('modtools:plan', instanceId, action, options),
-    planIncompatible: (instanceId) => ipcRenderer.invoke('modtools:plan-incompatible', instanceId),
-    apply: (instanceId, planId, changeIds) => ipcRenderer.invoke('modtools:apply', instanceId, planId, changeIds),
-    cancel: (taskId) => ipcRenderer.invoke('modtools:cancel', taskId),
-    undo: (instanceId, reportId) => ipcRenderer.invoke('modtools:undo', instanceId, reportId),
-    history: (instanceId) => ipcRenderer.invoke('modtools:history', instanceId),
-    toggle: (instanceId, relPath, enabled) =>
-      ipcRenderer.invoke('modtools:toggle', instanceId, relPath, enabled),
-    updates: (instanceId, force) => ipcRenderer.invoke('modtools:updates', instanceId, force),
-    updateOne: (instanceId, relPath) => ipcRenderer.invoke('modtools:update-one', instanceId, relPath),
-    onUpdatesProgress: (cb) => on('modtools:updates-progress', cb),
-    onChangeProgress: (cb) => on('modtools:change-progress', cb),
-    diagnose: (instanceId) => ipcRenderer.invoke('modtools:diagnose', instanceId),
-    reveal: (instanceId, relPath) => ipcRenderer.invoke('modtools:reveal', instanceId, relPath),
-    clearCaches: () => ipcRenderer.invoke('modtools:clear-caches'),
-    onProgress: (cb) => on('modtools:progress', cb)
-  },
   tasks: {
     list: () => ipcRenderer.invoke('tasks:list'),
     log: (id) => ipcRenderer.invoke('tasks:log', id),
@@ -176,6 +154,18 @@ const api: AppApi = {
     categories: (provider, type) => ipcRenderer.invoke('content:categories', provider, type),
     installModpack: (provider, projectId, fileId) =>
       ipcRenderer.invoke('content:install-modpack', provider, projectId, fileId),
+    updates: (instanceId, type, force) => ipcRenderer.invoke('content:updates', instanceId, type, force),
+    applyUpdates: (instanceId, type, relPaths) =>
+      ipcRenderer.invoke('content:apply-updates', instanceId, type, relPaths),
+    setEnabled: (instanceId, type, relPath, enabled) =>
+      ipcRenderer.invoke('content:set-enabled', instanceId, type, relPath, enabled),
+    dependents: (instanceId, type, relPath) =>
+      ipcRenderer.invoke('content:dependents', instanceId, type, relPath),
+    reveal: (instanceId, type, relPath) =>
+      ipcRenderer.invoke('content:reveal', instanceId, type, relPath),
+    onUpdatesProgress: (cb) => on('content:updates-progress', cb),
+    onApplyProgress: (cb) => on('content:apply-progress', cb),
+    clearCaches: () => ipcRenderer.invoke('content:clear-caches'),
     onProgress: (cb) => on('content:progress', cb)
   },
   downloads: {

@@ -26,7 +26,6 @@ import { AnimatedImage } from './AnimatedImage'
 import { DeleteInstanceDialog } from './DeleteInstanceDialog'
 import { ExportInstanceModal } from './ExportInstanceModal'
 import { InstanceLogo } from './InstanceLogo'
-import { ModManager, modToolsHint, type ModManagerTab } from './ModManager'
 import { Badge, Button, Modal } from './ui'
 import { useTilt } from '../lib/useTilt'
 import { cn, formatPlaytime, loaderLabel, mediaUrl, timeAgo } from '../lib/utils'
@@ -69,11 +68,8 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
   const [groupList, setGroupList] = useState<InstanceGroup[]>([])
   const [moving, setMoving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [modTools, setModTools] = useState<ModManagerTab | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  // Both actions are refused while the game runs, with the reason on the row.
-  const modToolsDisabled = modToolsHint(instance.loader, running)
   // Same payload My Instances reads when a card is dropped on a group header.
   const dragProps = {
     draggable: true,
@@ -224,14 +220,6 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
               )}
               <MenuItem icon={<Plus size={13} />} label="Add Content" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'browse' }) }} />
               <div className="my-1 border-t border-white/5" />
-              <MenuItem
-                icon={<PackageOpen size={13} />}
-                label="Mod Manager"
-                hint={modToolsDisabled}
-                disabled={Boolean(modToolsDisabled)}
-                onClick={() => { closeMenu(); setModTools('overview') }}
-              />
-              <div className="my-1 border-t border-white/5" />
               <MenuItem icon={<Pencil size={13} />} label="Edit" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'settings' }) }} />
               <MenuItem icon={<Download size={13} />} label="Export…" onClick={() => { closeMenu(); setExportOpen(true) }} />
               <div className="my-1 border-t border-white/5" />
@@ -299,15 +287,6 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           </button>
         </div>
       </Modal>
-
-      {modTools && (
-        <ModManager
-          open
-          instance={instance}
-          initialTab={modTools}
-          onClose={() => setModTools(null)}
-        />
-      )}
 
       <ExportInstanceModal
         open={exportOpen}

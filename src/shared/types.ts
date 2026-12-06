@@ -840,6 +840,8 @@ export interface ModMetadata {
   modId?: string
   name?: string
   version?: string
+  /** Authors declared by the loader manifest, if any. */
+  authors?: string[]
   /** The version came from the file name, not from the manifest. */
   versionFromFile?: boolean
   loaders: string[]
@@ -1074,6 +1076,88 @@ export interface ModUpdateProgress {
   checked: number
   total: number
   at: number
+}
+
+/**
+ * One row of the installed-content table used by Mods, Resource Packs,
+ * Shaders and Data Packs. `versionId` is the newest build when `status` is
+ * `update`; otherwise it is the build that is installed.
+ */
+export type ContentUpdateStatus = 'up-to-date' | 'update' | 'checking' | 'local' | 'error' | 'unknown'
+
+export interface ContentUpdateRow {
+  relPath: string
+  fileName: string
+  /** Content index key, used to toggle the row without another lookup. */
+  key?: string
+  name: string
+  author?: string
+  version?: string
+  enabled: boolean
+  iconUrl?: string
+  environment?: 'client' | 'server' | 'both' | 'unknown'
+  status: ContentUpdateStatus
+  latestVersion?: string
+  /** File name published by the provider for the newer build. */
+  latestFileName?: string
+  provider?: Provider
+  projectId?: string
+  versionId?: string
+  downloadUrl?: string
+  sha1?: string
+  size?: number
+  detail?: string
+  compatibility?: ModCompatibility
+}
+
+export interface ContentUpdateReport {
+  instanceId: string
+  type: ContentType
+  checkedAt: number
+  cacheTtlMs: number
+  rows: ContentUpdateRow[]
+  updates: number
+  error?: string
+  warnings: string[]
+}
+
+/** Partial rows streamed while the hashes and the providers are answered. */
+export interface ContentUpdateProgress {
+  instanceId: string
+  type: ContentType
+  rows: ContentUpdateRow[]
+  checked: number
+  total: number
+  at: number
+}
+
+export interface ContentApplyProgress {
+  instanceId: string
+  type: ContentType
+  relPath: string
+  name: string
+  index: number
+  total: number
+  state: 'downloading' | 'replacing' | 'done' | 'error'
+  detail?: string
+}
+
+export interface ContentApplyResult {
+  instanceId: string
+  type: ContentType
+  updated: {
+    /** Path of the new file (it may carry a new file name). */
+    relPath: string
+    /** Path the row had before the replacement, used to follow it in the UI. */
+    previousRelPath: string
+    fileName: string
+    name: string
+    version?: string
+  }[]
+  failed: { relPath: string; fileName: string; name: string; error: string }[]
+  /** Required dependencies of the new builds that are not installed. */
+  alerts: string[]
+  cancelled: boolean
 }
 
 export interface ModpackOrigin {
