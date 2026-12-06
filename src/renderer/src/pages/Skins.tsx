@@ -16,6 +16,8 @@ import {
 import { useApp } from '../store'
 import { Badge, Button, EmptyState, Field, Modal, Segmented, Skeleton, Spinner, TextInput } from '../components/ui'
 import { cn, mediaUrl, skinHead } from '../lib/utils'
+import unknowCapeTexture from '../assets/capes/unknow-cape.png'
+import unknowElytraTexture from '../assets/capes/unknow-elytra.png'
 import type { SkinLibraryEntry, SkinProfile } from '@shared/types'
 
 type SkinModel = 'classic' | 'slim'
@@ -29,11 +31,13 @@ function SkinPreview({
   texture,
   model,
   cape,
+  backEquipment = 'cape',
   fallbackUrl
 }: {
   texture?: string
   model: SkinModel
   cape?: string
+  backEquipment?: 'cape' | 'elytra'
   fallbackUrl?: string
 }): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -94,9 +98,9 @@ function SkinPreview({
   useEffect(() => {
     const viewer = viewerRef.current
     if (!viewer || !mounted) return
-    if (cape) void viewer.loadCape(cape, { backEquipment: 'cape' }).catch(() => undefined)
+    if (cape) void viewer.loadCape(cape, { backEquipment }).catch(() => undefined)
     else viewer.resetCape()
-  }, [cape, mounted])
+  }, [cape, backEquipment, mounted])
 
   useEffect(() => {
     if (viewerRef.current) viewerRef.current.autoRotateSpeed = rotating ? 0.8 : 0
@@ -194,6 +198,8 @@ export function SkinsPage(): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   /** Cape being changed; the tile that was clicked shows the spinner. */
   const [capeBusy, setCapeBusy] = useState<string | null>(null)
+  /** Bundled texture shown on the model instead of the account cape. */
+  const [localCape, setLocalCape] = useState<'cape' | 'elytra' | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedTexture, setSelectedTexture] = useState<string | undefined>(undefined)
   const [renameEntry, setRenameEntry] = useState<SkinLibraryEntry | null>(null)
@@ -553,7 +559,14 @@ export function SkinsPage(): React.JSX.Element {
                   <SkinPreview
                     texture={texture}
                     model={previewModel}
-                    cape={activeCape?.textureDataUrl ?? activeCape?.url}
+                    cape={
+                      localCape
+                        ? localCape === 'cape'
+                          ? unknowCapeTexture
+                          : unknowElytraTexture
+                        : (activeCape?.textureDataUrl ?? activeCape?.url)
+                    }
+                    backEquipment={localCape === 'elytra' ? 'elytra' : 'cape'}
                     fallbackUrl={skinHead(activeAccount.uuid, 160)}
                   />
                 )}
@@ -710,6 +723,61 @@ export function SkinsPage(): React.JSX.Element {
                   )}
                 </div>
               )}
+
+              <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-neutral-200">Cape from the launcher</p>
+                  <Badge color="purple">Launcher</Badge>
+                </div>
+                <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(120px,132px))]">
+                  {(
+                    [
+                      { id: 'cape', name: 'Unknow Cape', texture: unknowCapeTexture },
+                      { id: 'elytra', name: 'Unknow Elytra', texture: unknowElytraTexture }
+                    ] as const
+                  ).map((entry) => {
+                    const active = localCape === entry.id
+                    return (
+                      <button
+                        key={entry.id}
+                        onClick={() => setLocalCape(active ? null : entry.id)}
+                        aria-pressed={active}
+                        title={
+                          active
+                            ? `${entry.name} — shown on the model. Click again to remove it.`
+                            : `Show ${entry.name} on the model`
+                        }
+                        className={cn(
+                          'flex w-full flex-col items-center overflow-hidden rounded-xl border text-center transition-colors',
+                          active
+                            ? 'border-accent/60 bg-accent/[0.06] ring-1 ring-accent/40'
+                            : 'border-white/5 hover:border-white/15 hover:bg-white/[0.02]'
+                        )}
+                      >
+                        <div className="checker relative flex h-[72px] w-full items-center justify-center overflow-hidden">
+                          <CapePreview url={entry.texture} className="h-[68px] w-[43px] object-contain" />
+                          {active && (
+                            <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-ink-950">
+                              <Check size={10} strokeWidth={3} />
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-1 px-2 py-1.5">
+                          <span className="truncate text-[10px] text-neutral-300">{entry.name}</span>
+                          <span className="shrink-0 text-[9px] text-neutral-600">
+                            {active ? 'Showing' : 'Preview'}
+                          </span>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">
+                  Bundled with the launcher, so everyone sees it and it works offline.{' '}
+                  {localCape ? 'It is on the model above; Minecraft only renders the cape your Microsoft account owns. ' : ''}
+                  Source: friendlyssmp-blip/Unknow-Launcher-cosmetics (CC BY 4.0).
+                </p>
+              </div>
 
               <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
                 <div className="mb-3 flex items-center justify-between">

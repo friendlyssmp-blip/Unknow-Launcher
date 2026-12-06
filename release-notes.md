@@ -1,3 +1,16 @@
+<!-- 0.9.12 -->
+Unknow Launcher 0.9.12 adds the Unknow cape and elytra to the Capes section. They ship with the launcher, so every account sees them and they work offline.
+
+## Added
+
+- **Cape from the launcher** lists `Unknow Cape` and `Unknow Elytra` next to the capes of the Microsoft account. Clicking one shows it on the 3D model (as a cape or as an elytra); clicking it again puts the account cape back.
+- The two textures (64x32, classic layout) are bundled in the app, and the same files live in `friendlyssmp-blip/Unknow-Launcher-cosmetics` under CC BY 4.0, with a `capes.json` other tools can read.
+- The panel says it plainly: Minecraft only renders the cape the Microsoft account owns, so these are launcher art shown in the preview.
+
+## Checks
+
+- `npm run typecheck` passes; the page change does not touch the 228 checks.
+- Not verified: the two tiles were not clicked on screen, so the 3D cape and elytra were not looked at.
 <!-- 0.9.11 -->
 Unknow Launcher 0.9.11 lets you remove a cape by clicking it again, uploads skins through the same HTTP layer as the rest of the launcher, names imported mods from their real project, explains every Environment value, and gives the colour picker HEX, HSL, RGB, opacity and an eyedropper. A GIF background now stops when the window is hidden, the game is running or the performance mode is on.
 
