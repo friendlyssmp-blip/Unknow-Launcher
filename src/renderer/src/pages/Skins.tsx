@@ -17,7 +17,6 @@ import { useApp } from '../store'
 import { Badge, Button, EmptyState, Field, Modal, Segmented, Skeleton, Spinner, TextInput, Toggle } from '../components/ui'
 import { cn, mediaUrl, skinHead } from '../lib/utils'
 import unknowCapeTexture from '../assets/capes/unknow-cape.png'
-import unknowElytraTexture from '../assets/capes/unknow-elytra.png'
 import type { SkinLibraryEntry, SkinProfile } from '@shared/types'
 
 type SkinModel = 'classic' | 'slim'
@@ -191,6 +190,53 @@ function CapePreview({ texture, url, className }: { texture?: string; url?: stri
   )
 }
 
+/**
+ * The elytra mesh samples the wing area at (22, 0), while a cape draws its art
+ * at (0, 0). This copies the cape art into the wing area, so any selected cape
+ * can be worn as an elytra instead of only the bundled elytra sheet.
+ *
+ * A texture that cannot be copied (a cross-origin http URL, for example) falls
+ * back to the cape sheet itself.
+ */
+function useElytraSheet(source?: string): string | undefined {
+  const [sheet, setSheet] = useState<string | undefined>(undefined)
+
+  useEffect(() => {
+    setSheet(undefined)
+    if (!source) return
+    let cancelled = false
+    const image = new Image()
+    image.onload = () => {
+      if (cancelled) return
+      const canvas = document.createElement('canvas')
+      canvas.width = 64
+      canvas.height = 32
+      const context = canvas.getContext('2d')
+      if (!context) {
+        setSheet(source)
+        return
+      }
+      context.imageSmoothingEnabled = false
+      // Cape panel 10x16 at 0,0 → elytra wing area 10x20 at 22,0.
+      try {
+        context.drawImage(image, 0, 0, 10, 16, 22, 0, 10, 20)
+        setSheet(canvas.toDataURL('image/png'))
+      } catch {
+        setSheet(source)
+      }
+    }
+    image.onerror = () => {
+      if (!cancelled) setSheet(source)
+    }
+    image.src = source
+    return () => {
+      cancelled = true
+    }
+  }, [source])
+
+  return sheet
+}
+
 export function SkinsPage(): React.JSX.Element {
   const { activeAccount, refreshAccounts, toast } = useApp()
   const [profile, setProfile] = useState<SkinProfile | null>(null)
@@ -201,8 +247,10 @@ export function SkinsPage(): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   /** Cape being changed; the tile that was clicked shows the spinner. */
   const [capeBusy, setCapeBusy] = useState<string | null>(null)
-  /** Bundled texture shown on the model instead of the account cape. */
-  const [localCape, setLocalCape] = useState<'cape' | 'elytra' | null>(null)
+  /** Launcher cape previewed instead of the account one; only one is worn. */
+  const [launcherCape, setLauncherCape] = useState(false)
+  /** Wear whichever cape is selected on the elytra mesh. */
+  const [elytra, setElytra] = useState(false)
   /** Owned here so the pause button sits under the player, next to Elytra. */
   const [rotating, setRotating] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -257,7 +305,10 @@ export function SkinsPage(): React.JSX.Element {
   }, [selectedEntry?.id])
 
   const previewModel: SkinModel = pending ? model : (selectedEntry?.model ?? model)
-  const activeCape = profile?.capes.find((entry) => entry.active)
+  const activeCape = launcherCape ? undefined : profile?.capes.find((entry) => entry.active)
+  const capeTexture = launcherCape ? unknowCapeTexture : (activeCape?.textureDataUrl ?? activeCape?.url)
+  const capeSelected = Boolean(capeTexture)
+  const elytraSheet = useElytraSheet(elytra ? capeTexture : undefined)
   const texture = pending ?? selectedTexture ?? profile?.textureDataUrl
   const statusLabel = pending
     ? 'New skin — not saved yet'
@@ -528,6 +579,28 @@ export function SkinsPage(): React.JSX.Element {
     }
   }
 
+  /**
+   * One cape is selected at a time: the launcher cape or one account cape.
+   * Clicking the account cape the launcher cape hides only brings it back,
+   * because re-equipping an active cape would spend the one-change-per-minute
+   * allowance for nothing.
+   */
+  const selectCape = async (entry: { kind: 'account' | 'launcher'; id: string }): Promise<void> => {
+    if (entry.kind === 'launcher') {
+      setLauncherCape((value) => !value)
+      return
+    }
+    if (launcherCape) {
+      setLauncherCape(false)
+      if (profile?.capes.some((cape) => cape.active && cape.id === entry.id)) return
+    }
+    await toggleCape(entry.id)
+  }
+
+  useEffect(() => {
+    if (!capeSelected) setElytra(false)
+  }, [capeSelected])
+
   const modelHint = isOffline
     ? 'Saved with the skin. Local skins follow the model you pick here.'
     : 'Changing the model applies it right away on Microsoft accounts.'
@@ -567,14 +640,8 @@ export function SkinsPage(): React.JSX.Element {
                     <SkinPreview
                       texture={texture}
                       model={previewModel}
-                      cape={
-                        localCape
-                          ? localCape === 'cape'
-                            ? unknowCapeTexture
-                            : unknowElytraTexture
-                          : (activeCape?.textureDataUrl ?? activeCape?.url)
-                      }
-                      backEquipment={localCape === 'elytra' ? 'elytra' : 'cape'}
+                      cape={elytra ? (elytraSheet ?? capeTexture) : capeTexture}
+                      backEquipment={elytra ? 'elytra' : 'cape'}
                       rotating={rotating}
                       onRotate={() => setRotating((value) => !value)}
                       fallbackUrl={skinHead(activeAccount.uuid, 160)}
@@ -583,11 +650,11 @@ export function SkinsPage(): React.JSX.Element {
                 </div>
                 {/* Right under the player: the elytra switch, then Pause. */}
                 <div className="flex items-center justify-between gap-2 border-t border-white/5 bg-ink-850 px-2.5 py-1.5">
-                  <label className="flex cursor-pointer items-center gap-2 text-[10.5px] text-neutral-400">
-                    <Toggle
-                      checked={localCape === 'elytra'}
-                      onChange={(value) => setLocalCape(value ? 'elytra' : null)}
-                    />
+                  <label
+                    className="flex cursor-pointer items-center gap-2 text-[10.5px] text-neutral-400"
+                    title={capeSelected ? 'Wear the selected cape as an elytra' : 'Choose a cape first'}
+                  >
+                    <Toggle checked={elytra} onChange={setElytra} disabled={!capeSelected} />
                     Elytra
                   </label>
                   <button
@@ -675,47 +742,73 @@ export function SkinsPage(): React.JSX.Element {
                 <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">{modelHint}</p>
               </div>
 
-              {!isOffline && (
-                <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
-                  <div className="mb-2.5 flex items-center justify-between">
-                    <p className="text-xs font-semibold text-neutral-200">Capes</p>
-                    {loading ? <Skeleton className="h-4 w-16" /> : <Badge>{profile?.capes.length ?? 0} owned</Badge>}
-                  </div>
+              <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-neutral-200">Capes</p>
                   {loading ? (
+                    <Skeleton className="h-4 w-16" />
+                  ) : (
+                    <Badge>{(profile?.capes.length ?? 0) + 1} available</Badge>
+                  )}
+                </div>
+                {loading ? (
+                  <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(120px,132px))]">
+                    <Skeleton className="h-[124px]" />
+                    <Skeleton className="h-[124px]" />
+                    <Skeleton className="h-[124px]" />
+                  </div>
+                ) : (
+                  <>
+                    {/* One list and one selection: account capes and the launcher
+                        cape share the same menu instead of two cape panels. */}
                     <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(120px,132px))]">
-                      <Skeleton className="h-[124px]" />
-                      <Skeleton className="h-[124px]" />
-                      <Skeleton className="h-[124px]" />
-                    </div>
-                  ) : profile?.capes.length ? (
-                    // Fixed-width tiles: a cape is a portrait texture, so a wide
-                    // stretched card would leave it swimming in empty space.
-                    <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(120px,132px))]">
-                      {profile.capes.map((cape) => {
-                        const working = capeBusy === cape.id
+                      {[
+                        ...(profile?.capes ?? []).map((cape) => ({
+                          kind: 'account' as const,
+                          id: cape.id,
+                          name: cape.alias,
+                          texture: cape.textureDataUrl,
+                          url: cape.url,
+                          active: !launcherCape && cape.active
+                        })),
+                        {
+                          kind: 'launcher' as const,
+                          id: 'unknow',
+                          name: 'Unknow Cape',
+                          texture: unknowCapeTexture,
+                          url: undefined,
+                          active: launcherCape
+                        }
+                      ].map((entry) => {
+                        const working = capeBusy === entry.id
+                        const account = entry.kind === 'account'
                         return (
                           <button
-                            key={cape.id}
-                            onClick={() => void toggleCape(cape.id)}
-                            aria-pressed={cape.active}
+                            key={`${entry.kind}-${entry.id}`}
+                            onClick={() => void selectCape(entry)}
+                            aria-pressed={entry.active}
                             disabled={Boolean(capeBusy)}
                             title={
-                              cape.active
-                                ? `${cape.alias} — equipped. Click again to remove it.`
-                                : `Equip ${cape.alias}`
+                              entry.active
+                                ? account
+                                  ? `${entry.name} — equipped. Click again to remove it.`
+                                  : `${entry.name} — shown on the model. Click again to put the account cape back.`
+                                : account
+                                  ? `Equip ${entry.name}`
+                                  : `Show ${entry.name} on the model`
                             }
                             className={cn(
                               'flex w-full flex-col items-center overflow-hidden rounded-xl border text-center transition-colors',
                               'disabled:cursor-default disabled:opacity-70',
-                              cape.active
+                              entry.active
                                 ? 'border-accent/60 bg-accent/[0.06] ring-1 ring-accent/40'
                                 : 'border-white/5 hover:border-white/15 hover:bg-white/[0.02]'
                             )}
                           >
                             <div className="checker relative flex h-[72px] w-full items-center justify-center overflow-hidden">
                               <CapePreview
-                                texture={cape.textureDataUrl}
-                                url={cape.url}
+                                texture={entry.texture}
+                                url={entry.url}
                                 className="h-[68px] w-[43px] object-contain"
                               />
                               {working && (
@@ -723,87 +816,37 @@ export function SkinsPage(): React.JSX.Element {
                                   <Spinner size={14} />
                                 </span>
                               )}
-                              {cape.active && !working && (
+                              {entry.active && !working && (
                                 <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-ink-950">
                                   <Check size={10} strokeWidth={3} />
                                 </span>
                               )}
                             </div>
                             <div className="flex w-full items-center justify-between gap-1 px-2 py-1.5">
-                              <span className="truncate text-[10px] text-neutral-300">{cape.alias}</span>
-                              {cape.active ? (
+                              <span className="truncate text-[10px] text-neutral-300">{entry.name}</span>
+                              {entry.active ? (
                                 <span className="flex shrink-0 items-center gap-1 text-[9px] font-medium text-accent">
-                                  <X size={9} /> Remove
+                                  {account && <X size={9} />} {account ? 'Remove' : 'Showing'}
                                 </span>
                               ) : (
-                                <span className="shrink-0 text-[9px] text-neutral-600">Equip</span>
+                                <span className="shrink-0 text-[9px] text-neutral-600">
+                                  {account ? 'Equip' : 'Preview'}
+                                </span>
                               )}
                             </div>
                           </button>
                         )
                       })}
                     </div>
-                  ) : (
-                    <p className="py-4 text-center text-[11px] text-neutral-500">
-                      No capes on this account. Capes come from Mojang events and Marketplace rewards.
+                    <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">
+                      Unknow Cape ships with the launcher and works on offline accounts too.{' '}
+                      {isOffline
+                        ? 'Offline accounts cannot own Microsoft capes.'
+                        : 'Minecraft still only renders the cape your Microsoft account owns; this chooses what the preview wears.'}{' '}
+                      Source: friendlyssmp-blip/Unknow-Launcher-cosmetics (CC BY 4.0).
                     </p>
-                  )}
-                </div>
-              )}
-
-              <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
-                <div className="mb-2.5 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-neutral-200">Cape from the launcher</p>
-                  <Badge color="purple">Launcher</Badge>
-                </div>
-                <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(120px,132px))]">
-                  {(
-                    [
-                      { id: 'cape', name: 'Unknow Cape', texture: unknowCapeTexture },
-                      { id: 'elytra', name: 'Unknow Elytra', texture: unknowElytraTexture }
-                    ] as const
-                  ).map((entry) => {
-                    const active = localCape === entry.id
-                    return (
-                      <button
-                        key={entry.id}
-                        onClick={() => setLocalCape(active ? null : entry.id)}
-                        aria-pressed={active}
-                        title={
-                          active
-                            ? `${entry.name} — shown on the model. Click again to remove it.`
-                            : `Show ${entry.name} on the model`
-                        }
-                        className={cn(
-                          'flex w-full flex-col items-center overflow-hidden rounded-xl border text-center transition-colors',
-                          active
-                            ? 'border-accent/60 bg-accent/[0.06] ring-1 ring-accent/40'
-                            : 'border-white/5 hover:border-white/15 hover:bg-white/[0.02]'
-                        )}
-                      >
-                        <div className="checker relative flex h-[72px] w-full items-center justify-center overflow-hidden">
-                          <CapePreview url={entry.texture} className="h-[68px] w-[43px] object-contain" />
-                          {active && (
-                            <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-ink-950">
-                              <Check size={10} strokeWidth={3} />
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex w-full items-center justify-between gap-1 px-2 py-1.5">
-                          <span className="truncate text-[10px] text-neutral-300">{entry.name}</span>
-                          <span className="shrink-0 text-[9px] text-neutral-600">
-                            {active ? 'Showing' : 'Preview'}
-                          </span>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-                <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">
-                  Bundled with the launcher, so everyone sees it and it works offline.{' '}
-                  {localCape ? 'It is on the model above; Minecraft only renders the cape your Microsoft account owns. ' : ''}
-                  Source: friendlyssmp-blip/Unknow-Launcher-cosmetics (CC BY 4.0).
-                </p>
+                  </>
+                )}
               </div>
 
               <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
@@ -928,13 +971,6 @@ export function SkinsPage(): React.JSX.Element {
                   <p className="mt-3 text-[10.5px] leading-relaxed text-neutral-600">
                     No saved skins yet. Choose a PNG and press <span className="text-neutral-400">Save</span> to keep it
                     here — {isOffline ? 'equipped skins are applied when you launch.' : 'saved skins upload in one click.'}
-                  </p>
-                )}
-
-                {isOffline && (
-                  <p className="mt-3 rounded-lg border border-white/5 bg-ink-750/60 px-2.5 py-2 text-[10px] leading-relaxed text-neutral-500">
-                    Capes are tied to Microsoft accounts, so offline accounts use local skins only. Nothing here claims
-                    official cape ownership.
                   </p>
                 )}
               </div>
