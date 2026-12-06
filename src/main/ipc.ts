@@ -119,6 +119,7 @@ import {
   clearContentUpdateCache,
   contentDependents,
   contentUpdatesCheck,
+  installMissingDependencies,
   invalidateContentUpdates,
   setContentEnabled
 } from './modtools/contentUpdates'
@@ -601,6 +602,9 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     'content:set-enabled',
     (_event, id: string, type: ContentType, relPath: string, enabled: boolean) =>
       setContentEnabled(id, type, relPath, enabled)
+  )
+  ipcMain.handle('content:install-dependencies', (_event, id: string, modIds: string[]) =>
+    installMissingDependencies(id, modIds)
   )
   ipcMain.handle('content:dependents', (_event, id: string, type: ContentType, relPath: string) =>
     contentDependents(id, type, relPath)

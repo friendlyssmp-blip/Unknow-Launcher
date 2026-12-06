@@ -1142,6 +1142,19 @@ export interface ContentApplyProgress {
   detail?: string
 }
 
+/** A required dependency of a new build that is not installed. */
+export interface ContentMissingDependency {
+  modId: string
+  /** Names of the updated mods that require it. */
+  requiredBy: string[]
+}
+
+export interface ContentDependencyInstallResult {
+  instanceId: string
+  installed: { modId: string; name: string; fileName: string; version?: string }[]
+  failed: { modId: string; error: string }[]
+}
+
 export interface ContentApplyResult {
   instanceId: string
   type: ContentType
@@ -1156,7 +1169,7 @@ export interface ContentApplyResult {
   }[]
   failed: { relPath: string; fileName: string; name: string; error: string }[]
   /** Required dependencies of the new builds that are not installed. */
-  alerts: string[]
+  missing: ContentMissingDependency[]
   cancelled: boolean
 }
 

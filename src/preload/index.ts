@@ -157,6 +157,8 @@ const api: AppApi = {
     updates: (instanceId, type, force) => ipcRenderer.invoke('content:updates', instanceId, type, force),
     applyUpdates: (instanceId, type, relPaths) =>
       ipcRenderer.invoke('content:apply-updates', instanceId, type, relPaths),
+    installDependencies: (instanceId, modIds) =>
+      ipcRenderer.invoke('content:install-dependencies', instanceId, modIds),
     setEnabled: (instanceId, type, relPath, enabled) =>
       ipcRenderer.invoke('content:set-enabled', instanceId, type, relPath, enabled),
     dependents: (instanceId, type, relPath) =>

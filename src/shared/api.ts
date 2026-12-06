@@ -55,6 +55,7 @@ import type {
   ContentType,
   ContentApplyProgress,
   ContentApplyResult,
+  ContentDependencyInstallResult,
   ContentUpdateProgress,
   ContentUpdateReport
 } from './types'
@@ -247,6 +248,8 @@ export interface AppApi {
     updates(instanceId: string, type: ContentType, force?: boolean): Promise<ContentUpdateReport>
     /** Replaces the selected files; each one reports its own outcome. */
     applyUpdates(instanceId: string, type: ContentType, relPaths: string[]): Promise<ContentApplyResult>
+    /** Installs the required dependencies the user confirmed. */
+    installDependencies(instanceId: string, modIds: string[]): Promise<ContentDependencyInstallResult>
     /** Enables or disables one file by renaming it. */
     setEnabled(instanceId: string, type: ContentType, relPath: string, enabled: boolean): Promise<void>
     /** Mods that declare the selected file as a required dependency. */

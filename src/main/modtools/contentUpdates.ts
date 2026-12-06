@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from '../../shared/defaults'
 import type {
   ContentApplyProgress,
   ContentApplyResult,
+  ContentDependencyInstallResult,
   ContentDependents,
   ContentType,
   ContentUpdateProgress,
@@ -21,7 +22,7 @@ import { downloadToFile, fetchWithRetry, pool, sha1File } from '../net'
 import { ensureDir } from '../paths'
 import { getInstance, instanceRoot, listContent, recordContentUpdate } from '../instances'
 import { pauseContentWatch, resumeContentWatch } from '../contentWatch'
-import { CF_PROXY, findCompatibleFile, getContentFiles } from '../providers'
+import { CF_PROXY, findCompatibleFile, getContentFiles, searchContent } from '../providers'
 import { settingsStore } from '../store'
 import { parseJar } from './jar'
 import { storeIcon } from './iconCache'
@@ -904,7 +905,7 @@ export async function applyContentUpdates(
     type,
     updated: [],
     failed: [],
-    alerts: [],
+    missing: [],
     cancelled: false
   }
   const root = instanceRoot(instanceId)
@@ -957,19 +958,32 @@ export async function applyContentUpdates(
 
   // A required dependency that shipped with the modpack was fine; a build
   // downloaded from the provider may need something that is not installed.
-  // The scan knows every bundled jar, so it is the only honest answer.
+  // The scan knows every bundled jar, so it is the only honest answer. The
+  // UI asks before installing them, never silently.
   if (kind === 'mod' && result.updated.length && !result.cancelled) {
     try {
       const settings = { ...DEFAULT_SETTINGS, ...settingsStore.get(), modtoolsCheckUpdates: false }
       const scan = await scanInstanceMods(instance, root, settings)
+      const missing = new Map<string, Set<string>>()
       for (const updated of result.updated) {
         const file = scan.files.find(
           (entry) => normalize(entry.relPath) === normalize(updated.relPath)
         )
         if (!file?.missing.length) continue
-        const names = [...new Set(file.missing.map((dependency) => dependency.modId))]
-        result.alerts.push(
-          `${updated.name} requires ${names.join(', ')}, which is not installed.`
+        for (const dependency of file.missing) {
+          const id = dependency.modId
+          const owners = missing.get(id) ?? new Set<string>()
+          owners.add(updated.name)
+          missing.set(id, owners)
+        }
+      }
+      result.missing = [...missing].map(([modId, owners]) => ({
+        modId,
+        requiredBy: [...owners]
+      }))
+      if (result.missing.length) {
+        mainLog.info(
+          `The updated mods require ${result.missing.map((entry) => entry.modId).join(', ')}; the user is asked before they are installed`
         )
       }
     } catch (error) {
@@ -979,8 +993,120 @@ export async function applyContentUpdates(
 
   mainLog.info(
     `Content updates applied to ${instance.name}: ${result.updated.length} updated, ${result.failed.length} failed` +
-      (result.alerts.length ? `, ${result.alerts.length} dependency warning(s)` : '')
+      (result.missing.length ? `, ${result.missing.length} missing dependency(ies)` : '')
   )
+  return result
+}
+
+/**
+ * Installs the required dependencies the user confirmed after an update. Each
+ * one is resolved by its mod id on both providers, downloaded to a hidden temp
+ * file in `mods/`, verified and renamed in. A dependency is never installed
+ * twice: the same build already on disk is skipped.
+ */
+export async function installMissingDependencies(
+  instanceId: string,
+  modIds: string[]
+): Promise<ContentDependencyInstallResult> {
+  const instance = requireInstance(instanceId)
+  const root = instanceRoot(instanceId)
+  const folder = folderOf('mod')
+  const result: ContentDependencyInstallResult = { instanceId, installed: [], failed: [] }
+  const unique = [...new Set(modIds.map((id) => id.trim()).filter(Boolean))]
+  if (!unique.length) return result
+
+  pauseContentWatch(instanceId)
+  try {
+    for (const modId of unique) {
+      let temporary: string | null = null
+      try {
+        const results = await searchContent({
+          provider: 'both',
+          type: 'mod',
+          query: modId,
+          mcVersion: instance.mcVersion,
+          loader: instance.loader,
+          offset: 0,
+          limit: 6
+        })
+        const normalizeId = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, '')
+        const hit = results.hits.find(
+          (entry) =>
+            normalizeId(entry.slug) === normalizeId(modId) ||
+            normalizeId(entry.name) === normalizeId(modId)
+        )
+        if (!hit) throw new Error('No project with this id was found on CurseForge or Modrinth.')
+        const build = await findCompatibleFile(
+          hit.provider,
+          hit.id,
+          instance.mcVersion,
+          instance.loader
+        )
+        if (!build) throw new Error('No build for this Minecraft version was found.')
+        const fileName = sanitizeFileName(ensureExtension(build.fileName, '.jar'))
+        const target = path.join(root, folder, fileName)
+        temporary = path.join(root, folder, `.${fileName}.${crypto.randomUUID().slice(0, 8)}.jar.tmp`)
+        await downloadToFile(build.url, temporary, {
+          sha1: build.sha1,
+          size: build.size,
+          label: hit.name,
+          detail: build.name || fileName,
+          kind: 'mod'
+        })
+        if (build.size && fs.statSync(temporary).size !== build.size) {
+          throw new Error('The download does not match the size the provider published.')
+        }
+        if (build.sha1) {
+          const actual = await sha1File(temporary)
+          if (actual.toLowerCase() !== build.sha1.toLowerCase()) {
+            throw new Error('The download does not match the provider checksum.')
+          }
+        }
+        // Another copy with the same bytes is already installed.
+        if (fs.existsSync(target)) {
+          fs.rmSync(temporary, { force: true })
+          temporary = null
+          result.installed.push({
+            modId,
+            name: hit.name,
+            fileName,
+            version: build.name || fileName
+          })
+          continue
+        }
+        fs.renameSync(temporary, target)
+        temporary = null
+        recordContentUpdate(instanceId, {
+          relPath: `${folder}/${fileName}`,
+          fileName,
+          provider: hit.provider,
+          projectId: hit.id,
+          versionId: build.id,
+          versionName: build.name || fileName,
+          enabled: true
+        })
+        result.installed.push({
+          modId,
+          name: hit.name,
+          fileName,
+          version: build.name || fileName
+        })
+        mainLog.info(`Installed the missing dependency ${hit.name} (${fileName})`)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'The dependency could not be installed.'
+        mainLog.warn(`Could not install the dependency ${modId}`, error)
+        result.failed.push({ modId, error: message })
+      } finally {
+        if (temporary) {
+          fs.rmSync(temporary, { force: true })
+          fs.rmSync(`${temporary}.part`, { force: true })
+        }
+      }
+    }
+  } finally {
+    resumeContentWatch(instanceId)
+    invalidateContentUpdates(instanceId, 'mod')
+  }
   return result
 }
 

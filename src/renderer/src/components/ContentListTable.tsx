@@ -3,12 +3,12 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Boxes,
   CheckCircle2,
   CircleHelp,
   Download,
   FileText,
   FolderOpen,
-  Globe2,
   Loader2,
   Monitor,
   Package,
@@ -24,6 +24,7 @@ import { cn, formatBytes, formatDate } from '../lib/utils'
 import type {
   ContentApplyResult,
   ContentDependents,
+  ContentMissingDependency,
   ContentType,
   ContentUpdateRow,
   Instance
@@ -230,6 +231,9 @@ export function ContentListTable({
   const [dependents, setDependents] = useState<ContentDependents | null>(null)
   const [dependentsLoading, setDependentsLoading] = useState(false)
   const [info, setInfo] = useState<ContentUpdateRow | null>(null)
+  // Required dependencies of the new builds, confirmed before installing.
+  const [pendingDeps, setPendingDeps] = useState<ContentMissingDependency[] | null>(null)
+  const [installingDeps, setInstallingDeps] = useState(false)
 
   const mounted = useRef(true)
   // The newest answer wins: an older report never overwrites a fresher table.
@@ -413,9 +417,8 @@ export function ContentListTable({
       for (const failure of result.failed.slice(0, 6)) {
         toast('error', `${failure.name}: ${failure.error}`)
       }
-      for (const alert of result.alerts.slice(0, 6)) {
-        toast('info', alert, undefined, 'Missing dependency')
-      }
+      // Never install anything silently: the user confirms first.
+      if (result.missing.length) setPendingDeps(result.missing)
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'The update could not be applied'
       setError(message)
@@ -429,6 +432,34 @@ export function ContentListTable({
         for (const path of workingPaths) next.delete(path)
         return next
       })
+    }
+  }
+
+  const installDeps = async (): Promise<void> => {
+    if (!pendingDeps) return
+    setInstallingDeps(true)
+    try {
+      const result = await window.api.content.installDependencies(
+        instance.id,
+        pendingDeps.map((entry) => entry.modId)
+      )
+      if (result.installed.length) {
+        toast(
+          'success',
+          `${result.installed.length} dependenc${result.installed.length === 1 ? 'y' : 'ies'} installed`,
+          undefined,
+          'Dependencies'
+        )
+      }
+      for (const failure of result.failed.slice(0, 6)) {
+        toast('error', `${failure.modId}: ${failure.error}`)
+      }
+      setPendingDeps(null)
+      await load(true)
+    } catch (failure) {
+      toast('error', failure instanceof Error ? failure.message : 'The dependencies could not be installed')
+    } finally {
+      setInstallingDeps(false)
     }
   }
 
@@ -765,6 +796,52 @@ export function ContentListTable({
           )}
         </div>
       </div>
+
+      <Modal
+        open={Boolean(pendingDeps)}
+        onClose={() => (installingDeps ? undefined : setPendingDeps(null))}
+        title="Missing dependencies"
+        subtitle="The updated mods need these to run"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" disabled={installingDeps} onClick={() => setPendingDeps(null)}>
+              Not now
+            </Button>
+            <Button variant="primary" size="sm" disabled={installingDeps} onClick={() => void installDeps()}>
+              {installingDeps ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+              Install {pendingDeps?.length ?? 0}
+            </Button>
+          </div>
+        }
+      >
+        {pendingDeps && (
+          <div className="space-y-3 text-[11.5px] leading-relaxed text-neutral-400">
+            <p>
+              These required mods are not installed. Install the newest compatible build now? Nothing is
+              installed unless you confirm.
+            </p>
+            <ul className="max-h-56 space-y-1 overflow-y-auto">
+              {pendingDeps.map((entry) => (
+                <li
+                  key={entry.modId}
+                  className="flex items-center gap-2 rounded-lg border border-white/5 bg-ink-800 px-3 py-2"
+                >
+                  <Boxes size={12} className="shrink-0 text-neutral-500" />
+                  <span className="min-w-0 flex-1 truncate font-medium text-neutral-200">{entry.modId}</span>
+                  <span className="shrink-0 text-[10px] text-neutral-600">
+                    required by {entry.requiredBy.join(', ')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="flex items-start gap-1.5 text-[10.5px] text-amber-200/70">
+              <AlertTriangle size={11} className="mt-0.5 shrink-0" />
+              A dependency is installed for this Minecraft version and loader; anything else is reported.
+            </p>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={Boolean(pendingDelete)}
