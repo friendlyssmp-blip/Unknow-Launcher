@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "capes": {
+    "unknow": "https://raw.githubusercontent.com/CHANGE-ME/unknow-capes-data/main/unknow.png"
+  },
+  "players": {
+    "00000000000000000000000000000000": "unknow",
+    "player": "unknow"
+  }
+}

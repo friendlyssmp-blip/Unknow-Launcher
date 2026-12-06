@@ -20,6 +20,10 @@ extraResources:
   # never copied into an instance's mods folder.
   - from: resources/agent/unknow-agent.jar
     to: agent/unknow-agent.jar
+  # Launcher-owned capes mod; loaded with -Dfabric.addMods and never copied
+  # into an instance's mods folder.
+  - from: resources/mods/unknow-capes.jar
+    to: mods/unknow-capes.jar
 win:
   target:
     - target: nsis

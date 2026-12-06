@@ -1,3 +1,22 @@
+<!-- 0.9.14 -->
+Unknow Launcher 0.9.14 ships **Unknow Capes**, a client mod that shows the shared capes of other players, and loads it without touching any instance's mods folder.
+
+## Added
+
+- **Unknow Capes** (Fabric and Quilt, Minecraft 26.3) travels inside the launcher and is added to the game with `-Dfabric.addMods`: nothing is copied into the instance, and removing the launcher removes it. Client side only, so a server never sees it.
+- The mod reads **one** JSON over HTTPS, caches it on disk and refreshes it every 10 minutes with `ETag`: `{"version":1,"capes":{"unknow":"https://…/unknow.png"},"players":{"<uuid sin guiones o nombre en minúsculas>":"unknow"}}`. Players outside the list keep their normal cape; with an elytra on, the same texture goes on the wings.
+- Config at `config/unknow-capes.json` (URL, interval, allowed hosts, `overrideOfficialCape`, `enabled`), overridable with `-Dunknow.capes.url=…`. Default list: `friendlyssmp-blip/Unknow-Launcher-cosmetics`, file `mod/capes.json`.
+
+## Notes
+
+- Only HTTPS, only the hosts in `allowedHosts`, 5 s connect and 10 s read, capped JSON and PNG sizes, and a PNG is only used when it is 64x32 or a multiple. Anything invalid is dropped silently and the game stays vanilla; a version mismatch skips the mixin instead of failing.
+- `mod/capes.json` does not exist yet in the cosmetics repo: until it is published, the mod writes one line to the log and changes nothing.
+
+## Checks
+
+- Mod: `./gradlew build` plus 28 unit tests pass, and it was launched in-game on 26.3 with the mod loaded and no mixin errors.
+- Launcher: `npm run typecheck` and `npm test` (**228 checks**).
+- Not verified: two players seeing each other live, the elytra texture on screen, and frame-time or memory numbers.
 <!-- 0.9.13 -->
 Unknow Launcher 0.9.13 fixes the cape errors, cuts the instance logo out of any image and adds a second colour for the background.
 

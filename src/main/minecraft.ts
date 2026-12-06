@@ -555,6 +555,8 @@ export interface LaunchOptions {
   gameDir: string
   /** Loopback bridge injected with -javaagent; never installed into the instance. */
   agent?: { jar: string; port: number; token: string }
+  /** Launcher-owned capes mod, loaded with -Dfabric.addMods from the app folder. */
+  capes?: { jar: string }
 }
 
 export async function buildLaunchCommand(opts: LaunchOptions): Promise<{ command: string; args: string[]; cwd: string }> {
@@ -615,6 +617,11 @@ export async function buildLaunchCommand(opts: LaunchOptions): Promise<{ command
       `-Dunknow.agent.port=${opts.agent.port}`,
       `-Dunknow.agent.instance=${opts.instance.id}`
     )
+  }
+
+  if (opts.capes) {
+    // Fabric Loader reads mods outside the instance folder; nothing is copied in.
+    jvmArgs.push(`-Dfabric.addMods=${opts.capes.jar}`)
   }
 
   if (json.arguments?.jvm) {
