@@ -2,6 +2,8 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_SETTINGS } from '../../shared/defaults'
+import { envFromFlags, envFromRaw } from '../../shared/contentEnv'
+import { fileNameLabel, usableName } from '../../shared/contentName'
 import type {
   ContentApplyProgress,
   ContentApplyResult,
@@ -11,6 +13,7 @@ import type {
   ContentUpdateProgress,
   ContentUpdateReport,
   ContentUpdateRow,
+  ContentEnvironment,
   ContentFile,
   Instance,
   InstalledContent,
@@ -128,6 +131,9 @@ interface MrVersion {
   loaders: string[]
   date_published: string
   changelog?: string
+  /** Modrinth publishes the side per version; it fills a silent jar. */
+  client_side?: string
+  server_side?: string
   files: { filename: string; url: string; size: number; primary?: boolean; hashes: { sha1: string; sha512: string } }[]
 }
 
@@ -143,6 +149,8 @@ interface LatestInfo {
   releaseType: string
   date?: string
   changelog?: string
+  /** Only Modrinth publishes this per version. */
+  environment?: ContentEnvironment
 }
 
 interface FileOnDisk {
@@ -222,16 +230,22 @@ function peopleLabel(authors: string[] | undefined): string | undefined {
   return authors.length > 1 ? `${authors[0]} +${authors.length - 1}` : authors[0]
 }
 
+/**
+ * The environment comes from the jar first (fabric.mod.json, quilt.mod.json or
+ * the `side` key of mods.toml) and from the provider when the jar says
+ * nothing. Both are recorded as "unknown" when neither knows, with the source
+ * kept so the file details can say where the answer came from.
+ */
 function environmentOf(
   kind: ContentKind,
-  meta: ModMetadata | undefined
-): ContentUpdateRow['environment'] {
-  if (!meta) return kind === 'mod' ? 'unknown' : 'client'
-  const raw = (meta.environment ?? '').toLowerCase()
-  if (raw === 'client') return 'client'
-  if (raw === 'server') return 'server'
-  if (raw === 'both' || raw === '*') return 'both'
-  return kind === 'mod' ? 'unknown' : 'client'
+  meta: ModMetadata | undefined,
+  indexed?: ContentEnvironment
+): { environment: ContentEnvironment; source: 'jar' | 'provider' | 'none' } {
+  if (kind !== 'mod') return { environment: 'client', source: 'provider' }
+  const fromJar = envFromRaw(meta?.environment)
+  if (fromJar !== 'unknown') return { environment: fromJar, source: 'jar' }
+  if (indexed && indexed !== 'unknown') return { environment: indexed, source: 'provider' }
+  return { environment: 'unknown', source: 'none' }
 }
 
 function baseRow(instance: Instance, kind: ContentKind, file: FileOnDisk): ContentUpdateRow {
@@ -239,16 +253,20 @@ function baseRow(instance: Instance, kind: ContentKind, file: FileOnDisk): Conte
   const installerName = index && index.author && index.author !== 'Local file' ? index.author : undefined
   const installerVersion =
     index && index.versionName && index.versionName !== 'Local file' ? index.versionName : undefined
+  const environment = environmentOf(kind, file.meta, index?.environment)
   return {
     relPath: file.relPath,
     fileName: file.fileName,
     key: index?.key,
-    name: index?.name ?? file.meta?.name ?? withoutDisabled(file.fileName).replace(/\.(jar|zip)$/i, ''),
+    // Never the Minecraft version and never a `${placeholder}`: an imported
+    // pack used to show "1.20.1" as the name of a mod.
+    name: usableName(index?.name) ?? usableName(file.meta?.name) ?? fileNameLabel(file.fileName),
     author: installerName ?? peopleLabel(file.meta?.authors),
     version: installerVersion ?? file.meta?.version,
     enabled: file.enabled,
     iconUrl: index?.iconUrl ?? file.iconUrl,
-    environment: environmentOf(kind, file.meta),
+    environment: environment.environment,
+    environmentSource: environment.source,
     status: 'checking',
     provider: index?.provider,
     projectId: index?.projectId,
@@ -351,7 +369,8 @@ function mrLatest(version: MrVersion): LatestInfo | null {
     size: file.size,
     releaseType: version.version_type,
     date: version.date_published,
-    changelog: version.changelog
+    changelog: version.changelog,
+    environment: envFromFlags(version.client_side, version.server_side)
   }
 }
 
@@ -409,6 +428,11 @@ function applyLatest(
   channel: 'release' | 'beta' | 'alpha'
 ): void {
   row.provider = latest.provider
+  // A file whose jar said nothing gets the side the provider publishes.
+  if (row.environment === 'unknown' && latest.environment && latest.environment !== 'unknown') {
+    row.environment = latest.environment
+    row.environmentSource = 'provider'
+  }
   row.projectId = latest.projectId
   row.versionId = latest.versionId
   row.latestFileName = latest.fileName

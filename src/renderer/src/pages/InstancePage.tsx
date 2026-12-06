@@ -448,6 +448,9 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                 {instance.group && <Badge color="blue">{instance.group}</Badge>}
                 {instance.modpack && <Badge color="green">Modpack</Badge>}
               </div>
+              <p className="mt-1 text-[10.5px] text-neutral-500">
+                by <span className="text-neutral-400">{instance.author?.trim() || 'Unknown'}</span>
+              </p>
               <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-neutral-500">
                 {instance.description || 'No description yet. Edit this instance to add one.'}
               </p>

@@ -67,6 +67,8 @@ export interface InstanceCodeFile {
 /** Package metadata typed in the export dialog. */
 export interface InstanceCodePack {
   name?: string
+  /** Author of the pack; never the person who imported it. */
+  author?: string
   /** Shown as the pack version by the importer and in a .mrpack index. */
   version?: string
   /** Recommended heap in MB, applied to a new instance when accepted. */
@@ -280,12 +282,15 @@ function validatePack(raw: unknown): InstanceCodePack | undefined {
   const version = text(raw.version, 32)
   const ram = Number(raw.ramMb)
   const ramMb = Number.isFinite(ram) ? Math.round(ram) : 0
+  const author = text(raw.author, MAX_CODE_NAME_CHARS)
   const pack: InstanceCodePack = {
     name: name || undefined,
     version: version || undefined,
     ramMb: ramMb >= 512 && ramMb <= 32_768 ? ramMb : undefined
   }
-  return pack.name || pack.version || pack.ramMb ? pack : undefined
+  // Only written when the code carries one, so an older code compares equal.
+  if (author) pack.author = author
+  return pack.name || pack.author || pack.version || pack.ramMb ? pack : undefined
 }
 
 /** True once an expiry date has passed; a code without one never expires. */

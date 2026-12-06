@@ -1,5 +1,6 @@
 import type {
   ContentDependency,
+  ContentEnvironment,
   ContentFile,
   ContentType,
   Loader,
@@ -14,6 +15,8 @@ import { fetchJson, fetchWithRetry } from './net'
 import { mainLog } from './logger'
 import { imageUrl, prefetchImages } from './imageCache'
 import { fileMatchesTarget } from './modtools/versions'
+import { cachedApi } from './modtools/cache'
+import { envFromFlags } from '../shared/contentEnv'
 
 // The community proxy exposes CurseForge under /api/cf and maps the paths
 // without the upstream /v1 prefix (e.g. /api/cf/mods/search).
@@ -181,6 +184,9 @@ interface MrVersion {
   files: { url: string; filename: string; size: number; hashes: { sha1: string; sha512: string } }[]
   game_versions: string[]
   loaders: string[]
+  /** Modrinth publishes the side on the version too when it is known. */
+  client_side?: string
+  server_side?: string
   dependencies: { version_id: string | null; project_id: string; dependency_type: string }[]
 }
 
@@ -563,6 +569,26 @@ async function mrSearch(query: SearchQuery, limit: number, offset: number): Prom
   return { hits, total: data.total_hits ?? hits.length, offset, limit }
 }
 
+/**
+ * Modrinth has no author field on a project: the team is a separate call.
+ * It is cached for the same window as every other provider answer.
+ */
+async function mrAuthor(projectId: string): Promise<string> {
+  try {
+    const members = await cachedApi(`mr-members:${projectId}`, () =>
+      fetchJson<{ user: { username: string }; role: string }[]>(
+        `${MODRINTH}/project/${projectId}/members`,
+        { headers: { 'User-Agent': USER_AGENT } }
+      )
+    )
+    const owner = members.find((member) => member.role === 'owner') ?? members[0]
+    return owner?.user?.username?.trim() || 'Unknown'
+  } catch (error) {
+    mainLog.warn(`Could not read the Modrinth team of ${projectId}`, error)
+    return 'Unknown'
+  }
+}
+
 async function mrProject(id: string): Promise<ProjectDetail> {
   const [project, versions] = await Promise.all([
     fetchJson<MrProject>(`${MODRINTH}/project/${id}`, { headers: { 'User-Agent': USER_AGENT } }),
@@ -579,7 +605,10 @@ async function mrProject(id: string): Promise<ProjectDetail> {
     type: (project.project_type as ProjectDetail['type']) ?? 'mod',
     name: project.title,
     slug: project.slug,
-    author: project.slug,
+    // The slug is the id in the URL, never the author: every Modrinth row
+    // used to show "sodium" or "fabric-api" as the author.
+    author: await mrAuthor(project.id),
+    environment: envFromFlags(project.client_side, project.server_side),
     summary: project.description,
     iconUrl: imageUrl(project.icon_url ?? undefined),
     downloads: project.downloads,

@@ -226,12 +226,21 @@ function retryableStatus(status: number): boolean {
   return status >= 500 || status === 408 || status === 429
 }
 
+type RequestBody = NonNullable<RequestInit['body']>
+export type RetryBody = RequestInit['body'] | (() => RequestBody)
+/** Same as RequestInit, but the body may be a factory for a retried request. */
+export type RetryInit = Omit<RequestInit, 'body'> & { body?: RetryBody }
+
 export async function fetchWithRetry(
   url: string,
-  init: RequestInit = {},
+  init: RetryInit = {},
   retries = 3,
   timeoutMs = 30000
 ): Promise<Response> {
+  // A multipart body is built again for every attempt: reusing the same
+  // FormData would send an empty body the second time.
+  const factory = typeof init.body === 'function' ? (init.body as () => RequestBody) : null
+  const base: RequestInit = factory ? { ...init, body: undefined } : (init as RequestInit)
   let lastError: unknown
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController()
@@ -245,7 +254,8 @@ export async function fetchWithRetry(
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
       const response = await fetch(url, {
-        ...init,
+        ...base,
+        body: factory ? factory() : base.body,
         headers: { ...DEFAULT_HEADERS, ...(init.headers as Record<string, string> | undefined) },
         signal: controller.signal
       })

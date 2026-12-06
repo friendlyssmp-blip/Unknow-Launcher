@@ -92,6 +92,12 @@ export function parseJar(filePath: string, loader: Loader): ParsedJar {
   }
   if (!meta) meta = fallbackByFileName(fileName)
 
+  // Forge and NeoForge ship `${file.jarVersion}` and expect the loader to
+  // replace it from MANIFEST.MF. Without this the version (and sometimes the
+  // name) was shown as a placeholder.
+  const jarVersion = resolveJarVersion(zip, meta.version)
+  if (jarVersion) meta = { ...meta, version: jarVersion, versionFromFile: false }
+
   const icon = readIcon(zip, meta, loader)
   const nested = readNestedJars(zip, fileName)
   const broken = !meta.modId && !meta.version ? 'No loader metadata was found inside this jar.' : undefined
@@ -100,6 +106,20 @@ export function parseJar(filePath: string, loader: Loader): ParsedJar {
     icon,
     broken
   }
+}
+
+const PLACEHOLDER_VERSION = /^\$\{(?:file\.)?jarVersion\}$|^\$jarVersion$|^@VERSION@$/i
+
+/** Reads `Implementation-Version` for a `${file.jarVersion}` placeholder. */
+function resolveJarVersion(zip: AdmZip, version?: string): string | undefined {
+  if (!version) return undefined
+  const clean = version.trim()
+  if (!PLACEHOLDER_VERSION.test(clean)) return undefined
+  const manifest = readText(zip, 'META-INF/MANIFEST.MF')
+  if (!manifest) return undefined
+  const match = /^[ \t]*(?:Implementation-Version|Specification-Version)[ \t]*:[ \t]*(.+)$/im.exec(manifest)
+  const resolved = match?.[1]?.trim()
+  return resolved && !PLACEHOLDER_VERSION.test(resolved) ? resolved : undefined
 }
 
 /**
@@ -247,9 +267,19 @@ function fromToml(text: string, kind: 'forge' | 'neoforge'): ModMetadata {
     depends,
     breaks,
     iconInZip: fields.logoFile || undefined,
-    environment: undefined,
+    // Forge has no environment field, but packs ship `side` often enough
+    // that reading it costs nothing and explains the Environment column.
+    environment: sideOf(fields.side),
     authors: people(fields.authors)
   }
+}
+
+function sideOf(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  const side = value.trim().toLowerCase()
+  if (side === 'client' || side === 'server') return side
+  if (side === 'both' || side === '*') return 'both'
+  return undefined
 }
 
 function fromMcmodInfo(raw: Record<string, unknown>): ModMetadata {

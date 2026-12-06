@@ -21,6 +21,7 @@ import {
 import { useApp } from '../store'
 import { Button, EmptyState, IconButton, Modal, Skeleton, Toggle } from './ui'
 import { cn, formatBytes, formatDate } from '../lib/utils'
+import { ENV_HINTS, ENV_LABELS } from '@shared/contentEnv'
 import type {
   ContentApplyResult,
   ContentDependents,
@@ -43,8 +44,10 @@ import type {
  */
 
 const ROW_HEIGHT = 64
+// The Environment column carries the icon and the label, so it gets a real
+// width instead of the 50 px a bare glyph needed.
 const GRID =
-  'grid grid-cols-[24px_minmax(0,1fr)_132px_112px_58px_50px_34px] items-center gap-3'
+  'grid grid-cols-[24px_minmax(0,1fr)_124px_96px_118px_50px_34px] items-center gap-3'
 
 const ICON_TONES = [
   'from-sky-500/40 to-indigo-600/30',
@@ -98,32 +101,43 @@ function RowIcon({ row, size = 34 }: { row: ContentUpdateRow; size?: number }): 
   )
 }
 
-function EnvIcon({ value }: { value: ContentUpdateRow['environment'] }): React.JSX.Element {
-  if (value === 'client') {
-    return (
-      <span title="Client only" className="flex justify-center text-sky-300/80">
-        <Monitor size={14} />
-      </span>
-    )
-  }
-  if (value === 'server') {
-    return (
-      <span title="Server only" className="flex justify-center text-emerald-300/80">
-        <Server size={14} />
-      </span>
-    )
-  }
-  if (value === 'both') {
-    return (
-      <span title="Client and server" className="flex justify-center gap-0.5 text-neutral-300">
-        <Monitor size={13} />
-        <Server size={13} />
-      </span>
-    )
-  }
+/**
+ * Icon plus label, never a bare question mark: every value has a word the
+ * user can read and a tooltip that says what the word means and where it
+ * came from.
+ */
+function EnvLabel({ row }: { row: ContentUpdateRow }): React.JSX.Element {
+  const env = row.environment ?? 'unknown'
+  const tone =
+    env === 'client'
+      ? 'text-sky-300/85'
+      : env === 'server'
+        ? 'text-emerald-300/85'
+        : env === 'both'
+          ? 'text-neutral-300'
+          : 'text-neutral-500'
+  const origin =
+    row.environmentSource === 'jar'
+      ? 'from the mod file'
+      : row.environmentSource === 'provider'
+        ? 'from the provider'
+        : 'no environment info in the file'
   return (
-    <span title="The jar does not declare a side" className="flex justify-center text-neutral-600">
-      <CircleHelp size={13} />
+    <span
+      title={`${ENV_LABELS[env]} — ${ENV_HINTS[env]} (${origin})`}
+      aria-label={`Environment: ${ENV_LABELS[env]}`}
+      className={cn('flex animate-none items-center justify-center gap-1', tone)}
+    >
+      {env === 'client' && <Monitor size={12} className="shrink-0" />}
+      {env === 'server' && <Server size={12} className="shrink-0" />}
+      {env === 'both' && (
+        <span className="flex shrink-0 items-center gap-0.5">
+          <Monitor size={11} />
+          <Server size={11} />
+        </span>
+      )}
+      {env === 'unknown' && <CircleHelp size={11} className="shrink-0" />}
+      <span className="truncate text-[9.5px] leading-tight">{ENV_LABELS[env]}</span>
     </span>
   )
 }
@@ -719,7 +733,12 @@ export function ContentListTable({
             </button>
             <span className="font-medium">Action</span>
             <span className="font-medium">Author</span>
-            <span className="text-center font-medium">Env</span>
+            <span
+              className="text-center font-medium"
+              title="Where the mod has to be installed: client, server or both"
+            >
+              Environment
+            </span>
             <span className="text-center font-medium">Active</span>
             <span aria-hidden />
           </div>
@@ -771,7 +790,7 @@ export function ContentListTable({
                 <span className="truncate text-[11px] text-neutral-400" title={row.author}>
                   {row.author ?? '—'}
                 </span>
-                <EnvIcon value={row.environment} />
+                <EnvLabel row={row} />
                 <div className="flex justify-center">
                   <Toggle checked={row.enabled} onChange={(value) => void toggleRow(row, value)} />
                 </div>
@@ -955,7 +974,16 @@ export function ContentListTable({
             </div>
             <div className="flex gap-2">
               <dt className="w-24 shrink-0 text-neutral-600">Environment</dt>
-              <dd className="capitalize">{info.environment ?? 'unknown'}</dd>
+              <dd>
+                {ENV_LABELS[info.environment ?? 'unknown']}
+                <span className="text-neutral-600">
+                  {info.environmentSource === 'jar'
+                    ? ' — from the mod file'
+                    : info.environmentSource === 'provider'
+                      ? ' — from the provider'
+                      : ' — no info in the file'}
+                </span>
+              </dd>
             </div>
             {info.size !== undefined && (
               <div className="flex gap-2">

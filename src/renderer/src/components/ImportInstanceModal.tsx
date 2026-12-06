@@ -520,6 +520,9 @@ export function ImportInstanceModal({
               </Badge>
               {preview.loaderVersion && <Badge color="neutral">{preview.loaderVersion}</Badge>}
             </div>
+            <p className="mt-1 truncate text-[10.5px] text-neutral-500">
+              by <span className="text-neutral-400">{preview.author?.trim() || 'Unknown'}</span>
+            </p>
             {preview.description && (
               <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-neutral-500">
                 {preview.description}

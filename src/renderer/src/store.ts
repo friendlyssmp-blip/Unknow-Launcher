@@ -8,6 +8,7 @@ import type {
   PlayEvent,
   ProgressInfo,
   TaskSnapshot,
+  ThemePalette,
   ToastEvent,
   UpdateState
 } from '@shared/types'
@@ -49,6 +50,8 @@ interface AppState {
   /** False while another window has focus; animated banners pause then. */
   focused: boolean
   settings: AppSettings | null
+  /** Accent read from the background image, when the mode is auto. */
+  palette: ThemePalette | null
   /** Timestamp of the last confirmed save, for the discreet Saved label. */
   settingsSavedAt: number | null
   accounts: Account[]
@@ -85,10 +88,11 @@ interface AppState {
   togglePalette: (open?: boolean) => void
 }
 
-function applyAppearance(settings: AppSettings): void {
-  // One place publishes every colour: presets, custom accents and the derived
-  // hover/active/magenta variants all come from lib/theme.ts.
-  applyTheme(settings)
+function applyAppearance(settings: AppSettings, palette: ThemePalette | null = null): void {
+  // One place publishes every colour: presets, custom accents, the palette read
+  // from the image and the derived hover/active variants all come from
+  // lib/theme.ts.
+  applyTheme(settings, palette)
   const root = document.documentElement
   const scale = (value: number | undefined, fallback: number): number => {
     const numeric = typeof value === 'number' && Number.isFinite(value) ? value : fallback
@@ -104,12 +108,39 @@ function applyAppearance(settings: AppSettings): void {
   root.style.setProperty('--bg-strength', String(scale(settings.backgroundIntensity, 0.7) / 100))
 }
 
+let paletteRequest = 0
+
+/**
+ * Reads the palette of the background image once per change and applies it.
+ * A stale answer is dropped, so changing the image twice quickly cannot apply
+ * the first palette over the second one.
+ */
+async function syncPalette(settings: AppSettings): Promise<void> {
+  const request = ++paletteRequest
+  try {
+    if (!settings.backgroundImage || settings.backgroundPaletteMode === 'manual') {
+      useApp.setState({ palette: null })
+      applyAppearance(settings, null)
+      return
+    }
+    const palette = await window.api.theme.palette(settings.backgroundImage)
+    if (request !== paletteRequest) return
+    useApp.setState({ palette })
+    applyAppearance(settings, palette)
+  } catch {
+    if (request !== paletteRequest) return
+    useApp.setState({ palette: null })
+    applyAppearance(settings, null)
+  }
+}
+
 let listenersBound = false
 
 export const useApp = create<AppState>((set, get) => ({
   ready: false,
   focused: document.hasFocus(),
   settings: null,
+  palette: null,
   settingsSavedAt: null,
   accounts: [],
   activeAccount: null,
@@ -129,7 +160,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   init: async () => {
     // Publish the design tokens before anything paints.
-    applyTheme({ accent: '#4C7DFF', theme: 'midnight' })
+    applyTheme({ accent: '#4C7DFF', theme: 'midnight', backgroundPaletteMode: 'auto' })
     try {
       const [settings, accounts, active, instances, downloads, update, tasks] = await Promise.all([
         window.api.settings.get(),
@@ -142,6 +173,7 @@ export const useApp = create<AppState>((set, get) => ({
       ])
       set({ settings, accounts, activeAccount: active, instances, downloads, update, tasks })
       applyAppearance(settings)
+      void syncPalette(settings)
       // Skin heads load in the background; initials show until they arrive.
       void get().refreshFaces()
     } catch (error) {
@@ -255,7 +287,17 @@ export const useApp = create<AppState>((set, get) => ({
   setSettings: async (patch) => {
     const settings = await window.api.settings.update(patch)
     set({ settings, settingsSavedAt: Date.now() })
-    applyAppearance(settings)
+    applyAppearance(settings, get().palette)
+    // A new image, palette mode or dim/blur change repaints the theme.
+    if (
+      'backgroundImage' in patch ||
+      'backgroundPaletteMode' in patch ||
+      'backgroundDim' in patch ||
+      'backgroundBlur' in patch ||
+      'backgroundPerformanceMode' in patch
+    ) {
+      void syncPalette(settings)
+    }
   },
 
   toast: (kind, message, action, title) => {

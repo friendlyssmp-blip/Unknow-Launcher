@@ -211,6 +211,11 @@ const api: AppApi = {
     download: (input) => ipcRenderer.invoke('skins:download', input),
     openFile: (id) => ipcRenderer.invoke('skins:open-file', id)
   },
+  theme: {
+    palette: (file) => ipcRenderer.invoke('theme:palette', file),
+    exportThemes: (themes) => ipcRenderer.invoke('theme:export', themes),
+    importThemes: () => ipcRenderer.invoke('theme:import')
+  },
   updater: {
     state: () => ipcRenderer.invoke('updater:state'),
     check: () => ipcRenderer.invoke('updater:check'),

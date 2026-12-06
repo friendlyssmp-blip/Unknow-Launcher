@@ -10,7 +10,8 @@ import {
   Shirt,
   Sparkles,
   Trash2,
-  UploadCloud
+  UploadCloud,
+  X
 } from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, EmptyState, Field, Modal, Segmented, Skeleton, Spinner, TextInput } from '../components/ui'
@@ -191,6 +192,8 @@ export function SkinsPage(): React.JSX.Element {
   const [model, setModel] = useState<SkinModel>('classic')
   const [pending, setPending] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Cape being changed; the tile that was clicked shows the spinner. */
+  const [capeBusy, setCapeBusy] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedTexture, setSelectedTexture] = useState<string | undefined>(undefined)
   const [renameEntry, setRenameEntry] = useState<SkinLibraryEntry | null>(null)
@@ -482,14 +485,33 @@ export function SkinsPage(): React.JSX.Element {
     }
   }
 
-  const setCape = async (capeId: string): Promise<void> => {
+  /**
+   * Clicking the equipped cape removes it; any other click equips it. The
+   * border and the check follow the click at once, and a failed request puts
+   * the previous state back instead of leaving a lie on screen.
+   */
+  const toggleCape = async (capeId: string): Promise<void> => {
+    if (capeBusy) return
+    const before = profile
+    const active = profile?.capes.find((cape) => cape.active) ?? null
+    const next = active?.id === capeId ? null : capeId
+    setCapeBusy(capeId)
+    if (profile) {
+      setProfile({
+        ...profile,
+        capes: profile.capes.map((cape) => ({ ...cape, active: cape.id === next }))
+      })
+    }
     try {
-      await window.api.skins.setCape(capeId)
-      toast('success', 'Cape equipped')
+      await window.api.skins.setCape(next)
+      toast('success', next ? 'Cape equipped' : 'Cape removed')
       await load(true)
     } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Could not equip that cape')
+      if (before) setProfile(before)
+      toast('error', error instanceof Error ? error.message : 'Could not change your cape')
       void refreshAccounts()
+    } finally {
+      setCapeBusy(null)
     }
   }
 
@@ -629,38 +651,57 @@ export function SkinsPage(): React.JSX.Element {
                     // Fixed-width tiles: a cape is a portrait texture, so a wide
                     // stretched card would leave it swimming in empty space.
                     <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(120px,132px))]">
-                      {profile.capes.map((cape) => (
-                        <button
-                          key={cape.id}
-                          onClick={() => void setCape(cape.id)}
-                          aria-pressed={cape.active}
-                          title={cape.active ? `${cape.alias} — equipped` : `Equip ${cape.alias}`}
-                          className={cn(
-                            'flex w-full flex-col items-center overflow-hidden rounded-xl border text-center transition-colors',
-                            cape.active
-                              ? 'border-accent/50 bg-accent/[0.04]'
-                              : 'border-white/5 hover:border-white/15 hover:bg-white/[0.02]'
-                          )}
-                        >
-                          <div className="checker flex h-[72px] w-full items-center justify-center overflow-hidden">
-                            <CapePreview
-                              texture={cape.textureDataUrl}
-                              url={cape.url}
-                              className="h-[68px] w-[43px] object-contain"
-                            />
-                          </div>
-                          <div className="flex w-full items-center justify-between gap-1 px-2 py-1.5">
-                            <span className="truncate text-[10px] text-neutral-300">{cape.alias}</span>
-                            {cape.active ? (
-                              <span className="shrink-0 rounded bg-accent-soft px-1 py-0.5 text-[9px] font-medium text-accent">
-                                Equipped
-                              </span>
-                            ) : (
-                              <span className="shrink-0 text-[9px] text-neutral-600">Equip</span>
+                      {profile.capes.map((cape) => {
+                        const working = capeBusy === cape.id
+                        return (
+                          <button
+                            key={cape.id}
+                            onClick={() => void toggleCape(cape.id)}
+                            aria-pressed={cape.active}
+                            disabled={Boolean(capeBusy)}
+                            title={
+                              cape.active
+                                ? `${cape.alias} — equipped. Click again to remove it.`
+                                : `Equip ${cape.alias}`
+                            }
+                            className={cn(
+                              'flex w-full flex-col items-center overflow-hidden rounded-xl border text-center transition-colors',
+                              'disabled:cursor-default disabled:opacity-70',
+                              cape.active
+                                ? 'border-accent/60 bg-accent/[0.06] ring-1 ring-accent/40'
+                                : 'border-white/5 hover:border-white/15 hover:bg-white/[0.02]'
                             )}
-                          </div>
-                        </button>
-                      ))}
+                          >
+                            <div className="checker relative flex h-[72px] w-full items-center justify-center overflow-hidden">
+                              <CapePreview
+                                texture={cape.textureDataUrl}
+                                url={cape.url}
+                                className="h-[68px] w-[43px] object-contain"
+                              />
+                              {working && (
+                                <span className="absolute inset-0 flex items-center justify-center bg-black/50">
+                                  <Spinner size={14} />
+                                </span>
+                              )}
+                              {cape.active && !working && (
+                                <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-ink-950">
+                                  <Check size={10} strokeWidth={3} />
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex w-full items-center justify-between gap-1 px-2 py-1.5">
+                              <span className="truncate text-[10px] text-neutral-300">{cape.alias}</span>
+                              {cape.active ? (
+                                <span className="flex shrink-0 items-center gap-1 text-[9px] font-medium text-accent">
+                                  <X size={9} /> Remove
+                                </span>
+                              ) : (
+                                <span className="shrink-0 text-[9px] text-neutral-600">Equip</span>
+                              )}
+                            </div>
+                          </button>
+                        )
+                      })}
                     </div>
                   ) : (
                     <p className="py-4 text-center text-[11px] text-neutral-500">

@@ -32,6 +32,18 @@ export function assertSkinPng(buffer: Buffer): void {
 /** Skin texture for account avatars, cached per remote URL. */
 const faceCache = new Map<string, string>()
 
+/**
+ * Drops a cached avatar after the skin changed. Without this the head kept
+ * showing the previous texture until the launcher was restarted.
+ */
+export function invalidateFaceCache(url?: string): void {
+  if (!url) {
+    faceCache.clear()
+    return
+  }
+  faceCache.delete(url)
+}
+
 export async function accountFaceData(account: Account): Promise<string | undefined> {
   if (account.type === 'offline') {
     const skin = getEquippedOfflineSkin(account.id)

@@ -15,6 +15,8 @@ import type {
   ExportFileResult,
   ExportPlan,
   FeaturedServer,
+  SavedTheme,
+  ThemePalette,
   GithubDeviceInfo,
   GithubStatus,
   ImportPreview,
@@ -294,7 +296,8 @@ export interface AppApi {
   skins: {
     profile(): Promise<SkinProfile>
     upload(dataUrl: string, model: 'classic' | 'slim'): Promise<void>
-    setCape(capeId: string): Promise<void>
+    /** A null cape removes the equipped one. */
+    setCape(capeId: string | null): Promise<void>
     library(): Promise<SkinLibraryEntry[]>
     save(entry: { name: string; model: 'classic' | 'slim'; dataUrl: string }): Promise<SkinLibraryEntry[]>
     remove(id: string): Promise<SkinLibraryEntry[]>
@@ -311,6 +314,14 @@ export interface AppApi {
     /** Saves the previewed skin as a PNG the user picks. */
     download(input: { dataUrl: string; name: string }): Promise<string | null>
     openFile(id: string): Promise<void>
+  }
+  theme: {
+    /** Palette read from the background image, cached by content hash. */
+    palette(file: string | null): Promise<ThemePalette | null>
+    /** Writes the saved themes as JSON; null when the dialog is cancelled. */
+    exportThemes(themes: SavedTheme[]): Promise<string | null>
+    /** Reads a themes JSON file; null when the dialog is cancelled. */
+    importThemes(): Promise<SavedTheme[] | null>
   }
   updater: {
     state(): Promise<UpdateState>

@@ -2,6 +2,12 @@ export type Loader = 'vanilla' | 'fabric' | 'legacyfabric' | 'forge' | 'neoforge
 export type ContentType = 'mod' | 'resourcepack' | 'shader' | 'datapack' | 'world' | 'modpack'
 export type Provider = 'curseforge' | 'modrinth'
 export type ProviderFilter = Provider | 'both'
+/**
+ * Where a mod has to be installed. `unknown` is a real answer: the jar and the
+ * providers said nothing, so the UI shows "Unknown" with a hint instead of a
+ * bare question mark.
+ */
+export type ContentEnvironment = 'client' | 'server' | 'both' | 'unknown'
 export type GameStatus =
   'idle' | 'preparing' | 'downloading' | 'launching' | 'running' | 'exited' | 'crashed'
 
@@ -57,6 +63,8 @@ export interface Instance {
   /** Folder under the instances directory; follows the display name. */
   folder?: string
   name: string
+  /** Author of the modpack; "Unknown" when the pack does not name one. */
+  author?: string
   description: string
   icon?: string
   /** Wide image shown as the card banner (PNG, JPG, GIF or WebP). */
@@ -95,6 +103,28 @@ export interface InstanceGroup {
   createdAt: number
 }
 
+/** Accent derived from the background image, cached by content hash. */
+export interface ThemePalette {
+  accent: string
+  secondary: string
+  veil: string
+  darkness: number
+  dim: number
+  blur: number
+  from: 'image'
+}
+
+/** A theme saved by the user: colours, background and palette mode. */
+export interface SavedTheme {
+  id: string
+  name: string
+  accent: string
+  theme: 'midnight' | 'deep-ocean' | 'obsidian' | 'custom'
+  backgroundImage: string | null
+  backgroundPaletteMode: 'auto' | 'manual'
+  createdAt: number
+}
+
 export interface AppSettings {
   accent: string
   /** Midnight presets; `custom` derives every variant from `accent`. */
@@ -119,6 +149,16 @@ export interface AppSettings {
   pauseBackgroundWhilePlaying: boolean
   /** Optional image or animated WebP/GIF behind the starfield. */
   backgroundImage: string | null
+  /** 0-24: how much the background image is blurred (a cheap downscale). */
+  backgroundBlur: number
+  /** 0-1: how much the background image is darkened behind the UI. */
+  backgroundDim: number
+  /** Take the accent from the image, or keep the chosen accent. */
+  backgroundPaletteMode: 'auto' | 'manual'
+  /** Draw the image once: no animation, no frames, no GPU cost. */
+  backgroundPerformanceMode: boolean
+  /** Themes saved by the user, applied in one click. */
+  themes: SavedTheme[]
   showIntro: boolean
   shortIntro: boolean
   /** GIF/WebP banners: full motion, static until hovered, or always static. */
@@ -301,6 +341,8 @@ export interface ContentFile {
 }
 
 export interface ProjectDetail extends SearchHit {
+  /** Modrinth publishes both sides of a project. */
+  environment?: ContentEnvironment
   body: string
   gallery: string[]
   links: { label: string; url: string }[]
@@ -334,6 +376,8 @@ export interface InstalledContent {
   iconUrl?: string
   sha1?: string
   enabled: boolean
+  /** Recorded on install when the provider publishes it. */
+  environment?: ContentEnvironment
   installedAt: number
   /** Size on disk, filled by the folder scan and the file watcher. */
   sizeBytes?: number
@@ -587,6 +631,8 @@ export interface AppInfo {
 export interface InstanceCreateInput {
   name: string
   description?: string
+  /** Modpack author, kept from the manifest or the code. */
+  author?: string
   icon?: string
   banner?: string
   mcVersion: string
@@ -626,6 +672,8 @@ export interface ImportPreview {
   source: 'file' | 'folder' | 'code'
   kind: 'unknow' | 'mrpack' | 'curseforge' | 'prism' | 'instance'
   name: string
+  /** Modpack author, when the pack or the project names one. */
+  author?: string
   mcVersion: string
   loader: Loader
   loaderVersion?: string
@@ -869,6 +917,8 @@ export interface ModLatest {
   size?: number
   /** Changelog of the provider build, when the provider publishes one. */
   changelog?: string
+  /** Modrinth publishes the side with every project and version. */
+  environment?: ContentEnvironment
 }
 
 export type ModFlag =
@@ -1021,7 +1071,9 @@ export interface ContentUpdateRow {
   version?: string
   enabled: boolean
   iconUrl?: string
-  environment?: 'client' | 'server' | 'both' | 'unknown'
+  environment?: ContentEnvironment
+  /** Where the environment came from, shown in the file details. */
+  environmentSource?: 'jar' | 'provider' | 'none'
   status: ContentUpdateStatus
   latestVersion?: string
   /** File name published by the provider for the newer build. */

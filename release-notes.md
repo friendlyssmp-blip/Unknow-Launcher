@@ -1,3 +1,25 @@
+<!-- 0.9.11 -->
+Unknow Launcher 0.9.11 lets you remove a cape by clicking it again, uploads skins through the same HTTP layer as the rest of the launcher, names imported mods from their real project, explains every Environment value, and gives the colour picker HEX, HSL, RGB, opacity and an eyedropper. A GIF background now stops when the window is hidden, the game is running or the performance mode is on.
+
+## Changed
+
+- **Capes toggle.** Clicking the equipped cape removes it (`DELETE /minecraft/profile/capes/active`); clicking any other equips it. The border, the check and the "Remove" label follow the click at once and go back if the request fails.
+- **Skin uploads** go through the shared retrying HTTP layer: 20 s timeout, one retry on 5xx/429 with `Retry-After`, a fresh multipart body per attempt and a launcher User-Agent. A skin Minecraft refuses now says so instead of blaming the session, and the avatar cache is dropped after a change.
+- **Environment column** shows `Client`, `Server`, `Client + Server` or `Unknown` with a tooltip that names the source: the jar manifest (`fabric.mod.json`, `quilt.mod.json`, the `side` key of `mods.toml`) first, then Modrinth's `client_side`/`server_side`. A bare question mark is gone.
+- **Imported mods** get their name, version and author from one pipeline for codes, `.zip` and `.mrpack`: the jar manifest (with `${file.jarVersion}` resolved from `MANIFEST.MF`), the SHA-1/SHA-512 or the CurseForge fingerprint, the project, then the cleaned file name. A mod is never called `1.20.1`, and `CurseForge`, `Instance code` and the Modrinth slug are no longer shown as the author. An `.mrpack` now writes its content index instead of appearing as "Local file".
+- **Instance author** comes from the CurseForge manifest, the Modrinth team or the code, and shows "Unknown" when the pack names no one.
+- **Background image**: drawn on a canvas, so its frames stop with the window hidden, unfocused, the game running, the animation mode not on "Play" or the new **Performance mode**. The blur is a cheap downscale, and there are sliders for blur and dim.
+- **Colours from the image**: a 48x48 read in the main process picks the accent, cached on disk by content hash, and the buttons keep their AA contrast. The colour picker's HEX, HSL and RGB controls share one state, with opacity, the Chromium eyedropper, recent colours, a saved palette and presets.
+
+## Added
+
+- **Themes you keep**: save the current colours and background, apply, delete, export and import them as JSON.
+- **Measure background**: real FPS and main-process CPU with the image animating and frozen, then the setting is put back.
+
+## Checks
+
+- `npm run typecheck` and `npm test` (**228 checks**) pass.
+- Not verified: a real skin upload needs a Microsoft token, the new modules have no automated test yet, and no screen was driven for the cape toggle, the background or the picker.
 <!-- 0.9.10 -->
 Unknow Launcher 0.9.10 rebuilds the Mods tab around one table that really replaces the `.jar`, asks before installing the dependencies a new build needs, and closes the old Mod Manager.
 

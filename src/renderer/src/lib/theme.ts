@@ -15,7 +15,7 @@
  *   their meaning and are never used for the identity.
  */
 
-import type { AppSettings } from '../../../shared/types'
+import type { AppSettings, ThemePalette } from '../../../shared/types'
 
 export type ThemeId = 'midnight' | 'deep-ocean' | 'obsidian' | 'custom'
 
@@ -147,7 +147,9 @@ function clamp(value: number, min: number, max: number): number {
 
 function parseHex(hex: string): { r: number; g: number; b: number } | null {
   const clean = hex.replace('#', '').trim()
-  const value = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean
+  const expanded = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean
+  // `#RRGGBBAA` keeps its RGB here; the alpha travels with the theme.
+  const value = expanded.length === 8 ? expanded.slice(0, 6) : expanded
   if (value.length !== 6) return null
   const r = parseInt(value.slice(0, 2), 16)
   const g = parseInt(value.slice(2, 4), 16)
@@ -222,8 +224,20 @@ export function deriveAccent(hex: string): { accent: string; hover: string; acti
   }
 }
 
+/** Alpha of a `#RRGGBBAA` colour; 1 for every shorter hex. */
+function alphaOf(hex: string): number {
+  const clean = hex.replace('#', '').trim()
+  if (clean.length !== 8) return 1
+  const value = parseInt(clean.slice(6, 8), 16)
+  if (!Number.isFinite(value)) return 1
+  return Math.min(1, Math.max(0, value / 255))
+}
+
 /** Resolves the active palette for one settings snapshot. */
-export function resolveTheme(settings: Pick<AppSettings, 'accent' | 'theme'>): {
+export function resolveTheme(
+  settings: Pick<AppSettings, 'accent' | 'theme' | 'backgroundPaletteMode'>,
+  palette?: ThemePalette | null
+): {
   id: ThemeId
   label: string
   accent: string
@@ -232,23 +246,36 @@ export function resolveTheme(settings: Pick<AppSettings, 'accent' | 'theme'>): {
   secondary: string
   fuchsia: string
   surface: ThemeSurface
+  /** Opacity the picker asked for; it tints the brand gradient and the glow. */
+  alpha: number
 } {
   const id = normalizeTheme(settings.theme)
-  if (id === 'custom') {
-    const derived = deriveAccent(settings.accent)
-    return { id, label: 'Custom', ...derived, surface: MIDNIGHT }
-  }
-  const preset = THEME_PRESETS[id]
-  return {
-    id,
-    label: preset.label,
-    accent: preset.accent,
-    hover: preset.hover,
-    active: preset.active,
-    secondary: preset.secondary,
-    fuchsia: preset.fuchsia,
-    surface: preset.surface
-  }
+  const base =
+    id === 'custom'
+      ? {
+          id,
+          label: 'Custom',
+          ...deriveAccent(settings.accent),
+          surface: MIDNIGHT,
+          alpha: alphaOf(settings.accent)
+        }
+      : (() => {
+          const preset = THEME_PRESETS[id]
+          return {
+            id,
+            label: preset.label,
+            accent: preset.accent,
+            hover: preset.hover,
+            active: preset.active,
+            secondary: preset.secondary,
+            fuchsia: preset.fuchsia,
+            surface: preset.surface,
+            alpha: 1
+          }
+        })()
+  // The image only tints the accent; the manual colour still wins.
+  if (!palette || settings.backgroundPaletteMode === 'manual') return base
+  return { ...base, ...deriveAccent(palette.accent), label: `${base.label} + image`, alpha: 1 }
 }
 
 export const tokens = {
@@ -341,9 +368,12 @@ function legibleOnWhite(hex: string): string {
  * Publishes the tokens as CSS custom properties. Called on boot and whenever
  * the theme changes, so CSS transitions between presets without a reload.
  */
-export function applyTheme(settings: Pick<AppSettings, 'accent' | 'theme'>): void {
+export function applyTheme(
+  settings: Pick<AppSettings, 'accent' | 'theme' | 'backgroundPaletteMode'>,
+  palette?: ThemePalette | null
+): void {
   try {
-    const theme = resolveTheme(settings)
+    const theme = resolveTheme(settings, palette)
     const root = document.documentElement.style
 
     const accent = hexToChannels(theme.accent)
@@ -375,11 +405,26 @@ export function applyTheme(settings: Pick<AppSettings, 'accent' | 'theme'>): voi
     root.setProperty('--font-mono', tokens.font.mono)
     root.setProperty('--motion-fast', tokens.motion.fast)
     root.setProperty('--motion-base', tokens.motion.base)
+    // The opacity from the picker tints the brand gradient and the glow. The
+    // accent tokens stay opaque channel triples: every rule composes its own
+    // opacity from them and a fourth channel here would break `rgb(a / b)`.
+    const stop = (hex: string): string => {
+      const rgb = parseHex(hex)
+      if (!rgb) return hex
+      return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${theme.alpha.toFixed(2)})`
+    }
+    const glow = parseHex(legibleOnWhite(theme.accent))
+    root.setProperty('--accent-alpha', theme.alpha.toFixed(2))
     root.setProperty(
       '--gradient-brand',
-      `linear-gradient(135deg, ${legibleOnWhite(theme.active)} 0%, ${legibleOnWhite(theme.accent)} 52%, ${legibleOnWhite(theme.secondary)} 100%)`
+      `linear-gradient(135deg, ${stop(legibleOnWhite(theme.active))} 0%, ${stop(legibleOnWhite(theme.accent))} 52%, ${stop(legibleOnWhite(theme.secondary))} 100%)`
     )
-    root.setProperty('--shadow-accent', tokens.shadow.accent)
+    root.setProperty(
+      '--shadow-accent',
+      glow
+        ? `0 8px 20px -14px rgba(${glow.r}, ${glow.g}, ${glow.b}, ${(0.4 * theme.alpha).toFixed(2)})`
+        : tokens.shadow.accent
+    )
 
     document.documentElement.dataset.theme = theme.id
     document.documentElement.dataset.accent = theme.accent.replace('#', '')

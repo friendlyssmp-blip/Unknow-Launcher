@@ -39,6 +39,8 @@ const BOUNDS: Record<string, [number, number]> = {
   backgroundIntensity: [0, 1],
   starDensity: [0, 1],
   starBrightness: [0, 1],
+  backgroundBlur: [0, 24],
+  backgroundDim: [0, 1],
   ramMinMb: [512, 65536],
   ramMaxMb: [512, 131072],
   resolutionWidth: [320, 7680],
@@ -60,11 +62,11 @@ function clampNumber(value: unknown, fallback: number, bounds?: [number, number]
   return Math.min(bounds[1], Math.max(bounds[0], Math.round(numeric)))
 }
 
-/** `#RGB` and `#RRGGBB` are accepted; anything else falls back. */
+/** `#RGB`, `#RRGGBB` and the `#RRGGBBAA` the picker writes are accepted. */
 export function sanitizeHex(value: unknown, fallback: string): string {
   if (typeof value !== 'string') return fallback
   const clean = value.trim()
-  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(clean) ? clean.toUpperCase() : fallback
+  return /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(clean) ? clean.toUpperCase() : fallback
 }
 
 function pickEnum<T extends string>(value: unknown, allowed: T[], fallback: T): T {
@@ -143,6 +145,27 @@ export function migrateSettings(raw: unknown): MigrationResult {
       }
     }
   }
+
+  // Saved themes keep their own list: the generic loop below only copies
+  // primitives, so an array has to be validated here or it would be lost.
+  settings.themes = Array.isArray(source.themes)
+    ? (source.themes as unknown[])
+        .filter(isRecord)
+        .map((entry, index) => ({
+          id: typeof entry.id === 'string' && entry.id ? entry.id : `saved-${index}`,
+          name: typeof entry.name === 'string' ? entry.name.slice(0, 48) : `Theme ${index + 1}`,
+          accent: sanitizeHex(entry.accent, DEFAULT_SETTINGS.accent),
+          theme: pickEnum(entry.theme, THEMES, 'custom'),
+          backgroundImage:
+            typeof entry.backgroundImage === 'string' && entry.backgroundImage
+              ? entry.backgroundImage
+              : null,
+          backgroundPaletteMode: entry.backgroundPaletteMode === 'manual' ? ('manual' as const) : ('auto' as const),
+          createdAt: typeof entry.createdAt === 'number' ? entry.createdAt : Date.now()
+        }))
+        .slice(0, 24)
+    : []
+  settings.backgroundPaletteMode = source.backgroundPaletteMode === 'manual' ? 'manual' : 'auto'
 
   settings.afterLaunch = pickEnum(source.afterLaunch, AFTER_LAUNCH, DEFAULT_SETTINGS.afterLaunch)
   settings.animationMode = pickEnum(source.animationMode, ANIMATION_MODES, DEFAULT_SETTINGS.animationMode)

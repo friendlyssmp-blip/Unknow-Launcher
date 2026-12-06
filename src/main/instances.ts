@@ -37,6 +37,8 @@ import {
 import { ensureJava } from './java'
 import { ensureValidMinecraftSession } from './auth'
 import { applyOfflineSkin } from './skins'
+import { identifyInstalledContent as identifyImportedContent } from './contentIdentity'
+import { fileNameLabel } from '../shared/contentName'
 import {
   findCompatibleFile,
   getContentFile,
@@ -841,6 +843,9 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
     folder,
     name,
     description: input.description ?? '',
+    // The pack author, never the user who imported it. Absent stays absent so
+    // the UI can say "Unknown" instead of inventing a name.
+    author: input.author?.trim() || undefined,
     icon: input.icon,
     group: input.group,
     mcVersion: input.mcVersion,
@@ -1480,6 +1485,26 @@ export function openInstanceFolder(id: string): string {
 
 function contentFor(id: string): InstalledContent[] {
   return contentStore.get()[id] ?? []
+}
+
+/**
+ * Names, versions and authors for the files an import just wrote. The same
+ * pipeline runs for a code, an .mrpack and a .zip, and a failure never stops
+ * the import: the jar metadata already in the rows is shown instead.
+ */
+async function enrichIdentities(
+  instance: Instance,
+  items: InstalledContent[],
+  onIssue?: (message: string) => void
+): Promise<void> {
+  if (!items.length) return
+  try {
+    const identified = await identifyImportedContent(instance, instanceRoot(instance.id), items)
+    for (let index = 0; index < items.length; index += 1) items[index] = identified[index]
+  } catch (error) {
+    mainLog.warn(`Could not identify the imported files of ${instance.name}`, error)
+    onIssue?.('The mod names could not be read from the providers; the names inside the jars are shown.')
+  }
 }
 
 function saveContent(id: string, items: InstalledContent[]): void {
@@ -2446,7 +2471,7 @@ function parseLoaderId(raw: string): { loader: Loader; version: string } {
 export async function installModpackFromSource(
   provider: 'curseforge' | 'modrinth',
   sourceDir: string,
-  meta: { name: string; summary?: string; icon?: string; group?: string },
+  meta: { name: string; summary?: string; icon?: string; group?: string; author?: string },
   onIssue?: (message: string) => void
 ): Promise<Instance> {
   if (fs.existsSync(path.join(sourceDir, 'modrinth.index.json'))) {
@@ -2468,8 +2493,10 @@ export async function installModpackFromSource(
     if (!mcVersion) throw new Error('This .mrpack does not name a Minecraft version.')
     const files = Array.isArray(index.files) ? index.files : []
     const instance = await createInstance({
-      name: meta.name || index.name || 'Imported modpack',
+      // The pack's own name wins: the zip file name is only a fallback.
+      name: index.name || meta.name || 'Imported modpack',
       description: meta.summary ?? index.summary ?? '',
+      author: meta.author,
       icon: meta.icon,
       mcVersion,
       loader: loaderToken.loader,
@@ -2526,9 +2553,24 @@ export async function installModpackFromSource(
       if (fs.existsSync(overrideDir))
         fs.cpSync(overrideDir, instanceRoot(instance.id), { recursive: true, force: true })
     }
+    // An .mrpack lists its files but not their projects. Without this the
+    // table was filled from the folder scan and every author said "Local file".
+    for (const type of ['mod', 'resourcepack', 'shader', 'datapack'] as const) {
+      reconcileContentFolder(instance, type)
+    }
+    const indexed = contentFor(instance.id)
+    await enrichIdentities(instance, indexed, onIssue)
+    saveContent(instance.id, indexed)
     persist({
       ...instance,
-      modpack: { provider: 'modrinth', projectId: index.name, versionId: index.versionId ?? '' }
+      modpack: {
+        provider: 'modrinth',
+        projectId: '',
+        versionId: index.versionId ?? '',
+        name: index.name,
+        packVersion: index.versionId,
+        importedAt: Date.now()
+      }
     })
     return requireInstance(instance.id)
   }
@@ -2549,8 +2591,10 @@ export async function installModpackFromSource(
       ? parseLoaderId(primary.id)
       : { loader: 'vanilla' as Loader, version: '' }
     const instance = await createInstance({
-      name: meta.name || manifest.name || 'Imported modpack',
+      // The manifest names the pack; the zip file name is only a fallback.
+      name: manifest.name || meta.name || 'Imported modpack',
       description: meta.summary ?? '',
+      author: meta.author ?? manifest.author,
       icon: meta.icon,
       mcVersion: manifest.minecraft.version,
       loader: parsed.loader,
@@ -2584,13 +2628,15 @@ export async function installModpackFromSource(
           key: `curseforge:${entry.projectID}`,
           provider: 'curseforge',
           projectId: String(entry.projectID),
-          name: file.name,
+          // CurseForge answers with a display name that is often just the
+          // build number; the real one is resolved after the download.
+          name: fileNameLabel(file.fileName),
           fileName: sanitizeFileName(file.fileName),
           relPath: '',
           type: 'mod',
           versionId: file.id,
           versionName: file.name,
-          author: 'CurseForge',
+          author: '',
           enabled: true,
           installedAt: Date.now(),
           url: file.url
@@ -2626,10 +2672,18 @@ export async function installModpackFromSource(
       )
     }
     if (failed) onIssue?.(`${failed} of ${entries.length} pack files could not be downloaded.`)
+    await enrichIdentities(instance, items, onIssue)
     saveContent(instance.id, items)
     persist({
       ...instance,
-      modpack: { provider: 'curseforge', projectId: meta.name, versionId: '1' }
+      modpack: {
+        provider: 'curseforge',
+        projectId: '',
+        versionId: '',
+        name: manifest.name,
+        packVersion: manifest.version,
+        importedAt: Date.now()
+      }
     })
     return requireInstance(instance.id)
   }
@@ -2734,6 +2788,7 @@ export async function installModpackFromProvider(
   const instance = await installModpackFromSource(provider, extractDir, {
     name: project.name,
     summary: project.summary,
+    author: project.author,
     icon: project.iconUrl
   })
   // The provider logo lives in the image cache, which can be cleared. Copy it
@@ -3169,8 +3224,13 @@ export function buildInstanceCode(
     mods,
     files,
     pack:
-      version || ramMb
-        ? { name: name || undefined, version: version || undefined, ramMb }
+      version || ramMb || instance.author
+        ? {
+            name: name || undefined,
+            author: instance.author || undefined,
+            version: version || undefined,
+            ramMb
+          }
         : undefined,
     expiresAt: options.expiresAt,
     builtAt: Date.now(),
@@ -3227,6 +3287,7 @@ function previewFromCode(
     localMods: 0,
     configs: summary.configs,
     warnings: [...(extra.warnings ?? [])],
+    author: code.pack?.author,
     shortCode: extra.shortCode
   }
 }
@@ -3262,6 +3323,7 @@ async function applyInstanceCode(
   const instance = await createInstance({
     name: clean.name,
     description: clean.description,
+    author: clean.pack?.author,
     mcVersion: clean.mcVersion,
     loader: clean.loader,
     loaderVersion: clean.loaderVersion,
@@ -3310,7 +3372,7 @@ async function applyInstanceCode(
         type: 'mod',
         versionId: file.id,
         versionName: file.name,
-        author: 'Instance code',
+        author: '',
         sha1: file.sha1 ?? mod.sha1,
         enabled: true,
         installedAt: Date.now(),
@@ -3332,6 +3394,7 @@ async function applyInstanceCode(
       })
     }
   })
+  await enrichIdentities(instance, items)
   saveContent(instance.id, items)
   return { instance: requireInstance(instance.id), failed }
 }
@@ -3463,6 +3526,7 @@ async function describeSource(dir: string, kind: ImportPreview['kind']): Promise
       ...base,
       kind: 'curseforge',
       name: manifest.name || base.name,
+      author: manifest.author,
       mcVersion: manifest.minecraft?.version ?? '',
       loader: parsed.loader,
       loaderVersion: parsed.version || undefined,
@@ -3478,6 +3542,7 @@ async function describeSource(dir: string, kind: ImportPreview['kind']): Promise
       ...base,
       kind: 'instance',
       name: source.name ?? base.name,
+      author: source.author,
       description: source.description,
       mcVersion: source.mcVersion ?? '',
       loader: source.loader ?? 'vanilla',

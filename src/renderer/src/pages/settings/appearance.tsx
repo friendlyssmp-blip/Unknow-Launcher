@@ -1,6 +1,8 @@
-import { ImagePlus, X } from 'lucide-react'
+import { useState } from 'react'
+import { Download, Gauge, ImagePlus, Save, Upload, X } from 'lucide-react'
 import { useApp } from '../../store'
 import { Button, Segmented, Toggle } from '../../components/ui'
+import { ColorPicker } from '../../components/ColorPicker'
 import { THEME_ORDER, THEME_PRESETS } from '../../lib/theme'
 import { cn } from '../../lib/utils'
 import { Note, Panel, Row, SectionHeader, Slider, type SectionProps } from './parts'
@@ -9,6 +11,115 @@ const CUSTOM_SWATCH = 'conic-gradient(from 210deg, #3560E0, #4C7DFF, #7FA2FF, #6
 
 export function AppearanceSection({ settings, patch, reset }: SectionProps): React.JSX.Element {
   const { toast } = useApp()
+  const [naming, setNaming] = useState(false)
+  const [themeName, setThemeName] = useState('')
+  const [measuring, setMeasuring] = useState(false)
+  const [meter, setMeter] = useState<{
+    animatedFps: number
+    animatedCpu: number
+    stillFps: number
+    stillCpu: number
+    verdict: string
+  } | null>(null)
+
+  const saveTheme = (): void => {
+    const name = themeName.trim() || `Theme ${settings.themes.length + 1}`
+    patch({
+      themes: [
+        {
+          id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+          name: name.slice(0, 48),
+          accent: settings.accent,
+          theme: settings.theme,
+          backgroundImage: settings.backgroundImage,
+          backgroundPaletteMode: settings.backgroundPaletteMode,
+          createdAt: Date.now()
+        },
+        ...settings.themes
+      ].slice(0, 24)
+    })
+    setNaming(false)
+    setThemeName('')
+  }
+
+  /**
+   * Real numbers, not an estimate: 2.2 s of frames and the main-process CPU
+   * with the background animating, then the same with it frozen. The setting
+   * is put back afterwards, even when the sample throws.
+   */
+  const measure = async (): Promise<void> => {
+    if (!settings.backgroundImage) {
+      toast('info', 'Pick a background image first.')
+      return
+    }
+    setMeasuring(true)
+    const sample = async (): Promise<{ fps: number; cpu: number }> => {
+      const before = await window.api.app.perf()
+      let frames = 0
+      const start = performance.now()
+      await new Promise<void>((resolve) => {
+        const tick = (): void => {
+          frames += 1
+          if (performance.now() - start < 2200) requestAnimationFrame(tick)
+          else resolve()
+        }
+        requestAnimationFrame(tick)
+      })
+      const after = await window.api.app.perf()
+      const seconds = (performance.now() - start) / 1000
+      return {
+        fps: Math.round(frames / Math.max(0.5, seconds)),
+        cpu: Math.round(Math.max(before.cpuPercent, after.cpuPercent))
+      }
+    }
+    const original = settings.backgroundPerformanceMode
+    try {
+      const animated = await sample()
+      await patch({ backgroundPerformanceMode: true })
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      const still = await sample()
+      setMeter({
+        animatedFps: animated.fps,
+        animatedCpu: animated.cpu,
+        stillFps: still.fps,
+        stillCpu: still.cpu,
+        verdict:
+          still.fps - animated.fps >= 4 || animated.cpu - still.cpu >= 8
+            ? 'The performance mode is worth using on this machine.'
+            : 'No measurable difference: the background is not your bottleneck.'
+      })
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'The measurement failed')
+    } finally {
+      await patch({ backgroundPerformanceMode: original })
+      setMeasuring(false)
+    }
+  }
+
+  const exportThemes = async (): Promise<void> => {
+    try {
+      const file = await window.api.theme.exportThemes(settings.themes)
+      if (file) toast('success', `Themes saved to ${file}`)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not export the themes')
+    }
+  }
+
+  const importThemes = async (): Promise<void> => {
+    try {
+      const themes = await window.api.theme.importThemes()
+      if (!themes) return
+      const merged = [...themes, ...settings.themes]
+        .filter(
+          (theme, index, all) => all.findIndex((entry) => entry.id === theme.id) === index
+        )
+        .slice(0, 24)
+      patch({ themes: merged })
+      toast('success', `${themes.length} theme(s) imported`)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Could not import the themes')
+    }
+  }
 
   const pickImage = async (): Promise<void> => {
     try {
@@ -67,16 +178,10 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
           description="Used by the Custom theme. Hover, pressed and the lighter highlight are derived from it."
           onReset={() => reset('accent')}
         >
-          <label className="flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-2 text-[10.5px] text-neutral-400">
-            {settings.accent.toUpperCase()}
-            <input
-              type="color"
-              value={settings.accent}
-              onChange={(event) => patch({ theme: 'custom', accent: event.target.value })}
-              className="h-5 w-5 cursor-pointer border-0 bg-transparent p-0"
-              aria-label="Custom accent colour"
-            />
-          </label>
+          <ColorPicker
+            value={settings.accent}
+            onChange={(hex) => patch({ theme: 'custom', accent: hex })}
+          />
         </Row>
       </Panel>
 
@@ -214,6 +319,63 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
           />
         </Row>
         <Row
+          id="appearance-palette-mode"
+          title="Take the colours from the image"
+          description="A 48x48 read of the image picks the accent, and the buttons keep their AA contrast. Manual keeps the colour you chose."
+          onReset={() => reset('backgroundPaletteMode')}
+        >
+          <Segmented
+            size="sm"
+            value={settings.backgroundPaletteMode}
+            onChange={(value) => patch({ backgroundPaletteMode: value })}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'manual', label: 'Manual' }
+            ]}
+          />
+        </Row>
+        <Row
+          id="appearance-background-blur"
+          title="Image blur"
+          description="A cheaper downscale instead of a 14 px filter on every frame."
+          onReset={() => reset('backgroundBlur')}
+        >
+          <Slider
+            value={settings.backgroundBlur}
+            min={0}
+            max={24}
+            step={1}
+            onChange={(value) => patch({ backgroundBlur: value })}
+            label="Image blur"
+          />
+        </Row>
+        <Row
+          id="appearance-background-dim"
+          title="Darken the image"
+          description="Keeps the stars and the text readable over a bright picture."
+          onReset={() => reset('backgroundDim')}
+        >
+          <Slider
+            value={settings.backgroundDim}
+            min={0}
+            max={1}
+            step={0.05}
+            onChange={(value) => patch({ backgroundDim: value })}
+            label="Image dim"
+          />
+        </Row>
+        <Row
+          id="appearance-background-performance"
+          title="Performance mode"
+          description="Draws one frame of the image: a GIF stops decoding entirely."
+          onReset={() => reset('backgroundPerformanceMode')}
+        >
+          <Toggle
+            checked={settings.backgroundPerformanceMode}
+            onChange={(value) => patch({ backgroundPerformanceMode: value })}
+          />
+        </Row>
+        <Row
           id="appearance-background-image"
           title="Custom background"
           description="Image, GIF or WebP behind the stars. Blurred and dimmed."
@@ -231,6 +393,96 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
           </div>
         </Row>
         <Note>The star count follows the window area, so a large screen gets a wider sky instead of bigger dots.</Note>
+      </Panel>
+
+      <Panel
+        title="Themes you keep"
+        description="Save the current colours and background, then apply them in one click. Export them to move them to another computer."
+        onReset={() => patch({ themes: [] })}
+      >
+        <div className="flex flex-wrap items-center gap-2 py-2">
+          {naming ? (
+            <div className="flex items-center gap-1">
+              <input
+                autoFocus
+                value={themeName}
+                onChange={(event) => setThemeName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') saveTheme()
+                  if (event.key === 'Escape') setNaming(false)
+                }}
+                placeholder="Theme name"
+                maxLength={48}
+                className="h-7 w-40 rounded-md border border-white/10 bg-ink-900 px-2 text-[11px] text-neutral-200 outline-none focus:border-accent/60"
+              />
+              <Button variant="primary" size="xs" onClick={saveTheme}>
+                Save
+              </Button>
+              <Button variant="ghost" size="xs" onClick={() => setNaming(false)}>
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => setNaming(true)}>
+              <Save size={12} /> Save current theme
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => void exportThemes()}>
+            <Download size={12} /> Export
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => void importThemes()}>
+            <Upload size={12} /> Import
+          </Button>
+          <Button variant="ghost" size="sm" disabled={measuring} onClick={() => void measure()}>
+            <Gauge size={12} /> {measuring ? 'Measuring...' : 'Measure background'}
+          </Button>
+        </div>
+        {meter && (
+          <p className="pb-2 text-[10.5px] leading-relaxed text-neutral-500">
+            Animated: <span className="text-neutral-300">{meter.animatedFps} FPS</span>, CPU{' '}
+            <span className="text-neutral-300">{meter.animatedCpu}%</span> — frozen:{' '}
+            <span className="text-neutral-300">{meter.stillFps} FPS</span>, CPU{' '}
+            <span className="text-neutral-300">{meter.stillCpu}%</span>. {meter.verdict}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2 pb-2">
+          {settings.themes.length === 0 && (
+            <span className="text-[10.5px] text-neutral-600">No saved themes yet.</span>
+          )}
+          {settings.themes.map((theme) => (
+            <div
+              key={theme.id}
+              className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-2 py-1.5"
+            >
+              <span
+                className="h-4 w-4 rounded-full border border-white/15"
+                style={{ background: theme.accent }}
+              />
+              <button
+                onClick={() =>
+                  patch({
+                    accent: theme.accent,
+                    theme: theme.theme,
+                    backgroundImage: theme.backgroundImage,
+                    backgroundPaletteMode: theme.backgroundPaletteMode
+                  })
+                }
+                title={`Apply ${theme.name}`}
+                className="max-w-[130px] truncate text-[10.5px] text-neutral-300 hover:text-accent"
+              >
+                {theme.name}
+              </button>
+              <button
+                onClick={() => patch({ themes: settings.themes.filter((entry) => entry.id !== theme.id) })}
+                title={`Delete ${theme.name}`}
+                aria-label={`Delete ${theme.name}`}
+                className="text-neutral-600 hover:text-red-400"
+              >
+                <X size={10} />
+              </button>
+            </div>
+          ))}
+        </div>
       </Panel>
 
       <Panel

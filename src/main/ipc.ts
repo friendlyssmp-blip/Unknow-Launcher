@@ -38,6 +38,7 @@ import {
   skinEntryTexture
 } from './skins'
 import { detectJava, downloadJava, listRuntimes } from './java'
+import { paletteFromImage } from './themePalette'
 import { perfSnapshot } from './perf'
 import { listVersions } from './minecraft'
 import { listLoaderVersions, loaderMatrix } from './loaders'
@@ -158,6 +159,7 @@ import type {
   InstanceCreateInput,
   InstancePatch,
   Loader,
+  SavedTheme,
   SearchQuery,
   SkinLibraryEntry
 } from '../shared/types'
@@ -674,7 +676,40 @@ export function registerIpc(mainWindow: BrowserWindow): void {
 
   ipcMain.handle('skins:profile', () => getSkinProfile())
   ipcMain.handle('skins:upload', (_event, dataUrl: string, model: 'classic' | 'slim') => uploadSkin(dataUrl, model))
-  ipcMain.handle('skins:set-cape', (_event, capeId: string) => setActiveCape(capeId))
+  ipcMain.handle('skins:set-cape', (_event, capeId: string | null) => setActiveCape(capeId))
+
+  ipcMain.handle('theme:palette', (_event, file: string | null) => paletteFromImage(file))
+  ipcMain.handle('theme:export', async (_event, themes: SavedTheme[]) => {
+    if (!win) return null
+    const result = await dialog.showSaveDialog(win, {
+      title: 'Export themes',
+      defaultPath: path.join(app.getPath('documents'), 'unknow-launcher-themes.json'),
+      filters: [{ name: 'Themes', extensions: ['json'] }]
+    })
+    if (result.canceled || !result.filePath) return null
+    fs.writeFileSync(
+      result.filePath,
+      JSON.stringify({ format: 'unknow-launcher-themes', version: 1, themes }, null, 2),
+      'utf-8'
+    )
+    return result.filePath
+  })
+  ipcMain.handle('theme:import', async () => {
+    if (!win) return null
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Import themes',
+      properties: ['openFile'],
+      filters: [{ name: 'Themes', extensions: ['json'] }]
+    })
+    if (result.canceled || !result.filePaths[0]) return null
+    const parsed = JSON.parse(fs.readFileSync(result.filePaths[0], 'utf-8')) as {
+      themes?: unknown
+    }
+    if (!Array.isArray(parsed.themes)) {
+      throw new Error('That file is not a themes backup: it has no themes list.')
+    }
+    return parsed.themes
+  })
   ipcMain.handle('skins:library', () => accountSkinLibrary(getActiveAccount()))
   ipcMain.handle('skins:save', (_event, entry: { name: string; model: 'classic' | 'slim'; dataUrl: string }) => {
     const account = getActiveAccount()

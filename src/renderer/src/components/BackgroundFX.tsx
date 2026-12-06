@@ -245,6 +245,129 @@ function drawStarField(
   ctx.globalAlpha = 1
 }
 
+/**
+ * The image or GIF behind the stars, drawn on a canvas instead of an <img>.
+ *
+ * CSS cannot pause a GIF, so the frames are drawn by requestAnimationFrame and
+ * the loop simply stops when the window is hidden, unfocused, the game is
+ * running, the animation mode is not "Play", the system asks for reduced
+ * motion, or the performance mode is on: the last frame stays on screen and the
+ * decoder does no work. A downscale to 1/n and a smooth upscale is the blur,
+ * which is far cheaper than a 14 px CSS filter on a moving layer.
+ */
+function BackgroundImage({ source }: { source: string }): React.JSX.Element {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const settings = useApp((state) => state.settings)
+  const focused = useApp((state) => state.focused)
+  const instances = useApp((state) => state.instances)
+  const blur = settings?.backgroundBlur ?? 14
+  const dim = settings?.backgroundDim ?? 0.55
+  const mode = settings?.animationMode ?? 'full'
+  const animated = /\.(gif|webp)(\?|#|$)/i.test(source)
+  const playing = instances.some(
+    (instance) => instance.status === 'running' || instance.status === 'preparing'
+  )
+  const reduced =
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const still =
+    !animated ||
+    mode !== 'full' ||
+    !focused ||
+    reduced ||
+    (settings?.staticBackground ?? false) ||
+    (settings?.backgroundPerformanceMode ?? false) ||
+    (settings?.pauseBackgroundWhilePlaying !== false && playing)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const context = canvas.getContext('2d', { alpha: false })
+    if (!context) return
+    const image = new Image()
+    const small = document.createElement('canvas')
+    let raf = 0
+    let disposed = false
+    let ready = false
+
+    const size = (): void => {
+      const ratio = Math.min(1.5, window.devicePixelRatio || 1)
+      canvas.width = Math.max(1, Math.round(window.innerWidth * ratio))
+      canvas.height = Math.max(1, Math.round(window.innerHeight * ratio))
+    }
+
+    const paint = (): void => {
+      if (!ready || disposed || !canvas.width) return
+      const factor = Math.max(2, Math.round(blur))
+      small.width = Math.max(1, Math.round(canvas.width / factor))
+      small.height = Math.max(1, Math.round(canvas.height / factor))
+      const tiny = small.getContext('2d')
+      if (!tiny) return
+      tiny.drawImage(image, 0, 0, small.width, small.height)
+      context.imageSmoothingEnabled = true
+      context.imageSmoothingQuality = 'high'
+      context.drawImage(small, 0, 0, canvas.width, canvas.height)
+    }
+
+    const loop = (): void => {
+      if (disposed || still) return
+      paint()
+      raf = requestAnimationFrame(loop)
+    }
+
+    const start = (): void => {
+      cancelAnimationFrame(raf)
+      raf = 0
+      if (still) return
+      raf = requestAnimationFrame(loop)
+    }
+
+    image.onload = () => {
+      ready = true
+      paint()
+      start()
+    }
+    image.onerror = () => undefined
+    const target = mediaUrl(source)
+    if (target) image.src = target
+    size()
+
+    const onResize = (): void => {
+      size()
+      paint()
+      start()
+    }
+    const onVisibility = (): void => {
+      if (document.hidden) {
+        cancelAnimationFrame(raf)
+        raf = 0
+        return
+      }
+      paint()
+      start()
+    }
+    window.addEventListener('resize', onResize)
+    document.addEventListener('visibilitychange', onVisibility)
+
+    return () => {
+      disposed = true
+      cancelAnimationFrame(raf)
+      image.onload = null
+      image.onerror = null
+      window.removeEventListener('resize', onResize)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [source, blur, still])
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="absolute inset-0 h-full w-full"
+      style={{ opacity: Math.min(0.75, 0.2 + dim * 0.6) }}
+    />
+  )
+}
+
 export function BackgroundFX(): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const settings = useApp((state) => state.settings)
@@ -562,15 +685,7 @@ export function BackgroundFX(): React.JSX.Element {
             'radial-gradient(ellipse at 62% -18%, rgb(var(--accent) / 0.1), transparent 58%), linear-gradient(180deg, #060912 0%, var(--surface-950) 55%)'
         }}
       />
-      {backgroundImage && (
-        <img
-          src={mediaUrl(backgroundImage)}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover opacity-40"
-          style={{ filter: 'blur(14px) saturate(1.1)', transform: 'scale(1.06)' }}
-          draggable={false}
-        />
-      )}
+      {backgroundImage && <BackgroundImage source={backgroundImage} />}
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       <div className="bg-grain" />
       {/* Haze at the bottom keeps the task bar readable over the stars. */}

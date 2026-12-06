@@ -1,9 +1,9 @@
 import crypto from 'node:crypto'
 import { accountsStore, getActiveAccount } from './store'
 import { offlineUuid } from './minecraft'
-import { fetchJson } from './net'
+import { fetchJson, fetchWithRetry } from './net'
 import { mainLog } from './logger'
-import { assertSkinPng, decodeSkinPng, getOfflineSkinProfile } from './skins'
+import { assertSkinPng, decodeSkinPng, getOfflineSkinProfile, invalidateFaceCache } from './skins'
 import type { Account, DeviceCodeInfo, SkinProfile } from '../shared/types'
 import { DEFAULT_MS_CLIENT_ID } from '../shared/msClientId'
 import { backoffDelay, classifyRefreshFailure, REFRESH_MARGIN_MS } from '../shared/sessionPolicy'
@@ -526,60 +526,121 @@ export async function getSkinProfile(): Promise<SkinProfile> {
   }
 }
 
+/**
+ * One place decides what a failed Minecraft call means, so the UI can show a
+ * sentence the user can act on. 401 is the only answer a token renewal can
+ * fix: a 400 or a 403 from the skin and cape endpoints means the request
+ * itself was refused, and renewing the session would hide the real reason.
+ */
+async function assertMinecraftContent(response: Response, kind: 'skin' | 'cape'): Promise<void> {
+  if (response.ok) return
+  const detail = (await response.text().catch(() => '')).slice(0, 400)
+  mainLog.warn(`Minecraft refused the ${kind} (${response.status}): ${detail}`)
+  if (response.status === 401) throw new UnauthorizedError()
+  if (response.status === 404) {
+    throw new Error(
+      kind === 'cape'
+        ? 'That cape is no longer on this Microsoft account. Refresh the list and try again.'
+        : 'Minecraft could not find the skin service for this account. Sign in again and retry.'
+    )
+  }
+  if (response.status === 429) {
+    throw new Error('Minecraft is limiting skin changes. Wait a minute and try again.')
+  }
+  if (response.status === 400 || response.status === 403) {
+    throw new Error(
+      kind === 'skin'
+        ? `Minecraft refused this skin (HTTP ${response.status}). The launcher sends a 64x64 RGBA PNG, so try again with a plain skin file.`
+        : `Minecraft refused that cape (HTTP ${response.status}). It may not be available on this account any more.`
+    )
+  }
+  if (response.status >= 500) {
+    throw new Error('Minecraft is not answering right now. Try again in a moment.')
+  }
+  throw new Error(`Minecraft answered HTTP ${response.status} while changing your ${kind}.`)
+}
+
+/**
+ * Reads the profile again after a change so the account carries the new
+ * texture. A failure here must never turn a finished upload into an error.
+ */
+async function refreshStoredSkin(accountId: string): Promise<void> {
+  try {
+    const current = await ensureValidMinecraftSession(accountId)
+    if (!current.accessToken) return
+    const profile = await fetchMcProfile(current.accessToken)
+    const skinUrl = profile.skins?.find((skin) => skin.state === 'ACTIVE')?.url
+    const file = accountsStore.get()
+    accountsStore.set({
+      accounts: file.accounts.map((entry) =>
+        entry.id === accountId ? { ...entry, skinUrl: skinUrl ?? entry.skinUrl } : entry
+      ),
+      activeId: file.activeId
+    })
+  } catch (error) {
+    mainLog.warn('Could not refresh the skin URL after the upload', error)
+  }
+}
+
 export async function uploadSkin(dataUrl: string, model: 'classic' | 'slim'): Promise<void> {
   const account = await ensureValidMinecraftSession()
   if (account.type === 'offline') {
     throw new Error('Offline accounts use the local skin library instead of the Minecraft skin service.')
   }
-  // Normalizing here means the API always receives a real 64x64 RGBA PNG,
-  // even when the library still holds a legacy 64x32 or an HD texture.
+  // Normalizing here means the API always receives a real 64x64 RGBA PNG and
+  // an invalid file is refused before anything is sent.
   const buffer = decodeSkinPng(dataUrl)
+  if (!buffer.length) throw new Error('That skin file is empty.')
+  const previous = account.skinUrl
   const send = async (token: string): Promise<void> => {
-    const form = new FormData()
-    form.append('variant', model)
-    form.append('file', new Blob([buffer], { type: 'image/png' }), 'skin.png')
-    const response = await fetch(`${MC_PROFILE_URL}/skins`, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}` },
-      body: form
-    })
-    if (response.ok) return
-    const detail = await response.text().catch(() => '')
-    mainLog.warn(`Skin upload failed (${response.status}): ${detail.slice(0, 300)}`)
-    if (response.status === 401 || response.status === 403) throw new UnauthorizedError()
-    if (response.status === 429) throw new Error('Too many skin changes. Wait a minute and try again.')
-    throw new Error(
-      `Minecraft rejected this skin (HTTP ${response.status}). The file was converted to 64x64; try another PNG.`
+    const response = await fetchWithRetry(
+      `${MC_PROFILE_URL}/skins`,
+      {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}` },
+        // A fresh FormData per attempt: a retried body is never reused.
+        body: () => {
+          const form = new FormData()
+          form.append('variant', model)
+          form.append('file', new Blob([buffer], { type: 'image/png' }), 'skin.png')
+          return form
+        }
+      },
+      2,
+      20_000
     )
+    await assertMinecraftContent(response, 'skin')
   }
   await withUnauthorizedRetry(account, send)
-  const current = await ensureValidMinecraftSession(account.id)
-  const profile = await fetchMcProfile(current.accessToken!)
-  const file = accountsStore.get()
-  accountsStore.set({
-    accounts: file.accounts.map((entry) =>
-      entry.id === account.id
-        ? { ...entry, skinUrl: profile.skins?.find((skin) => skin.state === 'ACTIVE')?.url ?? entry.skinUrl }
-        : entry
-    ),
-    activeId: file.activeId
-  })
+  // The avatar is cached by texture URL, so the old entry must go.
+  invalidateFaceCache(previous)
+  invalidateFaceCache(account.skinUrl)
+  await refreshStoredSkin(account.id)
 }
 
-export async function setActiveCape(capeId: string): Promise<void> {
+/** A null cape removes the equipped one: the API answers DELETE, not PUT. */
+export async function setActiveCape(capeId: string | null): Promise<void> {
   const account = await ensureValidMinecraftSession()
   if (account.type === 'offline') throw new Error('Capes require a Microsoft account.')
   const send = async (token: string): Promise<void> => {
-    const response = await fetch(`${MC_PROFILE_URL}/capes/active`, {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ capeId })
-    })
-    if (response.status === 401 || response.status === 403) throw new UnauthorizedError()
-    if (!response.ok) throw new Error('Could not equip that cape.')
+    const response = capeId
+      ? await fetchWithRetry(
+          `${MC_PROFILE_URL}/capes/active`,
+          {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ capeId })
+          },
+          2,
+          20_000
+        )
+      : await fetchWithRetry(
+          `${MC_PROFILE_URL}/capes/active`,
+          { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } },
+          2,
+          20_000
+        )
+    await assertMinecraftContent(response, 'cape')
   }
   await withUnauthorizedRetry(account, send)
 }
