@@ -802,7 +802,6 @@ export type JavaProgress = ProgressInfo
 
 /* -------------------------------- mod tools -------------------------------- */
 
-export type ModToolAction = 'clean' | 'update' | 'update-pack' | 'migrate'
 export type ModSourceConfidence = 'hash' | 'id' | 'name' | 'none'
 
 /** What the launcher knows about a mod's Minecraft support. */
@@ -1005,69 +1004,6 @@ export interface ModDiagnosis {
   warnings: string[]
 }
 
-/** Status of one mod in the Mods tab. */
-export type ModUpdateState = 'up-to-date' | 'update' | 'local' | 'checking' | 'error' | 'unknown'
-
-export interface ModUpdateRow {
-  relPath: string
-  fileName: string
-  name: string
-  modId?: string
-  version?: string
-  enabled: boolean
-  iconUrl?: string
-  status: ModUpdateState
-  currentVersion?: string
-  latestVersion?: string
-  releaseType?: string
-  date?: string
-  provider?: Provider
-  projectId?: string
-  versionId?: string
-  detail?: string
-  compatibility: ModCompatibility
-  /** Download size of the newer build, shown in the update review. */
-  size?: number
-  /** Changelog of the newer build, shown when it exists. */
-  changelog?: string
-}
-
-/** Live state of one file while a review is being applied. */
-export type ModChangeState = 'queued' | 'downloading' | 'verifying' | 'replacing' | 'done' | 'error'
-
-export interface ModChangeProgress {
-  instanceId: string
-  changeId: string
-  name: string
-  state: ModChangeState
-  detail?: string
-}
-
-export interface ModUpdateReport {
-  instanceId: string
-  mcVersion: string
-  loader: Loader
-  checkedAt: number
-  cacheTtlMs: number
-  rows: ModUpdateRow[]
-  updates: number
-  error?: string
-  warnings: string[]
-}
-
-/**
- * Partial rows sent while a check is still running, so the Mods tab paints the
- * folder immediately and every status fills in as its provider answers.
- */
-export interface ModUpdateProgress {
-  instanceId: string
-  rows: ModUpdateRow[]
-  /** Mods whose newest build is already resolved. */
-  checked: number
-  total: number
-  at: number
-}
-
 /**
  * One row of the installed-content table used by Mods, Resource Packs,
  * Shaders and Data Packs. `versionId` is the newest build when `status` is
@@ -1182,89 +1118,3 @@ export interface ModScanResult {
   origin: ModpackOrigin | null
   scannedAt: number
 }
-
-export type ModChangeKind = 'remove' | 'replace' | 'add' | 'keep'
-export type ModChangeCategory =
-  | 'duplicate'
-  | 'outdated'
-  | 'incompatible'
-  | 'broken'
-  | 'dependency'
-  | 'conflict'
-  | 'pack'
-  | 'override'
-
-export interface ModChange {
-  id: string
-  kind: ModChangeKind
-  action: ModToolAction
-  category: ModChangeCategory
-  name: string
-  fileName?: string
-  relPath?: string
-  iconUrl?: string
-  fromVersion?: string
-  toVersion?: string
-  provider?: Provider
-  projectId?: string
-  versionId?: string
-  downloadUrl?: string
-  /** File name published by the provider for `downloadUrl`. */
-  downloadFileName?: string
-  sha1?: string
-  size?: number
-  /** Changelog of the newer build, shown collapsed in the review. */
-  changelog?: string
-  /** Release channel of the newer build. */
-  releaseType?: string
-  reason: string
-  /** Name of the mod that needs this dependency. */
-  dependsOn?: string
-  checked: boolean
-  /** Cannot be applied automatically; shown greyed out with the reason. */
-  blocked?: string
-}
-
-export interface ModPlanTarget {
-  mcVersion?: string
-  loader?: Loader
-  loaderVersion?: string
-  packVersionId?: string
-  packVersionName?: string
-  packVersion?: string
-  mode?: 'copy' | 'in-place'
-  copyWorlds?: boolean
-  copyConfig?: boolean
-  copyResourcepacks?: boolean
-  copyShaders?: boolean
-  overwriteOverrides?: boolean
-  /** Cached pack archive used to read override files during apply. */
-  archivePath?: string
-}
-
-export interface ModPlan {
-  id: string
-  /** Cancellation token for the task that produced the plan. */
-  taskId: string
-  instanceId: string
-  action: ModToolAction
-  createdAt: number
-  mcVersion: string
-  loader: Loader
-  target?: ModPlanTarget
-  changes: ModChange[]
-  unresolved: string[]
-  warnings: string[]
-  summary: { remove: number; replace: number; add: number; keep: number }
-  scan: ModScanResult
-  changelog?: string
-  packs?: { id: string; name: string; version: string; date: string; changelog?: string }[]
-}
-
-export interface ModReportItem {
-  fileName: string
-  name?: string
-  detail?: string
-}
-
-

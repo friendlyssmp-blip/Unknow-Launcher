@@ -158,7 +158,6 @@ import type {
   InstanceCreateInput,
   InstancePatch,
   Loader,
-  ModToolAction,
   SearchQuery,
   SkinLibraryEntry
 } from '../shared/types'
