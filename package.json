@@ -1,6 +1,6 @@
 {
   "name": "unknow-launcher",
-  "version": "0.9.13",
+  "version": "0.9.14",
   "description": "Unknow Launcher - a modern Minecraft Java Edition launcher",
   "main": "./out/main/index.js",
   "author": "Unknow Launcher",
