@@ -152,14 +152,7 @@ export function ContentSection({ settings, patch, reset }: SectionProps): React.
       <Panel
         title="Installed content"
         description="The channel and the caches used by the checks in the Mods, Resource Packs, Shaders and Data Packs tabs."
-        onReset={() => {
-          reset('modtoolsChannel')
-          reset('modtoolsCheckUpdates')
-          reset('modtoolsSnapshots')
-          reset('modtoolsSnapshotCount')
-          reset('modtoolsAutoResolve')
-          reset('modtoolsPreview')
-        }}
+        onReset={() => reset('modtoolsChannel')}
       >
         <Row
           id="modtools-channel"
@@ -177,57 +170,6 @@ export function ContentSection({ settings, patch, reset }: SectionProps): React.
             <option value="beta">Beta</option>
             <option value="alpha">Alpha</option>
           </Select>
-        </Row>
-        <Row
-          id="modtools-check-updates"
-          title="Check for updates while cleaning"
-          description="Marks mods that have a newer build for this Minecraft version."
-          onReset={() => reset('modtoolsCheckUpdates')}
-        >
-          <Toggle checked={settings.modtoolsCheckUpdates} onChange={(value) => patch({ modtoolsCheckUpdates: value })} />
-        </Row>
-        <Row
-          id="modtools-snapshots"
-          title="Snapshot the mods folder before changes"
-          description="Keeps a zip of the mod set so a cleaning can always be undone."
-          onReset={() => reset('modtoolsSnapshots')}
-        >
-          <Toggle checked={settings.modtoolsSnapshots} onChange={(value) => patch({ modtoolsSnapshots: value })} />
-        </Row>
-        <Row
-          id="modtools-snapshot-count"
-          title="Snapshots to keep"
-          description="Older mod snapshots are removed."
-          onReset={() => reset('modtoolsSnapshotCount')}
-        >
-          <Select
-            className="h-8 w-[84px] text-[11px]"
-            value={String(settings.modtoolsSnapshotCount)}
-            onChange={(event) => patch({ modtoolsSnapshotCount: Number(event.target.value) })}
-            aria-label="Snapshots to keep"
-          >
-            {[3, 5, 10, 15].map((count) => (
-              <option key={count} value={count}>
-                {count}
-              </option>
-            ))}
-          </Select>
-        </Row>
-        <Row
-          id="modtools-auto-resolve"
-          title="Resolve dependencies and conflicts"
-          description="Installs missing required mods and swaps conflicting builds."
-          onReset={() => reset('modtoolsAutoResolve')}
-        >
-          <Toggle checked={settings.modtoolsAutoResolve} onChange={(value) => patch({ modtoolsAutoResolve: value })} />
-        </Row>
-        <Row
-          id="modtools-preview"
-          title="Show the review before applying"
-          description="Every change is listed with checkboxes before anything moves."
-          onReset={() => reset('modtoolsPreview')}
-        >
-          <Toggle checked={settings.modtoolsPreview} onChange={(value) => patch({ modtoolsPreview: value })} />
         </Row>
         <Row id="modtools-clear-cache" title="Clear mod caches" description="Forgets hashes and provider answers so the next scan is fresh.">
           <Button variant="secondary" size="sm" onClick={() => void clearModCaches()}>

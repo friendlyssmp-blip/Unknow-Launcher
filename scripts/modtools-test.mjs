@@ -96,10 +96,7 @@ export { tasks } from ${imports('src/main/tasks.ts')}
 export { requiresRestart, restartSensitiveKeys, reloadHint } from ${imports('src/shared/contentTypes.ts')}
 export { rangeVerdict, satisfiesRange, mcCompatibility, loaderAccepts, mcTargetMatches } from ${imports('src/main/modtools/versions.ts')}
 export { parseModFile } from ${imports('src/main/modtools/metadata.ts')}
-export { planClean } from ${imports('src/main/modtools/clean.ts')}
-export { updateRowsFor } from ${imports('src/main/modtools/updates.ts')}
 export { DEFAULT_SETTINGS } from ${imports('src/shared/defaults.ts')}
-export { restoreMoved } from ${imports('src/main/modtools/fsio.ts')}
 export { cfLoaderOk, cfVersionOk } from ${imports('src/main/providers.ts')}
 export { restoreContentRows } from ${imports('src/main/instances.ts')}
 export { contentStore } from ${imports('src/main/store.ts')}
@@ -271,9 +268,6 @@ describe('Fabric 26.3 golden case', () => {
     assert.equal(fabricApi.meta.nested.length, 3)
     assert.equal(fabricApi.compatibility, 'compatible')
 
-    const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'golden' })
-    assert.equal(plan.changes.length, 0)
-    assert.deepEqual(plan.summary, { remove: 0, replace: 0, add: 0, keep: 4 })
   })
 
   test('nested jars satisfy a dependency and the detail shows where it was found', async () => {
@@ -449,8 +443,6 @@ describe('problem detection', () => {
     const file = result.files[0]
     assert.equal(file.compatibility, 'unknown')
     assert.equal(file.incompatible, undefined)
-    const plan = await mods.planClean({ instance: makeInstance(), scan: result, settings, taskId: 'unknown' })
-    assert.equal(plan.changes.filter((change) => change.kind === 'remove').length, 0)
   })
 
   test('a real incompatibility is detected and Clean mods leaves it alone', async () => {
@@ -462,10 +454,6 @@ describe('problem detection', () => {
     const result = await scan(root, instance)
     assert.equal(result.summary.incompatible, 1)
     assert.match(result.files[0].incompatible, /excludes 26\.3/)
-    const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'bad' })
-    // Cleaning removes redundancy, never a mod that simply does not fit.
-    assert.equal(plan.changes.filter((change) => change.category === 'incompatible').length, 0)
-    assert.ok(plan.unresolved.some((line) => /Solve incompatible mods/.test(line)))
   })
 
   test('two dirty spellings of the same bytes are one duplicate', async () => {
@@ -479,8 +467,6 @@ describe('problem detection', () => {
     const instance = makeInstance()
     const result = await scan(root, instance)
     assert.equal(result.summary.duplicates, 1, result.files.map((file) => `${file.fileName}:${file.duplicateOf ?? '-'}`).join(', '))
-    const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'dirty' })
-    assert.equal(plan.changes.filter((change) => change.category === 'duplicate').length, 1)
   })
 
   test('a duplicate is flagged and only the extra copy is removed', async () => {
@@ -490,10 +476,6 @@ describe('problem detection', () => {
     const instance = makeInstance()
     const result = await scan(root, instance)
     assert.equal(result.summary.duplicates, 1)
-    const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'dupe' })
-    const removals = plan.changes.filter((change) => change.category === 'duplicate')
-    assert.equal(removals.length, 1)
-    assert.equal(removals[0].checked, true)
   })
 
   test('outdated is decided by build identity, not by the display name', () => {
@@ -778,28 +760,6 @@ describe('curseforge file filters', () => {
 /* ---------------------------- journal safety ---------------------------- */
 
 describe('journal safety', () => {
-  test('a failed replacement puts the installed jar back', () => {
-    const root = instanceFolder('rollback')
-    const installed = path.join(root, 'mods', 'sodium.jar')
-    fs.writeFileSync(installed, Buffer.alloc(64, 1))
-    const trash = path.join(root, '.unknow-trash', 'op-1', 'mods', 'sodium.jar')
-    fs.mkdirSync(path.dirname(trash), { recursive: true })
-    fs.renameSync(installed, trash)
-    // The new build may already be on disk when the failure surfaces.
-    fs.writeFileSync(installed, Buffer.alloc(32, 2))
-
-    const restored = mods.restoreMoved(root, {
-      from: 'mods/sodium.jar',
-      to: '.unknow-trash/op-1/mods/sodium.jar'
-    })
-    assert.equal(restored, true)
-    assert.equal(fs.readFileSync(installed).length, 64, 'the original jar must win')
-    assert.equal(fs.existsSync(trash), false)
-
-    // A path outside the instance is refused instead of deleting anything.
-    assert.equal(mods.restoreMoved(root, { from: '../escape.jar', to: '.unknow-trash/op-1/mods/x.jar' }), false)
-  })
-
   test('undo puts the Content row of the replaced jar back', () => {
     const id = 'content-restore'
     const row = {
@@ -823,76 +783,6 @@ describe('journal safety', () => {
     assert.equal(rows[0].relPath, 'mods/sodium-1.0.jar')
     assert.equal(rows[0].versionId, 'v1')
     assert.equal(rows[0].versionName, '1.0')
-  })
-})
-
-/* ------------------------- live update results ------------------------- */
-
-describe('streamed update rows', () => {
-  test('a known mod shows as checking until its newest build is resolved', async () => {
-    const root = goldenFolder('streamed-rows')
-    const result = await mods.scanInstanceMods(makeInstance(), root, { ...settings })
-    const files = result.files.map((file) => ({
-      ...file,
-      source: { provider: 'modrinth', projectId: 'sodium', versionId: 'v1', confidence: 'hash' }
-    }))
-
-    const pending = mods.updateRowsFor(files, [])
-    assert.equal(pending.length, files.length)
-    assert.equal(pending.filter((row) => row.status === 'checking').length, files.length)
-    assert.match(pending[0].detail, /Checking/)
-
-    const resolved = mods.updateRowsFor(files, files.map((file) => file.relPath))
-    assert.equal(resolved.some((row) => row.status === 'checking'), false)
-    // A local jar keeps saying it is local, never "checking".
-    const local = mods.updateRowsFor(files.map((file) => ({ ...file, source: undefined })), [])
-    assert.equal(local.every((row) => row.status === 'local'), true)
-  })
-
-  test('the folder is listed before hashing or the network', async () => {
-    const root = goldenFolder('streamed-phases')
-    const phases = []
-    const result = await mods.scanInstanceMods(
-      makeInstance(),
-      root,
-      { ...settings },
-      undefined,
-      (partial) => phases.push(partial)
-    )
-    assert.ok(phases.length >= 1)
-    assert.equal(phases[0].phase, 'local')
-    assert.equal(phases[0].files.length, 4)
-    assert.equal(result.files.length, 4)
-  })
-
-  test('an approximate project match is marked and left for the review', async () => {
-    const root = goldenFolder('approximate-match')
-    const result = await mods.scanInstanceMods(makeInstance(), root, { ...settings })
-    const latest = {
-      provider: 'modrinth',
-      projectId: 'sodium',
-      versionId: 'v2',
-      versionName: '2.0.0',
-      fileName: 'sodium-2.0.0.jar',
-      releaseType: 'release',
-      date: new Date().toISOString(),
-      sha1: 'abc'
-    }
-    const files = result.files.map((file) => ({
-      ...file,
-      source: { provider: 'modrinth', projectId: 'sodium', versionId: 'v1', name: 'Sodium', confidence: 'name' },
-      latest
-    }))
-    const checked = files.map((file) => file.relPath)
-    const approximate = mods.updateRowsFor(files, checked)
-    assert.equal(approximate[0].status, 'update')
-    assert.match(approximate[0].detail, /approximate match/)
-
-    const exact = mods.updateRowsFor(
-      files.map((file) => ({ ...file, source: { ...file.source, confidence: 'hash' } })),
-      checked
-    )
-    assert.doesNotMatch(exact[0].detail, /approximate match/)
   })
 })
 
@@ -1226,8 +1116,6 @@ describe('copy handling in a real folder', () => {
     assert.equal(result.summary.categories.disabled, 1)
     const copy = result.files.find((file) => file.fileName.endsWith('.disabled'))
     assert.equal(copy.disabledCopyOf, 'sodium.jar')
-    const plan = await mods.planClean({ instance, scan: result, settings, taskId: 'disabled' })
-    assert.equal(plan.changes.length, 0)
   })
 
   test('the leftover older build is found offline and the newest one is kept', async () => {

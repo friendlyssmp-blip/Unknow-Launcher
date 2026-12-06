@@ -375,41 +375,6 @@ const RAW_OPTIONS: SettingsOption[] = [
     keywords: ['channel', 'release', 'beta', 'alpha', 'canal', 'estable', 'actualizaciones']
   },
   {
-    id: 'modtools-check-updates',
-    section: 'content',
-    title: 'Check for mod updates while cleaning',
-    description: 'Marks mods with a newer build for this Minecraft version.',
-    keywords: ['update', 'outdated', 'check', 'actualizar', 'desactualizados', 'comprobar']
-  },
-  {
-    id: 'modtools-snapshots',
-    section: 'content',
-    title: 'Snapshot the mods folder before changes',
-    description: 'Keeps a zip of the mod set so a cleaning can always be undone.',
-    keywords: ['snapshot', 'backup', 'safety', 'copia', 'seguridad', 'respaldo']
-  },
-  {
-    id: 'modtools-snapshot-count',
-    section: 'content',
-    title: 'Snapshots to keep',
-    description: 'Older mod snapshots are removed once this limit is reached.',
-    keywords: ['snapshots', 'keep', 'limit', 'copias', 'conservar', 'limite']
-  },
-  {
-    id: 'modtools-auto-resolve',
-    section: 'content',
-    title: 'Resolve dependencies and conflicts automatically',
-    description: 'Installs missing required mods and swaps conflicting builds.',
-    keywords: ['dependencies', 'conflicts', 'resolve', 'dependencias', 'conflictos', 'resolver']
-  },
-  {
-    id: 'modtools-preview',
-    section: 'content',
-    title: 'Show the review before applying',
-    description: 'Every change is listed with checkboxes before anything moves.',
-    keywords: ['preview', 'review', 'dry run', 'vista previa', 'revisar', 'confirmar']
-  },
-  {
     id: 'modtools-clear-cache',
     section: 'content',
     title: 'Clear mod caches',

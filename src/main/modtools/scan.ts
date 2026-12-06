@@ -55,7 +55,6 @@ export interface ScanPartial {
 }
 
 /** How many provider file listings are allowed to run at the same time. */
-const UPDATE_CONCURRENCY = 6
 
 /**
  * The dialog shows a Cancel button that aborts a task, but the scan never read
@@ -282,15 +281,8 @@ export async function scanInstanceMods(
       mainLog.warn('Could not stream the mod scan', error)
     }
   }
-  // Rebuilt every time it is read: identification below can add sources, and a
-  // list taken once left those new sources out of the update check.
-  const identifiableFiles = (): ModFileInfo[] =>
-    files.filter(
-      (file) => file.source?.provider && file.source.projectId && file.source.confidence !== 'none'
-    )
-  let identifiable = identifiableFiles()
   lastEmit = 0
-  emitPartial('local', 0, identifiable.length, [])
+  emitPartial('local', 0, files.length, [])
 
   abortIfCancelled(signal)
 
@@ -353,46 +345,6 @@ export async function scanInstanceMods(
     })
   }
 
-  // Identification may have found more sources, so the first paint is repeated
-  // with the real list of mods that have somewhere to check. The list has to
-  // be rebuilt here: mods identified just now used to be skipped entirely.
-  identifiable = identifiableFiles()
-  lastEmit = 0
-  emitPartial('local', identifiable.length, identifiable.length, [])
-
-  // Newer builds, respecting the release channel. Bounded concurrency keeps a
-  // 200-mod folder from opening 200 sockets, and every answer is streamed.
-  if (settings.modtoolsCheckUpdates && identifiable.length) {
-    const checked = new Set<string>()
-    let lastStream = 0
-    const flush = (): void => {
-      lastStream = Date.now()
-      emitPartial('updates', checked.size, identifiable.length, [...checked])
-    }
-    await pool(identifiable, UPDATE_CONCURRENCY, async (file) => {
-      // Returning instead of throwing: the other workers in the batch would
-      // leave an unhandled rejection behind, and the check after the pool stops
-      // the scan anyway.
-      if (signal?.aborted) return
-      const source = file.source as ModSource
-      try {
-        file.latest = await latestBuild(source, instance.mcVersion, instance.loader, settings.modtoolsChannel)
-      } catch (error) {
-        mainLog.warn(`Could not check updates for ${file.fileName}`, error)
-      }
-      checked.add(file.relPath)
-      onProgress?.({
-        stage: 'updates',
-        current: checked.size,
-        total: Math.max(1, identifiable.length),
-        detail: `Checking builds (${checked.size}/${identifiable.length})...`
-      })
-      // Every flush copies the whole list to the renderer: on a big folder a
-      // faster drip was pure IPC traffic and memory churn.
-      if (Date.now() - lastStream > 800) flush()
-    })
-    flush()
-  }
   abortIfCancelled(signal)
 
   markDuplicates(files)
@@ -436,7 +388,7 @@ export async function scanInstanceMods(
     `Health buckets for ${instance.name}: ${HEALTH_ORDER.map((category) => `${category}=${summary.categories[category]}`).join(', ')}`
   )
 
-  const checkedLatest = Boolean(settings.modtoolsCheckUpdates && identifiable.length)
+  const checkedLatest = false
   rememberScan(
     instance.id,
     {

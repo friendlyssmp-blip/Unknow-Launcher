@@ -155,16 +155,6 @@ export interface AppSettings {
   lastSeenChangelogVersion: string | null
   /** Preferred release channel when looking for mod updates. */
   modtoolsChannel: 'release' | 'beta' | 'alpha'
-  /** Snapshot the mods folder before every mod tools operation. */
-  modtoolsSnapshots: boolean
-  /** How many mod snapshots to keep per instance. */
-  modtoolsSnapshotCount: number
-  /** Install missing dependencies and swap conflicting builds automatically. */
-  modtoolsAutoResolve: boolean
-  /** Check for newer builds while cleaning. */
-  modtoolsCheckUpdates: boolean
-  /** Show the review step before applying a plan (dry-run). */
-  modtoolsPreview: boolean
   sidebarPinned: boolean
   /** Optional corner overlay with FPS, CPU, memory and event-loop lag. */
   showPerfOverlay: boolean
@@ -1277,48 +1267,4 @@ export interface ModReportItem {
   detail?: string
 }
 
-export interface ModToolReport {
-  id: string
-  planId: string
-  instanceId: string
-  action: ModToolAction
-  appliedAt: number
-  targetInstanceId?: string
-  snapshotPath?: string
-  trashPath?: string
-  removed: ModReportItem[]
-  updated: ModReportItem[]
-  added: ModReportItem[]
-  replaced: ModReportItem[]
-  skipped: ModReportItem[]
-  failed: ModReportItem[]
-  unresolved: string[]
-  canUndo: boolean
-  cancelled?: boolean
-}
 
-export interface ModToolStatus {
-  instanceId: string
-  available: boolean
-  running: boolean
-  vanilla: boolean
-  reason?: string
-  origin: ModpackOrigin | null
-}
-
-export interface ModToolProgress extends ProgressInfo {
-  taskId: string
-  instanceId: string
-  operation: ModToolAction | 'scan' | 'identify' | 'apply' | 'undo'
-  percent?: number
-  etaSeconds?: number
-  canCancel?: boolean
-}
-
-export interface ModToolHistoryEntry {
-  id: string
-  action: ModToolAction
-  at: number
-  summary: string
-  canUndo: boolean
-}

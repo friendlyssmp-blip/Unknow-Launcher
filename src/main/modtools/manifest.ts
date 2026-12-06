@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { ensureDir } from '../paths'
-import type { ModMetadata, ModSource, ModToolReport } from '../../shared/types'
+import type { ModMetadata, ModSource } from '../../shared/types'
 
 /**
  * Everything the mod tools derived from the mods folder lives here, not in
@@ -25,10 +25,7 @@ export interface InstanceManifest {
   version: number
   instanceId: string
   mods: Record<string, ManifestEntry>
-  history: ModToolReport[]
 }
-
-const HISTORY_LIMIT = 20
 
 export function manifestPath(root: string): string {
   return path.join(root, '.unknow', 'manifest.json')
@@ -50,11 +47,10 @@ export function readManifest(root: string, instanceId: string): InstanceManifest
     return {
       version: 1,
       instanceId,
-      mods,
-      history: Array.isArray(raw.history) ? raw.history.slice(0, HISTORY_LIMIT) : []
+      mods
     }
   } catch {
-    return { version: 1, instanceId, mods: {}, history: [] }
+    return { version: 1, instanceId, mods: {} }
   }
 }
 
@@ -63,19 +59,11 @@ export function writeManifest(root: string, manifest: InstanceManifest): void {
   try {
     ensureDir(path.dirname(file))
     const tmp = `${file}.tmp`
-    const value: InstanceManifest = {
-      ...manifest,
-      history: manifest.history.slice(0, HISTORY_LIMIT)
-    }
-    fs.writeFileSync(tmp, JSON.stringify(value, null, 2), 'utf-8')
+    fs.writeFileSync(tmp, JSON.stringify(manifest, null, 2), 'utf-8')
     fs.renameSync(tmp, file)
   } catch {
     // A read-only instance folder must not break the operation.
   }
-}
-
-export function recordHistory(root: string, manifest: InstanceManifest, report: ModToolReport): void {
-  writeManifest(root, { ...manifest, history: [report, ...manifest.history] })
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

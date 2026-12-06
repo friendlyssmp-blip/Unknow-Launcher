@@ -46,8 +46,7 @@ const BOUNDS: Record<string, [number, number]> = {
   parallelDownloads: [1, 8],
   watchBackupSeconds: [0, 300],
   maxBackups: [0, 50],
-  updateIntervalMinutes: [0, 1440],
-  modtoolsSnapshotCount: [1, 50]
+  updateIntervalMinutes: [0, 1440]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
