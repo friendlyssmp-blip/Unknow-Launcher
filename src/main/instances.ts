@@ -34,7 +34,6 @@ import {
   runningProcesses,
   verifyInstanceFiles
 } from './minecraft'
-import { capesLaunch } from './capes'
 import { ensureJava } from './java'
 import { ensureValidMinecraftSession } from './auth'
 import { applyOfflineSkin } from './skins'
@@ -1370,8 +1369,7 @@ export async function playInstance(id: string): Promise<void> {
         logPath,
         gameDir: instanceRoot(id),
         onLog,
-        agent: agent ?? undefined,
-        capes: capesLaunch(fullInstance) ?? undefined
+        agent: agent ?? undefined
       },
       async (event) => {
         playSink(event)

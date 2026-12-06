@@ -301,6 +301,39 @@ function createWindow(): void {
   tray()
 }
 
+/**
+ * Builds up to 0.9.14 shipped a capes mod next to the app. The installer only
+ * replaces the files it knows about, so an in-place update would leave that jar
+ * behind. Exactly that file is removed (and the app's own mods folder when it
+ * ends up empty); nothing else in a mods folder is ever touched.
+ */
+function removeRetiredCapesMod(): void {
+  const appMods = app.isPackaged
+    ? path.join(process.resourcesPath, 'mods')
+    : path.join(app.getAppPath(), 'resources', 'mods')
+  const targets = [
+    { dir: appMods, dropEmpty: true },
+    ...listInstances().map((instance) => ({
+      dir: path.join(instancesDir(), instance.folder ?? instance.id, 'mods'),
+      dropEmpty: false
+    }))
+  ]
+  for (const { dir, dropEmpty } of targets) {
+    const jar = path.join(dir, 'unknow-capes.jar')
+    try {
+      if (!fs.existsSync(jar)) continue
+      // A short retry covers the antivirus scan the installer leaves behind.
+      fs.rmSync(jar, { force: true, maxRetries: 5, retryDelay: 250 })
+      mainLog.info(`Removed the retired capes mod: ${jar}`)
+      if (dropEmpty && !fs.readdirSync(dir).length) fs.rmdirSync(dir)
+    } catch {
+      // A game started by 0.9.14 keeps the jar open until it closes; every
+      // launcher start retries, so the file goes away on the first quiet one.
+      mainLog.info(`The retired capes mod is still open, retrying next start: ${jar}`)
+    }
+  }
+}
+
 function registerMediaProtocol(): void {
   protocol.handle('unknow', async (request) => {
     try {
@@ -517,6 +550,8 @@ async function bootstrap(): Promise<void> {
   migrateInstanceFolders()
   // Groups saved as plain names by older builds become real, editable groups.
   migrateGroups()
+  // A capes mod from an older build must not survive the update.
+  removeRetiredCapesMod()
   startRunningMonitor()
   initUpdater()
   createWindow()

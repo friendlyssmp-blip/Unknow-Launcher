@@ -1,3 +1,21 @@
+<!-- 0.9.15 -->
+Unknow Launcher 0.9.15 removes the built-in cape: the Skins page lists only the capes your Microsoft account owns, and the game no longer loads anything extra.
+
+## Removed
+
+- **Unknow Cape** is gone from the cape list, with its two bundled textures and the license note under the panel; the list shows the capes of the signed-in account.
+- The **Unknow Capes** client mod no longer ships inside the launcher, and no launch adds `-Dfabric.addMods`: an instance starts with exactly the mods you installed in it.
+- The first start of this version deletes the `unknow-capes.jar` that 0.9.14 left next to the app (and in an instance's `mods` folder, should it ever end up there) and touches nothing else.
+
+## Notes
+
+- Settings, instances, skins and library entries carry over untouched: no update migration is needed, because the launcher never stored a cape choice for the removed cape.
+- Official Microsoft capes still equip and remove from the same list, and the 3D preview, Classic/Slim and skin uploads are unchanged.
+
+## Checks
+
+- `npm run typecheck` and `npm test` pass; the installer no longer carries the mod jar or the two cape PNGs.
+- Not verified on screen: the Skins page after the removal.
 <!-- 0.9.14 -->
 Unknow Launcher 0.9.14 ships **Unknow Capes**, a client mod that shows the shared capes of other players, and loads it without touching any instance's mods folder.
 
