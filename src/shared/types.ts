@@ -583,6 +583,17 @@ export interface SkinProfile {
   capes: { id: string; alias: string; url: string; textureDataUrl?: string; active: boolean }[]
 }
 
+/**
+ * Answer of a skin upload. The main process returns this instead of throwing,
+ * so the renderer always shows a sentence it can explain: no raw IPC error and
+ * no HTTP status without context.
+ */
+export interface SkinUploadResult {
+  ok: boolean
+  code: 'ok' | 'offline' | 'invalid-image' | 'rate-limit' | 'session' | 'network' | 'refused' | 'unknown'
+  message: string
+}
+
 export interface UpdateState {
   status:
     'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'

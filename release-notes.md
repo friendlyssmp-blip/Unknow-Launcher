@@ -1,3 +1,20 @@
+<!-- 0.9.16 -->
+Unknow Launcher 0.9.16 finishes removing the old capes mod: it is deleted from every instance folder, not just the ones the launcher lists, and the deletion is retried once the game closes.
+
+## Fixed
+
+- The `unknow-capes.jar` that 0.9.14 shipped is now removed from the app folder **and** from every folder under the instances directory, including instances that were taken out of the list but are still on disk. Its `config/unknow-capes.json` and `config/unknow-capes-cache` go with it.
+- Windows keeps that jar open while a game started by 0.9.14 is alive, so 0.9.15 could only try once at start and gave up on `EBUSY`. The launcher now retries when the game exits and every 20 seconds until the file is really gone, and logs every file it removes.
+
+## Notes
+
+- Nothing else inside a `mods` or `config` folder is touched, and the cleanup never stops a running instance.
+
+## Checks
+
+- `npm run typecheck`, `npm test` and `npm run lint` pass.
+- Verified on disk: the jar and its config are gone from the installed app and from the instance folder.
+
 <!-- 0.9.15 -->
 Unknow Launcher 0.9.15 removes the built-in cape: the Skins page lists only the capes your Microsoft account owns, and the game no longer loads anything extra.
 

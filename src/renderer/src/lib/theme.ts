@@ -96,8 +96,14 @@ function mix(from: Rgb, to: Rgb, amount: number): Rgb {
  * so the text keeps the same 950..500 shape the presets have.
  */
 function surfaceFrom(hex: string): ThemeSurface | null {
-  const base = parseHex(hex)
-  if (!base) return null
+  const input = parseHex(hex)
+  if (!input) return null
+  // The tint is capped before the ramp is built: a bright colour (#2DD4BF,
+  // white) would otherwise leave white-on-light panels. Clamping the lightness
+  // keeps the 950..500 shape of the presets, so the AA text tokens stay above
+  // 4.5:1 on every surface no matter which colour is typed.
+  const hsl = rgbToHsl(input.r, input.g, input.b)
+  const base = parseHex(hslToHex(hsl.h, hsl.s, clamp(hsl.l, 0.1, 0.32))) ?? input
   const black = { r: 4, g: 6, b: 13 }
   const white = { r: 255, g: 255, b: 255 }
   return {
@@ -283,8 +289,11 @@ export function resolveTheme(
   alpha: number
 } {
   const id = normalizeTheme(settings.theme)
-  // A colour the user picked wins over the preset surface; null keeps it.
-  const chosen = settings.backgroundColor ? surfaceFrom(settings.backgroundColor) : null
+  // The background colour belongs to the Custom theme only: the two rows that
+  // set it are hidden for the presets, so a colour saved earlier can never
+  // tint Midnight, Deep Ocean or Obsidian behind the user's back.
+  const chosen =
+    id === 'custom' && settings.backgroundColor ? surfaceFrom(settings.backgroundColor) : null
   const base =
     id === 'custom'
       ? {
@@ -422,7 +431,21 @@ export function applyTheme(
     if (secondary) root.setProperty('--accent-2', secondary)
     if (fuchsia) root.setProperty('--accent-3', fuchsia)
 
-    for (const [level, value] of Object.entries(theme.surface)) root.setProperty(`--surface-${level}`, value)
+    // Two forms per level: the hex one for plain CSS, and the channel triple
+    // Tailwind's `ink` palette composes with its opacity modifier. Without the
+    // triple, `bg-ink-800/60` could not follow the chosen background colour.
+    for (const [level, value] of Object.entries(theme.surface)) {
+      root.setProperty(`--surface-${level}`, value)
+      const channels = hexToChannels(value)
+      if (channels) root.setProperty(`--surface-${level}-rgb`, channels)
+    }
+    // 650 sits between 600 and 700 and has no preset entry of its own.
+    const between = parseHex(theme.surface[600])
+    const upper = parseHex(theme.surface[700])
+    if (between && upper) {
+      const middle = mix({ r: between.r, g: between.g, b: between.b }, { r: upper.r, g: upper.g, b: upper.b }, 0.5)
+      root.setProperty('--surface-650-rgb', `${Math.round(middle.r)} ${Math.round(middle.g)} ${Math.round(middle.b)}`)
+    }
 
     root.setProperty('--text-strong', tokens.color.text.strong)
     root.setProperty('--text-base', tokens.color.text.base)

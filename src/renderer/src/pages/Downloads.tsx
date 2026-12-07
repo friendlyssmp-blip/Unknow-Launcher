@@ -12,6 +12,7 @@ import {
 import { useApp } from '../store'
 import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar } from '../components/ui'
 import { cn, formatBytes, formatDate } from '../lib/utils'
+import { RemoteImage } from '../components/RemoteImage'
 import type { TaskSnapshot } from '@shared/types'
 
 /**
@@ -123,7 +124,17 @@ export function DownloadsPage(): React.JSX.Element {
           <div className="divide-y divide-white/[0.04] overflow-hidden rounded-xl border border-white/5 bg-ink-850">
             {downloads.slice(0, 40).map((task) => (
               <div key={task.id} className="flex items-center gap-3 px-4 py-2.5">
-                <DownloadIcon size={13} className="shrink-0 text-neutral-500" />
+                {/* The provider logo, cached by the main process. A missing or
+                    broken one falls back to the project initial, never to a
+                    broken-image glyph, and the box is always 8x8 so the row
+                    does not jump when the picture arrives. */}
+                <RemoteImage
+                  src={task.iconUrl}
+                  seed={task.label}
+                  letter
+                  className="h-8 w-8 shrink-0"
+                  rounded="rounded-md"
+                />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[11.5px] text-neutral-200">{task.label}</p>
                   <p className="truncate text-[9.5px] text-neutral-600">

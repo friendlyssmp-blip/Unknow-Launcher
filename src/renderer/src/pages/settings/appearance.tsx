@@ -4,7 +4,7 @@ import { useApp } from '../../store'
 import { Button, Segmented, Toggle } from '../../components/ui'
 import { ColorPicker } from '../../components/ColorPicker'
 import { THEME_ORDER, THEME_PRESETS } from '../../lib/theme'
-import { cn } from '../../lib/utils'
+import { cn, mediaUrl } from '../../lib/utils'
 import { Note, Panel, Row, SectionHeader, Slider, type SectionProps } from './parts'
 
 const CUSTOM_SWATCH = 'conic-gradient(from 210deg, #3560E0, #4C7DFF, #7FA2FF, #6C7BFF, #3560E0)'
@@ -172,28 +172,35 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
             )
           })}
         </div>
-        <Row
-          id="appearance-accent"
-          title="Custom accent"
-          description="Used by the Custom theme. Hover, pressed and the lighter highlight are derived from it."
-          onReset={() => reset('accent')}
-        >
-          <ColorPicker
-            value={settings.accent}
-            onChange={(hex) => patch({ theme: 'custom', accent: hex })}
-          />
-        </Row>
-        <Row
-          id="appearance-background-color"
-          title="Background colour"
-          description="The window and the panels take this tint. The accent above stays a separate setting."
-          onReset={() => reset('backgroundColor')}
-        >
-          <ColorPicker
-            value={settings.backgroundColor ?? '#0A1020'}
-            onChange={(hex) => patch({ backgroundColor: hex })}
-          />
-        </Row>
+        {/* Both rows belong to Custom only: the presets own their own surface
+            and accent, so showing them would promise a change that is not
+            applied. `display: none` keeps the panel from reserving space. */}
+        {settings.theme === 'custom' && (
+          <Row
+            id="appearance-accent"
+            title="Custom accent"
+            description="Hover, pressed and the lighter highlight are derived from it."
+            onReset={() => reset('accent')}
+          >
+            <ColorPicker
+              value={settings.accent}
+              onChange={(hex) => patch({ theme: 'custom', accent: hex })}
+            />
+          </Row>
+        )}
+        {settings.theme === 'custom' && (
+          <Row
+            id="appearance-background-color"
+            title="Background colour"
+            description="The window and the panels take this tint, dark enough for the text to stay readable."
+            onReset={() => reset('backgroundColor')}
+          >
+            <ColorPicker
+              value={settings.backgroundColor ?? '#0A1020'}
+              onChange={(hex) => patch({ backgroundColor: hex })}
+            />
+          </Row>
+        )}
       </Panel>
 
       <Panel
@@ -210,17 +217,6 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
           onReset={() => reset('compact')}
         >
           <Toggle checked={settings.compact} onChange={(value) => patch({ compact: value })} />
-        </Row>
-        <Row
-          id="appearance-bg-saver"
-          title="Reduce the background automatically"
-          description="If the frame rate stays under 40, the stars and auroras freeze until it recovers."
-          onReset={() => reset('backgroundAutoSaver')}
-        >
-          <Toggle
-            checked={settings.backgroundAutoSaver}
-            onChange={(value) => patch({ backgroundAutoSaver: value })}
-          />
         </Row>
         <Row
           id="appearance-sidebar-pinned"
@@ -249,14 +245,37 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
 
       <Panel
         title="Background"
-        description="A slow night sky. Every animated layer stops when the window is in the background."
+        description="A night sky or your own picture behind every screen. Every animated layer stops when the window is in the background."
         onReset={() => {
           reset('moonEnabled')
           reset('starDensity')
           reset('starBrightness')
           reset('backgroundIntensity')
+          reset('backgroundImage')
         }}
       >
+        <Row
+          id="appearance-background-type"
+          title="Background"
+          description="Night sky is the animated starfield. Image / GIF draws a picture of yours behind it."
+        >
+          <Segmented
+            size="sm"
+            value={settings.backgroundImage ? 'image' : 'sky'}
+            onChange={(value) => {
+              // Picking the image opens the file dialog right away; going back
+              // to the sky removes it, so the two modes never mix.
+              if (value === 'sky') patch({ backgroundImage: null })
+              else void pickImage()
+            }}
+            options={[
+              { value: 'sky', label: 'Night sky' },
+              { value: 'image', label: 'Image / GIF' }
+            ]}
+          />
+        </Row>
+        {!settings.backgroundImage ? (
+          <>
         <Row
           id="appearance-background"
           title="Background intensity"
@@ -296,43 +315,74 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
           />
         </Row>
         <Row
-          id="appearance-star-brightness"
-          title="Star brightness"
-          description="Intensity of each star core and its halo."
-          onReset={() => reset('starBrightness')}
-        >
-          <Slider
-            value={settings.starBrightness}
-            min={0.4}
-            max={1.4}
-            step={0.05}
-            onChange={(value) => patch({ starBrightness: value })}
-            label="Star brightness"
-          />
-        </Row>
-        <Row
           id="appearance-static-background"
-          title="Static background"
-          description="Keeps the stars, moon and auroras still."
+          title="Static"
+          description="Keeps the stars and the moon still."
           onReset={() => reset('staticBackground')}
         >
           <Toggle checked={settings.staticBackground} onChange={(value) => patch({ staticBackground: value })} />
         </Row>
+          </>
+        ) : (
+          <>
         <Row
-          id="appearance-pause-background"
-          title="Pause while playing"
-          description="No animation while Minecraft runs, so the game keeps the whole GPU."
-          onReset={() => reset('pauseBackgroundWhilePlaying')}
+          id="appearance-background-image"
+          title="Image / GIF"
+          description="PNG, JPG, WebP or GIF. Drawn behind the stars, blurred and dimmed."
+          onReset={() => reset('backgroundImage')}
         >
-          <Toggle
-            checked={settings.pauseBackgroundWhilePlaying}
-            onChange={(value) => patch({ pauseBackgroundWhilePlaying: value })}
+          <div className="flex items-center gap-2">
+            <div className="checker h-10 w-16 shrink-0 overflow-hidden rounded-md border border-white/10">
+              <img
+                src={mediaUrl(settings.backgroundImage ?? undefined)}
+                alt=""
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => void pickImage()}>
+              <ImagePlus size={12} /> Change
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => patch({ backgroundImage: null })}>
+              <X size={12} /> Remove
+            </Button>
+          </div>
+        </Row>
+        <Row
+          id="appearance-background-blur"
+          title="Blur"
+          description="A downscale instead of a live CSS filter: same softness, far less GPU work."
+          onReset={() => reset('backgroundBlur')}
+        >
+          <Slider
+            value={Math.min(20, settings.backgroundBlur)}
+            min={0}
+            max={20}
+            step={1}
+            onChange={(value) => patch({ backgroundBlur: value })}
+            label="Blur in pixels"
+            format={(value) => `${Math.round(value)} px`}
+          />
+        </Row>
+        <Row
+          id="appearance-background-dim"
+          title="Darken"
+          description="Keeps the stars and the text readable over a bright picture."
+          onReset={() => reset('backgroundDim')}
+        >
+          <Slider
+            value={settings.backgroundDim}
+            min={0}
+            max={1}
+            step={0.05}
+            onChange={(value) => patch({ backgroundDim: value })}
+            label="Darkening percentage"
+            format={(value) => `${Math.round(value * 100)}%`}
           />
         </Row>
         <Row
           id="appearance-palette-mode"
-          title="Take the colours from the image"
-          description="A 48x48 read of the image picks the accent, and the buttons keep their AA contrast. Manual keeps the colour you chose."
+          title="Colours from image"
+          description="A 48x48 read of the picture in the main process picks the accent. Manual keeps the colour you chose."
           onReset={() => reset('backgroundPaletteMode')}
         >
           <Segmented
@@ -345,63 +395,38 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
             ]}
           />
         </Row>
+          </>
+        )}
+
         <Row
-          id="appearance-background-blur"
-          title="Image blur"
-          description="A cheaper downscale instead of a 14 px filter on every frame."
-          onReset={() => reset('backgroundBlur')}
+          id="appearance-pause-background"
+          title="Pause while playing"
+          description="No animation while Minecraft runs, so the game keeps the whole GPU."
+          onReset={() => reset('pauseBackgroundWhilePlaying')}
         >
-          <Slider
-            value={settings.backgroundBlur}
-            min={0}
-            max={24}
-            step={1}
-            onChange={(value) => patch({ backgroundBlur: value })}
-            label="Image blur"
+          <Toggle
+            checked={settings.pauseBackgroundWhilePlaying}
+            onChange={(value) => patch({ pauseBackgroundWhilePlaying: value })}
           />
         </Row>
         <Row
-          id="appearance-background-dim"
-          title="Darken the image"
-          description="Keeps the stars and the text readable over a bright picture."
-          onReset={() => reset('backgroundDim')}
+          id="appearance-bg-saver"
+          title="Reduce automatically if FPS drops"
+          description="Under 40 fps for two seconds the background freezes until the frame rate recovers."
+          onReset={() => reset('backgroundAutoSaver')}
         >
-          <Slider
-            value={settings.backgroundDim}
-            min={0}
-            max={1}
-            step={0.05}
-            onChange={(value) => patch({ backgroundDim: value })}
-            label="Image dim"
-          />
+          <Toggle checked={settings.backgroundAutoSaver} onChange={(value) => patch({ backgroundAutoSaver: value })} />
         </Row>
         <Row
           id="appearance-background-performance"
           title="Performance mode"
-          description="Draws one frame of the image: a GIF stops decoding entirely."
+          description="One still frame of the picture: a GIF stops decoding entirely."
           onReset={() => reset('backgroundPerformanceMode')}
         >
           <Toggle
             checked={settings.backgroundPerformanceMode}
             onChange={(value) => patch({ backgroundPerformanceMode: value })}
           />
-        </Row>
-        <Row
-          id="appearance-background-image"
-          title="Custom background"
-          description="Image, GIF or WebP behind the stars. Blurred and dimmed."
-          onReset={() => reset('backgroundImage')}
-        >
-          <div className="flex gap-2">
-            <Button variant="secondary" size="sm" onClick={() => void pickImage()}>
-              <ImagePlus size={12} /> Pick image
-            </Button>
-            {settings.backgroundImage && (
-              <Button variant="ghost" size="sm" onClick={() => patch({ backgroundImage: null })}>
-                <X size={12} /> Clear
-              </Button>
-            )}
-          </div>
         </Row>
         <Note>The star count follows the window area, so a large screen gets a wider sky instead of bigger dots.</Note>
       </Panel>

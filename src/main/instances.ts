@@ -38,6 +38,7 @@ import { ensureJava } from './java'
 import { ensureValidMinecraftSession } from './auth'
 import { applyOfflineSkin } from './skins'
 import { identifyInstalledContent as identifyImportedContent } from './contentIdentity'
+import { removeRetiredCapesMod } from './retiredMods'
 import { fileNameLabel } from '../shared/contentName'
 import {
   findCompatibleFile,
@@ -209,6 +210,9 @@ function finishRun(id: string, instance: Instance, status: 'idle' | 'exited'): v
   // game closed, it is only released when the instance is deleted or the app quits.
   closeAgentSession(id)
   forgetRunningGame(id)
+  // The process that had the retired capes jar open is gone: finish the cleanup
+  // the launcher could not do at start.
+  removeRetiredCapesMod()
   const elapsed = started ? Date.now() - started : 0
   persist({ ...instance, status, playtimeMs: instance.playtimeMs + elapsed })
   playSink({ instanceId: id, status })

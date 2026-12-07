@@ -191,7 +191,8 @@ export function Slider({
   max,
   step,
   onChange,
-  label
+  label,
+  format
 }: {
   value: number
   min: number
@@ -199,6 +200,8 @@ export function Slider({
   step: number
   onChange: (value: number) => void
   label: string
+  /** How the value is printed. Percent by default; px for the blur. */
+  format?: (value: number) => string
 }): React.JSX.Element {
   return (
     <div className="flex items-center gap-2">
@@ -212,7 +215,9 @@ export function Slider({
         className={cn('w-40 accent-[rgb(var(--accent))]')}
         aria-label={label}
       />
-      <span className="tabular w-10 text-right text-[11px] text-neutral-500">{Math.round(value * 100)}%</span>
+      <span className="tabular w-12 text-right text-[11px] text-neutral-500">
+        {format ? format(value) : `${Math.round(value * 100)}%`}
+      </span>
     </div>
   )
 }

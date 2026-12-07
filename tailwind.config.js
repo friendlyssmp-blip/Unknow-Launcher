@@ -4,17 +4,21 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Night surfaces from the design tokens (lib/theme.ts).
+        // Night surfaces. These are CSS variables published by applyTheme()
+        // (lib/theme.ts), not fixed hex values: the Background colour setting
+        // re-tints the window and every panel through the same ramp. The
+        // fallback in each var() is the Midnight preset, used before the tokens
+        // are published. The channel triples keep `bg-ink-800/60` working.
         ink: {
-          950: '#04060D',
-          900: '#0A1020',
-          850: '#0D1527',
-          800: '#101A33',
-          750: '#16223F',
-          700: '#1D2C4E',
-          650: '#20345A',
-          600: '#243860',
-          500: '#2E4573'
+          950: 'rgb(var(--surface-950-rgb, 4 6 13) / <alpha-value>)',
+          900: 'rgb(var(--surface-900-rgb, 10 16 32) / <alpha-value>)',
+          850: 'rgb(var(--surface-850-rgb, 13 21 39) / <alpha-value>)',
+          800: 'rgb(var(--surface-800-rgb, 16 26 51) / <alpha-value>)',
+          750: 'rgb(var(--surface-750-rgb, 22 34 63) / <alpha-value>)',
+          700: 'rgb(var(--surface-700-rgb, 29 44 78) / <alpha-value>)',
+          650: 'rgb(var(--surface-650-rgb, 32 52 90) / <alpha-value>)',
+          600: 'rgb(var(--surface-600-rgb, 36 56 96) / <alpha-value>)',
+          500: 'rgb(var(--surface-500-rgb, 46 69 115) / <alpha-value>)'
         },
         // Secondary text on the night surfaces: every step used for text is
         // at least 4.5:1 against ink-900 and ink-800.

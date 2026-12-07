@@ -31,7 +31,6 @@ function SkinPreview({
   cape,
   backEquipment = 'cape',
   rotating,
-  onRotate,
   fallbackUrl
 }: {
   texture?: string
@@ -39,7 +38,6 @@ function SkinPreview({
   cape?: string
   backEquipment?: 'cape' | 'elytra'
   rotating: boolean
-  onRotate: () => void
   fallbackUrl?: string
 }): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -141,14 +139,6 @@ function SkinPreview({
           <Spinner size={20} className="text-accent" />
         </div>
       )}
-      {mounted && (
-        <button
-          onClick={onRotate}
-          className="absolute bottom-1 right-1 rounded-md bg-black/40 px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-black/60"
-        >
-          {rotating ? 'Pause rotation' : 'Rotate'}
-        </button>
-      )}
     </div>
   )
 }
@@ -190,13 +180,67 @@ function CapePreview({ texture, url, className }: { texture?: string; url?: stri
 }
 
 /**
- * The elytra mesh samples the wing area at (22, 0), while a cape draws its art
- * at (0, 0). This copies the cape art into the wing area, so any selected cape
- * can be worn as an elytra instead of only the bundled elytra sheet.
+ * The elytra wings sample ONE 10x20x2 box at texOffs(22, 0) of a 64x32 sheet.
+ * Those are the values of `ElytraModel` in the game and of `setCapeUVs` in
+ * skinview3d 3.4.2, so both the preview and Minecraft read the same rectangle.
  *
- * A texture that cannot be copied (a cross-origin http URL, for example) falls
- * back to the cape sheet itself.
+ * A cape draws its art at (0, 0) in 10x16. This repaints the cape into every
+ * face of that box: front (24,2) and back (36,2, mirrored), the two 2 px sides
+ * at (22,2) and (34,2), and the top (24,0) and bottom (34,0) strips. Blitting
+ * the art into the first 10x20 pixels — what this did before — left most of the
+ * front face empty, which is the deformation that showed on screen.
  */
+const ELYTRA_BOX = { u: 22, v: 0, w: 10, h: 20, d: 2 }
+
+function elytraSheetFrom(image: HTMLImageElement): string | undefined {
+  try {
+    const { u, v, w, h, d } = ELYTRA_BOX
+    // HD capes are 64x32 multiples: one nearest-neighbour downscale first, so
+    // every face below reads the same 10x16 panel.
+    const flat = document.createElement('canvas')
+    flat.width = 64
+    flat.height = 32
+    const flatContext = flat.getContext('2d')
+    if (!flatContext) return undefined
+    flatContext.imageSmoothingEnabled = false
+    flatContext.drawImage(image, 0, 0, 64, 32)
+
+    // The cape panel, stretched from 10x16 to the 10x20 wing.
+    const art = document.createElement('canvas')
+    art.width = w
+    art.height = h
+    const artContext = art.getContext('2d')
+    if (!artContext) return undefined
+    artContext.imageSmoothingEnabled = false
+    artContext.drawImage(flat, 0, 0, 10, 16, 0, 0, w, h)
+
+    const sheet = document.createElement('canvas')
+    sheet.width = 64
+    sheet.height = 32
+    const context = sheet.getContext('2d')
+    if (!context) return undefined
+    context.imageSmoothingEnabled = false
+    // Front face, then the back face painted right-to-left: the mirrored face.
+    context.drawImage(art, u + d, v + d)
+    context.save()
+    context.translate(u + d + w + d + w, v + d)
+    context.scale(-1, 1)
+    context.drawImage(art, 0, 0)
+    context.restore()
+    // Sides: the first and last column of the art, so no seam shows.
+    context.drawImage(art, 0, 0, 1, h, u, v + d, d, h)
+    context.drawImage(art, w - 1, 0, 1, h, u + d + w, v + d, d, h)
+    // Top and bottom edges: the first and last row.
+    context.drawImage(art, 0, 0, w, 1, u + d, v, w, d)
+    context.drawImage(art, 0, h - 1, w, 1, u + d + w, v, w, d)
+    return sheet.toDataURL('image/png')
+  } catch {
+    // A texture that cannot be read (cross-origin without CORS) hides the
+    // wings instead of showing the cape mesh as a broken elytra.
+    return undefined
+  }
+}
+
 function useElytraSheet(source?: string): string | undefined {
   const [sheet, setSheet] = useState<string | undefined>(undefined)
 
@@ -207,25 +251,10 @@ function useElytraSheet(source?: string): string | undefined {
     const image = new Image()
     image.onload = () => {
       if (cancelled) return
-      const canvas = document.createElement('canvas')
-      canvas.width = 64
-      canvas.height = 32
-      const context = canvas.getContext('2d')
-      if (!context) {
-        setSheet(source)
-        return
-      }
-      context.imageSmoothingEnabled = false
-      // Cape panel 10x16 at 0,0 → elytra wing area 10x20 at 22,0.
-      try {
-        context.drawImage(image, 0, 0, 10, 16, 22, 0, 10, 20)
-        setSheet(canvas.toDataURL('image/png'))
-      } catch {
-        setSheet(source)
-      }
+      setSheet(elytraSheetFrom(image))
     }
     image.onerror = () => {
-      if (!cancelled) setSheet(source)
+      if (!cancelled) setSheet(undefined)
     }
     image.src = source
     return () => {
@@ -237,7 +266,7 @@ function useElytraSheet(source?: string): string | undefined {
 }
 
 export function SkinsPage(): React.JSX.Element {
-  const { activeAccount, refreshAccounts, toast } = useApp()
+  const { activeAccount, refreshAccounts, refreshFaces, toast } = useApp()
   const [profile, setProfile] = useState<SkinProfile | null>(null)
   const [library, setLibrary] = useState<SkinLibraryEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -317,11 +346,20 @@ export function SkinsPage(): React.JSX.Element {
           : 'Current Minecraft skin'
         : 'No skin selected'
 
+  /** Uploads through the structured answer: a failure is a sentence, not an IPC error. */
+  const uploadSkin = async (dataUrl: string, skinModel: SkinModel): Promise<void> => {
+    const result = await window.api.skins.upload(dataUrl, skinModel)
+    if (!result.ok) throw new Error(result.message)
+  }
+
   const applyToMinecraftData = async (dataUrl: string, skinModel: SkinModel): Promise<void> => {
     const previousTexture = profile?.textureDataUrl
     const previousModel = profile?.model ?? 'classic'
-    await window.api.skins.upload(dataUrl, skinModel)
+    await uploadSkin(dataUrl, skinModel)
+    // The 3D preview and the avatar in the header read the profile again, so
+    // they show the new texture without reopening the page.
     await load(true)
+    void refreshFaces()
     toast(
       'success',
       'Skin applied to Minecraft',
@@ -329,9 +367,9 @@ export function SkinsPage(): React.JSX.Element {
         ? {
             label: 'Undo',
             run: () => {
-              void window.api.skins
-                .upload(previousTexture, previousModel)
+              void uploadSkin(previousTexture, previousModel)
                 .then(() => load(true))
+                .then(() => void refreshFaces())
                 .catch((error: unknown) =>
                   toast('error', error instanceof Error ? error.message : 'Could not restore the previous skin')
                 )
@@ -619,10 +657,9 @@ export function SkinsPage(): React.JSX.Element {
                     <SkinPreview
                       texture={texture}
                       model={previewModel}
-                      cape={elytra ? (elytraSheet ?? capeTexture) : capeTexture}
+                      cape={elytra ? elytraSheet : capeTexture}
                       backEquipment={elytra ? 'elytra' : 'cape'}
                       rotating={rotating}
-                      onRotate={() => setRotating((value) => !value)}
                       fallbackUrl={skinHead(activeAccount.uuid, 160)}
                     />
                   )}
@@ -637,8 +674,11 @@ export function SkinsPage(): React.JSX.Element {
                     Elytra
                   </label>
                   <button
+                    type="button"
                     onClick={() => setRotating((value) => !value)}
-                    className="rounded-md bg-black/40 px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-black/60"
+                    aria-pressed={rotating}
+                    title={rotating ? 'Stop the automatic rotation' : 'Rotate the player automatically'}
+                    className="rounded-md bg-black/40 px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                   >
                     {rotating ? 'Pause rotation' : 'Rotate'}
                   </button>

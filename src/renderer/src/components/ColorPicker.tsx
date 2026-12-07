@@ -5,34 +5,15 @@ import { formatHex, parseColor } from '../lib/color'
 import { DEFAULT_ACCENT } from '../lib/theme'
 
 /**
- * Compact colour choice for the accent and the background: one grid of ready
- * swatches, a plus tile that opens the system dialog for any other colour and
- * a short HEX field. The full HSL/RGB editor took more room than the row it
- * belongs to, so both settings now stay on one line with their labels.
+ * Compact colour choice for the accent and the background: one plus tile that
+ * opens the system dialog for any colour and a short HEX field next to it. The
+ * preset grids were removed on purpose — the rows belong to the Custom theme,
+ * and a wall of ready swatches made them look like a different control.
  * Every path goes through parseColor, so a typed value is either valid or
  * refused with the field marked red; nothing invalid reaches the settings.
  */
 
 const FALLBACK = parseColor(DEFAULT_ACCENT) ?? { h: 219, s: 1, l: 0.65, a: 1 }
-
-// Fifteen swatches and the custom tile fill two rows of eight.
-const SWATCHES = [
-  '#4C7DFF',
-  '#3E8EF7',
-  '#6C7BFF',
-  '#22D3EE',
-  '#2DD4BF',
-  '#34D399',
-  '#A3E635',
-  '#FBBF24',
-  '#FB923C',
-  '#F87171',
-  '#F06292',
-  '#E879F9',
-  '#C4A484',
-  '#94A3B8',
-  '#E2E8F0'
-]
 
 export function ColorPicker({
   value,
@@ -65,44 +46,26 @@ export function ColorPicker({
   }
 
   return (
-    <div className="w-56 space-y-2">
-      <div className="grid grid-cols-8 gap-1.5">
-        {SWATCHES.map((hex) => (
-          <button
-            key={hex}
-            type="button"
-            title={hex}
-            aria-label={`Use ${hex}`}
-            aria-pressed={current === hex}
-            onClick={() => commit(hex)}
-            className={cn(
-              'aspect-square w-full rounded-md border transition-transform hover:scale-110',
-              current === hex ? 'border-white/70 ring-2 ring-white/20' : 'border-white/15'
-            )}
-            style={{ background: hex }}
-          />
-        ))}
-        <label
-          title="Any other colour"
-          className="relative flex aspect-square w-full cursor-pointer items-center justify-center rounded-md border border-dashed border-white/20 text-neutral-500 transition-colors hover:border-accent/60 hover:text-accent"
-        >
-          <Plus size={12} />
-          <input
-            type="color"
-            value={current}
-            onChange={(event) => commit(event.target.value)}
-            aria-label="Pick another colour"
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-          />
-        </label>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <span
-          className="h-5 w-5 shrink-0 rounded border border-white/15"
-          style={{ background: current }}
-          aria-hidden
+    <div className="flex items-center gap-2">
+      <label
+        title="Pick any colour"
+        className="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-dashed border-white/20 text-neutral-500 transition-colors hover:border-accent/60 hover:text-accent focus-within:border-accent/60"
+      >
+        <Plus size={12} />
+        <input
+          type="color"
+          value={current}
+          onChange={(event) => commit(event.target.value)}
+          aria-label="Pick a colour"
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
+      </label>
+      <span
+        className="h-5 w-5 shrink-0 rounded border border-white/15"
+        style={{ background: current }}
+        aria-hidden
+      />
+      <div className="flex items-center gap-2">
         <input
           value={text}
           onChange={(event) => {

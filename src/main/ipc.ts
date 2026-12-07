@@ -167,8 +167,40 @@ import type {
 
 let win: BrowserWindow | null = null
 
-/** Files the user explicitly picked; the media protocol only serves these from outside the data folders. */
+/**
+ * Files the user explicitly picked; the media protocol only serves these from
+ * outside the data folders. The list is persisted: a background image picked
+ * yesterday has to load again after a restart, and the renderer only ever
+ * stores its path.
+ */
 export const approvedMedia = new Set<string>()
+const APPROVALS_FILE = path.join(DATA_DIR, 'media-approvals.json')
+
+function loadMediaApprovals(): void {
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(APPROVALS_FILE, 'utf8'))
+    if (!Array.isArray(parsed)) return
+    for (const entry of parsed) if (typeof entry === 'string') approvedMedia.add(entry)
+  } catch {
+    // First run, or a file an older build never wrote.
+  }
+}
+loadMediaApprovals()
+
+/** Allows one absolute path to be served by `unknow://media`, now and later. */
+export function approveMediaPath(file?: string | null): void {
+  if (!file || !path.isAbsolute(file)) return
+  const resolved = path.resolve(file)
+  if (approvedMedia.has(resolved)) return
+  approvedMedia.add(resolved)
+  try {
+    // Only the newest 200 paths are kept: this is a convenience list, not a
+    // security log, and it must never grow without a bound.
+    fs.writeFileSync(APPROVALS_FILE, JSON.stringify([...approvedMedia].slice(-200)))
+  } catch {
+    // A read-only profile folder still works for this session.
+  }
+}
 
 function send(channel: string, payload: unknown): void {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
@@ -302,7 +334,12 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('app:pick-file', async (_event, filters?: { name: string; extensions: string[] }[]) => {
     if (!win) return null
     const result = await dialog.showOpenDialog(win, { properties: ['openFile'], filters })
-    return result.canceled ? null : result.filePaths[0]
+    if (result.canceled || !result.filePaths[0]) return null
+    // Every picker approves its file, not only app:pick-image: the background
+    // image goes through this one, and without the approval the media protocol
+    // answered 403 and the picture never appeared.
+    approveMediaPath(result.filePaths[0])
+    return result.filePaths[0]
   })
   ipcMain.handle('app:pick-directory', async () => {
     if (!win) return null
@@ -317,7 +354,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     })
     if (result.canceled || !result.filePaths[0]) return null
     // Allow the picked file to be previewed before it is copied into the instance.
-    approvedMedia.add(path.resolve(result.filePaths[0]))
+    approveMediaPath(result.filePaths[0])
     return result.filePaths[0]
   })
   ipcMain.handle('app:relaunch', () => {
@@ -679,7 +716,24 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('servers:featured', () => featuredServers())
 
   ipcMain.handle('skins:profile', () => getSkinProfile())
-  ipcMain.handle('skins:upload', (_event, dataUrl: string, model: 'classic' | 'slim') => uploadSkin(dataUrl, model))
+  // The renderer never receives an IPC error: a failure is a structured
+  // answer with a readable sentence, so "Error invoking remote method" can
+  // never reach a toast.
+  ipcMain.handle('skins:upload', async (_event, dataUrl: string, model: 'classic' | 'slim') => {
+    try {
+      return await uploadSkin(dataUrl, model)
+    } catch (failure) {
+      mainLog.warn('Unexpected skin upload failure', failure)
+      return {
+        ok: false,
+        code: 'unknown',
+        message:
+          failure instanceof Error && failure.message
+            ? failure.message
+            : 'Minecraft did not accept this skin. Try again in a moment.'
+      }
+    }
+  })
   ipcMain.handle('skins:set-cape', (_event, capeId: string | null) => setActiveCape(capeId))
 
   ipcMain.handle('theme:palette', (_event, file: string | null) => paletteFromImage(file))

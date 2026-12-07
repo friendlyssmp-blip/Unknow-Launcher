@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { DATA_DIR, LOGS_DIR, RUNTIMES_DIR, cacheDir, ensureBaseDirs, instancesDir, setCacheDir, setInstancesDir } from './paths'
 import { accountsStore, flushAll, getActiveAccount, settingsStore } from './store'
-import { applyProxy, registerIpc, send, broadcastDownloads, approvedMedia } from './ipc'
+import { applyProxy, registerIpc, send, broadcastDownloads, approvedMedia, approveMediaPath } from './ipc'
 import { downloads, setDownloadSink } from './net'
 import { detectJava } from './java'
 import { tasks } from './tasks'
@@ -31,6 +31,7 @@ import { logger, mainLog, setDebugLogging } from './logger'
 import { cleanStaleWatchdogFiles, isWatchdogRun, runWatchdog } from './updateFiles'
 import { startPerfMonitor, watchWindowResponsiveness } from './perf'
 import { loadImage } from './imageCache'
+import { removeRetiredCapesMod } from './retiredMods'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -301,39 +302,6 @@ function createWindow(): void {
   tray()
 }
 
-/**
- * Builds up to 0.9.14 shipped a capes mod next to the app. The installer only
- * replaces the files it knows about, so an in-place update would leave that jar
- * behind. Exactly that file is removed (and the app's own mods folder when it
- * ends up empty); nothing else in a mods folder is ever touched.
- */
-function removeRetiredCapesMod(): void {
-  const appMods = app.isPackaged
-    ? path.join(process.resourcesPath, 'mods')
-    : path.join(app.getAppPath(), 'resources', 'mods')
-  const targets = [
-    { dir: appMods, dropEmpty: true },
-    ...listInstances().map((instance) => ({
-      dir: path.join(instancesDir(), instance.folder ?? instance.id, 'mods'),
-      dropEmpty: false
-    }))
-  ]
-  for (const { dir, dropEmpty } of targets) {
-    const jar = path.join(dir, 'unknow-capes.jar')
-    try {
-      if (!fs.existsSync(jar)) continue
-      // A short retry covers the antivirus scan the installer leaves behind.
-      fs.rmSync(jar, { force: true, maxRetries: 5, retryDelay: 250 })
-      mainLog.info(`Removed the retired capes mod: ${jar}`)
-      if (dropEmpty && !fs.readdirSync(dir).length) fs.rmdirSync(dir)
-    } catch {
-      // A game started by 0.9.14 keeps the jar open until it closes; every
-      // launcher start retries, so the file goes away on the first quiet one.
-      mainLog.info(`The retired capes mod is still open, retrying next start: ${jar}`)
-    }
-  }
-}
-
 function registerMediaProtocol(): void {
   protocol.handle('unknow', async (request) => {
     try {
@@ -511,6 +479,10 @@ async function bootstrap(): Promise<void> {
     mainLog.warn('Could not clean the update guard files', error)
   }
   const settings = settingsStore.get()
+  // The background image lives outside the data folders, so its path has to be
+  // approved again on every start; otherwise the media protocol answers 403
+  // and the picture silently disappears after a restart.
+  approveMediaPath(settings.backgroundImage)
   setInstancesDir(settings.instancesDir)
   setCacheDir(settings.cacheDir)
   setDebugLogging(settings.debugLogging)
@@ -550,8 +522,15 @@ async function bootstrap(): Promise<void> {
   migrateInstanceFolders()
   // Groups saved as plain names by older builds become real, editable groups.
   migrateGroups()
-  // A capes mod from an older build must not survive the update.
-  removeRetiredCapesMod()
+  // A capes mod from an older build must not survive the update. Windows can
+  // hold the jar while a game started by 0.9.14 is alive, so a retry keeps
+  // trying in the background until the file is really gone.
+  if (!removeRetiredCapesMod()) {
+    const retry = setInterval(() => {
+      if (removeRetiredCapesMod()) clearInterval(retry)
+    }, 20_000)
+    retry.unref?.()
+  }
   startRunningMonitor()
   initUpdater()
   createWindow()

@@ -43,6 +43,7 @@ import type {
   ServerInfo,
   SkinLibraryEntry,
   SkinProfile,
+  SkinUploadResult,
   StorageCleanResult,
   StorageProgress,
   StorageScan,
@@ -297,7 +298,8 @@ export interface AppApi {
   }
   skins: {
     profile(): Promise<SkinProfile>
-    upload(dataUrl: string, model: 'classic' | 'slim'): Promise<void>
+    /** POST multipart to the skin service; a failure is a readable code, never a raw IPC error. */
+    upload(dataUrl: string, model: 'classic' | 'slim'): Promise<SkinUploadResult>
     /** A null cape removes the equipped one. */
     setCape(capeId: string | null): Promise<void>
     library(): Promise<SkinLibraryEntry[]>

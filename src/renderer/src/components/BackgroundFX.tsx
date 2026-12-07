@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { mediaUrl } from '../lib/utils'
 
@@ -257,10 +257,15 @@ function drawStarField(
  */
 function BackgroundImage({ source }: { source: string }): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const imageRef = useRef<HTMLImageElement | null>(null)
+  // Bumped when a picture decodes, so the paint effect can run once it exists.
+  const [decoded, setDecoded] = useState(0)
   const settings = useApp((state) => state.settings)
   const focused = useApp((state) => state.focused)
   const instances = useApp((state) => state.instances)
-  const blur = settings?.backgroundBlur ?? 14
+  // 0-20 px, as the slider promises. A larger saved value is clamped instead of
+  // asking the canvas for a 1 px buffer.
+  const blur = Math.min(20, Math.max(0, settings?.backgroundBlur ?? 14))
   const dim = settings?.backgroundDim ?? 0.55
   const mode = settings?.animationMode ?? 'full'
   const animated = /\.(gif|webp)(\?|#|$)/i.test(source)
@@ -278,16 +283,37 @@ function BackgroundImage({ source }: { source: string }): React.JSX.Element {
     (settings?.backgroundPerformanceMode ?? false) ||
     (settings?.pauseBackgroundWhilePlaying !== false && playing)
 
+  // The picture is decoded once per source. Dragging the blur slider used to
+  // recreate the Image and re-read the file on every step, which is what made
+  // the panel feel heavy; now only the paint effect reacts to the blur.
+  useEffect(() => {
+    const image = new Image()
+    image.decoding = 'async'
+    image.onload = () => {
+      imageRef.current = image
+      setDecoded((value) => value + 1)
+    }
+    image.onerror = () => {
+      imageRef.current = null
+    }
+    const target = mediaUrl(source)
+    if (target) image.src = target
+    return () => {
+      image.onload = null
+      image.onerror = null
+      imageRef.current = null
+    }
+  }, [source])
+
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    const image = imageRef.current
+    if (!canvas || !image) return
     const context = canvas.getContext('2d', { alpha: false })
     if (!context) return
-    const image = new Image()
     const small = document.createElement('canvas')
     let raf = 0
     let disposed = false
-    let ready = false
 
     const size = (): void => {
       const ratio = Math.min(1.5, window.devicePixelRatio || 1)
@@ -296,7 +322,14 @@ function BackgroundImage({ source }: { source: string }): React.JSX.Element {
     }
 
     const paint = (): void => {
-      if (!ready || disposed || !canvas.width) return
+      if (disposed || !canvas.width) return
+      // 0 px is the real picture: no downscale, no softness.
+      if (blur < 1) {
+        context.imageSmoothingEnabled = true
+        context.imageSmoothingQuality = 'high'
+        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        return
+      }
       const factor = Math.max(2, Math.round(blur))
       small.width = Math.max(1, Math.round(canvas.width / factor))
       small.height = Math.max(1, Math.round(canvas.height / factor))
@@ -321,15 +354,9 @@ function BackgroundImage({ source }: { source: string }): React.JSX.Element {
       raf = requestAnimationFrame(loop)
     }
 
-    image.onload = () => {
-      ready = true
-      paint()
-      start()
-    }
-    image.onerror = () => undefined
-    const target = mediaUrl(source)
-    if (target) image.src = target
     size()
+    paint()
+    start()
 
     const onResize = (): void => {
       size()
@@ -351,12 +378,10 @@ function BackgroundImage({ source }: { source: string }): React.JSX.Element {
     return () => {
       disposed = true
       cancelAnimationFrame(raf)
-      image.onload = null
-      image.onerror = null
       window.removeEventListener('resize', onResize)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [source, blur, still])
+  }, [blur, still, decoded])
 
   return (
     <canvas
@@ -681,8 +706,10 @@ export function BackgroundFX(): React.JSX.Element {
       <div
         className="absolute inset-0"
         style={{
+          // Every stop comes from the theme tokens, so the Background colour
+          // setting re-tints this wash along with the window and the panels.
           background:
-            'radial-gradient(ellipse at 62% -18%, rgb(var(--accent) / 0.1), transparent 58%), linear-gradient(180deg, #060912 0%, var(--surface-950) 55%)'
+            'radial-gradient(ellipse at 62% -18%, rgb(var(--accent) / 0.1), transparent 58%), linear-gradient(180deg, var(--surface-900) 0%, var(--surface-950) 55%)'
         }}
       />
       {backgroundImage && <BackgroundImage source={backgroundImage} />}

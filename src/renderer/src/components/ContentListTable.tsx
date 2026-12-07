@@ -347,6 +347,9 @@ export function ContentListTable({
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase()
+    // A row keeps its place at the top while its update is running, so the list
+    // never jumps under the cursor: it only moves once the operation is over.
+    const pending = (row: ContentUpdateRow): boolean => row.status === 'update' || working.has(row.relPath)
     return rows
       .filter((row) =>
         term
@@ -355,8 +358,13 @@ export function ContentListTable({
               .includes(term)
           : true
       )
-      .sort((a, b) => a.name.localeCompare(b.name) * sortDir)
-  }, [rows, query, sortDir])
+      .sort((a, b) => {
+        // Rows with an update come first; inside each group the column order
+        // the user chose still rules.
+        const group = Number(pending(b)) - Number(pending(a))
+        return group !== 0 ? group : a.name.localeCompare(b.name) * sortDir
+      })
+  }, [rows, query, sortDir, working])
 
   const toggleChecked = (relPath: string, value: boolean): void => {
     setChecked((current) => {
