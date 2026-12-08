@@ -3,7 +3,7 @@ import { ExternalLink } from 'lucide-react'
 import { Button } from '../../components/ui'
 import { formatBytes } from '../../lib/utils'
 import { Panel, SectionHeader, type SectionProps } from './parts'
-import brandIcon from '../../assets/brand/icon.png'
+import { BrandLogo } from '../../components/BrandLogo'
 import type { AppInfo } from '@shared/types'
 
 export function AboutSection(_props: SectionProps): React.JSX.Element {
@@ -24,7 +24,7 @@ export function AboutSection(_props: SectionProps): React.JSX.Element {
       <SectionHeader title="About" subtitle="Version, system information and who builds the launcher." />
       <Panel id="about-version" title="Unknow Launcher">
         <div className="flex items-center gap-3 py-2">
-          <img src={brandIcon} alt="Unknow Launcher" className="h-14 w-14 rounded-xl object-cover" draggable={false} />
+          <BrandLogo size={56} alt="Unknow Launcher" />
           <div>
             <p className="font-display text-base font-semibold text-neutral-50">Unknow Launcher</p>
             <p className="text-[10.5px] text-neutral-500">Version {info?.version ?? '0.1.0'} · MIT License</p>

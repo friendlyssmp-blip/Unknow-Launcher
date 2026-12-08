@@ -220,6 +220,88 @@ export function blit(target, source, left, top, opacity = 1) {
   return target
 }
 
+/**
+ * High-quality resize: each target pixel averages the source pixels under it
+ * (area filter, alpha-weighted), so a 919 px logo scaled to 16 px stays sharp
+ * instead of dropping whole rows like nearest-neighbour does. Every brand
+ * image goes through this; the old pixel-art path is gone.
+ */
+export function resample(image, width, height) {
+  if (width === image.width && height === image.height) return image
+  const target = Buffer.alloc(width * height * 4)
+  const scaleX = image.width / width
+  const scaleY = image.height / height
+  for (let y = 0; y < height; y++) {
+    const top = y * scaleY
+    const bottom = Math.min(image.height, (y + 1) * scaleY)
+    for (let x = 0; x < width; x++) {
+      const left = x * scaleX
+      const right = Math.min(image.width, (x + 1) * scaleX)
+      let r = 0
+      let g = 0
+      let b = 0
+      let alphaWeight = 0
+      let coverage = 0
+      for (let sy = Math.floor(top); sy < Math.max(Math.floor(top) + 1, Math.ceil(bottom)); sy++) {
+        if (sy >= image.height) break
+        const overlapY = Math.min(bottom, sy + 1) - Math.max(top, sy)
+        if (overlapY <= 0) continue
+        for (let sx = Math.floor(left); sx < Math.max(Math.floor(left) + 1, Math.ceil(right)); sx++) {
+          if (sx >= image.width) break
+          const overlapX = Math.min(right, sx + 1) - Math.max(left, sx)
+          if (overlapX <= 0) continue
+          const area = overlapX * overlapY
+          const s = (sy * image.width + sx) * 4
+          const alpha = image.data[s + 3] / 255
+          r += image.data[s] * alpha * area
+          g += image.data[s + 1] * alpha * area
+          b += image.data[s + 2] * alpha * area
+          alphaWeight += alpha * area
+          coverage += area
+        }
+      }
+      const t = (y * width + x) * 4
+      if (alphaWeight > 0) {
+        target[t] = Math.round(r / alphaWeight)
+        target[t + 1] = Math.round(g / alphaWeight)
+        target[t + 2] = Math.round(b / alphaWeight)
+      }
+      target[t + 3] = coverage > 0 ? Math.round((alphaWeight / coverage) * 255) : 0
+    }
+  }
+  return { width, height, data: target }
+}
+
+/** Bounding box of every pixel `isInk` accepts, or the whole image. */
+export function bounds(image, isInk) {
+  let left = image.width
+  let top = image.height
+  let right = -1
+  let bottom = -1
+  for (let y = 0; y < image.height; y++) {
+    for (let x = 0; x < image.width; x++) {
+      const s = (y * image.width + x) * 4
+      if (!isInk(image.data, s)) continue
+      if (x < left) left = x
+      if (x > right) right = x
+      if (y < top) top = y
+      if (y > bottom) bottom = y
+    }
+  }
+  if (right < left || bottom < top) return { left: 0, top: 0, width: image.width, height: image.height }
+  return { left, top, width: right - left + 1, height: bottom - top + 1 }
+}
+
+/** Copies a rectangle out of an image. */
+export function crop(image, rect) {
+  const data = Buffer.alloc(rect.width * rect.height * 4)
+  for (let y = 0; y < rect.height; y++) {
+    const s = ((y + rect.top) * image.width + (rect.left + 0)) * 4
+    image.data.copy(data, y * rect.width * 4, s, s + rect.width * 4)
+  }
+  return { width: rect.width, height: rect.height, data }
+}
+
 /** Scales an image without preserving aspect ratio (used for the wordmark). */
 export function fit(image, width, height) {
   const target = Buffer.alloc(width * height * 4)

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logos/app_logo.png" width="112" alt="Unknow Launcher" />
+  <img src="logos/logo_transparent.png" width="112" alt="Unknow Launcher" />
 </p>
 
 <h1 align="center">Unknow Launcher</h1>
@@ -297,7 +297,7 @@ npm run dev
 | `npm run dist`      | Build plus the Windows NSIS installer in `dist/`.               |
 | `npm run lint`      | ESLint over the repository.                                     |
 | `npm run format`    | Prettier.                                                       |
-| `npm run icons`     | Regenerate every app icon from `logos/app_logo.png`.            |
+| `npm run icons`     | Regenerate the UI marks and the app icon from `logos/`.         |
 | `npm run provider-icons` | Copy the CurseForge/Modrinth SVGs used by the renderer.   |
 | `npm run release`   | Bump, build, commit, tag and publish (see below).               |
 

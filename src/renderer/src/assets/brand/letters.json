@@ -17,7 +17,7 @@
     "N": { "file": "n.png", "width": 765, "height": 1024 },
     "O": { "file": "o.png", "width": 680, "height": 1023 },
     "R": { "file": "r.png", "width": 680, "height": 1023 },
-    "U": { "file": "app_logo.png", "width": 679, "height": 1023 },
+    "U": { "file": "logo_transparent.png", "width": 919, "height": 1263 },
     "W": { "file": "w.png", "width": 925, "height": 1024 }
   }
 }

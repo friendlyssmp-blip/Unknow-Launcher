@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Download, Maximize2, Minus, Square, X, RefreshCw
 import { useApp } from '../store'
 import { IconButton, Spinner } from './ui'
 import { cn } from '../lib/utils'
-import brandIcon from '../assets/brand/icon.png'
+import { BrandLogo } from './BrandLogo'
 
 export function TitleBar(): React.JSX.Element {
   const { back, forward, history, historyIndex, navigate, update } = useApp()
@@ -25,7 +25,7 @@ export function TitleBar(): React.JSX.Element {
   return (
     <header className="titlebar-drag relative z-40 flex h-8 shrink-0 items-center border-b border-white/[0.06] bg-ink-950 pl-2.5">
       <div className="flex items-center gap-1.5">
-        <img src={brandIcon} alt="Unknow Launcher" className="h-4 w-4 rounded object-cover" draggable={false} />
+        <BrandLogo size={16} alt="Unknow Launcher" />
         <span className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-neutral-400">Unknow</span>
       </div>
 

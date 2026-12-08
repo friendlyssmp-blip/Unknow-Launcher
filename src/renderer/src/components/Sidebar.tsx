@@ -17,7 +17,7 @@ import { useApp } from '../store'
 import { cn } from '../lib/utils'
 import { SkinFace } from './SkinFace'
 import { Modal, Button, IconButton, Kbd } from './ui'
-import brandIcon from '../assets/brand/icon.png'
+import { BrandLogo } from './BrandLogo'
 
 function GithubMark({ className }: { className?: string }): React.JSX.Element {
   return (
@@ -132,11 +132,11 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
       <div className="flex items-center gap-2 px-2.5 pt-2.5">
         <button
           onClick={() => navigate({ page: 'home' })}
-          className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/10"
+          className="flex h-7 w-7 shrink-0 items-center justify-center"
           title="Unknow Launcher"
           aria-label="Unknow Launcher home"
         >
-          <img src={brandIcon} alt="" className="h-full w-full object-cover" draggable={false} />
+          <BrandLogo size={24} alt="" />
         </button>
         {!collapsed && (
           <div className="min-w-0 flex-1 leading-none">

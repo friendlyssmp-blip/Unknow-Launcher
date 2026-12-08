@@ -28,7 +28,7 @@ win:
   # No spaces: GitHub rewrites them to dots in download URLs, which breaks
   # the electron-updater download link built from latest.yml.
   artifactName: Unknow-Launcher-${version}-Setup.${ext}
-  # Multi-size ICO generated from logos/app_logo.png (16-256).
+  # Multi-size ICO generated from logos/logo_midnight_backround.png (16-256).
   icon: build/icon.ico
 mac:
   icon: build/icon.icns

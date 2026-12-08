@@ -7,7 +7,7 @@ import lUrl from '../../../../logos/l.png'
 import nUrl from '../../../../logos/n.png'
 import oUrl from '../../../../logos/o.png'
 import rUrl from '../../../../logos/r.png'
-import uUrl from '../../../../logos/app_logo.png'
+import uUrl from '../../../../logos/logo_transparent.png'
 import wUrl from '../../../../logos/w.png'
 import manifest from '../assets/brand/letters.json'
 
