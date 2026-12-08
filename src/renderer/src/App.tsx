@@ -42,15 +42,21 @@ function PageFallback(): React.JSX.Element {
   )
 }
 
-class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  state = { error: null as Error | null }
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null; componentStack: string }
+> {
+  state = { error: null as Error | null, componentStack: '' }
 
   static getDerivedStateFromError(error: Error): { error: Error } {
     return { error }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('Renderer error', error, info)
+    // The minified message alone is not enough: keep the component path and the
+    // full stack in the log so the next report names the screen that broke.
+    console.error('Renderer error:', error.message, '\nComponent stack:', info.componentStack, '\nStack:', error.stack)
+    this.setState({ componentStack: info.componentStack ?? '' })
   }
 
   render(): ReactNode {
@@ -60,6 +66,19 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
           <AlertTriangle size={32} className="text-red-400" />
           <h1 className="mt-3 text-lg font-semibold text-white">Something went wrong</h1>
           <p className="mt-1 max-w-md text-xs text-neutral-500">{this.state.error.message}</p>
+          {this.componentName() && (
+            <p className="mt-2 rounded-md bg-ink-800 px-3 py-1.5 font-mono text-[11px] text-amber-300/90">
+              in {this.componentName()}
+            </p>
+          )}
+          <details className="mt-3 w-full max-w-lg text-left">
+            <summary className="cursor-pointer text-[10.5px] text-neutral-500 hover:text-neutral-300">
+              Technical details
+            </summary>
+            <pre className="mt-1 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-md bg-ink-950/80 p-3 font-mono text-[10px] leading-relaxed text-neutral-500">
+              {this.state.componentStack || this.state.error.stack || 'No stack available'}
+            </pre>
+          </details>
           <div className="mt-5 flex gap-2">
             <button
               onClick={() => this.setState({ error: null })}
@@ -78,6 +97,12 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
       )
     }
     return this.props.children
+  }
+
+  /** The innermost component React names in the component stack. */
+  private componentName(): string | null {
+    const match = /in (\w+)/.exec(this.state.componentStack ?? '')
+    return match ? match[1] : null
   }
 }
 

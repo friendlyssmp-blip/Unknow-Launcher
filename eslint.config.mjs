@@ -1,10 +1,20 @@
 import js from '@eslint/js'
+import reactHooks from 'eslint-plugin-react-hooks'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   { ignores: ['out/**', 'dist/**', 'node_modules/**', 'docs/**', 'build/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    // A hook after an early return only shows up at runtime as React #310, so
+    // the linter enforces the Rules of Hooks on every renderer file.
+    files: ['src/renderer/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error'
+    }
+  },
   {
     languageOptions: {
       ecmaVersion: 2022,

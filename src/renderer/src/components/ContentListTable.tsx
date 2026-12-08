@@ -248,6 +248,13 @@ export function ContentListTable({
   // Required dependencies of the new builds, confirmed before installing.
   const [pendingDeps, setPendingDeps] = useState<ContentMissingDependency[] | null>(null)
   const [installingDeps, setInstallingDeps] = useState(false)
+  // Duplicate review. Every hook lives here, above the early returns: a hook
+  // below one of them changes the hook count between renders.
+  const [duplicateReview, setDuplicateReview] = useState<
+    Awaited<ReturnType<typeof window.api.content.reviewDuplicates>> | null
+  >(null)
+  const [duplicateBusy, setDuplicateBusy] = useState(false)
+  const [duplicateError, setDuplicateError] = useState<string | null>(null)
 
   const mounted = useRef(true)
   // The newest answer wins: an older report never overwrites a fresher table.
@@ -586,12 +593,6 @@ export function ContentListTable({
       </div>
     )
   }
-
-  const [duplicateReview, setDuplicateReview] = useState<
-    Awaited<ReturnType<typeof window.api.content.reviewDuplicates>> | null
-  >(null)
-  const [duplicateBusy, setDuplicateBusy] = useState(false)
-  const [duplicateError, setDuplicateError] = useState<string | null>(null)
 
   const reviewDuplicates = async (): Promise<void> => {
     setDuplicateBusy(true)
