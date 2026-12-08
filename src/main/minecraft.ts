@@ -176,6 +176,25 @@ export function libraryPath(library: Library): string {
   return path.join(LIBRARIES_DIR, library.downloads?.artifact?.path ?? libraryRelativePath(library.name))
 }
 
+/**
+ * A natives-only library has classifiers but no main artifact, so its bare
+ * Maven coordinate does not exist. 1.12.2 ships lwjgl-platform and
+ * jinput-platform exactly like that; asking libraries.minecraft.net for the
+ * .jar returned HTTP 404 and Play failed on the libraries step. Only the
+ * classifier archives are real for these entries.
+ */
+function nativeOnly(library: Library): boolean {
+  if (library.downloads?.artifact) return false
+  const classifiers = library.downloads?.classifiers
+  return Boolean(library.natives) && Boolean(classifiers && Object.keys(classifiers).length)
+}
+
+function mavenUrl(base: string, relative: string): string {
+  // "https://maven.legacyfabric.net" and ".../v2" both appear without a slash;
+  // joining them naively produced …netnet/… and a 404.
+  return `${base.endsWith('/') ? base : `${base}/`}${relative}`
+}
+
 async function downloadLibraries(json: VersionJson, onProgress?: (info: ProgressInfo) => void): Promise<string[]> {
   const nativesFiles: string[] = []
   const libraries = (json.libraries ?? []).filter((library) => isAllowed(library.rules))
@@ -193,12 +212,14 @@ async function downloadLibraries(json: VersionJson, onProgress?: (info: Progress
           detail: 'Minecraft library',
           kind: 'library'
         })
-      } else if (library.name.includes(':')) {
+      } else if (library.name.includes(':') && !nativeOnly(library)) {
         const rel = libraryRelativePath(library.name)
         const dest = path.join(LIBRARIES_DIR, rel)
         if (!fs.existsSync(dest)) {
           const base = library.url ?? 'https://libraries.minecraft.net/'
-          await downloadToFile(`${base}${rel}`, dest, {
+          const url = mavenUrl(base, rel)
+          mainLog.info(`Library ${library.name} from ${url}`)
+          await downloadToFile(url, dest, {
             sha1: undefined,
             label: `Library ${path.basename(rel)}`,
             detail: 'Minecraft library',
@@ -222,6 +243,9 @@ async function downloadLibraries(json: VersionJson, onProgress?: (info: Progress
           nativesFiles.push(archive)
         }
       }
+    } catch (error) {
+      mainLog.warn(`Library ${library.name} could not be installed`, error)
+      throw error
     } finally {
       completed++
       if (onProgress && Date.now() - lastReport > 250) {
@@ -358,10 +382,22 @@ export async function resolveVersion(id: string, depth = 0): Promise<VersionJson
   return mergeVersions(parent, json)
 }
 
+/**
+ * Group and artifact, without the version: a loader that ships its own LWJGL
+ * replaces the game's copy instead of adding a second jar. Matching on the
+ * full name kept both 2.9.2 and 2.9.4 on the classpath.
+ */
+function libraryCoordinate(name: string): string {
+  const [group, artifact, , classifier] = name.split(':')
+  return `${group}:${artifact}${classifier ? `:${classifier}` : ''}`
+}
+
 function mergeVersions(parent: VersionJson, child: VersionJson): VersionJson {
   const libraries = [...parent.libraries]
   for (const library of child.libraries) {
-    const existingIndex = libraries.findIndex((entry) => entry.name === library.name)
+    const existingIndex = libraries.findIndex(
+      (entry) => libraryCoordinate(entry.name) === libraryCoordinate(library.name)
+    )
     if (existingIndex >= 0) libraries[existingIndex] = library
     else libraries.push(library)
   }

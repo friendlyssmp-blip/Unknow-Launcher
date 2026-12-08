@@ -60,6 +60,8 @@ import {
   reloadResourcesLive
 } from './agent'
 import { analyzeContentFile } from './modAnalysis'
+import { parseJar } from './modtools/jar'
+import { planDuplicateRemoval, type DuplicatePlan, type ModIdentityEntry } from '../shared/modIdentity'
 import {
   focusContentWatch,
   isContentWatchActive,
@@ -1880,6 +1882,214 @@ function saveContent(id: string, items: InstalledContent[]): void {
   contentStore.set({ ...contentStore.get(), [id]: clean })
 }
 
+/* ----------------------------- mod identities ----------------------------- */
+
+interface ModJarIdentity {
+  modId?: string
+  name?: string
+  version?: string
+  mcRange?: string
+}
+
+/** Hash → metadata, so the same jar is never opened twice. */
+const modIdentityCache = new Map<string, ModJarIdentity>()
+
+function readModJar(file: string, loader: Loader): ModJarIdentity {
+  try {
+    const parsed = parseJar(file, loader)
+    return {
+      modId: parsed.meta.modId?.trim() || undefined,
+      name: parsed.meta.name?.trim() || undefined,
+      version: parsed.meta.version?.trim() || undefined,
+      mcRange: parsed.meta.mcRange
+    }
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Fills the manifest rows with the id, visible name and version declared in
+ * the jar. The cache is keyed by the file hash, so a replaced jar is read
+ * again and an unchanged one is free.
+ */
+async function hydrateModIdentities(instance: Instance, items: InstalledContent[]): Promise<void> {
+  let changed = false
+  for (const item of items) {
+    if (item.type !== 'mod') continue
+    const file = path.join(instanceRoot(instance.id), item.relPath)
+    if (!fs.existsSync(file)) continue
+    if (!item.sha1) {
+      try {
+        item.sha1 = await sha1File(file)
+        changed = true
+      } catch {
+        continue
+      }
+    }
+    let identity = modIdentityCache.get(item.sha1)
+    if (!identity) {
+      identity = readModJar(file, instance.loader)
+      modIdentityCache.set(item.sha1, identity)
+    }
+    if (!identity.modId) continue
+    if (item.modId !== identity.modId) {
+      item.modId = identity.modId
+      changed = true
+    }
+    if (identity.name && (!item.name || /\.[a-z0-9]{2,5}$/i.test(item.name))) {
+      item.name = identity.name
+      changed = true
+    }
+    if (identity.version && (!item.versionName || item.versionName === 'Local file')) {
+      item.versionName = identity.version
+      changed = true
+    }
+  }
+  if (changed) saveContent(instance.id, items)
+}
+
+function modIdentityEntry(instance: Instance, item: InstalledContent): ModIdentityEntry {
+  const local = item.provider === 'curseforge' && item.projectId.startsWith('local:')
+  const mcRange = extraIdentityRange(item.relPath)
+  return {
+    relPath: item.relPath,
+    modId: item.modId,
+    projectId: local ? undefined : item.projectId,
+    provider: local ? undefined : item.provider,
+    name: item.name,
+    version: item.versionName,
+    installedAt: item.installedAt,
+    compatible: !mcRange || satisfiesRange(mcRange, instance.mcVersion)
+  }
+}
+
+/** mcRange learned while hydrating, by relative path for this review. */
+let identityRanges = new Map<string, string>()
+function extraIdentityRange(relPath: string): string | undefined {
+  return identityRanges.get(relPath)
+}
+
+/**
+ * Scans the instance and returns what would be removed. Nothing is deleted
+ * here: the dialog shows this plan and only then calls the remove function.
+ */
+export async function reviewContentDuplicates(
+  instanceId: string
+): Promise<{ scanned: number; plan: DuplicatePlan }> {
+  const instance = getInstance(instanceId)
+  if (!instance) throw new Error('Instance not found')
+  reconcileContentFolder(instance, 'mod')
+  const items = contentFor(instanceId).filter((item) => item.type === 'mod')
+  await hydrateModIdentities(instance, items)
+  identityRanges = new Map()
+  for (const item of items) {
+    const file = path.join(instanceRoot(instanceId), item.relPath)
+    if (!fs.existsSync(file) || !item.sha1) continue
+    const known = modIdentityCache.get(item.sha1)
+    if (known?.mcRange) identityRanges.set(item.relPath, known.mcRange)
+  }
+  const plan = planDuplicateRemoval(items.map((item) => modIdentityEntry(instance, item)))
+  return { scanned: items.length, plan }
+}
+
+function backupRoot(instanceId: string): string {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  return ensureDir(path.join(instanceRoot(instanceId), '.duplicates-backup', stamp))
+}
+
+/** Moves one file out of the mods folder instead of deleting it outright. */
+function backupModFile(instance: Instance, relPath: string, stamp?: string): string | null {
+  const from = path.join(instanceRoot(instance.id), relPath)
+  if (!fs.existsSync(from)) return null
+  const root = stamp ?? backupRoot(instance.id)
+  const target = path.join(root, relPath)
+  ensureDir(path.dirname(target))
+  try {
+    fs.renameSync(from, target)
+  } catch {
+    fs.cpSync(from, target, { force: true })
+    fs.rmSync(from, { force: true })
+  }
+  return target
+}
+
+/**
+ * Applies a review: only files that are still part of the plan are moved, so a
+ * stale dialog can never delete something the scan no longer calls a duplicate.
+ */
+export async function removeContentDuplicates(
+  instanceId: string,
+  relPaths: string[]
+): Promise<{ moved: string[]; backup: string }> {
+  const review = await reviewContentDuplicates(instanceId)
+  const allowed = new Set(review.plan.remove.map((entry) => entry.relPath))
+  const targets = relPaths.filter((relPath) => allowed.has(relPath))
+  const instance = getInstance(instanceId)
+  if (!instance) throw new Error('Instance not found')
+  const root = backupRoot(instanceId)
+  const moved: string[] = []
+  for (const relPath of targets) {
+    if (backupModFile(instance, relPath, root)) moved.push(relPath)
+  }
+  if (moved.length) {
+    saveContent(
+      instanceId,
+      contentFor(instanceId).filter((entry) => !moved.includes(entry.relPath))
+    )
+    mainLog.info(
+      `${instance.name}: ${moved.length} duplicate mod file(s) moved to ${root}`
+    )
+  }
+  return { moved, backup: root }
+}
+
+/**
+ * After a mod is downloaded, its jar decides what it is. Any other copy with
+ * the same exact mod id is moved to the backup folder, which is what stops one
+ * mod from being installed twice under two providers or two file names.
+ */
+async function removeOtherCopies(
+  instance: Instance,
+  items: InstalledContent[],
+  entry: InstalledContent
+): Promise<void> {
+  if (entry.type !== 'mod') return
+  const file = path.join(instanceRoot(instance.id), entry.relPath)
+  if (!fs.existsSync(file)) return
+  if (!entry.sha1) {
+    try {
+      entry.sha1 = await sha1File(file)
+    } catch {
+      return
+    }
+  }
+  let identity = modIdentityCache.get(entry.sha1)
+  if (!identity) {
+    identity = readModJar(file, instance.loader)
+    modIdentityCache.set(entry.sha1, identity)
+  }
+  if (!identity.modId) return
+  entry.modId = identity.modId
+  if (identity.name && /\.[a-z0-9]{2,5}$/i.test(entry.name)) entry.name = identity.name
+  if (identity.version && entry.versionName === 'Local file') entry.versionName = identity.version
+  const others = items.filter(
+    (item) =>
+      item.type === 'mod' &&
+      item.relPath !== entry.relPath &&
+      item.modId === identity.modId
+  )
+  for (const other of others) {
+    if (backupModFile(instance, other.relPath)) {
+      const index = items.indexOf(other)
+      if (index >= 0) items.splice(index, 1)
+      mainLog.info(
+        `${instance.name}: replaced ${other.fileName} with ${entry.fileName} (same mod id ${identity.modId})`
+      )
+    }
+  }
+}
+
 function sanitizeFileName(name: string): string {
   return name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
 }
@@ -2362,13 +2572,17 @@ async function installContentNow(
     url: file.url
   }
   await downloadContentFile(instance, entry, file, type)
+  // One mod, one jar: an older copy under another provider or file name goes
+  // to the backup folder before the manifest is written.
+  await removeOtherCopies(instance, items, entry)
 
   if (previous) {
     const oldPath = path.join(instanceRoot(instanceId), previous.relPath)
     if (oldPath !== path.join(instanceRoot(instanceId), entry.relPath))
       fs.rmSync(oldPath, { force: true })
     const index = items.findIndex((item) => item.key === key)
-    items[index] = entry
+    if (index >= 0) items[index] = entry
+    else items.push(entry)
   } else {
     items.push(entry)
   }

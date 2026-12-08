@@ -3,7 +3,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DATA_DIR, LOGS_DIR, RUNTIMES_DIR, cacheDir, instanceDir, instancesDir, setCacheDir, setInstancesDir } from './paths'
-import { setInstanceLogo } from './instances'
+import {
+  removeContentDuplicates,
+  reviewContentDuplicates,
+  setInstanceLogo
+} from './instances'
 import {
   accountsStore,
   contentStore,
@@ -658,6 +662,12 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   )
   ipcMain.handle('content:invalidate', (_event, id: string, type: ContentType) =>
     invalidateContentUpdates(id, type)
+  )
+  ipcMain.handle('content:review-duplicates', (_event, id: string) =>
+    reviewContentDuplicates(id)
+  )
+  ipcMain.handle('content:remove-duplicates', (_event, id: string, relPaths: string[]) =>
+    removeContentDuplicates(id, relPaths)
   )
   ipcMain.handle('content:clear-caches', () => {
     clearContentUpdateCache()

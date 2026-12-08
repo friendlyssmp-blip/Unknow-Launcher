@@ -172,6 +172,8 @@ const api: AppApi = {
     onUpdatesProgress: (cb) => on('content:updates-progress', cb),
     onApplyProgress: (cb) => on('content:apply-progress', cb),
     clearCaches: () => ipcRenderer.invoke('content:clear-caches'),
+    reviewDuplicates: (id) => ipcRenderer.invoke('content:review-duplicates', id),
+    removeDuplicates: (id, relPaths) => ipcRenderer.invoke('content:remove-duplicates', id, relPaths),
     onProgress: (cb) => on('content:progress', cb)
   },
   downloads: {

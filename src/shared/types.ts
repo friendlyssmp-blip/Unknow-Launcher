@@ -1,3 +1,5 @@
+import type { DuplicatePlan } from './modIdentity'
+
 export type Loader = 'vanilla' | 'fabric' | 'legacyfabric' | 'forge' | 'neoforge' | 'quilt'
 /**
  * Which Fabric metadata branch supplied the loader build. Internal only: the UI
@@ -388,6 +390,8 @@ export interface InstalledContent {
   /** Recorded on install when the provider publishes it. */
   environment?: ContentEnvironment
   installedAt: number
+  /** Exact id declared inside the jar; how duplicates are recognised. */
+  modId?: string
   /** Size on disk, filled by the folder scan and the file watcher. */
   sizeBytes?: number
   /** Last write time on disk (ms), used by the "file info" dialog. */
@@ -401,6 +405,12 @@ export interface InstalledContent {
   liveApplied?: boolean
   /** Result of the live attempt for this install (never persisted). */
   live?: LiveApply
+}
+
+/** The mods Review duplicates found, before anything is moved. */
+export interface ContentDuplicateReview {
+  scanned: number
+  plan: DuplicatePlan
 }
 
 /** Outcome of a deletion, one entry per requested file. */

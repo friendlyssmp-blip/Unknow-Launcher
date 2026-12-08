@@ -587,6 +587,41 @@ export function ContentListTable({
     )
   }
 
+  const [duplicateReview, setDuplicateReview] = useState<
+    Awaited<ReturnType<typeof window.api.content.reviewDuplicates>> | null
+  >(null)
+  const [duplicateBusy, setDuplicateBusy] = useState(false)
+  const [duplicateError, setDuplicateError] = useState<string | null>(null)
+
+  const reviewDuplicates = async (): Promise<void> => {
+    setDuplicateBusy(true)
+    setDuplicateError(null)
+    try {
+      setDuplicateReview(await window.api.content.reviewDuplicates(instance.id))
+    } catch (error) {
+      setDuplicateError(error instanceof Error ? error.message : 'Could not scan the folder')
+    } finally {
+      setDuplicateBusy(false)
+    }
+  }
+
+  const removeDuplicates = async (): Promise<void> => {
+    if (!duplicateReview) return
+    setDuplicateBusy(true)
+    try {
+      await window.api.content.removeDuplicates(
+        instance.id,
+        duplicateReview.plan.remove.map((entry) => entry.relPath)
+      )
+      setDuplicateReview(null)
+      await load(true)
+    } catch (error) {
+      setDuplicateError(error instanceof Error ? error.message : 'Could not move the duplicates')
+    } finally {
+      setDuplicateBusy(false)
+    }
+  }
+
   if (!rows.length) {
     return (
       <div>
@@ -646,6 +681,17 @@ export function ContentListTable({
           <RefreshCw size={14} className={checking ? 'animate-spin' : ''} />
         </IconButton>
         <div className="flex-1" />
+        {type === 'mod' && (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={duplicateBusy}
+            onClick={() => void reviewDuplicates()}
+            title="Find the same mod installed twice. Only an exact mod id counts."
+          >
+            Review duplicates
+          </Button>
+        )}
         <Button
           variant="secondary"
           size="sm"
@@ -666,6 +712,60 @@ export function ContentListTable({
           )}
         </Button>
       </div>
+
+      {duplicateReview && (
+        <Modal
+          open
+          onClose={() => (duplicateBusy ? undefined : setDuplicateReview(null))}
+          title="Review duplicates"
+          subtitle="Only files that declare the same exact mod id or project id are listed."
+          footer={
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[10.5px] text-neutral-500">
+                {duplicateReview.plan.remove.length} file(s) will move to a backup folder.
+              </span>
+              <div className="flex gap-2">
+                <Button variant="ghost" onClick={() => setDuplicateReview(null)} disabled={duplicateBusy}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={() => void removeDuplicates()}
+                  disabled={duplicateBusy || duplicateReview.plan.remove.length === 0}
+                >
+                  {duplicateBusy ? 'Moving...' : `Move ${duplicateReview.plan.remove.length} file(s)`}
+                </Button>
+              </div>
+            </div>
+          }
+        >
+          <div className="space-y-2 text-[11.5px] text-neutral-300">
+            <p className="text-neutral-500">
+              {duplicateReview.scanned} mods scanned.
+              {duplicateError ? ` ${duplicateError}` : ''}
+            </p>
+            {duplicateReview.plan.groups.length === 0 ? (
+              <p>No duplicates found.</p>
+            ) : (
+              duplicateReview.plan.groups.map((group) => (
+                <div key={`${group.reason}:${group.modId ?? group.projectId}`} className="rounded-lg border border-white/10 bg-ink-800/60 p-2.5">
+                  <p className="text-[11px] font-semibold text-neutral-100">
+                    {group.keep.name ?? group.modId ?? group.projectId}
+                    {group.keep.version ? ` ${group.keep.version}` : ''}
+                  </p>
+                  <p className="text-[10px] text-emerald-300/90">Keep {group.keep.relPath}</p>
+                  {group.remove.map((entry) => (
+                    <p key={entry.relPath} className="text-[10px] text-amber-300/90">
+                      Move {entry.relPath}
+                      {entry.version ? ` (${entry.version})` : ''}
+                    </p>
+                  ))}
+                </div>
+              ))
+            )}
+          </div>
+        </Modal>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 px-4 pb-1.5 text-[10px] text-neutral-600">
         <span>

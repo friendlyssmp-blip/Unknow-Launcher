@@ -272,6 +272,10 @@ export interface AppApi {
     onUpdatesProgress(cb: (event: ContentUpdateProgress) => void): Unsubscribe
     /** Per-file state while an update downloads and replaces. */
     onApplyProgress(cb: (event: ContentApplyProgress) => void): Unsubscribe
+    /** Read-only scan: exact mod-id duplicates, keeper chosen for this instance. */
+    reviewDuplicates(instanceId: string): Promise<import('./types').ContentDuplicateReview>
+    /** Moves the confirmed duplicates to the instance backup folder. */
+    removeDuplicates(instanceId: string, relPaths: string[]): Promise<{ moved: string[]; backup: string }>
     /** Drops the cached checks and the metadata read from the jars. */
     clearCaches(): Promise<void>
     onProgress(cb: (info: ProgressInfo & { instanceId?: string }) => void): Unsubscribe
