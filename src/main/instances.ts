@@ -16,12 +16,15 @@ import {
 import { contentStore, getActiveAccount, instancesStore, settingsStore } from './store'
 import { downloadToFile, pool, sha1File } from './net'
 import {
+  fabricFlavorFor,
   installLoader,
-  isLegacyFabricEra,
   loaderDisplayName,
+  loaderMatrix,
   listLoaderVersions,
   noLoaderBuildsMessage
 } from './loaders'
+import { suggestedLoaders } from '../shared/loaderMatrix'
+import type { FabricFlavor } from '../shared/types'
 import {
   adoptRunningGame,
   buildLaunchCommand,
@@ -38,6 +41,7 @@ import { ensureJava } from './java'
 import { ensureValidMinecraftSession } from './auth'
 import { applyOfflineSkin } from './skins'
 import { identifyInstalledContent as identifyImportedContent } from './contentIdentity'
+import { satisfiesRange } from './modtools/versions'
 import { removeRetiredCapesMod } from './retiredMods'
 import { fileNameLabel } from '../shared/contentName'
 import {
@@ -87,6 +91,7 @@ import type {
   ExportPlanSection,
   ExportSelection,
   ImportPreview,
+  ImportProgress,
   ImportResult,
   Instance,
   InstanceCreateInput,
@@ -144,6 +149,208 @@ let logSink: LogSink = () => undefined
 let progressSink: ProgressSink = () => undefined
 let contentSink: ContentSink = () => undefined
 let contentDiffSink: ContentDiffSink = () => undefined
+
+/* ------------------------------- imports -------------------------------- */
+
+/**
+ * One import at a time. The dialog and the task card get the same reports, and
+ * the staging folders are deleted together if anything fails.
+ */
+export type ImportReporter = (
+  progress: Omit<ImportProgress, 'title'> & { title?: string }
+) => void
+
+/** Reading, creating, loader, downloads, verification. "Done" is a state. */
+const IMPORT_STEPS = 5
+
+interface StagedImport {
+  controller: AbortController
+  taskId: string
+  /** Instances built under `.staging/<id>`, waiting for the final rename. */
+  staged: { id: string; folder: string }[]
+  title: string
+}
+
+let activeImport: StagedImport | null = null
+let importSink: ((progress: ImportProgress) => void) | null = null
+
+export function setImportProgressSink(sink: ((progress: ImportProgress) => void) | null): void {
+  importSink = sink
+}
+
+/** Cancel button in the dialog and in the task card land here. */
+export function cancelImport(): boolean {
+  if (!activeImport || activeImport.controller.signal.aborted) return false
+  activeImport.controller.abort()
+  return true
+}
+
+class ImportAborted extends Error {
+  constructor() {
+    super('Import cancelled')
+    this.name = 'ImportAborted'
+  }
+}
+
+function importCancelled(): boolean {
+  return activeImport?.controller.signal.aborted ?? false
+}
+
+/** Checked between files, so Cancel stops the work instead of the UI only. */
+function assertImportActive(): void {
+  if (importCancelled()) throw new ImportAborted()
+}
+
+/**
+ * Averages the bytes of every file in flight into a readable transfer speed.
+ * Sampling every half second keeps the text stable instead of flickering.
+ */
+function createTransferMeter(): { add: (id: string, received: number) => void; speed: () => number | undefined } {
+  const seen = new Map<string, number>()
+  let lastSample = Date.now()
+  let lastBytes = 0
+  let speed: number | undefined
+  return {
+    add(id, received) {
+      const previous = seen.get(id) ?? 0
+      if (received > previous) seen.set(id, received)
+      const now = Date.now()
+      if (now - lastSample < 500) return
+      let bytes = 0
+      for (const value of seen.values()) bytes += value
+      const delta = bytes - lastBytes
+      speed = delta > 0 ? Math.round((delta * 1000) / (now - lastSample)) : undefined
+      lastBytes = bytes
+      lastSample = now
+    },
+    speed: () => speed
+  }
+}
+
+/** Short, human sentences only: no stack traces, no raw errno codes. */
+function importErrorMessage(error: unknown, cancelled: boolean): string {
+  if (cancelled || error instanceof ImportAborted) return 'Import cancelled. Nothing was kept.'
+  const raw = error instanceof Error ? error.message : String(error)
+  if (/ENOSPC|no space left|not enough space/i.test(raw))
+    return 'There is not enough space on disk. Free some space and try again.'
+  if (/EPERM|EACCES|permission denied|operation not permitted/i.test(raw))
+    return 'Windows blocked a file. Close the game or anything using this folder and try again.'
+  if (/EBUSY|resource busy|is locked|being used by another process/i.test(raw))
+    return 'A file is still open. Close the game and try again.'
+  if (/ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|fetch failed|network|socket hang up/i.test(raw))
+    return 'The download servers could not be reached. Check your connection and retry.'
+  if (/sha-?1|checksum|hash mismatch/i.test(raw))
+    return 'A downloaded file did not match its SHA-1. Retry to download it again.'
+  // The importer writes user-facing sentences already; this only strips stacks.
+  const clean = raw.replace(/\s+at\s+[\s\S]*$/, '').trim()
+  return clean ? clean.slice(0, 300) : 'The import could not be completed.'
+}
+
+/** Runs one import with a task, live reports, cancellation and staging cleanup. */
+async function runImport<T>(
+  title: string,
+  work: (report: ImportReporter) => Promise<T>,
+  retry?: () => Promise<void>
+): Promise<T> {
+  if (activeImport) throw new Error('Another import is already running. Wait for it to finish.')
+  const controller = new AbortController()
+  const taskId = tasks.create({
+    title: `Importing ${title}`,
+    kind: 'modpack',
+    detail: 'Reading the pack',
+    steps: IMPORT_STEPS,
+    cancelable: true,
+    retry
+  })
+  // Cancel from the task card aborts the same signal as the dialog.
+  tasks.signal(taskId)?.addEventListener('abort', () => controller.abort(), { once: true })
+  const session: StagedImport = { controller, taskId, staged: [], title }
+  activeImport = session
+  const startedAt = Date.now()
+  let lastKey = ''
+  let lastSent = 0
+
+  const report: ImportReporter = (progress) => {
+    if (progress.title) session.title = progress.title
+    const percent =
+      progress.percent ??
+      (progress.total && progress.current !== undefined
+        ? (progress.current / progress.total) * 100
+        : undefined)
+    const final = progress.done === true
+    const key = `${progress.stage}:${progress.step}`
+    const now = Date.now()
+    // Ten reports per second are enough for a progress bar; a new step and the
+    // final state are always sent immediately.
+    if (final || key !== lastKey || now - lastSent >= 120) {
+      lastKey = key
+      lastSent = now
+      try {
+        importSink?.({ ...progress, percent, title: session.title })
+      } catch (error) {
+        mainLog.warn('Could not report the import progress', error)
+      }
+    }
+    try {
+      tasks.update(taskId, {
+        title: `Importing ${session.title}`,
+        detail: progress.detail,
+        step: progress.step,
+        steps: progress.steps,
+        current: progress.current,
+        total: progress.total,
+        percent,
+        speed: progress.speed
+      })
+    } catch (error) {
+      mainLog.warn('Could not update the import task', error)
+    }
+  }
+
+  try {
+    report({ stage: 'reading', step: 1, steps: IMPORT_STEPS, detail: 'Reading the pack' })
+    const result = await work(report)
+    assertImportActive()
+    tasks.finalize(taskId, 'Moving the instance into place')
+    report({
+      stage: 'finishing',
+      step: IMPORT_STEPS,
+      steps: IMPORT_STEPS,
+      detail: 'Moving the instance into place',
+      percent: 100
+    })
+    let last: Instance | undefined
+    for (const entry of session.staged) last = finalizeStagedInstance(entry.id, entry.folder) ?? last
+    session.staged = []
+    const message = `Imported ${last?.name ?? session.title}`
+    report({ stage: 'finishing', step: IMPORT_STEPS, steps: IMPORT_STEPS, detail: 'Done', percent: 100, done: true, message })
+    tasks.finish(taskId, message)
+    mainLog.info(`Import finished in ${Math.round((Date.now() - startedAt) / 1000)}s: ${message}`)
+    return result
+  } catch (error) {
+    const cancelled = importCancelled()
+    for (const entry of session.staged) discardStagedInstance(entry.id)
+    session.staged = []
+    const message = importErrorMessage(error, cancelled)
+    report({
+      stage: 'finishing',
+      step: IMPORT_STEPS,
+      steps: IMPORT_STEPS,
+      detail: message,
+      percent: 100,
+      done: true,
+      failed: !cancelled,
+      cancelled,
+      message
+    })
+    if (cancelled) tasks.cancel(taskId)
+    else tasks.finish(taskId, message, true)
+    mainLog.warn(`Import stopped after ${Math.round((Date.now() - startedAt) / 1000)}s: ${message}`)
+    throw new Error(message)
+  } finally {
+    activeImport = null
+  }
+}
 
 export function setInstanceEvents(sinks: {
   play?: EventSink
@@ -664,6 +871,19 @@ function finishProgress(instanceId: string, detail?: string, failed = false): vo
   progressSink({ stage: 'done', current: 1, total: 1, detail, done: true, failed, instanceId })
 }
 
+/** The pipeline is past its downloads: report the honest finalizing phase. */
+function finalizeContentProgress(instanceId: string, detail: string): void {
+  if (activeImport) return
+  progressSink({ stage: 'finalizing', current: 1, total: 1, detail, instanceId })
+}
+
+/** Only a pipeline that really ended emits `done`; this is never decorative. */
+function finishContentProgress(instanceId: string, detail: string): void {
+  if (activeImport) return
+  progressSink({ stage: 'done', current: 1, total: 1, detail, done: true, instanceId })
+}
+
+
 /**
  * Startup only: a status left mid-launch (or mid-install) by a crash or a
  * closed window is stale once no game process exists. Games that survived the
@@ -717,6 +937,77 @@ function uniqueFolder(name: string, exceptId?: string): string {
     if (!exists(candidate)) return candidate
   }
   return `${base} (${crypto.randomBytes(2).toString('hex')})`
+}
+
+/**
+ * Renames a staged import into its final folder. The instance object is the
+ * one the caller already holds, so the folder it reports is updated too.
+ */
+function finalizeStagedInstance(id: string, folder: string): Instance | undefined {
+  const instance = getInstance(id)
+  if (!instance) return undefined
+  const from = instanceDir(instance.folder ?? id)
+  const to = instanceDir(folder)
+  if (from !== to) {
+    // Never merge into an existing folder: that could overwrite the user's own
+    // instance. The folder name was reserved when the import started, so a
+    // collision here means something outside the launcher took it.
+    if (fs.existsSync(to)) {
+      throw new Error(
+        `The folder “${folder}” is already in use. Rename or move it, then retry the import.`
+      )
+    }
+    try {
+      ensureDir(path.dirname(to))
+      if (fs.existsSync(from)) fs.renameSync(from, to)
+    } catch (error) {
+      mainLog.warn(`Could not move the imported instance into its folder`, error)
+      throw new Error(
+        'The pack was imported but its folder could not be moved into place. Close anything using it and try again.'
+      )
+    }
+  }
+  instance.folder = folder
+  persist(instance)
+  mainLog.info(`Imported instance ready at ${to}`)
+  return instance
+}
+
+/** Deletes a staged import completely: memory, manifest, content and files. */
+function discardStagedInstance(id: string): void {
+  const instance = getInstance(id)
+  instancesStore.set(instancesStore.get().filter((entry) => entry.id !== id))
+  try {
+    contentStore.update((draft) => {
+      delete draft[id]
+    })
+  } catch (error) {
+    mainLog.warn('Could not drop the content of the cancelled import', error)
+  }
+  if (!instance) return
+  try {
+    fs.rmSync(instanceDir(instance.folder ?? id), { recursive: true, force: true })
+  } catch (error) {
+    mainLog.warn('Could not delete the cancelled import folder', error)
+  }
+}
+
+/**
+ * Startup only: an import killed by a crash or a closed window leaves its
+ * staged instance on disk. It was never finished, so it is removed instead of
+ * being renamed into the library as a half-made pack.
+ */
+export function discardStagedImports(): number {
+  const staged = instancesStore.get().filter((instance) => (instance.folder ?? '').startsWith('.staging'))
+  for (const instance of staged) discardStagedInstance(instance.id)
+  const root = path.join(instancesDir(), '.staging')
+  try {
+    if (fs.existsSync(root)) fs.rmSync(root, { recursive: true, force: true })
+  } catch (error) {
+    mainLog.warn('Could not delete the staging folder', error)
+  }
+  if (staged.length) mainLog.warn(`Removed ${staged.length} unfinished import(s) from a previous session`)
+  return staged.length
 }
 
 /** Resolves the on-disk folder for an instance, falling back to its id. */
@@ -803,32 +1094,58 @@ export function migrateInstanceFolders(): void {
 }
 
 /**
- * Vanilla Fabric has no builds before 1.14, so those versions use Legacy
- * Fabric. It is never shown as a separate loader in the UI.
+ * Matches the instance's Fabric label to the branch that owns its Minecraft
+ * version. `flavor` comes from the metadata; without it the stored label is
+ * kept, so offline starts never guess a branch from the version number.
  */
-export function effectiveLoader(loader: Loader, mcVersion: string): Loader {
-  if (loader === 'fabric' && isLegacyFabricEra(mcVersion)) return 'legacyfabric'
-  if (loader === 'legacyfabric' && !isLegacyFabricEra(mcVersion)) return 'fabric'
+export function effectiveLoader(
+  loader: Loader,
+  mcVersion: string,
+  flavor?: FabricFlavor | null
+): Loader {
+  if (loader !== 'fabric' && loader !== 'legacyfabric') return loader
+  if (flavor === 'legacy') return 'legacyfabric'
+  if (flavor === 'modern') return 'fabric'
   return loader
 }
 
-export async function createInstance(input: InstanceCreateInput): Promise<Instance> {
+export async function createInstance(
+  input: InstanceCreateInput,
+  hooks: { onLoader?: (detail: string) => void } = {}
+): Promise<Instance> {
   const id = crypto.randomUUID()
   const name = input.name.trim() || 'New Instance'
-  const loader = effectiveLoader(input.loader, input.mcVersion)
+  // Fabric is one loader for the user; the branch is a fact of the metadata,
+  // not a version rule. Asking both services means 1.13.2 gets a build and a
+  // version at the edge of an era never flips to the wrong one.
+  const fabricFamily = input.loader === 'fabric' || input.loader === 'legacyfabric'
+  const flavor: FabricFlavor | null | undefined = fabricFamily
+    ? (input.loaderFlavor ?? (await fabricFlavorFor(input.mcVersion)))
+    : undefined
+  const loader = fabricFamily
+    ? effectiveLoader(input.loader, input.mcVersion, flavor)
+    : input.loader
 
   let loaderVersion = input.loaderVersion
   if (loader !== 'vanilla' && !loaderVersion) {
     const versions = await listLoaderVersions(loader, input.mcVersion)
     loaderVersion = versions.find((entry) => entry.recommended)?.version ?? versions[0]?.version
   }
-  // Refuse to build an instance whose loader has no build at all.
+  // Refuse to build an instance whose loader has no build at all, naming only
+  // the loaders that really answered for this version.
   if (loader !== 'vanilla' && !loaderVersion) {
-    throw new Error(noLoaderBuildsMessage(loader, input.mcVersion))
+    const matrix = await loaderMatrix(input.mcVersion)
+    const requested = loader === 'legacyfabric' ? 'fabric' : loader
+    throw new Error(noLoaderBuildsMessage(requested, input.mcVersion, suggestedLoaders(matrix)))
   }
 
   const folder = uniqueFolder(name)
-  const dir = ensureDir(instanceDir(folder))
+  // Imports build in `.staging/<id>` and are renamed into their real folder
+  // only after every download and check succeeded. A cancelled or failed
+  // import deletes that folder, so nothing half-made is ever visible.
+  const staging = input.staging === true
+  const workFolder = staging ? path.join('.staging', id) : folder
+  const dir = ensureDir(instanceDir(workFolder))
   for (const folderName of [
     'mods',
     'resourcepacks',
@@ -844,7 +1161,6 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
 
   const instance: Instance = {
     id,
-    folder,
     name,
     description: input.description ?? '',
     // The pack author, never the user who imported it. Absent stays absent so
@@ -852,9 +1168,11 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
     author: input.author?.trim() || undefined,
     icon: input.icon,
     group: input.group,
+    folder: workFolder,
     mcVersion: input.mcVersion,
     loader,
     loaderVersion,
+    loaderFlavor: flavor ?? undefined,
     created: Date.now(),
     playtimeMs: 0,
     status: 'idle',
@@ -871,32 +1189,45 @@ export async function createInstance(input: InstanceCreateInput): Promise<Instan
     instance.groupIds = [group.id]
   }
   persist(instance)
+  if (staging) activeImport?.staged.push({ id, folder })
 
   let loaderReady = loader === 'vanilla'
+  let loaderFailure: string | undefined
   if (loader !== 'vanilla') {
     const label = `${loaderDisplayName(loader)} ${loaderVersion}`.trim()
     try {
-      progressSink({
-        stage: 'loader',
-        current: 0,
-        total: 1,
-        detail: `Installing ${loaderDisplayName(loader)}...`,
-        instanceId: id
-      })
+      hooks.onLoader?.(`Installing ${label}`)
+      if (!staging) {
+        progressSink({
+          stage: 'loader',
+          current: 0,
+          total: 1,
+          detail: `Installing ${loaderDisplayName(loader)}...`,
+          instanceId: id
+        })
+      }
       await installLoader(input.mcVersion, loader, loaderVersion, (progress) =>
         progressSink({ ...progress, instanceId: id })
       )
       loaderReady = true
-      finishProgress(id, `${label} installed`)
+      hooks.onLoader?.(`${label} installed`)
+      if (!staging) finishProgress(id, `${label} installed`)
     } catch (error) {
       mainLog.warn(`Loader install failed for ${instance.name}`, error)
       const message = error instanceof Error ? error.message : 'Loader install failed'
-      finishProgress(id, `${label} could not be installed: ${message}`, true)
+      loaderFailure = message
+      if (!staging) finishProgress(id, `${label} could not be installed: ${message}`, true)
     }
+  }
+  // A staged import that cannot install its loader is not a usable instance:
+  // failing here lets the import delete it instead of ending half-made.
+  if (staging && loaderFailure) {
+    throw new Error(`The loader could not be installed: ${loaderFailure}`)
   }
 
   // Fabric-family loaders get the starter set their era actually supports.
-  if (loaderReady && !input.skipStarterMods) {
+  // A staged import brings its own mods, so it never adds any.
+  if (loaderReady && !input.skipStarterMods && !staging) {
     const skipped = await installStarterMods(instance)
     // One truthful toast instead of mods that silently never arrive.
     if (skipped.length)
@@ -1017,8 +1348,20 @@ export async function updateInstance(id: string, patch: InstancePatch): Promise<
       )
     }
   }
+  if (patch.mcVersion && patch.mcVersion !== instance.mcVersion && !patch.loaderVersion) {
+    // A loader build belongs to one Minecraft version: keep it would make the
+    // next launch ask for a profile that does not exist.
+    updated.loaderVersion = undefined
+  }
   if (patch.mcVersion || patch.loader) {
-    updated.loader = effectiveLoader(updated.loader, updated.mcVersion)
+    if (updated.loader === 'fabric' || updated.loader === 'legacyfabric') {
+      const flavor =
+        patch.mcVersion && patch.mcVersion !== instance.mcVersion
+          ? await fabricFlavorFor(updated.mcVersion)
+          : instance.loaderFlavor
+      updated.loaderFlavor = flavor ?? undefined
+      updated.loader = effectiveLoader(updated.loader, updated.mcVersion, flavor)
+    }
   }
   persist(updated)
   if (patch.mcVersion || patch.loader || patch.loaderVersion) {
@@ -1277,11 +1620,17 @@ export async function playInstance(id: string): Promise<void> {
   launchingInstances.add(id)
   setStatus(id, 'preparing')
   try {
-    // Old Fabric instances move to Legacy Fabric the first time they launch.
-    const loader = effectiveLoader(instance.loader, instance.mcVersion)
-    if (loader !== instance.loader) {
+    // Stored instances know their branch; only really old ones need the
+    // metadata answer, and that answer is persisted for next time.
+    let flavor = instance.loaderFlavor
+    if (!flavor && (instance.loader === 'fabric' || instance.loader === 'legacyfabric')) {
+      flavor = (await fabricFlavorFor(instance.mcVersion)) ?? undefined
+    }
+    const loader = effectiveLoader(instance.loader, instance.mcVersion, flavor)
+    if (loader !== instance.loader || flavor !== instance.loaderFlavor) {
       instance.loader = loader
-      persist({ ...instance, loader, loaderVersion: instance.loaderVersion })
+      instance.loaderFlavor = flavor
+      persist({ ...instance, loader, loaderFlavor: flavor, loaderVersion: instance.loaderVersion })
     }
     let loaderVersion = instance.loaderVersion
     if (loader !== 'vanilla' && !loaderVersion) {
@@ -1540,6 +1889,10 @@ function contentFolder(type: ContentType): string {
 }
 
 function notifyContentProgress(info: ProgressInfo & { instanceId?: string }): void {
+  // An import reports through its own task, phase by phase. Letting the
+  // content pipeline report too would create a second "Preparing …" card for
+  // the same operation, and the two bars would disagree.
+  if (activeImport) return
   progressSink(info)
 }
 
@@ -1623,11 +1976,56 @@ async function resolveDependencies(
   }
 }
 
+interface FabricModManifest {
+  depends?: Record<string, string>
+}
+
+/**
+ * Judges a mod by what its jar declares, because CurseForge's loader tag is
+ * routinely wrong for old versions: a 1.12.2 build tagged "Fabric" may need
+ * the current Fabric API, which only exists from 1.14 on. Only Fabric jars are
+ * judged; Forge jars on a Fabric instance are refused, and anything without a
+ * Fabric manifest is left to the version filter.
+ */
+function fabricJarVerdict(jarPath: string, instance: Instance): string | null {
+  if (instance.loader !== 'fabric' && instance.loader !== 'legacyfabric') return null
+  let zip: AdmZip
+  try {
+    zip = new AdmZip(jarPath)
+  } catch {
+    return null
+  }
+  const manifestEntry = zip.getEntry('fabric.mod.json')
+  if (!manifestEntry) {
+    return zip.getEntry('mods.toml') ? 'it is a Forge mod' : null
+  }
+  let manifest: FabricModManifest
+  try {
+    manifest = JSON.parse(manifestEntry.getData().toString('utf8')) as FabricModManifest
+  } catch {
+    return null
+  }
+  const depends = manifest.depends ?? {}
+  const legacy = instance.loader === 'legacyfabric'
+  const needsFabricApi = 'fabric-api' in depends && !('legacy-fabric-api' in depends)
+  const needsLegacyApi = 'legacy-fabric-api' in depends
+  if (legacy && needsFabricApi) {
+    return 'it needs Fabric API, which does not exist for this Minecraft version'
+  }
+  if (!legacy && needsLegacyApi) return 'it is built for old Minecraft versions'
+  const loaderRange = depends.fabricloader ?? depends['fabric-loader']
+  if (loaderRange && instance.loaderVersion && !satisfiesRange(loaderRange, instance.loaderVersion)) {
+    return `it needs Fabric loader ${loaderRange}`
+  }
+  return null
+}
+
 async function downloadContentFile(
   instance: Instance,
   entry: InstalledContent,
   file: ContentFile,
-  type: ContentType
+  type: ContentType,
+  hooks: { signal?: AbortSignal; onProgress?: (received: number, total: number) => void } = {}
 ): Promise<void> {
   if (!file.url) throw new Error(`No download URL for ${file.fileName}`)
   // The folder is created for this instance only; nothing is downloaded to a
@@ -1650,7 +2048,9 @@ async function downloadContentFile(
     detail: entry.versionName,
     kind: entry.type === 'mod' ? 'mod' : 'asset',
     iconUrl: entry.iconUrl,
-    onProgress: (received, total) =>
+    signal: hooks.signal,
+    onProgress: (received, total) => {
+      hooks.onProgress?.(received, total)
       notifyContentProgress({
         stage: 'content',
         current: received,
@@ -1658,7 +2058,16 @@ async function downloadContentFile(
         detail: `Downloading ${entry.name}`,
         instanceId: instance.id
       })
+    }
   })
+  if (type === 'mod') {
+    const verdict = fabricJarVerdict(dest, instance)
+    if (verdict) {
+      // The jar is the source of truth; the provider's loader tag is not.
+      fs.rmSync(dest, { force: true })
+      throw new Error(`${entry.name} cannot run on this instance: ${verdict}. Pick another file.`)
+    }
+  }
   entry.fileName = fileName
   entry.relPath = path.relative(instanceRoot(instance.id), dest)
   entry.sha1 = file.sha1
@@ -2476,7 +2885,8 @@ export async function installModpackFromSource(
   provider: 'curseforge' | 'modrinth',
   sourceDir: string,
   meta: { name: string; summary?: string; icon?: string; group?: string; author?: string },
-  onIssue?: (message: string) => void
+  onIssue?: (message: string) => void,
+  report?: ImportReporter
 ): Promise<Instance> {
   if (fs.existsSync(path.join(sourceDir, 'modrinth.index.json'))) {
     const index = parsePackJson<MrIndex>(
@@ -2496,20 +2906,44 @@ export async function installModpackFromSource(
     const mcVersion = index.dependencies.minecraft
     if (!mcVersion) throw new Error('This .mrpack does not name a Minecraft version.')
     const files = Array.isArray(index.files) ? index.files : []
-    const instance = await createInstance({
-      // The pack's own name wins: the zip file name is only a fallback.
-      name: index.name || meta.name || 'Imported modpack',
-      description: meta.summary ?? index.summary ?? '',
-      author: meta.author,
-      icon: meta.icon,
-      mcVersion,
-      loader: loaderToken.loader,
-      loaderVersion: loaderToken.version || undefined,
-      group: meta.group,
-      skipStarterMods: true
-    })
+    const packTitle = index.name || meta.name || 'Imported modpack'
+    report?.({ title: packTitle, stage: 'creating', step: 2, steps: IMPORT_STEPS, detail: 'Creating the instance' })
+    const instance = await createInstance(
+      {
+        // The pack's own name wins: the zip file name is only a fallback.
+        name: packTitle,
+        description: meta.summary ?? index.summary ?? '',
+        author: meta.author,
+        icon: meta.icon,
+        mcVersion,
+        loader: loaderToken.loader,
+        loaderVersion: loaderToken.version || undefined,
+        group: meta.group,
+        skipStarterMods: true,
+        // Only an import runs inside a session; installing from Browse keeps
+        // the normal folder creation.
+        staging: Boolean(report)
+      },
+      {
+        onLoader: (detail) =>
+          report?.({ title: packTitle, stage: 'loader', step: 3, steps: IMPORT_STEPS, detail })
+      }
+    )
+    if (loaderToken.loader === 'vanilla') {
+      report?.({ title: packTitle, stage: 'loader', step: 3, steps: IMPORT_STEPS, detail: 'No loader needed' })
+    }
     let done = 0
     let failed = 0
+    const meter = createTransferMeter()
+    report?.({
+      title: packTitle,
+      stage: 'downloading',
+      step: 4,
+      steps: IMPORT_STEPS,
+      detail: `Downloading 0 of ${files.length} files`,
+      current: 0,
+      total: files.length
+    })
     notifyContentProgress({
       stage: 'modpack',
       current: 0,
@@ -2517,22 +2951,42 @@ export async function installModpackFromSource(
       detail: `Reading pack... Found ${files.length} files.`,
       instanceId: instance.id
     })
-    await pool(files, 6, async (file) => {
+    await pool(
+      files,
+      6,
+      async (file) => {
       const url = file.downloads?.[0]
       if (!url) {
         failed += 1
         return
       }
+      const fileKey = file.path
       try {
+        assertImportActive()
         const target = safeJoin(instanceRoot(instance.id), file.path)
         await downloadToFile(url, target, {
           sha1: file.hashes?.sha1,
           size: file.fileSize,
           label: path.posix.basename(file.path),
           detail: 'Modpack file',
-          kind: 'mod'
+          kind: 'mod',
+          signal: activeImport?.controller.signal,
+          onProgress: (received) => {
+            meter.add(fileKey, received)
+            report?.({
+              title: packTitle,
+              stage: 'downloading',
+              step: 4,
+              steps: IMPORT_STEPS,
+              detail: `Downloading ${done} of ${files.length} · ${path.posix.basename(file.path)}`,
+              current: done,
+              total: files.length,
+              speed: meter.speed()
+            })
+          }
         })
       } catch (error) {
+        if (importCancelled()) throw new ImportAborted()
         failed += 1
         mainLog.warn(`Modpack file ${file.path} failed`, error)
       } finally {
@@ -2544,8 +2998,20 @@ export async function installModpackFromSource(
           detail: `Downloading ${done}/${files.length} files...`,
           instanceId: instance.id
         })
+        report?.({
+          title: packTitle,
+          stage: 'downloading',
+          step: 4,
+          steps: IMPORT_STEPS,
+          detail: `Downloading ${done} of ${files.length} files`,
+          current: done,
+          total: files.length,
+          speed: meter.speed()
+        })
       }
-    })
+      },
+      activeImport?.controller.signal
+    )
     if (failed && failed === files.length) {
       throw new Error(
         'Every file in this .mrpack failed to download. Check your connection and try again.'
@@ -2557,11 +3023,13 @@ export async function installModpackFromSource(
       if (fs.existsSync(overrideDir))
         fs.cpSync(overrideDir, instanceRoot(instance.id), { recursive: true, force: true })
     }
+    report?.({ title: packTitle, stage: 'verifying', step: 5, steps: IMPORT_STEPS, detail: `SHA-1 verified · indexing ${files.length} files` })
     // An .mrpack lists its files but not their projects. Without this the
     // table was filled from the folder scan and every author said "Local file".
     for (const type of ['mod', 'resourcepack', 'shader', 'datapack'] as const) {
       reconcileContentFolder(instance, type)
     }
+    finalizeContentProgress(instance.id, 'Finalizing the modpack')
     const indexed = contentFor(instance.id)
     await enrichIdentities(instance, indexed, onIssue)
     saveContent(instance.id, indexed)
@@ -2576,6 +3044,7 @@ export async function installModpackFromSource(
         importedAt: Date.now()
       }
     })
+    finishContentProgress(instance.id, `${instance.name} installed`)
     return requireInstance(instance.id)
   }
 
@@ -2594,18 +3063,30 @@ export async function installModpackFromSource(
     const parsed = primary
       ? parseLoaderId(primary.id)
       : { loader: 'vanilla' as Loader, version: '' }
-    const instance = await createInstance({
-      // The manifest names the pack; the zip file name is only a fallback.
-      name: manifest.name || meta.name || 'Imported modpack',
-      description: meta.summary ?? '',
-      author: meta.author ?? manifest.author,
-      icon: meta.icon,
-      mcVersion: manifest.minecraft.version,
-      loader: parsed.loader,
-      loaderVersion: parsed.version || undefined,
-      group: meta.group,
-      skipStarterMods: true
-    })
+    const packTitle = manifest.name || meta.name || 'Imported modpack'
+    report?.({ title: packTitle, stage: 'creating', step: 2, steps: IMPORT_STEPS, detail: 'Creating the instance' })
+    const instance = await createInstance(
+      {
+        // The manifest names the pack; the zip file name is only a fallback.
+        name: packTitle,
+        description: meta.summary ?? '',
+        author: meta.author ?? manifest.author,
+        icon: meta.icon,
+        mcVersion: manifest.minecraft.version,
+        loader: parsed.loader,
+        loaderVersion: parsed.version || undefined,
+        group: meta.group,
+        skipStarterMods: true,
+        staging: Boolean(report)
+      },
+      {
+        onLoader: (detail) =>
+          report?.({ title: packTitle, stage: 'loader', step: 3, steps: IMPORT_STEPS, detail })
+      }
+    )
+    if (parsed.loader === 'vanilla') {
+      report?.({ title: packTitle, stage: 'loader', step: 3, steps: IMPORT_STEPS, detail: 'No loader needed' })
+    }
     const overridesFolder = manifest.overrides ?? 'overrides'
     const overrideDir = path.join(sourceDir, overridesFolder)
     if (fs.existsSync(overrideDir))
@@ -2614,6 +3095,16 @@ export async function installModpackFromSource(
     const entries = Array.isArray(manifest.files) ? manifest.files : []
     let done = 0
     let failed = 0
+    const meter = createTransferMeter()
+    report?.({
+      title: packTitle,
+      stage: 'downloading',
+      step: 4,
+      steps: IMPORT_STEPS,
+      detail: `Downloading 0 of ${entries.length} files`,
+      current: 0,
+      total: entries.length
+    })
     notifyContentProgress({
       stage: 'modpack',
       current: 0,
@@ -2621,8 +3112,13 @@ export async function installModpackFromSource(
       detail: `Reading pack... Found ${entries.length} files.`,
       instanceId: instance.id
     })
-    await pool(entries, 6, async (entry) => {
+    await pool(
+      entries,
+      6,
+      async (entry) => {
+      const fileKey = `curseforge:${entry.fileID}`
       try {
+        assertImportActive()
         const file = await getContentFile(
           'curseforge',
           String(entry.projectID),
@@ -2652,11 +3148,26 @@ export async function installModpackFromSource(
           size: file.size,
           label: file.name,
           detail: 'CurseForge modpack',
-          kind: 'mod'
+          kind: 'mod',
+          signal: activeImport?.controller.signal,
+          onProgress: (received) => {
+            meter.add(fileKey, received)
+            report?.({
+              title: packTitle,
+              stage: 'downloading',
+              step: 4,
+              steps: IMPORT_STEPS,
+              detail: `Downloading ${done} of ${entries.length} · ${file.name}`,
+              current: done,
+              total: entries.length,
+              speed: meter.speed()
+            })
+          }
         })
         content.relPath = path.relative(instanceRoot(instance.id), target)
         items.push(content)
       } catch (error) {
+        if (importCancelled()) throw new ImportAborted()
         failed += 1
         mainLog.warn(`Modpack file ${entry.fileID} failed`, error)
       } finally {
@@ -2668,14 +3179,28 @@ export async function installModpackFromSource(
           detail: `Downloading ${done}/${entries.length} files...`,
           instanceId: instance.id
         })
+        report?.({
+          title: packTitle,
+          stage: 'downloading',
+          step: 4,
+          steps: IMPORT_STEPS,
+          detail: `Downloading ${done} of ${entries.length} files`,
+          current: done,
+          total: entries.length,
+          speed: meter.speed()
+        })
       }
-    })
+      },
+      activeImport?.controller.signal
+    )
     if (failed && failed === entries.length) {
       throw new Error(
         'Every file in this modpack failed to download. Check your connection and try again.'
       )
     }
     if (failed) onIssue?.(`${failed} of ${entries.length} pack files could not be downloaded.`)
+    report?.({ title: packTitle, stage: 'verifying', step: 5, steps: IMPORT_STEPS, detail: `SHA-1 verified · indexing ${items.length} files` })
+    finalizeContentProgress(instance.id, 'Finalizing the modpack')
     await enrichIdentities(instance, items, onIssue)
     saveContent(instance.id, items)
     persist({
@@ -2689,6 +3214,7 @@ export async function installModpackFromSource(
         importedAt: Date.now()
       }
     })
+    finishContentProgress(instance.id, `${instance.name} installed`)
     return requireInstance(instance.id)
   }
 
@@ -2697,17 +3223,27 @@ export async function installModpackFromSource(
       fs.readFileSync(path.join(sourceDir, 'instance.json'), 'utf-8')
     ) as Instance
     const id = crypto.randomUUID()
-    fs.cpSync(sourceDir, instanceRoot(id), { recursive: true, force: true })
+    const sourceName = `${source.name ?? meta.name}${source.name ? '' : ' (Imported)'}`
+    report?.({ title: sourceName, stage: 'creating', step: 2, steps: IMPORT_STEPS, detail: 'Copying the instance files' })
+    // Same staging rules as a downloaded pack: copy under `.staging/<id>` and
+    // let a successful import rename it, a failed one delete it.
+    const folder = uniqueFolder(sourceName)
+    const workFolder = report ? path.join('.staging', id) : folder
+    const target = ensureDir(instanceDir(workFolder))
+    fs.cpSync(sourceDir, target, { recursive: true, force: true })
     const instance: Instance = {
       ...source,
       id,
-      name: `${source.name ?? meta.name}${source.name ? '' : ' (Imported)'}`,
+      folder: workFolder,
+      name: sourceName,
       status: 'idle',
       playtimeMs: source.playtimeMs ?? 0,
       created: Date.now()
     }
     persist(instance)
     saveContent(id, [])
+    if (report) activeImport?.staged.push({ id, folder })
+    report?.({ title: sourceName, stage: 'verifying', step: 5, steps: IMPORT_STEPS, detail: 'Instance files copied' })
     return instance
   }
 
@@ -2732,13 +3268,22 @@ export async function installModpackFromSource(
       find('net.fabricmc.fabric-loader') ??
       find('org.quiltmc.quilt-loader') ??
       find('net.minecraftforge')
-    const instance = await createInstance({
-      name: meta.name || path.basename(sourceDir),
-      mcVersion,
-      loader,
-      loaderVersion: loaderVersion || undefined,
-      group: meta.group
-    })
+    const title = meta.name || path.basename(sourceDir)
+    report?.({ title, stage: 'creating', step: 2, steps: IMPORT_STEPS, detail: 'Creating the instance' })
+    const instance = await createInstance(
+      {
+        name: title,
+        mcVersion,
+        loader,
+        loaderVersion: loaderVersion || undefined,
+        group: meta.group,
+        staging: Boolean(report)
+      },
+      {
+        onLoader: (detail) =>
+          report?.({ title, stage: 'loader', step: 3, steps: IMPORT_STEPS, detail })
+      }
+    )
     for (const folder of ['minecraft', '.minecraft']) {
       const root = path.join(sourceDir, folder)
       if (fs.existsSync(root))
@@ -3338,7 +3883,8 @@ export async function previewImportCode(text: string): Promise<ImportPreview> {
  */
 async function applyInstanceCode(
   code: InstanceCode,
-  overridesDir?: string
+  overridesDir?: string,
+  report?: ImportReporter
 ): Promise<{ instance: Instance; failed: string[] }> {
   const validation = validateInstanceCode(code)
   if (!validation.ok) throw new Error(validation.errors.join(' '))
@@ -3351,16 +3897,26 @@ async function applyInstanceCode(
   const knownGroup = groupName
     ? listGroups().find((group) => group.name.toLowerCase() === groupName.toLowerCase())
     : undefined
-  const instance = await createInstance({
-    name: clean.name,
-    description: clean.description,
-    author: clean.pack?.author,
-    mcVersion: clean.mcVersion,
-    loader: clean.loader,
-    loaderVersion: clean.loaderVersion,
-    group: knownGroup?.name,
-    skipStarterMods: true
-  })
+  const instance = await createInstance(
+    {
+      name: clean.name,
+      description: clean.description,
+      author: clean.pack?.author,
+      mcVersion: clean.mcVersion,
+      loader: clean.loader,
+      loaderVersion: clean.loaderVersion,
+      group: knownGroup?.name,
+      skipStarterMods: true,
+      staging: true
+    },
+    {
+      onLoader: (detail) =>
+        report?.({ title: clean.name, stage: 'loader', step: 3, steps: IMPORT_STEPS, detail })
+    }
+  )
+  if (clean.loader === 'vanilla') {
+    report?.({ title: clean.name, stage: 'loader', step: 3, steps: IMPORT_STEPS, detail: 'No loader needed' })
+  }
   const root = instanceRoot(instance.id)
   const ram = clean.pack?.ramMb
   if (ram) {
@@ -3382,16 +3938,36 @@ async function applyInstanceCode(
 
   const items: InstalledContent[] = []
   const failed: string[] = []
+  const totalMods = clean.mods.length
+  const meter = createTransferMeter()
   let done = 0
+  const downloadDetail = (): string =>
+    totalMods
+      ? `Downloading ${done} of ${totalMods} mods`
+      : 'No mods to download'
   notifyContentProgress({
     stage: 'modpack',
     current: 0,
-    total: Math.max(1, clean.mods.length),
-    detail: `Reading code... Found ${clean.mods.length} mods.`,
+    total: Math.max(1, totalMods),
+    detail: `Reading code... Found ${totalMods} mods.`,
     instanceId: instance.id
   })
-  await pool(clean.mods, 4, async (mod) => {
+  report?.({
+    title: clean.name,
+    stage: 'downloading',
+    step: 4,
+    steps: IMPORT_STEPS,
+    detail: downloadDetail(),
+    current: 0,
+    total: totalMods
+  })
+  await pool(
+    clean.mods,
+    4,
+    async (mod) => {
+    const modKey = `${mod.provider}:${mod.projectId}`
     try {
+      assertImportActive()
       const file = await getContentFile(mod.provider, mod.projectId, mod.fileId)
       const entry: InstalledContent = {
         key: `${mod.provider}:${mod.projectId}`,
@@ -3409,9 +3985,25 @@ async function applyInstanceCode(
         installedAt: Date.now(),
         url: file.url
       }
-      await downloadContentFile(instance, entry, file, 'mod')
+      await downloadContentFile(instance, entry, file, 'mod', {
+        signal: activeImport?.controller.signal,
+        onProgress: (received) => {
+          meter.add(modKey, received)
+          report?.({
+            title: clean.name,
+            stage: 'downloading',
+            step: 4,
+            steps: IMPORT_STEPS,
+            detail: `${downloadDetail()} · ${entry.name}`,
+            current: done,
+            total: totalMods,
+            speed: meter.speed()
+          })
+        }
+      })
       items.push(entry)
     } catch (error) {
+      if (importCancelled()) throw new ImportAborted()
       failed.push(mod.name ?? `${mod.provider}:${mod.projectId}`)
       mainLog.warn(`Code mod ${mod.provider}:${mod.projectId} could not be installed`, error)
     } finally {
@@ -3419,11 +4011,30 @@ async function applyInstanceCode(
       notifyContentProgress({
         stage: 'modpack',
         current: done,
-        total: Math.max(1, clean.mods.length),
-        detail: `Downloading ${done}/${clean.mods.length} mods...`,
+        total: Math.max(1, totalMods),
+        detail: `Downloading ${done}/${totalMods} mods...`,
         instanceId: instance.id
       })
+      report?.({
+        title: clean.name,
+        stage: 'downloading',
+        step: 4,
+        steps: IMPORT_STEPS,
+        detail: downloadDetail(),
+        current: done,
+        total: totalMods,
+        speed: meter.speed()
+      })
     }
+    },
+    activeImport?.controller.signal
+  )
+  report?.({
+    title: clean.name,
+    stage: 'verifying',
+    step: 5,
+    steps: IMPORT_STEPS,
+    detail: `SHA-1 verified for ${items.length} file${items.length === 1 ? '' : 's'} · indexing`
   })
   await enrichIdentities(instance, items)
   saveContent(instance.id, items)
@@ -3432,7 +4043,13 @@ async function applyInstanceCode(
 
 export async function importBundleFromCode(text: string): Promise<ImportResult> {
   const { code } = await prepareCode(text)
-  const { instance, failed } = await applyInstanceCode(code)
+  const { instance, failed } = await runImport(
+    code.name,
+    (report) => applyInstanceCode(code, undefined, report),
+    async () => {
+      await importBundleFromCode(text)
+    }
+  )
   const message = failed.length
     ? `Imported ${instance.name} with ${failed.length} mod(s) missing: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`
     : `Imported ${instance.name}`
@@ -3615,40 +4232,53 @@ export async function previewImportPath(sourcePath: string): Promise<ImportPrevi
 }
 
 export async function importBundleFromPath(sourcePath: string): Promise<ImportResult> {
-  return withSourceDir(sourcePath, async (dir, kind) => {
-    if (kind === 'unknow') {
-      const raw = parsePackJson<unknown>(
-        path.join(dir, 'unknow-instance.json'),
-        'unknow-instance.json'
-      )
-      const check = validateInstanceCode(raw)
-      if (!check.ok) throw new Error(check.errors.join(' '))
-      // Bundled overrides (config/, mods/) go in before the mod downloads are
-      // verified, so nothing is downloaded twice; they are never merged into
-      // an existing instance because this one was just created.
-      const { instance, failed } = await applyInstanceCode(check.code, path.join(dir, 'overrides'))
-      const current = requireInstance(instance.id)
-      // Overrides can carry packs, shaders and data packs, not only mods.
-      for (const type of ['mod', 'resourcepack', 'shader', 'datapack'] as const) {
-        reconcileContentFolder(current, type)
+  const fallbackTitle = path.basename(sourcePath).replace(/\.(zip|mrpack)$/i, '') || 'modpack'
+  return runImport(
+    fallbackTitle,
+    (report) =>
+    withSourceDir(sourcePath, async (dir, kind) => {
+      if (kind === 'unknow') {
+        const raw = parsePackJson<unknown>(
+          path.join(dir, 'unknow-instance.json'),
+          'unknow-instance.json'
+        )
+        const check = validateInstanceCode(raw)
+        if (!check.ok) throw new Error(check.errors.join(' '))
+        // Bundled overrides (config/, mods/) go in before the mod downloads are
+        // verified, so nothing is downloaded twice; they are never merged into
+        // an existing instance because this one was just created.
+        const { instance, failed } = await applyInstanceCode(
+          check.code,
+          path.join(dir, 'overrides'),
+          report
+        )
+        const current = requireInstance(instance.id)
+        // Overrides can carry packs, shaders and data packs, not only mods.
+        for (const type of ['mod', 'resourcepack', 'shader', 'datapack'] as const) {
+          reconcileContentFolder(current, type)
+        }
+        const message = failed.length
+          ? `Imported ${instance.name} with ${failed.length} mod(s) missing: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`
+          : `Imported ${instance.name}`
+        return { instances: [getInstance(instance.id) ?? current], message }
       }
-      const message = failed.length
-        ? `Imported ${instance.name} with ${failed.length} mod(s) missing: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`
+      const issues: string[] = []
+      const instance = await installModpackFromSource(
+        kind === 'curseforge' ? 'curseforge' : 'modrinth',
+        dir,
+        { name: path.basename(sourcePath).replace(/\.(zip|mrpack)$/i, '') },
+        (message) => issues.push(message),
+        report
+      )
+      const message = issues.length
+        ? `Imported ${instance.name} with warnings: ${issues.join(' ')}`
         : `Imported ${instance.name}`
-      return { instances: [getInstance(instance.id) ?? current], message }
+      return { instances: [instance], message }
+    }),
+    async () => {
+      await importBundleFromPath(sourcePath)
     }
-    const issues: string[] = []
-    const instance = await installModpackFromSource(
-      kind === 'curseforge' ? 'curseforge' : 'modrinth',
-      dir,
-      { name: path.basename(sourcePath).replace(/\.(zip|mrpack)$/i, '') },
-      (message) => issues.push(message)
-    )
-    const message = issues.length
-      ? `Imported ${instance.name} with warnings: ${issues.join(' ')}`
-      : `Imported ${instance.name}`
-    return { instances: [instance], message }
-  })
+  )
 }
 
 export async function exportInstanceCode(

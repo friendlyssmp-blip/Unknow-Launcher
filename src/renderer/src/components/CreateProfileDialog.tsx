@@ -12,7 +12,7 @@ const LOADERS: { value: Loader; label: string; hint: string }[] = [
   {
     value: 'fabric',
     label: 'Fabric',
-    hint: 'Lightweight, fast mod loader. Old Minecraft versions use its Legacy branch automatically.'
+    hint: 'Lightweight, fast mod loader. Works on old and new Minecraft versions alike.'
   },
   { value: 'forge', label: 'Forge', hint: 'The classic mod loader, best for large modpacks.' },
   { value: 'neoforge', label: 'NeoForge', hint: 'A modern fork of Forge for Minecraft 1.20.2 and newer.' },
@@ -522,7 +522,7 @@ export function CreateProfileDialog({
                 loadingLoaders
                   ? 'Loading available builds...'
                   : loaderVersions.some((entry) => entry.legacy)
-                    ? 'This Minecraft version uses the Fabric Legacy branch automatically. Builds below come from it.'
+                    ? 'These are the Fabric builds published for this Minecraft version.'
                     : loaderVersions.find((entry) => entry.version === loaderVersion)?.recommended
                       ? 'Recommended build is preselected.'
                       : 'Pick a build. The latest stable build is a safe default.'

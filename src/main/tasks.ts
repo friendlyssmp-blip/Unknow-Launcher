@@ -26,8 +26,10 @@ interface InternalTask extends TaskSnapshot {
   emitTimer: NodeJS.Timeout | null
   /** Last progress event; used to detect a task that stopped reporting. */
   lastUpdateAt: number
-  /** Marked as failed by the watchdog, so a late success can still finish it. */
+  /** Marked by the watchdog, so a late success can still finish it. */
   stalled?: boolean
+  /** Operation-specific restart, registered by the caller that can replay it. */
+  retry?: () => Promise<void>
 }
 
 const MAX_TASKS = 60
@@ -39,8 +41,8 @@ const EMIT_MS = 100
  * without this every phase pushed a duplicate "Preparing Instance".
  */
 const REUSE_MS = 90 * 1000
-/** No progress for this long while "running" means something is stuck. */
-const STALL_MS = 150 * 1000
+/** No progress for this long while active means something is stuck. */
+const STALL_MS = 60 * 1000
 
 class TaskService {
   private tasks = new Map<string, InternalTask>()
@@ -76,6 +78,7 @@ class TaskService {
     cancelable?: boolean
     total?: number
     steps?: number
+    retry?: () => Promise<void>
   }): string {
     const id = crypto.randomUUID()
     const task: InternalTask = {
@@ -91,6 +94,7 @@ class TaskService {
       cancelable: input.cancelable ?? false,
       instanceId: input.instanceId,
       startedAt: Date.now(),
+      retry: input.retry,
       logs: [],
       controller: new AbortController(),
       lastEmit: 0,
@@ -115,11 +119,11 @@ class TaskService {
 
   update(id: string, patch: Partial<TaskSnapshot>): void {
     const task = this.tasks.get(id)
-    if (!task || task.state === 'done' || task.state === 'cancelled') return
-    // The watchdog marks a silent task as failed; real progress afterwards
-    // proves it is alive, so the row goes back to running instead of staying
-    // red while the operation keeps working.
-    if (task.stalled && task.state === 'error' && patch.state !== 'error') {
+    if (!task) return
+    if (task.state === 'done' || task.state === 'cancelled' || task.state === 'interrupted') return
+    // A stalled task that reports again was only slow: back to running instead
+    // of staying red while the operation keeps working.
+    if ((task.state === 'stalled' || (task.stalled && task.state === 'error')) && patch.state !== 'error') {
       task.state = 'running'
       task.stalled = false
       task.error = undefined
@@ -128,18 +132,43 @@ class TaskService {
     task.lastUpdateAt = Date.now()
     if (patch.percent !== undefined && Number.isFinite(patch.percent)) {
       const next = Math.max(0, Math.min(100, Math.round(patch.percent)))
-      // Monotonic while running: a late event must not move the bar backwards.
-      patch.percent = task.state === 'error' ? next : Math.max(task.percent ?? 0, next)
+      // 100 belongs to `done` alone, and `done` never reaches update(). A task
+      // whose downloads are complete reports 99 while it finalizes.
+      const cap = 99
+      patch.percent =
+        task.stalled || task.state === 'error'
+          ? Math.min(cap, next)
+          : Math.min(cap, Math.max(task.percent ?? 0, next))
     }
     Object.assign(task, patch)
-    if (task.state === 'running' && task.percent !== undefined && task.percent < 100) {
+    const active = task.state === 'running' || task.state === 'finalizing'
+    if (active && task.percent !== undefined && task.percent < 100) {
       const elapsed = Date.now() - task.startedAt
       task.etaSeconds =
         task.percent > 1 ? Math.max(1, Math.round(((elapsed / task.percent) * (100 - task.percent)) / 1000)) : undefined
-    } else if (task.state === 'running') {
+    } else if (active) {
       task.etaSeconds = undefined
     }
     this.emit(false, id)
+  }
+
+  /**
+   * The work is finished; only bookkeeping is left (indexing, manifest, move).
+   * The bar stops at 99 until `finish()` actually commits the result.
+   */
+  finalize(id: string, detail = 'Finalizing…'): void {
+    const task = this.tasks.get(id)
+    if (!task) return
+    if (task.state !== 'queued' && task.state !== 'running' && task.state !== 'stalled') return
+    task.state = 'finalizing'
+    task.stalled = false
+    task.detail = detail
+    task.error = undefined
+    task.percent = Math.min(99, task.percent ?? 99)
+    task.speed = 0
+    task.etaSeconds = undefined
+    task.lastUpdateAt = Date.now()
+    this.emit(true)
   }
 
   progress(
@@ -199,7 +228,7 @@ class TaskService {
     // A task the watchdog gave up on is still allowed to finish: the operation
     // often completes right after a long silent download, and the row used to
     // stay red (and below 100 %) even though everything ended fine.
-    if (task.state === 'cancelled' || task.state === 'done') return
+    if (task.state === 'cancelled' || task.state === 'done' || task.state === 'interrupted') return
     if (task.state === 'error' && !(task.stalled && !failed)) return
     task.state = failed ? 'error' : 'done'
     task.stalled = false
@@ -222,7 +251,8 @@ class TaskService {
 
   cancel(id: string): boolean {
     const task = this.tasks.get(id)
-    if (!task || task.state !== 'running' || !task.cancelable) return false
+    if (!task || !task.cancelable) return false
+    if (task.state !== 'running' && task.state !== 'finalizing' && task.state !== 'stalled') return false
     task.state = 'cancelled'
     task.detail = 'Cancelled'
     task.endedAt = Date.now()
@@ -234,9 +264,14 @@ class TaskService {
     return true
   }
 
+  /**
+   * Removes every task that is not actively working. A stalled task is cleared
+   * too: its controller is aborted so the operation cannot come back later.
+   */
   clear(): void {
     for (const [id, task] of this.tasks) {
-      if (task.state === 'running') continue
+      if (task.state === 'running' || task.state === 'finalizing' || task.state === 'queued') continue
+      if (task.state === 'stalled') task.controller.abort()
       this.tasks.delete(id)
       for (const [key, value] of this.external) if (value === id) this.external.delete(key)
     }
@@ -250,11 +285,13 @@ class TaskService {
   clearOrphans(): void {
     let changed = false
     for (const task of this.tasks.values()) {
-      if (task.state !== 'running' && task.state !== 'queued') continue
-      task.state = 'error'
-      task.error = 'The launcher closed before this task finished.'
+      if (task.state !== 'running' && task.state !== 'queued' && task.state !== 'finalizing') continue
+      task.state = 'interrupted'
+      task.error = 'Interrupted: the launcher closed before this task finished.'
       task.detail = task.error
       task.endedAt = Date.now()
+      task.speed = 0
+      task.etaSeconds = undefined
       changed = true
     }
     if (changed) {
@@ -330,7 +367,12 @@ class TaskService {
     const reusable =
       previous &&
       (previous.state === 'running' ||
-        ((previous.state === 'done' || previous.state === 'error' || previous.state === 'cancelled') &&
+        previous.state === 'finalizing' ||
+        previous.state === 'stalled' ||
+        ((previous.state === 'done' ||
+          previous.state === 'error' ||
+          previous.state === 'cancelled' ||
+          previous.state === 'interrupted') &&
           Date.now() - (previous.endedAt ?? previous.startedAt) < REUSE_MS))
 
     if (info.done) {
@@ -371,6 +413,9 @@ class TaskService {
       total: info.total,
       detail: info.detail
     })
+    // The last phase before `done`: the bar holds at 99 while the pipeline
+    // indexes, writes the manifest or moves files.
+    if (info.stage === 'finalizing') this.finalize(id, info.detail ?? 'Finalizing…')
   }
 
   /**
@@ -381,17 +426,18 @@ class TaskService {
   sweepStalled(now = Date.now(), thresholdMs = STALL_MS): number {
     let changed = 0
     for (const task of this.tasks.values()) {
-      if (task.state !== 'running') continue
+      if (task.state !== 'running' && task.state !== 'finalizing') continue
+      // A game can take minutes to reach the menu; its own launch timeout owns it.
       if (task.kind === 'launch') continue
       if (now - task.lastUpdateAt < thresholdMs) continue
-      task.state = 'error'
+      task.state = 'stalled'
       task.stalled = true
-      task.error = `No progress for ${Math.round(thresholdMs / 1000)} s. Check the log or retry.`
-      task.detail = task.error
-      task.endedAt = now
+      task.detail = `Taking longer than usual — no progress for ${Math.round(thresholdMs / 1000)} s.`
+      task.error = undefined
+      task.endedAt = undefined
       task.etaSeconds = undefined
       task.speed = 0
-      task.logs.push(`${new Date().toISOString()} watchdog: ${task.error}`)
+      task.logs.push(`${new Date().toISOString()} watchdog: ${task.detail}`)
       changed += 1
       mainLog.warn(`Task stalled: ${task.title} (${task.id})`)
     }
@@ -399,10 +445,29 @@ class TaskService {
     return changed
   }
 
+  /**
+   * Starts a terminal task again through the callback the caller registered.
+   * The old card closes and the replay reports on its own task, so two bars
+   * can never describe the same work.
+   */
+  retry(id: string): boolean {
+    const task = this.tasks.get(id)
+    if (!task?.retry) return false
+    if (task.state === 'running' || task.state === 'finalizing' || task.state === 'queued') return false
+    const run = task.retry
+    task.logs.push(`${new Date().toISOString()} retry requested`)
+    this.finish(id, 'Retrying…')
+    void run().catch((error: unknown) =>
+      mainLog.warn(`Task retry failed: ${error instanceof Error ? error.message : String(error)}`)
+    )
+    return true
+  }
+
   /** Finishes every running task of one instance, used by destructive flows. */
   finishInstance(instanceId: string, detail?: string, failed = false): void {
     for (const task of this.tasks.values()) {
-      if (task.state !== 'running' || task.instanceId !== instanceId) continue
+      if (task.instanceId !== instanceId) continue
+      if (task.state !== 'running' && task.state !== 'finalizing' && task.state !== 'stalled') continue
       this.finish(task.id, detail, failed)
     }
   }
@@ -416,7 +481,7 @@ class TaskService {
       lastUpdateAt: _lastUpdateAt,
       ...rest
     } = task
-    return { ...rest }
+    return { ...rest, canRetry: Boolean(task.retry) }
   }
 
   /** Background check for tasks that stopped reporting without finishing. */

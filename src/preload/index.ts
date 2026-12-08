@@ -93,6 +93,8 @@ const api: AppApi = {
       ipcRenderer.invoke('instances:export-path', format, name, version),
     previewImport: (sourcePath) => ipcRenderer.invoke('instances:preview-import', sourcePath),
     importBundle: (sourcePath) => ipcRenderer.invoke('instances:import-bundle', sourcePath),
+    onImportProgress: (cb) => on('instances:import-progress', cb),
+    cancelImport: () => ipcRenderer.invoke('instances:cancel-import'),
     previewCode: (code) => ipcRenderer.invoke('instances:preview-code', code),
     importCode: (code) => ipcRenderer.invoke('instances:import-code', code),
     importFromFile: () => ipcRenderer.invoke('instances:import-file'),
@@ -141,6 +143,7 @@ const api: AppApi = {
     list: () => ipcRenderer.invoke('tasks:list'),
     log: (id) => ipcRenderer.invoke('tasks:log', id),
     cancel: (id) => ipcRenderer.invoke('tasks:cancel', id),
+    retry: (id) => ipcRenderer.invoke('tasks:retry', id),
     clear: () => ipcRenderer.invoke('tasks:clear'),
     onChange: (cb) => on('tasks:changed', cb)
   },

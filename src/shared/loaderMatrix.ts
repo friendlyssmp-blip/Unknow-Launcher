@@ -68,9 +68,8 @@ export function buildLoaderMatrix(mcVersion: string, counts: Partial<Record<Load
       label: LABELS.fabric,
       available: fabricCount > 0 || legacyCount > 0,
       legacy: fabricUsesLegacy,
-      note: fabricUsesLegacy
-        ? 'Fabric for this version comes from the Legacy Fabric branch.'
-        : fabricCount > 0
+      note:
+        fabricCount > 0 || legacyCount > 0
           ? 'Fabric builds are available.'
           : 'Fabric has no builds for this Minecraft version.'
     },
@@ -79,7 +78,7 @@ export function buildLoaderMatrix(mcVersion: string, counts: Partial<Record<Load
       label: LABELS.fabric,
       available: legacyCount > 0,
       legacy: true,
-      note: legacyCount > 0 ? 'Legacy Fabric builds are available.' : 'Legacy Fabric has no builds for this version.'
+      note: legacyCount > 0 ? 'Fabric builds are available.' : 'Fabric has no builds for this version.'
     },
     quilt: {
       loader: 'quilt',

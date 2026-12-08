@@ -31,8 +31,10 @@ export function DownloadsPage(): React.JSX.Element {
   const { tasks, downloads, clearTasks, toast, settings } = useApp()
   const [log, setLog] = useState<{ title: string; text: string } | null>(null)
 
-  const activeTasks = tasks.filter((task) => task.state === 'running' || task.state === 'queued')
-  const history = tasks.filter((task) => task.state !== 'running' && task.state !== 'queued')
+  const isActive = (task: TaskSnapshot): boolean =>
+    task.state === 'running' || task.state === 'queued' || task.state === 'finalizing'
+  const activeTasks = tasks.filter(isActive)
+  const history = tasks.filter((task) => !isActive(task))
   const activeDownloads = downloads.filter((task) => task.state === 'downloading' || task.state === 'queued')
 
   const openLog = async (task: TaskSnapshot): Promise<void> => {
@@ -81,7 +83,9 @@ export function DownloadsPage(): React.JSX.Element {
                       </span>
                     )}
                   </div>
-                  <p className="truncate text-[10px] text-neutral-500">{task.detail ?? 'Working...'}</p>
+                  <p className="truncate text-[10px] text-neutral-500">
+                    {task.state === 'finalizing' ? task.detail ?? 'Finalizing…' : task.detail ?? 'Working...'}
+                  </p>
                   <div className="mt-1.5">
                     {task.percent === undefined ? (
                       <ProgressBar value={0} max={100} indeterminate />
@@ -171,7 +175,7 @@ export function DownloadsPage(): React.JSX.Element {
                 ) : task.state === 'error' ? (
                   <XCircle size={13} className="shrink-0 text-red-400" />
                 ) : (
-                  <AlertTriangle size={13} className="shrink-0 text-neutral-500" />
+                  <AlertTriangle size={13} className="shrink-0 text-amber-400/80" />
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[11.5px] text-neutral-200">{task.title}</p>
@@ -180,8 +184,19 @@ export function DownloadsPage(): React.JSX.Element {
                   </p>
                 </div>
                 <span className="shrink-0 text-[9.5px] text-neutral-600">
-                  {task.endedAt ? formatDate(task.endedAt) : ''}
+                  {task.state === 'stalled'
+                    ? 'Taking longer'
+                    : task.state === 'interrupted'
+                      ? 'Interrupted'
+                      : task.endedAt
+                        ? formatDate(task.endedAt)
+                        : ''}
                 </span>
+                {task.canRetry && (
+                  <IconButton onClick={() => void window.api.tasks.retry(task.id)} title="Retry">
+                    <RotateCcw size={12} />
+                  </IconButton>
+                )}
                 <IconButton onClick={() => void openLog(task)} title="View log">
                   <ScrollText size={12} />
                 </IconButton>

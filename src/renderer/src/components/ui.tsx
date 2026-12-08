@@ -299,9 +299,11 @@ export function ProgressBar({
   const percent = Math.max(0, Math.min(100, (value / (max || 1)) * 100))
   const colors = { accent: 'brand-gradient', green: 'bg-emerald-500', blue: 'bg-sky-500' }
   if (indeterminate) {
+    // A moving sheen instead of a fake percentage: transform only, so it never
+    // costs layout work and stops with reduced motion.
     return (
       <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-white/5', className)}>
-        <div className={cn('h-full w-1/2 animate-pulse rounded-full opacity-70', colors[color])} />
+        <div className={cn('progress-sheen h-full w-1/2 rounded-full opacity-80', colors[color])} />
       </div>
     )
   }

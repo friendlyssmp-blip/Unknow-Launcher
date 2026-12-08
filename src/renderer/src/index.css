@@ -324,6 +324,27 @@ textarea:focus {
   animation: none;
 }
 
+/* Unknown total: a soft sheen travels instead of a bar pretending a percentage. */
+@keyframes progress-sheen {
+  from {
+    transform: translateX(-130%);
+  }
+  to {
+    transform: translateX(330%);
+  }
+}
+
+.progress-sheen {
+  animation: progress-sheen 1.6s ease-in-out infinite;
+}
+
+[data-animations='false'] .progress-sheen {
+  animation: none;
+  transform: none;
+  width: 100%;
+  opacity: 0.45;
+}
+
 /* Page transition without layout work. */
 @keyframes page-in {
   from {
@@ -346,8 +367,12 @@ textarea:focus {
 
 @media (prefers-reduced-motion: reduce) {
   .toast-card,
-  .page-in {
+  .page-in,
+  .progress-sheen {
     animation: none;
+    transform: none;
+    width: 100%;
+    opacity: 0.45;
   }
 }
 

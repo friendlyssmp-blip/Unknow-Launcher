@@ -34,6 +34,26 @@ export interface Route {
   action?: 'browse' | 'settings' | 'export'
 }
 
+export interface ToastAction {
+  label: string
+  run: () => void
+  /** A destructive action (Cancel, Delete) is painted in red. */
+  tone?: 'default' | 'danger'
+}
+
+export interface ToastMeta {
+  /** Real icon: the instance, mod or skin the notice is about. */
+  icon?: string
+  /** Name used by the fallback avatar initial when there is no icon. */
+  seed?: string
+  /** Notices of one operation share a row instead of stacking. */
+  group?: string
+  /** Extra short actions after the main one. */
+  actions?: ToastAction[]
+  /** Errors stay until dismissed; this forces it for any kind. */
+  sticky?: boolean
+}
+
 export interface Toast {
   id: string
   kind: 'info' | 'success' | 'error'
@@ -43,6 +63,12 @@ export interface Toast {
   /** Optional inline action, used by skin auto-apply to offer Undo. */
   action?: { label: string; run: () => void }
   createdAt: number
+  /** Rich presentation, all optional: plain toasts look the same as before. */
+  icon?: string
+  seed?: string
+  group?: string
+  actions?: ToastAction[]
+  sticky?: boolean
 }
 
 interface AppState {
@@ -79,7 +105,13 @@ interface AppState {
   back: () => void
   forward: () => void
   setSettings: (patch: Partial<AppSettings>) => Promise<void>
-  toast: (kind: Toast['kind'], message: string, action?: Toast['action'], title?: string) => void
+  toast: (
+    kind: Toast['kind'],
+    message: string,
+    action?: Toast['action'],
+    title?: string,
+    meta?: ToastMeta
+  ) => void
   dismissToast: (id: string) => void
   dismissAllToasts: () => void
   toggleDownloads: (open?: boolean) => void
@@ -305,7 +337,7 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
 
-  toast: (kind, message, action, title) => {
+  toast: (kind, message, action, title, meta) => {
     // Identical notices are merged instead of stacking the same sentence twice.
     const duplicate = get().toasts.find(
       (toast) => toast.kind === kind && toast.message === message && Date.now() - toast.createdAt < 4000
@@ -313,7 +345,10 @@ export const useApp = create<AppState>((set, get) => ({
     if (duplicate) return
     const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`
     set({
-      toasts: [...get().toasts, { id, kind, message, action, title, createdAt: Date.now() }].slice(-20)
+      toasts: [
+        ...get().toasts,
+        { id, kind, message, action, title, createdAt: Date.now(), ...meta }
+      ].slice(-20)
     })
   },
 

@@ -7,10 +7,14 @@ import { cn } from '../lib/utils'
  * The wordmark built from one PNG per letter. Repeated letters reuse the same
  * asset (two N, two U); nothing is duplicated.
  *
- * `animate` runs the intro assembly and waits for the assets to be ready.
- * Without it the finished, static logo is rendered, which Home and About can
- * use. The global data-animations switch and reduced motion turn the motion off
- * through CSS.
+ * There is only one stage: pixel letters. Every geometry value comes from the
+ * manifest that ships with the PNGs, so the space reserved before the images
+ * are decoded is exactly the space they occupy afterwards; the title cannot
+ * jump, and no smooth font is ever painted in between.
+ *
+ * `animate` runs the intro assembly once the decoded set is ready. Without it
+ * the finished, static logo is rendered, which Home and About use. The global
+ * data-animations switch and reduced motion turn the motion off through CSS.
  */
 export function LetterLogo({
   text = 'UNKNOW LAUNCHER',
@@ -25,10 +29,10 @@ export function LetterLogo({
   animate?: boolean
   stagger?: number
   className?: string
+  /** Called once the last letter has landed; never called for a failed set. */
   onAssembled?: () => void
 }): React.JSX.Element {
   const [assets, setAssets] = useState<Map<string, LetterAsset> | null>(null)
-  const [timedOut, setTimedOut] = useState(false)
   const [available, setAvailable] = useState(0)
   const container = useRef<HTMLDivElement>(null)
   const assembledTimer = useRef<number | null>(null)
@@ -40,6 +44,8 @@ export function LetterLogo({
         if (!cancelled) setAssets(new Map(list.map((asset) => [asset.letter, asset])))
       })
       .catch((error: unknown) => {
+        // An empty set still renders the reserved boxes: the intro leaves on
+        // its own timer instead of waiting for a promise that will not answer.
         console.warn('[intro] The letter set could not be prepared', error)
         if (!cancelled) setAssets(new Map())
       })
@@ -47,14 +53,6 @@ export function LetterLogo({
       cancelled = true
     }
   }, [])
-
-  // A broken asset must never hold the intro: after this the letters render
-  // with the text fallback instead of waiting forever.
-  useEffect(() => {
-    if (!animate || assets) return
-    const timer = window.setTimeout(() => setTimedOut(true), 800)
-    return () => window.clearTimeout(timer)
-  }, [animate, assets])
 
   useEffect(() => {
     const element = container.current
@@ -66,6 +64,8 @@ export function LetterLogo({
     return () => observer.disconnect()
   }, [])
 
+  // Geometry is measured from the container and the manifest only, so it is
+  // ready before the images are and stays identical once they arrive.
   const layout = layoutLetterLogo(text, LETTER_METRICS, {
     available,
     size,
@@ -73,16 +73,16 @@ export function LetterLogo({
     kerning: LETTER_KERNING
   })
   const totalLetters = text.replace(/\s+/g, '').length
-  const showLetters = !animate || assets !== null || timedOut
+  const ready = assets !== null && available > 0
 
   useEffect(() => {
-    if (!animate || !showLetters) return
+    if (!animate || !ready) return
     const total = (totalLetters - 1) * stagger + 500
     assembledTimer.current = window.setTimeout(() => onAssembled?.(), total)
     return () => {
       if (assembledTimer.current) window.clearTimeout(assembledTimer.current)
     }
-  }, [animate, showLetters, totalLetters, stagger, onAssembled])
+  }, [animate, ready, totalLetters, stagger, onAssembled])
 
   const renderLetter = (
     letter: string,
@@ -91,7 +91,7 @@ export function LetterLogo({
     wordLetters: string[]
   ): React.JSX.Element => {
     const asset = assets?.get(letter)
-    const metric = asset ?? LETTER_METRICS[letter]
+    const metric = LETTER_METRICS[letter]
     const unit = size / 1024
     const letterHeight = (metric?.height ?? 1024) * unit
     const letterWidth = (metric?.width ?? 600) * unit
@@ -100,56 +100,32 @@ export function LetterLogo({
     const delay = index * stagger
     const image = asset && asset.url && !asset.failed ? asset.url : null
 
-    if (!image) {
-      return (
-        <span
-          key={`${letter}-${index}`}
-          className={cn(
-            'relative select-none font-display font-semibold leading-none',
-            animate && 'intro-letter--animated'
-          )}
-          style={{
-            fontSize: letterHeight,
-            lineHeight: `${letterHeight}px`,
-            height: letterHeight,
-            marginRight: kern,
-            animationDelay: `${delay}ms`,
-            backgroundImage: 'linear-gradient(160deg, #ffe27a, #f5a623 55%, #d97706)',
-            WebkitBackgroundClip: 'text',
-            backgroundClip: 'text',
-            color: 'transparent'
-          }}
-          aria-hidden={animate ? 'true' : undefined}
-        >
-          {letter}
-        </span>
-      )
-    }
-
     return (
       <span
         key={`${letter}-${index}`}
-        className={cn(
-          'relative inline-flex items-end',
-          animate && 'intro-letter--animated'
-        )}
+        className={cn('relative inline-flex items-end justify-center', animate && ready && 'intro-letter--animated')}
         style={{
           width: letterWidth,
           height: letterHeight,
           marginRight: kern,
-          animationDelay: `${delay}ms`
+          animationDelay: `${delay}ms`,
+          // Reserved and invisible until every letter is decoded. It is the
+          // same box the image will use, so nothing moves when it appears.
+          opacity: ready ? undefined : 0
         }}
       >
-        <img
-          src={image}
-          alt={animate ? '' : letter}
-          aria-hidden={animate ? 'true' : undefined}
-          draggable={false}
-          decoding="async"
-          style={{ width: letterWidth, height: letterHeight }}
-          className="block select-none object-contain"
-        />
-        {animate && (
+        {image && (
+          <img
+            src={image}
+            alt=""
+            aria-hidden
+            draggable={false}
+            decoding="async"
+            style={{ height: letterHeight, width: 'auto', maxWidth: 'none' }}
+            className="block select-none object-contain"
+          />
+        )}
+        {animate && ready && (
           <span
             aria-hidden
             className="intro-spark pointer-events-none absolute -inset-1 rounded-full"
@@ -161,25 +137,26 @@ export function LetterLogo({
   }
 
   let letterIndex = 0
-  const rows = showLetters
-    ? layout.rows.map((row, rowIndex) => (
-        <div
-          key={`${row.word}-${rowIndex}`}
-          className="flex items-end justify-center"
-          style={{
-            marginTop: rowIndex > 0 ? size * 0.18 : 0,
-            transform: `scale(${layout.scale})`,
-            transformOrigin: 'center bottom'
-          }}
-        >
-          {row.word.split('').map((letter, index) => {
-            const element = renderLetter(letter, letterIndex, index, row.word.split(''))
-            letterIndex += 1
-            return element
-          })}
-        </div>
-      ))
-    : null
+  const rows =
+    available > 0
+      ? layout.rows.map((row, rowIndex) => (
+          <div
+            key={`${row.word}-${rowIndex}`}
+            className="flex items-end justify-center"
+            style={{
+              marginTop: rowIndex > 0 ? size * 0.18 : 0,
+              transform: `scale(${layout.scale})`,
+              transformOrigin: 'center bottom'
+            }}
+          >
+            {row.word.split('').map((letter, index) => {
+              const element = renderLetter(letter, letterIndex, index, row.word.split(''))
+              letterIndex += 1
+              return element
+            })}
+          </div>
+        ))
+      : null
 
   return (
     <div ref={container} className={cn('relative flex w-full flex-col items-center', className)}>
@@ -192,7 +169,7 @@ export function LetterLogo({
       >
         {rows}
       </div>
-      {animate && showLetters && (
+      {animate && ready && (
         <span
           aria-hidden
           className="intro-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3"

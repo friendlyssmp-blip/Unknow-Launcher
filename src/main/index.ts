@@ -14,8 +14,10 @@ import {
   getInstance,
   clearOrphanLaunchStates,
   listInstances,
+  discardStagedImports,
   migrateInstanceFolders,
   reconcileRunningGames,
+  setImportProgressSink,
   startAllContentWatchers,
   startRunningMonitor,
   wireContentWatch
@@ -361,6 +363,9 @@ function wireEvents(): void {
   powerMonitor.on('resume', () => void refreshAllMicrosoftAccounts())
   powerMonitor.on('unlock-screen', () => void refreshAllMicrosoftAccounts())
   setDownloadSink(() => broadcastDownloads())
+  // The import dialog and the task card receive the same phases, so a dialog
+  // sent to the background keeps reporting in Tasks.
+  setImportProgressSink((progress) => send('instances:import-progress', progress))
   setSessionExpiredSink((account) =>
     send('accounts:session-expired', { id: account.id, username: account.username })
   )
@@ -504,6 +509,10 @@ async function bootstrap(): Promise<void> {
   // A crash or a forced close leaves "preparing"/"launching" behind with no
   // process; drop those before adopting games that really survived.
   clearOrphanLaunchStates()
+  // An import interrupted by a crash or a closed window never finished, so its
+  // staging folder and manifest are dropped before any watcher or folder
+  // migration sees them.
+  discardStagedImports()
   // Tasks left "running" by a crash or a closed window cannot report again.
   tasks.clearOrphans()
   // A stalled install is marked as an error instead of spinning forever.

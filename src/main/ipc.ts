@@ -62,6 +62,7 @@ import {
   exportLogs,
   exportModpack,
   exportPlan,
+  cancelImport,
   importBundleFromCode,
   importBundleFromPath,
   previewImportCode,
@@ -551,6 +552,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   )
   ipcMain.handle('instances:preview-code', (_event, code: string) => previewImportCode(code))
   ipcMain.handle('instances:import-code', (_event, code: string) => importBundleFromCode(code))
+  ipcMain.handle('instances:cancel-import', () => cancelImport())
 
   ipcMain.handle('github:status', () => githubStatus())
   ipcMain.handle('github:sign-in', () => signInGithub())
@@ -670,6 +672,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('tasks:list', () => tasks.list())
   ipcMain.handle('tasks:log', (_event, id: string) => tasks.log(id))
   ipcMain.handle('tasks:cancel', (_event, id: string) => tasks.cancel(id))
+  ipcMain.handle('tasks:retry', (_event, id: string) => tasks.retry(id))
   ipcMain.handle('tasks:clear', () => tasks.clear())
 
   ipcMain.handle('content:search', (_event, query: SearchQuery) => searchContent(query))

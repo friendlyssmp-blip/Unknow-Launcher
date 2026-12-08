@@ -1,4 +1,9 @@
 export type Loader = 'vanilla' | 'fabric' | 'legacyfabric' | 'forge' | 'neoforge' | 'quilt'
+/**
+ * Which Fabric metadata branch supplied the loader build. Internal only: the UI
+ * always says "Fabric" and never exposes the branch as a loader of its own.
+ */
+export type FabricFlavor = 'modern' | 'legacy'
 export type ContentType = 'mod' | 'resourcepack' | 'shader' | 'datapack' | 'world' | 'modpack'
 export type Provider = 'curseforge' | 'modrinth'
 export type ProviderFilter = Provider | 'both'
@@ -76,6 +81,8 @@ export interface Instance {
   mcVersion: string
   loader: Loader
   loaderVersion?: string
+  /** Branch that owns Fabric for this version, resolved from the metadata. */
+  loaderFlavor?: FabricFlavor
   created: number
   lastPlayed?: number
   playtimeMs: number
@@ -470,7 +477,22 @@ export interface ScreenshotDiffEvent {
 /** One long-running operation shown by the global task bar. */
 export type TaskKind =
   'launch' | 'java' | 'mods' | 'clean' | 'update' | 'modpack' | 'download' | 'other'
-export type TaskState = 'queued' | 'running' | 'done' | 'error' | 'cancelled'
+/**
+ * One task, one lifecycle:
+ * queued → running → finalizing → done | error | cancelled.
+ * `stalled` is a running task that stopped reporting (it can still recover or
+ * be cancelled/cleared), and `interrupted` is a task a previous session left
+ * behind. Percent only reaches 100 in `done`.
+ */
+export type TaskState =
+  | 'queued'
+  | 'running'
+  | 'finalizing'
+  | 'done'
+  | 'error'
+  | 'cancelled'
+  | 'stalled'
+  | 'interrupted'
 
 export interface TaskSnapshot {
   id: string
@@ -490,6 +512,8 @@ export interface TaskSnapshot {
   step?: number
   steps?: number
   cancelable: boolean
+  /** True when the operation registered a way to start it again. */
+  canRetry?: boolean
   instanceId?: string
   startedAt: number
   endedAt?: number
@@ -651,9 +675,17 @@ export interface InstanceCreateInput {
   mcVersion: string
   loader: Loader
   loaderVersion?: string
+  /** Known branch, so imports of a legacy pack keep the right Fabric build. */
+  loaderFlavor?: FabricFlavor
   group?: string
   /** Modpacks bring their own mods, so the starter set is skipped for imports. */
   skipStarterMods?: boolean
+  /**
+   * Import only: builds the instance under `.staging/<id>` so a cancelled or
+   * failed import leaves no half-made instance behind. The successful import
+   * renames the folder into place.
+   */
+  staging?: boolean
 }
 
 export interface InstancePatch {
@@ -699,6 +731,34 @@ export interface ImportPreview {
   configs: number
   warnings: string[]
   shortCode?: string
+}
+
+/**
+ * One visible phase of an import. The dialog and the task card read the same
+ * report, so the bar, the step list and the history can never disagree.
+ */
+export type ImportStage = 'reading' | 'creating' | 'loader' | 'downloading' | 'verifying' | 'finishing'
+
+export interface ImportProgress {
+  /** Instance name once known; the dialog and the task card title. */
+  title: string
+  stage: ImportStage
+  /** 1-based step, 1..steps. */
+  step: number
+  steps: number
+  detail: string
+  /** Mods (or files) finished and total, when the stage has a counter. */
+  current?: number
+  total?: number
+  /** 0-100. Absent means "total not known yet": the bar stays indeterminate. */
+  percent?: number
+  /** Bytes per second while files are transferring. */
+  speed?: number
+  done?: boolean
+  failed?: boolean
+  cancelled?: boolean
+  /** Readable outcome for done, failed or cancelled. */
+  message?: string
 }
 
 export interface ExportCodeResult {

@@ -20,6 +20,7 @@ import type {
   GithubDeviceInfo,
   GithubStatus,
   ImportPreview,
+  ImportProgress,
   ImportResult,
   Instance,
   InstanceCreateInput,
@@ -178,6 +179,10 @@ export interface AppApi {
     /** Reads a .zip, .mrpack or instance folder without creating anything. */
     previewImport(sourcePath: string): Promise<ImportPreview>
     importBundle(sourcePath: string): Promise<ImportResult>
+    /** Live phases of the import running in the main process. */
+    onImportProgress(cb: (progress: ImportProgress) => void): Unsubscribe
+    /** Stops the import and deletes its staging folder. */
+    cancelImport(): Promise<boolean>
     /** Reads a long code, or a short one once GitHub is connected. */
     previewCode(code: string): Promise<ImportPreview>
     importCode(code: string): Promise<ImportResult>
@@ -237,6 +242,8 @@ export interface AppApi {
     list(): Promise<TaskSnapshot[]>
     log(id: string): Promise<string>
     cancel(id: string): Promise<boolean>
+    /** Starts a terminal task again when it registered a replay. */
+    retry(id: string): Promise<boolean>
     clear(): Promise<void>
     onChange(cb: (tasks: TaskSnapshot[]) => void): Unsubscribe
   }

@@ -724,12 +724,14 @@ describe('task service', () => {
     assert.deepEqual(mods.restartSensitiveKeys(items, ['gone:now']), [])
   })
 
-  test('a task that stops reporting is marked as failed by the watchdog', () => {
+  test('a task that stops reporting is stalled, never silently at 100%', () => {
     const id = mods.tasks.create({ title: 'Stuck install', kind: 'mods', instanceId: 'stuck' })
     mods.tasks.sweepStalled(Date.now() + 10 * 60 * 1000, 150 * 1000)
     const task = mods.tasks.get(id)
-    assert.equal(task.state, 'error')
-    assert.match(task.error, /No progress/)
+    // A stalled task keeps its card, asks for attention and can be cleared.
+    assert.equal(task.state, 'stalled')
+    assert.match(task.detail, /longer than usual/i)
+    assert.notEqual(task.done, true)
   })
 })
 

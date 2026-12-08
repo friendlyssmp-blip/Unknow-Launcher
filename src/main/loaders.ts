@@ -9,12 +9,11 @@ import { mainLog } from './logger'
 import {
   compareMcVersions,
   forgeArtifact,
-  legacyMinor,
   neoForgePrefix,
   parseMcVersion
 } from '../shared/mcVersion'
-import type { Loader, LoaderVersion, ProgressInfo } from '../shared/types'
-import { buildLoaderMatrix, type LoaderMatrix } from '../shared/loaderMatrix'
+import type { FabricFlavor, Loader, LoaderVersion, ProgressInfo } from '../shared/types'
+import { buildLoaderMatrix, suggestedLoaders, suggestionLabel, type LoaderMatrix } from '../shared/loaderMatrix'
 
 const FABRIC_API = 'https://meta.fabricmc.net/v2'
 const LEGACY_FABRIC_API = 'https://meta.legacyfabric.net/v2'
@@ -42,16 +41,6 @@ interface FabricLoaderEntry {
   loader: { version: string; stable: boolean }
 }
 
-function minorVersion(mcVersion: string): number | null {
-  return legacyMinor(mcVersion)
-}
-
-/** Vanilla Fabric never shipped builds before 1.14, so those versions use Legacy Fabric. */
-export function isLegacyFabricEra(mcVersion: string): boolean {
-  const minor = minorVersion(mcVersion)
-  return minor !== null && minor < 14
-}
-
 async function loadLegacyFabricVersions(mcVersion: string): Promise<LoaderVersion[]> {
   const entries = await fetchJson<FabricLoaderEntry[]>(
     `${LEGACY_FABRIC_API}/versions/loader/${encodeURIComponent(mcVersion)}`
@@ -64,21 +53,57 @@ async function loadLegacyFabricVersions(mcVersion: string): Promise<LoaderVersio
   }))
 }
 
-async function loadFabricVersions(mcVersion: string): Promise<LoaderVersion[]> {
-  if (isLegacyFabricEra(mcVersion)) {
-    try {
-      const legacy = await loadLegacyFabricVersions(mcVersion)
-      if (legacy.length) return legacy
-    } catch {
-      // fall through to vanilla Fabric, which may still have a build
-    }
-  }
-  const entries = await fetchJson<FabricLoaderEntry[]>(`${FABRIC_API}/versions/loader/${encodeURIComponent(mcVersion)}`)
+async function loadModernFabricVersions(mcVersion: string): Promise<LoaderVersion[]> {
+  const entries = await fetchJson<FabricLoaderEntry[]>(
+    `${FABRIC_API}/versions/loader/${encodeURIComponent(mcVersion)}`
+  )
   return entries.map((entry, index) => ({
     version: entry.loader.version,
     stable: entry.loader.stable,
     recommended: index === 0
   }))
+}
+
+export interface FabricBranches {
+  flavor: FabricFlavor | null
+  versions: LoaderVersion[]
+}
+
+const fabricBranchCache = new Map<string, { at: number; value: FabricBranches }>()
+const FABRIC_BRANCH_TTL = 10 * 60 * 1000
+
+/**
+ * Fabric publishes builds from two metadata services: the current one and the
+ * one that keeps old Minecraft versions alive. Which of them answers for a
+ * version is a fact of the metadata, so both are asked instead of guessing
+ * from the version number. The branch is internal: the UI only says "Fabric".
+ */
+export async function fabricBranches(mcVersion: string): Promise<FabricBranches> {
+  const cached = fabricBranchCache.get(mcVersion)
+  if (cached && Date.now() - cached.at < FABRIC_BRANCH_TTL) return cached.value
+  const [modern, legacy] = await Promise.all([
+    loadModernFabricVersions(mcVersion).catch(() => [] as LoaderVersion[]),
+    loadLegacyFabricVersions(mcVersion).catch(() => [] as LoaderVersion[])
+  ])
+  const value: FabricBranches = modern.length
+    ? { flavor: 'modern', versions: modern }
+    : legacy.length
+      ? { flavor: 'legacy', versions: legacy }
+      : { flavor: null, versions: [] }
+  fabricBranchCache.set(mcVersion, { at: Date.now(), value })
+  mainLog.info(
+    `Fabric branches for ${mcVersion}: modern ${modern.length} build(s), legacy ${legacy.length} build(s) → ${value.flavor ?? 'none'}`
+  )
+  return value
+}
+
+/** Which metadata service owns Fabric for this version, or null for no builds. */
+export async function fabricFlavorFor(mcVersion: string): Promise<FabricFlavor | null> {
+  return (await fabricBranches(mcVersion)).flavor
+}
+
+async function loadFabricVersions(mcVersion: string): Promise<LoaderVersion[]> {
+  return (await fabricBranches(mcVersion)).versions
 }
 
 async function loadQuiltVersions(mcVersion: string): Promise<LoaderVersion[]> {
@@ -202,18 +227,17 @@ export async function loaderMatrix(mcVersion: string): Promise<LoaderMatrix> {
       return 0
     }
   }
-  const [fabric, legacy, quilt, forge, neoforge] = await Promise.all([
-    count('fabric'),
-    count('legacyfabric'),
+  const [branches, quilt, forge, neoforge] = await Promise.all([
+    fabricBranches(mcVersion),
     count('quilt'),
     count('forge'),
     count('neoforge')
   ])
+  // The branch that owns this version provides the builds; the other one is
+  // never counted in its place.
   const value = buildLoaderMatrix(mcVersion, {
-    // For old versions the Fabric answer already came from Legacy Fabric, so it
-    // must not be counted twice.
-    fabric: isLegacyFabricEra(mcVersion) && legacy > 0 ? 0 : fabric,
-    legacyfabric: legacy,
+    fabric: branches.flavor === 'modern' ? branches.versions.length : 0,
+    legacyfabric: branches.flavor === 'legacy' ? branches.versions.length : 0,
     quilt,
     forge,
     neoforge
@@ -388,25 +412,22 @@ async function installNeoForge(mcVersion: string, loaderVersion: string, onProgr
   return id
 }
 
-/** Suggests a loader that actually ships builds for this Minecraft version. */
-export function loaderSuggestion(loader: Loader, mcVersion: string): string {
-  const alternatives: Partial<Record<Loader, string>> = {
-    forge: 'NeoForge or Fabric',
-    neoforge: 'Forge or Fabric',
-    quilt: 'Fabric',
-    fabric: 'Quilt or NeoForge',
-    legacyfabric: 'Quilt or NeoForge'
+/**
+ * Explains a missing loader using the loaders that really answered the matrix
+ * for this version, so it never recommends Quilt or NeoForge for 1.9.
+ */
+export function noLoaderBuildsMessage(
+  loader: Loader,
+  mcVersion: string,
+  alternatives: Loader[] = []
+): string {
+  const usable = alternatives.filter((entry) => entry !== 'vanilla' && entry !== loader)
+  if (!usable.length) {
+    return `${loaderDisplayName(loader)} has no builds for Minecraft ${mcVersion}. Vanilla works, or pick a different Minecraft version.`
   }
-  const minor = minorVersion(mcVersion)
-  if (loader === 'forge' && minor !== null && minor >= 20) return 'NeoForge or Fabric'
-  return alternatives[loader] ?? 'another Minecraft version'
-}
-
-export function noLoaderBuildsMessage(loader: Loader, mcVersion: string): string {
-  return `${loaderDisplayName(loader)} has no builds for Minecraft ${mcVersion}. Try ${loaderSuggestion(
-    loader,
-    mcVersion
-  )}, or pick a different Minecraft version.`
+  return `${loaderDisplayName(loader)} has no builds for Minecraft ${mcVersion}. Try ${suggestionLabel(
+    usable
+  )} instead, or pick a different Minecraft version.`
 }
 
 export async function installLoader(
@@ -417,20 +438,34 @@ export async function installLoader(
 ): Promise<string | undefined> {
   if (loader === 'vanilla') return undefined
 
+  // Fabric must be installed from the branch that owns this version, even when
+  // an old instance still carries the other label.
+  let actual = loader
+  if (loader === 'fabric' || loader === 'legacyfabric') {
+    const flavor = await fabricFlavorFor(mcVersion)
+    if (flavor) actual = flavor === 'legacy' ? 'legacyfabric' : 'fabric'
+  }
+
   let version = loaderVersion
   if (!version) {
-    const versions = await listLoaderVersions(loader, mcVersion)
+    const versions = await listLoaderVersions(actual, mcVersion)
     version = versions.find((entry) => entry.recommended)?.version ?? versions[0]?.version
   }
-  if (!version) throw new Error(noLoaderBuildsMessage(loader, mcVersion))
+  if (!version) {
+    const requested = loader === 'legacyfabric' ? 'fabric' : loader
+    const matrix = await loaderMatrix(mcVersion)
+    throw new Error(
+      noLoaderBuildsMessage(requested, mcVersion, suggestedLoaders(matrix))
+    )
+  }
 
   await fetchVersionJson(mcVersion).catch(() => undefined)
 
-  switch (loader) {
+  switch (actual) {
     case 'fabric':
     case 'legacyfabric':
     case 'quilt':
-      return installFabricLike(loader, mcVersion, version)
+      return installFabricLike(actual, mcVersion, version)
     case 'forge':
       return installForge(mcVersion, version, onProgress)
     case 'neoforge':

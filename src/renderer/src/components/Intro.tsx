@@ -3,13 +3,14 @@ import { useApp } from '../store'
 import { LetterLogo } from './LetterLogo'
 
 /**
- * Startup intro: the title is assembled letter by letter over the live
- * starfield while the launcher loads.
+ * Startup intro: the pixel title is assembled letter by letter over the live
+ * starfield while the launcher loads in parallel. There is no second stage and
+ * no smooth font: LetterLogo waits for the decoded PNGs and animates those.
  *
- * Safety: the intro leaves after the assembly, and never later than 3.5 s even
- * if an asset or the app is stuck. Reduced motion shows the finished title and
- * leaves quickly. The exit is a single transition; the component unmounts and
- * every timer is cleared with it.
+ * Safety: the intro leaves after the assembly once the launcher is ready, and
+ * never later than 3.5 s even if an asset or the app is stuck. Reduced motion
+ * shows the finished title and leaves quickly. The exit is a single transition;
+ * the component unmounts and every timer is cleared with it.
  */
 const HARD_LIMIT = 3500
 const FULL_STAGGER = 85
@@ -52,12 +53,13 @@ export function Intro({ onDone }: { onDone: () => void }): React.JSX.Element {
     return () => window.clearTimeout(timer)
   }, [finish, animated])
 
-  // Once the title is complete, hold it for a moment and leave.
+  // Once the title is complete and the launcher is ready, hold it for a moment
+  // and leave. The hard limit above still covers a start that never settles.
   useEffect(() => {
-    if (!assembled) return
+    if (!assembled || !ready) return
     const timer = window.setTimeout(finish, hold)
     return () => window.clearTimeout(timer)
-  }, [assembled, finish, hold])
+  }, [assembled, ready, finish, hold])
 
   // Progress reports the real startup steps, not a decorative loop.
   useEffect(() => {
