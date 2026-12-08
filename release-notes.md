@@ -1,3 +1,23 @@
+<!-- 0.9.17 -->
+Unknow Launcher 0.9.17 fixes downloads and tasks that stayed at 100 % forever, installs Fabric correctly on old Minecraft versions, and brings the nine-digit code core.
+
+## Fixed
+
+- **Tasks no longer freeze at 100 %.** Downloads, installs and imports share one state machine: queued, running, finalizing, done, failed, cancelled. A task only reads 100 % when it really finished, and the pipelines that stopped at "last file downloaded" now close themselves.
+- **A task that stops reporting** is marked as stalled after a minute of silence and shows *Taking longer than usual*, with Cancel, Retry and Clear. Clearing works for finished, failed, cancelled, stalled and interrupted tasks.
+- **Tasks left running when the launcher closed** come back as interrupted instead of pretending to still work.
+- **Fabric on old versions** now asks both Fabric metadata services and uses the branch that really has builds, so 1.7.10, 1.8.9, 1.10.2, 1.12.2 and 1.13.2 install the right loader and the right API. The UI always says "Fabric"; the branch is internal and stored on the instance.
+- **Mods are judged by their jar**, not by the provider's loader tag: a Fabric mod that needs a newer API, a Forge mod or a jar for another loader version is refused with a clear reason instead of breaking the game.
+
+## Coming next
+
+- The nine-digit code (format `123-456-789`, Damm check digit) is implemented and tested, but sharing codes still uses the existing transport until the code service is deployed.
+
+## Checks
+
+- `npm run typecheck`, `npx eslint` on the touched files, `npm test` (240 tests) and `npm run build` pass.
+- Not tested by launching Minecraft on each old version yet.
+
 <!-- 0.9.16 -->
 Unknow Launcher 0.9.16 finishes removing the old capes mod: it is deleted from every instance folder, not just the ones the launcher lists, and the deletion is retried once the game closes.
 
