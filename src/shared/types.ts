@@ -392,6 +392,8 @@ export interface InstalledContent {
   installedAt: number
   /** Exact id declared inside the jar; how duplicates are recognised. */
   modId?: string
+  /** The same project on both providers, once either side is known. */
+  projectIds?: { modrinth?: string; curseforge?: string }
   /** Size on disk, filled by the folder scan and the file watcher. */
   sizeBytes?: number
   /** Last write time on disk (ms), used by the "file info" dialog. */

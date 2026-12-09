@@ -2452,7 +2452,8 @@ async function runInstall(
   type: ContentType,
   projectId: string,
   fileId: string | undefined,
-  waitForLock: boolean
+  waitForLock: boolean,
+  options: { replace?: boolean } = {}
 ): Promise<InstalledContent[]> {
   const key = `${instanceId}|${provider}|${type}|${projectId}|${fileId ?? 'latest'}`
   const running = installInFlight.get(key)
@@ -2468,7 +2469,7 @@ async function runInstall(
     let doneDetail = 'Install finished'
     let failed = false
     try {
-      const result = await installContentNow(instanceId, provider, type, projectId, fileId)
+      const result = await installContentNow(instanceId, provider, type, projectId, fileId, options)
       doneDetail = 'Installs finished'
       return result
     } catch (error) {
@@ -2492,9 +2493,10 @@ export function installContent(
   provider: 'curseforge' | 'modrinth',
   type: ContentType,
   projectId: string,
-  fileId?: string
+  fileId?: string,
+  options: { replace?: boolean } = {}
 ): Promise<InstalledContent[]> {
-  return runInstall(instanceId, provider, type, projectId, fileId, true)
+  return runInstall(instanceId, provider, type, projectId, fileId, true, options)
 }
 
 /**
@@ -2517,7 +2519,8 @@ async function installContentNow(
   provider: 'curseforge' | 'modrinth',
   type: ContentType,
   projectId: string,
-  fileId?: string
+  fileId?: string,
+  options: { replace?: boolean } = {}
 ): Promise<InstalledContent[]> {
   const instance = getInstance(instanceId)
   if (!instance) throw new Error('Instance not found')
@@ -2560,6 +2563,20 @@ async function installContentNow(
 
   const key = `${provider}:${projectId}`
   const previous = items.find((entry) => entry.key === key)
+  // The same project known on the other provider is the same mod: never
+  // download it again unless the user asked to replace it.
+  const otherProvider = provider === 'modrinth' ? 'curseforge' : 'modrinth'
+  const knownOther = items.find(
+    (item) => item.type === type && item.projectIds?.[otherProvider] === projectId
+  )
+  if (knownOther && !options.replace) {
+    throw new Error(
+      `ALREADY_INSTALLED:${knownOther.provider}:${knownOther.name}:${knownOther.key}`
+    )
+  }
+  if (previous && !options.replace) {
+    throw new Error(`ALREADY_INSTALLED:${previous.provider}:${previous.name}:${previous.key}`)
+  }
   const entry: InstalledContent = {
     key,
     provider,
@@ -2575,9 +2592,26 @@ async function installContentNow(
     iconUrl: project.iconUrl,
     enabled: true,
     installedAt: Date.now(),
-    url: file.url
+    url: file.url,
+    projectIds: { ...(previous?.projectIds ?? {}), [provider]: projectId }
   }
   await downloadContentFile(instance, entry, file, type)
+  // The jar is the last word: if it declares a mod id that is already in the
+  // folder, the temporary copy is dropped and nothing on disk changes.
+  if (type === 'mod' && !options.replace) {
+    const parsed = parseJar(path.join(instanceRoot(instanceId), entry.relPath), instance.loader)
+    const modId = parsed.meta.modId?.toLowerCase()
+    if (modId) {
+      entry.modId = modId
+      const clash = items.find(
+        (item) => item.key !== key && item.type === 'mod' && item.modId?.toLowerCase() === modId
+      )
+      if (clash) {
+        fs.rmSync(path.join(instanceRoot(instanceId), entry.relPath), { force: true })
+        throw new Error(`ALREADY_INSTALLED:${clash.provider}:${clash.name}:${clash.key}`)
+      }
+    }
+  }
   // One mod, one jar: an older copy under another provider or file name goes
   // to the backup folder before the manifest is written.
   await removeOtherCopies(instance, items, entry)

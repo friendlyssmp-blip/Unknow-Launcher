@@ -699,8 +699,15 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   )
   ipcMain.handle(
     'content:install',
-    (_event, instanceId: string, provider: 'curseforge' | 'modrinth', type: ContentType, projectId: string, fileId?: string) =>
-      installContent(instanceId, provider, type, projectId, fileId)
+    (
+      _event,
+      instanceId: string,
+      provider: 'curseforge' | 'modrinth',
+      type: ContentType,
+      projectId: string,
+      fileId?: string,
+      options?: { replace?: boolean }
+    ) => installContent(instanceId, provider, type, projectId, fileId, options)
   )
   ipcMain.handle(
     'content:featured',

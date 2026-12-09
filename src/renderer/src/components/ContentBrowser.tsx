@@ -140,8 +140,9 @@ export function ContentBrowser({
       (item) =>
         item.type === hit.type &&
         (item.projectId === hit.id ||
-          (item.slug && hit.slug && item.slug.toLowerCase() === hit.slug.toLowerCase()) ||
-          normalizeName(item.name) === normalizeName(hit.name))
+          item.projectIds?.modrinth === hit.id ||
+          item.projectIds?.curseforge === hit.id ||
+          (item.slug && hit.slug && item.slug.toLowerCase() === hit.slug.toLowerCase()))
     )
 
   const [removing, setRemoving] = useState<Set<string>>(new Set())
@@ -285,7 +286,12 @@ export function ContentBrowser({
   }, [results.length, total, loading, loadingMore])
 
   /** Downloads the newest file matching the destination's version and loader. */
-  const installInto = async (hit: SearchHit, dest: Instance, fileId?: string): Promise<void> => {
+  const installInto = async (
+    hit: SearchHit,
+    dest: Instance,
+    fileId?: string,
+    replace = false
+  ): Promise<void> => {
     if (isInstalling(hit.id)) return
     markInstalling(hit.id, true)
     try {
@@ -294,7 +300,8 @@ export function ContentBrowser({
         hit.provider,
         hit.type === 'world' ? 'world' : hit.type,
         hit.id,
-        fileId
+        fileId,
+        replace ? { replace: true } : undefined
       )
       if (dest.id === target?.id) {
         const items = await window.api.instances.content(dest.id, type)
@@ -308,7 +315,20 @@ export function ContentBrowser({
       if (hint && dest.status === 'running') toast('info', `${hit.name}: ${hint}`)
       onInstalled?.()
     } catch (reason) {
-      toast('error', reason instanceof Error ? reason.message : 'Install failed')
+      const message = reason instanceof Error ? reason.message : 'Install failed'
+      // The backend refuses a second copy of the same mod id; name where the
+      // installed one came from instead of showing the raw marker.
+      const already = /^ALREADY_INSTALLED:([^:]+):([^:]+):/.exec(message)
+      if (already) {
+        const from = already[1] === 'modrinth' ? 'Modrinth' : 'CurseForge'
+        toast('info', `${already[2]} is already installed from ${from}.`, {
+          label: 'Replace',
+          run: () => void installInto(hit, dest, fileId, true)
+        })
+        if (dest.id === target?.id) setInstalled(await window.api.instances.content(dest.id, type))
+      } else {
+        toast('error', message)
+      }
     } finally {
       markInstalling(hit.id, false)
     }

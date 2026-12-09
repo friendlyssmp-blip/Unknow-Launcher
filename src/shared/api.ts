@@ -259,7 +259,14 @@ export interface AppApi {
     search(query: SearchQuery): Promise<SearchResults>
     project(provider: 'curseforge' | 'modrinth', id: string): Promise<ProjectDetail>
     files(provider: 'curseforge' | 'modrinth', id: string, mcVersion?: string, loader?: Loader): Promise<ContentFile[]>
-    install(instanceId: string, provider: 'curseforge' | 'modrinth', type: ContentType, projectId: string, fileId?: string): Promise<InstalledContent[]>
+    install(
+      instanceId: string,
+      provider: 'curseforge' | 'modrinth',
+      type: ContentType,
+      projectId: string,
+      fileId?: string,
+      options?: { replace?: boolean }
+    ): Promise<InstalledContent[]>
     /** Trending rows, optionally narrowed to an instance's version and loader. */
     featured(type: ContentType, limit?: number, mcVersion?: string, loader?: Loader): Promise<SearchResults>
     categories(provider: 'curseforge' | 'modrinth', type: ContentType): Promise<{ name: string; slug: string }[]>
