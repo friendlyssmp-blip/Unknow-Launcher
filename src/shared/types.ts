@@ -911,6 +911,25 @@ export interface PlayEvent {
   instanceId: string
   status: GameStatus
   message?: string
+  /** Present when the launch failed: the stage, host and HTTP status. */
+  failure?: import('./playFailure').PlayFailure
+}
+
+export interface DiagnosticsReport {
+  text: string
+  generatedAt: number
+}
+
+/** One host of the Play pipeline, checked on its own. */
+export interface ConnectionCheck {
+  host: string
+  stage: string
+  ipv4: boolean
+  ipv6: boolean
+  connectMs?: number
+  tlsMs?: number
+  status?: number
+  error?: string
 }
 
 export interface ToastEvent {

@@ -14,6 +14,8 @@ import { CreateProfileDialog } from './components/CreateProfileDialog'
 import { BackgroundFX } from './components/BackgroundFX'
 import { PerfOverlay } from './components/PerfOverlay'
 import { Intro } from './components/Intro'
+import { PlayErrorDialog } from './components/PlayErrorDialog'
+import type { PlayFailure } from '@shared/playFailure'
 import { HomePage } from './pages/Home'
 import { Skeleton } from './components/ui'
 
@@ -122,6 +124,15 @@ function Shell(): React.JSX.Element {
   const toast = useApp((state) => state.toast)
   const [createOpen, setCreateOpen] = useState(false)
   const [introDone, setIntroDone] = useState(false)
+  const [playFailure, setPlayFailure] = useState<{ failure: PlayFailure; instanceId: string } | null>(null)
+
+  // Play can start from Home, a card, the instance page or the tray; the
+  // structured failure is shown wherever the user is.
+  useEffect(() => {
+    return window.api.instances.onPlayEvent((event) => {
+      if (event.failure) setPlayFailure({ failure: event.failure, instanceId: event.instanceId })
+    })
+  }, [])
 
   useEffect(() => {
     void init()
@@ -235,6 +246,11 @@ function Shell(): React.JSX.Element {
       <CommandPalette onCreate={() => setCreateOpen(true)} />
       <UpdateNotice />
       <CreateProfileDialog open={createOpen} onClose={() => setCreateOpen(false)} />
+      <PlayErrorDialog
+        failure={playFailure?.failure ?? null}
+        instanceId={playFailure?.instanceId ?? null}
+        onClose={() => setPlayFailure(null)}
+      />
     </div>
   )
 }

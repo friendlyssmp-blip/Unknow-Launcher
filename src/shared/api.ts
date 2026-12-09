@@ -61,7 +61,9 @@ import type {
   ContentApplyResult,
   ContentDependencyInstallResult,
   ContentUpdateProgress,
-  ContentUpdateReport
+  ContentUpdateReport,
+  ConnectionCheck,
+  DiagnosticsReport
 } from './types'
 
 export type Unsubscribe = () => void
@@ -88,6 +90,12 @@ export interface AppApi {
     showItemInFolder(path: string): Promise<void>
     relaunch(): Promise<void>
     clearCache(): Promise<void>
+  }
+  diagnostics: {
+    /** Copyable report: versions, hardware, clock, Java, account and log tail. */
+    report(): Promise<DiagnosticsReport>
+    /** DNS, TCP, TLS and HTTP against every host Play needs. */
+    testConnection(): Promise<ConnectionCheck[]>
   }
   settings: {
     get(): Promise<AppSettings>

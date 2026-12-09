@@ -30,6 +30,10 @@ const api: AppApi = {
     relaunch: () => ipcRenderer.invoke('app:relaunch'),
     clearCache: () => ipcRenderer.invoke('app:clear-cache')
   },
+  diagnostics: {
+    report: () => ipcRenderer.invoke('diagnostics:report'),
+    testConnection: () => ipcRenderer.invoke('diagnostics:test-connection')
+  },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     update: (patch: Partial<AppSettings>) => ipcRenderer.invoke('settings:update', patch),

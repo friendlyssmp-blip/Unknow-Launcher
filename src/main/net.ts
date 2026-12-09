@@ -5,6 +5,7 @@ import type { DownloadTask } from '../shared/types'
 import { ensureDir } from './paths'
 import { mainLog } from './logger'
 import { settingsStore } from './store'
+import { PlayFailureError, asPlayFailure, buildFailure } from '../shared/playFailure'
 
 export const PARALLEL_MIN = 1
 export const PARALLEL_MAX = 8
@@ -284,16 +285,17 @@ export async function fetchWithRetry(
       init.signal?.removeEventListener('abort', onAbort)
     }
   }
-  throw lastError instanceof Error ? lastError : new Error('Network request failed')
+  throw asPlayFailure(lastError ?? new Error('Network request failed'), url)
 }
 
 export async function fetchJson<T>(url: string, init: RequestInit = {}, retries = 3): Promise<T> {
   const response = await fetchWithRetry(url, init, retries)
   if (!response.ok) {
-    if (response.status === 429) {
-      throw new Error('The service is limiting requests right now. Wait a minute and try again.')
-    }
-    throw new Error(`Request failed (${response.status}) for ${url}`)
+    // The structured failure names the step and the host: a 403 from a school
+    // proxy and a 404 from a retired build are different problems.
+    throw new PlayFailureError(
+      buildFailure({ message: `HTTP ${response.status}`, url, status: response.status })
+    )
   }
   return (await response.json()) as T
 }
@@ -408,13 +410,17 @@ async function transferToFile(
       response = await fetchWithRetry(url, { headers, signal: controller.signal }, 2, 60000)
     }
   } catch (error) {
-    downloads.fail(taskId, error instanceof Error ? error.message : 'Download failed')
-    throw error
+    const failure = asPlayFailure(error, url)
+    downloads.fail(taskId, failure.message)
+    throw failure
   }
 
   if (!response.ok && response.status !== 206) {
-    downloads.fail(taskId, `HTTP ${response.status}`)
-    throw new Error(`Download failed (HTTP ${response.status}) for ${url}`)
+    const failure = new PlayFailureError(
+      buildFailure({ message: `HTTP ${response.status}`, url, status: response.status })
+    )
+    downloads.fail(taskId, failure.message)
+    throw failure
   }
 
   const isPartial = response.status === 206
@@ -465,12 +471,26 @@ async function transferToFile(
     throw error
   }
 
+  if (options.size && received !== options.size) {
+    // A proxy or antivirus that truncates a body used to leave a short file
+    // that only failed much later, inside the JVM.
+    fs.rmSync(tmp, { force: true })
+    const failure = new PlayFailureError(
+      buildFailure({ message: 'Download stopped early', url, code: 'size' })
+    )
+    downloads.fail(taskId, failure.message)
+    throw failure
+  }
+
   if (options.sha1) {
     const ok = await verifySha1(tmp, options.sha1)
     if (!ok) {
       fs.rmSync(tmp, { force: true })
-      downloads.fail(taskId, 'SHA1 verification failed')
-      throw new Error(`SHA1 mismatch for ${path.basename(dest)}`)
+      const failure = new PlayFailureError(
+        buildFailure({ message: 'SHA1 verification failed', url, code: 'hash' })
+      )
+      downloads.fail(taskId, failure.message)
+      throw failure
     }
   }
 
@@ -481,7 +501,9 @@ async function transferToFile(
 
 export async function downloadToBuffer(url: string, init: RequestInit = {}): Promise<Buffer> {
   const response = await fetchWithRetry(url, init)
-  if (!response.ok) throw new Error(`Request failed (${response.status})`)
+  if (!response.ok) {
+    throw new PlayFailureError(buildFailure({ message: `HTTP ${response.status}`, url, status: response.status }))
+  }
   return Buffer.from(await response.arrayBuffer())
 }
 

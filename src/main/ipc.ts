@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DATA_DIR, LOGS_DIR, RUNTIMES_DIR, cacheDir, instanceDir, instancesDir, setCacheDir, setInstancesDir } from './paths'
+import { collectDiagnostics, runConnectionChecks } from './diagnostics'
 import {
   removeContentDuplicates,
   reviewContentDuplicates,
@@ -489,6 +490,8 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('instances:play', async (_event, id: string) => {
     await playInstance(id)
   })
+  ipcMain.handle('diagnostics:report', () => collectDiagnostics())
+  ipcMain.handle('diagnostics:test-connection', () => runConnectionChecks())
   ipcMain.handle('instances:kill', (_event, id: string) => killInstance(id))
   ipcMain.handle('instances:restart', (_event, id: string) => restartInstance(id))
   ipcMain.handle('instances:pending-restart', (_event, id: string) => pendingRestartCount(id))

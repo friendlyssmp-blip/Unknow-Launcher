@@ -38,6 +38,8 @@ import {
   verifyInstanceFiles
 } from './minecraft'
 import { ensureJava } from './java'
+import { PlayFailureError } from '../shared/playFailure'
+import { recordPlayFailure } from './diagnostics'
 import { ensureValidMinecraftSession } from './auth'
 import { applyOfflineSkin } from './skins'
 import { identifyInstalledContent as identifyImportedContent } from './contentIdentity'
@@ -1767,9 +1769,13 @@ export async function playInstance(id: string): Promise<void> {
     closeAgentSession(id)
     setStatus(id, 'crashed')
     const message = error instanceof Error ? error.message : 'Launch failed'
+    // A structured download/Java failure travels with the event so the window
+    // can show the stage, the host and the HTTP status next to Retry.
+    const failure = error instanceof PlayFailureError ? error.failure : undefined
+    if (failure) recordPlayFailure(failure)
     // Clears the stuck progress bar and surfaces the reason as an error toast.
     finishProgress(id, message, true)
-    playSink({ instanceId: id, status: 'crashed', message })
+    playSink({ instanceId: id, status: 'crashed', message, failure })
     throw error
   }
 }
