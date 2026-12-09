@@ -5,7 +5,25 @@ import { Badge, Button, EmptyState, Field, IconButton, Modal, Select, Skeleton, 
 import { cn } from '../lib/utils'
 import type { FeaturedServer, ServerInfo } from '@shared/types'
 
-type PingState = { online?: boolean; players?: { online: number; max: number }; motd?: string; ping?: number; version?: string; icon?: string }
+type PingState = {
+  online?: boolean
+  state?: 'online' | 'offline' | 'timeout' | 'unknown'
+  checkedAt?: number
+  players?: { online: number; max: number }
+  motd?: string
+  ping?: number
+  version?: string
+  icon?: string
+}
+
+/** "updated 2 min ago": the cached answer is shown while the new one arrives. */
+function updatedAgo(at?: number): string | null {
+  if (!at) return null
+  const minutes = Math.floor((Date.now() - at) / 60000)
+  if (minutes < 1) return 'updated just now'
+  if (minutes < 60) return `updated ${minutes} min ago`
+  return `updated ${Math.floor(minutes / 60)} h ago`
+}
 
 /**
  * Server favicon with graceful fallbacks. The ping favicon is preferred, then a
@@ -213,7 +231,16 @@ export function ServersPage(): React.JSX.Element {
           </div>
           <p className="truncate text-[10.5px] text-neutral-500">{server.address}</p>
           <p className="truncate text-[10px] text-neutral-600">
-            {online === undefined ? 'Checking status…' : online ? ping?.motd || 'Online' : 'No response'}
+            {online === undefined
+              ? 'Checking status…'
+              : online
+                ? ping?.motd || 'Online'
+                : ping?.state === 'timeout'
+                  ? 'Timed out'
+                  : 'Offline'}
+            {updatedAgo(ping?.checkedAt) && (
+              <span className="ml-1.5 text-[9px] text-neutral-600">{updatedAgo(ping?.checkedAt)}</span>
+            )}
           </p>
         </div>
         <div className="hidden items-center gap-3 text-[10px] text-neutral-500 sm:flex">

@@ -1,6 +1,6 @@
-import net from 'node:net'
 import crypto from 'node:crypto'
 import { serversStore } from './store'
+import { pingServer, type PingResult } from './serverPing'
 import type { FeaturedServer, ServerInfo } from '../shared/types'
 
 function writeVarInt(value: number): Buffer {
@@ -45,92 +45,23 @@ function flattenMotd(description: unknown): string {
   return ''
 }
 
-export function pingServer(address: string, timeoutMs = 5000): Promise<Partial<ServerInfo>> {
-  return new Promise((resolve) => {
-    const [hostRaw, portRaw] = address.split(':')
-    const host = hostRaw?.trim()
-    const port = Number(portRaw ?? 25565)
-    if (!host) {
-      resolve({ online: false })
-      return
-    }
-    const started = Date.now()
-    const socket = new net.Socket()
-    let settled = false
-    let chunks = Buffer.alloc(0)
+export { pingServer }
 
-    const finish = (result: Partial<ServerInfo>): void => {
-      if (settled) return
-      settled = true
-      socket.destroy()
-      resolve(result)
-    }
-
-    socket.setTimeout(timeoutMs)
-    socket.on('timeout', () => finish({ online: false }))
-    socket.on('error', () => finish({ online: false }))
-    socket.on('connect', () => {
-      const handshakePayload = Buffer.concat([
-        writeVarInt(0x00),
-        writeVarInt(767),
-        writeString(host),
-        Buffer.from([(port >> 8) & 0xff, port & 0xff]),
-        writeVarInt(1)
-      ])
-      socket.write(Buffer.concat([writeVarInt(handshakePayload.length), handshakePayload]))
-      socket.write(Buffer.from([0x01, 0x00]))
-    })
-
-    socket.on('data', (data) => {
-      chunks = Buffer.concat([chunks, data])
-      const length = readVarInt(chunks, 0)
-      if (!length) return
-      const total = length.size + length.value
-      if (chunks.length < total) return
-      let offset = length.size
-      const packetId = readVarInt(chunks, offset)
-      if (!packetId) return
-      offset += packetId.size
-      const stringLength = readVarInt(chunks, offset)
-      if (!stringLength) return
-      offset += stringLength.size
-      try {
-        const json = JSON.parse(chunks.subarray(offset, offset + stringLength.value).toString('utf-8')) as {
-          version?: { name?: string; protocol?: number }
-          players?: { online?: number; max?: number }
-          description?: unknown
-          favicon?: string
-        }
-        finish({
-          online: true,
-          ping: Date.now() - started,
-          version: json.version?.name,
-          players: { online: json.players?.online ?? 0, max: json.players?.max ?? 0 },
-          motd: flattenMotd(json.description).replace(/§[0-9a-fklmnor]/gi, '').trim(),
-          icon: json.favicon
-        })
-      } catch {
-        finish({ online: false })
-      }
-    })
-  })
-}
-
-const pingCache = new Map<string, { at: number; value: Partial<ServerInfo> }>()
+const pingCache = new Map<string, { at: number; value: PingResult }>()
 const PING_TTL_OK = 60_000
 const PING_TTL_FAIL = 15_000
 
 /**
- * Answers for a whole screen at once with a small worker pool. Twenty servers no
- * longer open twenty sockets at the same time, a dead address cannot hold the
- * list for five seconds, and repeated views reuse the last answer.
+ * Answers for a whole screen at once with a small worker pool. Every address
+ * settles on its own, the last answer is reused while it is fresh, and the
+ * timestamp travels with it so the window can say "updated 2 min ago".
  */
 export async function pingServers(
   addresses: string[],
-  timeoutMs = 3000
-): Promise<Record<string, Partial<ServerInfo>>> {
+  timeoutMs = 4000
+): Promise<Record<string, PingResult>> {
   const unique = [...new Set(addresses.map((address) => address.trim()).filter(Boolean))]
-  const result: Record<string, Partial<ServerInfo>> = {}
+  const result: Record<string, PingResult> = {}
   let cursor = 0
   const worker = async (): Promise<void> => {
     while (cursor < unique.length) {
