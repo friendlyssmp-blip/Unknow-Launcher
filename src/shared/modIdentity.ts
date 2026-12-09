@@ -128,3 +128,32 @@ export function planDuplicateRemoval(entries: ModIdentityEntry[]): DuplicatePlan
 
   return { groups, remove: groups.flatMap((group) => group.remove) }
 }
+
+/* --------------------------- provider identity ---------------------------- */
+
+/** The same project on both providers, once either side is known. */
+export interface ProviderIds {
+  modrinth?: string
+  curseforge?: string
+}
+
+/** Adds one provider id without dropping the other one. */
+export function mergeProviderIds(
+  existing: ProviderIds | undefined,
+  provider: 'modrinth' | 'curseforge',
+  projectId: string
+): ProviderIds {
+  return { ...(existing ?? {}), [provider]: projectId }
+}
+
+/**
+ * True when the project is installed under either provider's id. Project ids
+ * are the only cross-provider identity; names and slugs are never compared.
+ */
+export function installedByProviderIds(
+  items: { projectIds?: ProviderIds }[],
+  provider: 'modrinth' | 'curseforge',
+  projectId: string
+): boolean {
+  return items.some((item) => item.projectIds?.[provider] === projectId)
+}

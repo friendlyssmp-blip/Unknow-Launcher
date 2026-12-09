@@ -135,3 +135,23 @@ describe('real duplicates', () => {
     assert.equal(plan.remove.length, 2)
   })
 })
+
+describe('provider ids across CurseForge and Modrinth', () => {
+  test('merging keeps both ids', () => {
+    const first = identity.mergeProviderIds(undefined, 'modrinth', 'AABBCC')
+    const both = identity.mergeProviderIds(first, 'curseforge', '123456')
+    assert.deepEqual(both, { modrinth: 'AABBCC', curseforge: '123456' })
+  })
+
+  test('a project installed from Modrinth is installed for CurseForge too', () => {
+    const items = [{ projectIds: { modrinth: 'AABBCC', curseforge: '123456' } }]
+    assert.equal(identity.installedByProviderIds(items, 'curseforge', '123456'), true)
+    assert.equal(identity.installedByProviderIds(items, 'modrinth', 'AABBCC'), true)
+    assert.equal(identity.installedByProviderIds(items, 'curseforge', '999999'), false)
+  })
+
+  test('similar names never count as the same project', () => {
+    const items = [{ projectIds: { modrinth: 'etf' } }]
+    assert.equal(identity.installedByProviderIds(items, 'modrinth', 'emf'), false)
+  })
+})

@@ -63,7 +63,13 @@ import {
 } from './agent'
 import { analyzeContentFile } from './modAnalysis'
 import { parseJar } from './modtools/jar'
-import { planDuplicateRemoval, type DuplicatePlan, type ModIdentityEntry } from '../shared/modIdentity'
+import {
+  mergeProviderIds,
+  planDuplicateRemoval,
+  type DuplicatePlan,
+  type ModIdentityEntry
+} from '../shared/modIdentity'
+import { resolveProviderIds } from './modtools/identify'
 import {
   focusContentWatch,
   isContentWatchActive,
@@ -2593,11 +2599,24 @@ async function installContentNow(
     enabled: true,
     installedAt: Date.now(),
     url: file.url,
-    projectIds: { ...(previous?.projectIds ?? {}), [provider]: projectId }
+    projectIds: mergeProviderIds(previous?.projectIds, provider, projectId)
   }
   await downloadContentFile(instance, entry, file, type)
   // The jar is the last word: if it declares a mod id that is already in the
-  // folder, the temporary copy is dropped and nothing on disk changes.
+  // folder, the temporary copy is dropped and nothing on disk changes. Older
+  // entries are read first so a jar installed before this check still counts.
+  if (type === 'mod') {
+    await hydrateModIdentities(instance, items)
+    const installedJar = path.join(instanceRoot(instanceId), entry.relPath)
+    // The other provider's project id is resolved from the bytes, so the next
+    // search on CurseForge already knows this mod is installed.
+    try {
+      const ids = await resolveProviderIds(installedJar)
+      entry.projectIds = { ...(entry.projectIds ?? {}), ...ids }
+    } catch (error) {
+      mainLog.warn('Could not resolve the other provider id for the installed jar', error)
+    }
+  }
   if (type === 'mod' && !options.replace) {
     const parsed = parseJar(path.join(instanceRoot(instanceId), entry.relPath), instance.loader)
     const modId = parsed.meta.modId?.toLowerCase()

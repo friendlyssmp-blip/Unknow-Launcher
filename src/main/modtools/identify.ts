@@ -1,5 +1,7 @@
+import path from 'node:path'
 import type { Loader, ModSource, Provider, SearchHit } from '../../shared/types'
 import { fetchWithRetry, pool } from '../net'
+import { computeHashes } from './jar'
 import { CF_PROXY, searchContent } from '../providers'
 import { mainLog } from '../logger'
 import { cachedApi } from './cache'
@@ -68,6 +70,46 @@ function fromMrVersion(relPath: string, version: MrVersionFile): ModSource {
     name: version.files[0]?.filename,
     confidence: 'hash'
   }
+}
+
+/**
+ * Both provider ids for one jar, resolved by its bytes. Used after an install
+ * so the next search on the other provider already knows the project.
+ */
+export async function resolveProviderIds(
+  filePath: string
+): Promise<{ modrinth?: string; curseforge?: string }> {
+  const result: { modrinth?: string; curseforge?: string } = {}
+  let hashes: ReturnType<typeof computeHashes>
+  try {
+    hashes = computeHashes(filePath)
+  } catch (error) {
+    mainLog.warn('Could not fingerprint the installed jar', error)
+    return result
+  }
+  const entry: IdentifyInput = {
+    relPath: path.basename(filePath),
+    fileName: path.basename(filePath),
+    name: path.basename(filePath),
+    sha1: hashes.sha1,
+    sha512: hashes.sha512,
+    murmur2: hashes.murmur2
+  }
+  try {
+    const modrinth = await modrinthByHashes([entry])
+    const source = modrinth.get(entry.relPath)
+    if (source) result.modrinth = source.projectId
+  } catch (error) {
+    mainLog.warn('Modrinth hash lookup failed for the installed jar', error)
+  }
+  try {
+    const curseforge = await curseforgeByFingerprint([entry], new Map([[hashes.sha1, entry.relPath]]))
+    const source = curseforge.get(entry.relPath)
+    if (source) result.curseforge = source.projectId
+  } catch (error) {
+    mainLog.warn('CurseForge fingerprint lookup failed for the installed jar', error)
+  }
+  return result
 }
 
 async function modrinthByHashes(entries: IdentifyInput[]): Promise<Map<string, ModSource>> {
