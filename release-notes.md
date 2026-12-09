@@ -1,3 +1,34 @@
+<!-- 0.9.20 -->
+Unknow Launcher 0.9.20 tells you why Play failed, refuses a second copy of a mod that is already installed, keeps every server's status its own, paints the background under every screen, makes notices compact, draws real progress with real loading states, and gives Discover modpack cards that look like the packs they show.
+
+## Play, when it fails
+
+- **The failing step is named.** Every failure carries the stage (sign-in, version manifest, libraries, assets, Java, launch), the host it was talking to, the HTTP status and a redacted message, so "Play did nothing" becomes "Downloading libraries · libraries.minecraft.net · 404".
+- **The dialog offers Retry and Copy diagnostics**, and Settings → Advanced has the same report plus a connection test (DNS, TCP, TLS, HTTP over IPv4 and IPv6) for the launcher's hosts.
+- Fixed the 404 behind the old failures: `lwjgl-platform` and `jinput-platform` builds have no artifact on `libraries.minecraft.net`; they are now merged by coordinate and fetched from Maven.
+
+## Two providers, one library
+
+- **A mod installed once is installed everywhere.** The instance records the project ids from both providers, Browse and Discover mark the project as installed whichever provider lists it, and a second copy is refused before downloading.
+- The downloaded jar is read after it lands; when it declares a mod id that is already in the folder, the temporary file is dropped and the existing one kept. The notice names where it came from and offers Replace.
+
+## Servers
+
+- **Every server is pinged on its own**, with SRV lookup, IPv4 fallback and a retry on timeout only. Each card reads Online, Offline or Timed out, and shows how old the answer is ("updated 3 min ago").
+- A failed server list no longer leaves skeletons on screen forever: the error is shown with a Retry.
+
+## Looks
+
+- **The background image or GIF reaches every screen.** The app frame is translucent with a light blur, the image is drawn at full opacity and a dim layer keeps text readable.
+- **Notices are one compact line**: 40 px tall, 320 px wide at most, three at a time, 2.5 s for info and success, errors stay until dismissed. Tasks moved to the top bar with a badge and a thin progress line.
+- **One progress component** labels downloads and installs with the real count, percentage, speed and time left; an unknown total animates a sheen instead of faking a percentage. Loading skeletons and hover motion respect reduced motion.
+- Discover modpack cards use the pack's first gallery image (loaded only when the card is visible), with a large logo as fallback, and show loader, Minecraft versions, downloads, update date and provider at uniform heights, with a tooltip on long names.
+
+## Checks
+
+- `npm run typecheck`, `npx eslint` on the touched files, `npm test` (274 tests) and `npm run build` pass.
+- Not verified by opening the window in this environment: no visual pass over the new cards, the background translucency or the notices, and the installer was not run on a clean machine.
+
 <!-- 0.9.17 -->
 Unknow Launcher 0.9.17 fixes downloads and tasks that stayed at 100 % forever, installs Fabric correctly on old Minecraft versions, and brings the nine-digit code core.
 
