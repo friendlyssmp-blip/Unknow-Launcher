@@ -28,7 +28,13 @@ interface Section {
 }
 
 export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { instances, refreshInstances, navigate, toast } = useApp()
+  const instances = useApp((state) => state.instances)
+
+  const refreshInstances = useApp((state) => state.refreshInstances)
+
+  const navigate = useApp((state) => state.navigate)
+
+  const toast = useApp((state) => state.toast)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<'lastPlayed' | 'name' | 'created' | 'playtime'>('lastPlayed')
   const [loaderFilter, setLoaderFilter] = useState<'all' | Loader>('all')

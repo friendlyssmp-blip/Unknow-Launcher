@@ -6,7 +6,17 @@ import { cn } from '../lib/utils'
 import { BrandLogo } from './BrandLogo'
 
 export function TitleBar(): React.JSX.Element {
-  const { back, forward, history, historyIndex, navigate, update } = useApp()
+  const back = useApp((state) => state.back)
+
+  const forward = useApp((state) => state.forward)
+
+  const history = useApp((state) => state.history)
+
+  const historyIndex = useApp((state) => state.historyIndex)
+
+  const navigate = useApp((state) => state.navigate)
+
+  const update = useApp((state) => state.update)
   const [maximized, setMaximized] = useState(false)
   const [version, setVersion] = useState('0.1.0')
 

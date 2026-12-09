@@ -23,7 +23,21 @@ import { SkinFace } from './SkinFace'
 import type { DeviceCodeInfo } from '@shared/types'
 
 export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Element {
-  const { navigate, activeAccount, accounts, faces, refreshAccounts, update, toast, togglePalette } = useApp()
+  const navigate = useApp((state) => state.navigate)
+
+  const activeAccount = useApp((state) => state.activeAccount)
+
+  const accounts = useApp((state) => state.accounts)
+
+  const faces = useApp((state) => state.faces)
+
+  const refreshAccounts = useApp((state) => state.refreshAccounts)
+
+  const update = useApp((state) => state.update)
+
+  const toast = useApp((state) => state.toast)
+
+  const togglePalette = useApp((state) => state.togglePalette)
   const [accountOpen, setAccountOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)

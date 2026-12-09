@@ -13,7 +13,7 @@ import type {
 } from '../shared/types'
 import { fetchJson, fetchWithRetry } from './net'
 import { mainLog } from './logger'
-import { imageUrl, prefetchImages } from './imageCache'
+import { bannerImage, iconImage, prefetchImages } from './imageCache'
 import { fileMatchesTarget } from './modtools/versions'
 import { cachedApi } from './modtools/cache'
 import { envFromFlags } from '../shared/contentEnv'
@@ -286,7 +286,7 @@ function cfHit(mod: CfMod, type: ContentType): SearchHit {
     summary: mod.summary,
     // The thumbnail is a CDN derivative that sometimes 404s: the original is
     // kept as the fallback the image cache tries next.
-    iconUrl: imageUrl(mod.logo?.thumbnailUrl ?? mod.logo?.url, mod.logo?.url),
+    iconUrl: iconImage(mod.logo?.thumbnailUrl ?? mod.logo?.url, mod.logo?.url),
     downloads: mod.downloadCount,
     updated: mod.dateModified,
     categories: (mod.categories ?? []).map((category) => category.name),
@@ -442,7 +442,7 @@ async function cfProject(id: string): Promise<ProjectDetail> {
     ...base,
     body: project.description ?? project.summary,
     gallery: (project.screenshots ?? [])
-      .map((shot) => imageUrl(shot.thumbnailUrl ?? shot.url, shot.url))
+      .map((shot) => bannerImage(shot.thumbnailUrl ?? shot.url, shot.url))
       .filter((entry): entry is string => Boolean(entry)),
     links,
     files: newestFirst(files).map(cfContentFile),
@@ -503,7 +503,7 @@ function mrHit(hit: MrHit): SearchHit {
     slug: hit.slug,
     author: hit.author || 'Unknown',
     summary: hit.description,
-    iconUrl: imageUrl(hit.icon_url ?? undefined),
+    iconUrl: iconImage(hit.icon_url ?? undefined),
     downloads: hit.downloads,
     updated: hit.date_modified,
     categories: hit.display_categories ?? hit.categories ?? [],
@@ -610,7 +610,7 @@ async function mrProject(id: string): Promise<ProjectDetail> {
     author: await mrAuthor(project.id),
     environment: envFromFlags(project.client_side, project.server_side),
     summary: project.description,
-    iconUrl: imageUrl(project.icon_url ?? undefined),
+    iconUrl: iconImage(project.icon_url ?? undefined),
     downloads: project.downloads,
     updated: project.updated,
     categories: project.categories,
@@ -619,7 +619,7 @@ async function mrProject(id: string): Promise<ProjectDetail> {
     url: `https://modrinth.com/project/${project.slug}`,
     body: project.body,
     gallery: (project.gallery ?? [])
-      .map((shot) => imageUrl(shot.url))
+      .map((shot) => bannerImage(shot.url))
       .filter((shot): shot is string => Boolean(shot)),
     links,
     files: versions.map((version) => mrFile(version)),
@@ -741,12 +741,15 @@ export async function projectLogo(provider: Provider, projectId: string): Promis
     let value: string | undefined
     if (provider === 'curseforge') {
       const response = await cfRequest<{ data: CfProject }>(`/mods/${projectId}`)
-      value = imageUrl(response.data?.logo?.thumbnailUrl ?? response.data?.logo?.url, response.data?.logo?.url)
+      value = iconImage(
+        response.data?.logo?.thumbnailUrl ?? response.data?.logo?.url,
+        response.data?.logo?.url
+      )
     } else {
       const project = await fetchJson<MrProject>(`${MODRINTH}/project/${projectId}`, {
         headers: { 'User-Agent': USER_AGENT }
       })
-      value = imageUrl(project.icon_url ?? undefined)
+      value = iconImage(project.icon_url ?? undefined)
     }
     logoCache.set(key, { at: Date.now(), value })
     if (logoCache.size > 2000) {
@@ -779,12 +782,12 @@ export async function projectBanner(provider: Provider, projectId: string): Prom
     if (provider === 'curseforge') {
       const response = await cfRequest<{ data: CfProject }>(`/mods/${projectId}`)
       const shot = response.data?.screenshots?.[0]
-      value = imageUrl(shot?.thumbnailUrl ?? shot?.url, shot?.url)
+      value = bannerImage(shot?.thumbnailUrl ?? shot?.url, shot?.url)
     } else {
       const project = await fetchJson<MrProject>(`${MODRINTH}/project/${projectId}`, {
         headers: { 'User-Agent': USER_AGENT }
       })
-      value = imageUrl(project.gallery?.[0]?.url)
+      value = bannerImage(project.gallery?.[0]?.url)
     }
     bannerCache.set(key, { at: Date.now(), value })
     if (bannerCache.size > 500) {

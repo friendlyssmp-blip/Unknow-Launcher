@@ -21,7 +21,7 @@ export function DeleteInstanceDialog({
   onClose: () => void
   onDeleted?: () => void | Promise<void>
 }): React.JSX.Element {
-  const { toast } = useApp()
+  const toast = useApp((state) => state.toast)
   const [info, setInfo] = useState<InstanceDeleteInfo | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)

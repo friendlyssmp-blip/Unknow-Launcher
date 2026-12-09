@@ -81,7 +81,17 @@ function friendlyName(task: DownloadTask): string {
 }
 
 export function DownloadsPanel(): React.JSX.Element | null {
-  const { downloadsOpen, toggleDownloads, downloads, progress, toast, settings } = useApp()
+  const downloadsOpen = useApp((state) => state.downloadsOpen)
+
+  const toggleDownloads = useApp((state) => state.toggleDownloads)
+
+  const downloads = useApp((state) => state.downloads)
+
+  const progress = useApp((state) => state.progress)
+
+  const toast = useApp((state) => state.toast)
+
+  const settings = useApp((state) => state.settings)
   const [filter, setFilter] = useState<'all' | 'active' | 'done'>('all')
 
   if (!downloadsOpen) return null

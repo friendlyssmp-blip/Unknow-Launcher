@@ -72,7 +72,11 @@ function ServerIcon({ address, icon, className }: { address: string; icon?: stri
 }
 
 export function ServersPage(): React.JSX.Element {
-  const { instances, toast, refreshInstances } = useApp()
+  const instances = useApp((state) => state.instances)
+
+  const toast = useApp((state) => state.toast)
+
+  const refreshInstances = useApp((state) => state.refreshInstances)
   const [servers, setServers] = useState<ServerInfo[]>([])
   const [featured, setFeatured] = useState<FeaturedServer[]>([])
   const [pings, setPings] = useState<Record<string, PingState>>({})

@@ -23,7 +23,13 @@ function ReleaseNotes({ notes }: { notes?: string }): React.JSX.Element {
  * The prompt wins so the user never sees two dialogs at once.
  */
 export function UpdateNotice(): React.JSX.Element | null {
-  const { settings, setSettings, update, toast } = useApp()
+  const settings = useApp((state) => state.settings)
+
+  const setSettings = useApp((state) => state.setSettings)
+
+  const update = useApp((state) => state.update)
+
+  const toast = useApp((state) => state.toast)
   const [changelog, setChangelog] = useState<{ version: string; notes?: string } | null>(null)
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null)
   const [changelogDismissed, setChangelogDismissed] = useState(false)

@@ -228,7 +228,7 @@ export function ContentListTable({
   type: ContentType
   onCountChange?: (count: number) => void
 }): React.JSX.Element {
-  const { toast } = useApp()
+  const toast = useApp((state) => state.toast)
   const [rows, setRows] = useState<ContentUpdateRow[]>([])
   const [checkedAt, setCheckedAt] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)

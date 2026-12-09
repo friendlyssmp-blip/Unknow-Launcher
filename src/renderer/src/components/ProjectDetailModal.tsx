@@ -46,7 +46,9 @@ export function ProjectDetailModal({
   onClose: () => void
   onInstalled?: () => void
 }): React.JSX.Element {
-  const { toast, instances } = useApp()
+  const toast = useApp((state) => state.toast)
+
+  const instances = useApp((state) => state.instances)
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)

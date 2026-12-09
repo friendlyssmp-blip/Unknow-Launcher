@@ -7,7 +7,9 @@ import { Panel, Row, SectionHeader, type SectionProps } from './parts'
 import type { AppInfo } from '@shared/types'
 
 export function UpdatesSection({ settings, patch, reset }: SectionProps): React.JSX.Element {
-  const { update, toast } = useApp()
+  const update = useApp((state) => state.update)
+
+  const toast = useApp((state) => state.toast)
   const [info, setInfo] = useState<AppInfo | null>(null)
 
   useEffect(() => {

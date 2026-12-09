@@ -4,7 +4,9 @@ import { Button, Select, Toggle } from '../../components/ui'
 import { Panel, Row, SectionHeader, type SectionProps } from './parts'
 
 export function GeneralSection({ settings, patch, reset }: SectionProps): React.JSX.Element {
-  const { toast, setSettings } = useApp()
+  const toast = useApp((state) => state.toast)
+
+  const setSettings = useApp((state) => state.setSettings)
 
   const exportSettings = async (): Promise<void> => {
     try {

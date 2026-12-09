@@ -166,6 +166,35 @@ async function syncPalette(settings: AppSettings): Promise<void> {
   }
 }
 
+/**
+ * High-frequency channels (download ticks, task ticks) arrive several times per
+ * second and each message used to re-render every subscriber. Only the newest
+ * payload is applied, once per frame, with a 100 ms fallback so a window whose
+ * frames are throttled (minimised, occluded) still keeps its counters right.
+ */
+function coalesce<T>(apply: (value: T) => void): (value: T) => void {
+  let latest: T
+  let scheduled = false
+  let frame = 0
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const flush = (): void => {
+    if (!scheduled) return
+    scheduled = false
+    if (frame) cancelAnimationFrame(frame)
+    if (timer) clearTimeout(timer)
+    frame = 0
+    timer = null
+    apply(latest)
+  }
+  return (value: T) => {
+    latest = value
+    if (scheduled) return
+    scheduled = true
+    frame = requestAnimationFrame(flush)
+    timer = setTimeout(flush, 100)
+  }
+}
+
 let listenersBound = false
 
 export const useApp = create<AppState>((set, get) => ({
@@ -226,8 +255,8 @@ export const useApp = create<AppState>((set, get) => ({
       window.addEventListener('blur', () => set({ focused: false }))
     }
 
-    window.api.downloads.onUpdate((tasks) => set({ downloads: tasks }))
-    window.api.tasks.onChange((tasks) => set({ tasks }))
+    window.api.downloads.onUpdate(applyDownloads)
+    window.api.tasks.onChange(applyTasks)
     window.api.updater.onState((state) => set({ update: state }))
     window.api.content.onProgress((progress) => {
       // "done" is the explicit end of a task: hide the bar and report the result
@@ -362,5 +391,8 @@ export const useApp = create<AppState>((set, get) => ({
   },
   togglePalette: (open) => set({ paletteOpen: open ?? !get().paletteOpen })
 }))
+
+const applyDownloads = coalesce<DownloadTask[]>((downloads) => useApp.setState({ downloads }))
+const applyTasks = coalesce<TaskSnapshot[]>((tasks) => useApp.setState({ tasks }))
 
 export type { ToastEvent }

@@ -7,6 +7,19 @@ import path from 'node:path'
  * never animates the taskbar button.
  */
 
+/**
+ * Width and height read from the header alone. The icon service uses it to know
+ * whether a thumbnail is worth building, for every format, without decoding the
+ * picture in the main process.
+ */
+export function imageDimensions(buffer: Buffer): { width: number; height: number } {
+  try {
+    return readSize(buffer)
+  } catch {
+    return { width: 0, height: 0 }
+  }
+}
+
 export type ImageFormat = 'png' | 'jpg' | 'gif' | 'webp'
 
 export const MAX_IMAGE_BYTES = 12 * 1024 * 1024

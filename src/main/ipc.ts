@@ -889,11 +889,23 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('accounts:refresh-account', (_event, id: string) => ensureValidMinecraftSession(id))
 }
 
+/**
+ * Downloads report every 200 ms per transfer. Six transfers at once used to
+ * mean thirty IPC messages a second, each carrying the whole task list; the
+ * window only needs the newest one, so they are coalesced to ~8 per second.
+ */
+let downloadBroadcast: NodeJS.Timeout | null = null
+
 export function broadcastDownloads(): void {
-  const list = downloads.list()
-  send('downloads:update', list)
-  // The download manager keeps ownership of its queue; tasks only show it.
-  tasks.syncDownloads(list)
+  if (downloadBroadcast) return
+  downloadBroadcast = setTimeout(() => {
+    downloadBroadcast = null
+    const list = downloads.list()
+    send('downloads:update', list)
+    // The download manager keeps ownership of its queue; tasks only show it.
+    tasks.syncDownloads(list)
+  }, 120)
+  downloadBroadcast.unref?.()
 }
 
 /** Average progress of the running tasks, drawn on the Windows taskbar icon. */

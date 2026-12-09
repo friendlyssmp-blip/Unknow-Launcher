@@ -266,7 +266,13 @@ function useElytraSheet(source?: string): string | undefined {
 }
 
 export function SkinsPage(): React.JSX.Element {
-  const { activeAccount, refreshAccounts, refreshFaces, toast } = useApp()
+  const activeAccount = useApp((state) => state.activeAccount)
+
+  const refreshAccounts = useApp((state) => state.refreshAccounts)
+
+  const refreshFaces = useApp((state) => state.refreshFaces)
+
+  const toast = useApp((state) => state.toast)
   const [profile, setProfile] = useState<SkinProfile | null>(null)
   const [library, setLibrary] = useState<SkinLibraryEntry[]>([])
   const [loading, setLoading] = useState(true)

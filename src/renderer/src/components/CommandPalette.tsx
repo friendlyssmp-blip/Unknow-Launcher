@@ -30,7 +30,15 @@ interface Item {
 }
 
 export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JSX.Element | null {
-  const { paletteOpen, togglePalette, navigate, instances, toggleDownloads } = useApp()
+  const paletteOpen = useApp((state) => state.paletteOpen)
+
+  const togglePalette = useApp((state) => state.togglePalette)
+
+  const navigate = useApp((state) => state.navigate)
+
+  const instances = useApp((state) => state.instances)
+
+  const toggleDownloads = useApp((state) => state.toggleDownloads)
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)

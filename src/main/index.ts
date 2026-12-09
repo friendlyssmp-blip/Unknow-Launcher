@@ -33,6 +33,7 @@ import { logger, mainLog, setDebugLogging } from './logger'
 import { cleanStaleWatchdogFiles, isWatchdogRun, runWatchdog } from './updateFiles'
 import { startPerfMonitor, watchWindowResponsiveness } from './perf'
 import { loadImage } from './imageCache'
+import { disposeImageDecoder } from './imageThumb'
 import { removeRetiredCapesMod } from './retiredMods'
 
 protocol.registerSchemesAsPrivileged([
@@ -309,10 +310,11 @@ function registerMediaProtocol(): void {
     try {
       const url = new URL(request.url)
       if (url.host === 'img') {
-        // Remote provider images, fetched and cached by the main process.
+        // Remote provider images, fetched, sized and cached by the main process.
         const key = url.pathname.replace(/^\//, '')
         if (!/^[0-9a-f]{24}$/.test(key)) return new Response('Not found', { status: 404 })
-        const file = await loadImage(key)
+        const width = Number(url.searchParams.get('w') ?? 0) || 0
+        const file = await loadImage(key, width)
         if (!file) return new Response('Not found', { status: 404 })
         const image = await net.fetch(pathToFileURL(file).toString())
         return new Response(await image.arrayBuffer(), {
@@ -320,9 +322,10 @@ function registerMediaProtocol(): void {
           headers: {
             'Content-Type': image.headers.get('content-type') ?? 'image/png',
             'Access-Control-Allow-Origin': '*',
-            // A failed download is retried by the cache, so the renderer may
-            // ask again without a stale negative answer.
-            'Cache-Control': 'no-cache'
+            // The key is a hash of the URL, so one URL is one picture: the
+            // renderer may keep it instead of asking again for every row. A
+            // failed download answers 404 and is never cached.
+            'Cache-Control': 'private, max-age=3600'
           }
         })
       }
@@ -616,6 +619,7 @@ app.on('before-quit', () => {
   saveWindowState()
   flushAll()
   destroyTray()
+  disposeImageDecoder()
   discordRpc.shutdown()
   // Minecraft runs detached on purpose: quitting or updating the launcher must
   // never terminate a game that is still open.

@@ -33,7 +33,15 @@ export function CreateProfileDialog({
   open: boolean
   onClose: () => void
 }): React.JSX.Element {
-  const { instances, refreshInstances, navigate, toast, progress } = useApp()
+  const instances = useApp((state) => state.instances)
+
+  const refreshInstances = useApp((state) => state.refreshInstances)
+
+  const navigate = useApp((state) => state.navigate)
+
+  const toast = useApp((state) => state.toast)
+
+  const progress = useApp((state) => state.progress)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [iconPath, setIconPath] = useState<string | undefined>()

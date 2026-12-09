@@ -5,7 +5,7 @@ import { Note, Panel, Row, SectionHeader, type SectionProps } from './parts'
 import type { AppSettings } from '@shared/types'
 
 export function ContentSection({ settings, patch, reset }: SectionProps): React.JSX.Element {
-  const { toast } = useApp()
+  const toast = useApp((state) => state.toast)
 
   const pickFolder = async (key: 'instancesDir' | 'cacheDir'): Promise<void> => {
     try {

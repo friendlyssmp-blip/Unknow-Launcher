@@ -29,7 +29,7 @@ export function InstanceSettingsModal({
   onClose: () => void
   onSaved: () => void
 }): React.JSX.Element {
-  const { toast } = useApp()
+  const toast = useApp((state) => state.toast)
   const [tab, setTab] = useState<'general' | 'java' | 'launch'>('general')
   const [name, setName] = useState(instance.name)
   const [description, setDescription] = useState(instance.description)

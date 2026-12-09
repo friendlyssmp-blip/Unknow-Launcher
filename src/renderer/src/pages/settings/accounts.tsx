@@ -14,7 +14,15 @@ import type { Account, DeviceCodeInfo } from '@shared/types'
  * so it always asks first.
  */
 export function AccountsSection(_props: SectionProps): React.JSX.Element {
-  const { accounts, activeAccount, faces, refreshAccounts, toast } = useApp()
+  const accounts = useApp((state) => state.accounts)
+
+  const activeAccount = useApp((state) => state.activeAccount)
+
+  const faces = useApp((state) => state.faces)
+
+  const refreshAccounts = useApp((state) => state.refreshAccounts)
+
+  const toast = useApp((state) => state.toast)
   const [msConfigured, setMsConfigured] = useState<boolean | null>(null)
   const [signingIn, setSigningIn] = useState(false)
   const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null)

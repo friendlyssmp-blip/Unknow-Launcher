@@ -73,7 +73,17 @@ const SUGGESTIONS: { label: string; section: SettingsSectionId }[] = [
 ]
 
 export function SettingsPage(): React.JSX.Element {
-  const { settings, setSettings, route, settingsSavedAt, update, toast } = useApp()
+  const settings = useApp((state) => state.settings)
+
+  const setSettings = useApp((state) => state.setSettings)
+
+  const route = useApp((state) => state.route)
+
+  const settingsSavedAt = useApp((state) => state.settingsSavedAt)
+
+  const update = useApp((state) => state.update)
+
+  const toast = useApp((state) => state.toast)
   const [section, setSection] = useState<SettingsSectionId>(normalizeSection(route.section))
   const [search, setSearch] = useState('')
   const [focusId, setFocusId] = useState<string | null>(null)

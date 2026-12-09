@@ -75,7 +75,7 @@ export function ExportInstanceModal({
   instance: Instance
   onClose: () => void
 }): React.JSX.Element | null {
-  const { tasks } = useApp()
+  const tasks = useApp((state) => state.tasks)
   const [way, setWay] = useState<Way | null>(null)
   const [step, setStep] = useState<Step>('choose')
   const [format, setFormat] = useState<ExportFormat>('zip')

@@ -64,7 +64,15 @@ export function ContentBrowser({
   onInstalled?: () => void
   compact?: boolean
 }): React.JSX.Element {
-  const { instances, toast, refreshInstances, navigate, progress } = useApp()
+  const instances = useApp((state) => state.instances)
+
+  const toast = useApp((state) => state.toast)
+
+  const refreshInstances = useApp((state) => state.refreshInstances)
+
+  const navigate = useApp((state) => state.navigate)
+
+  const progress = useApp((state) => state.progress)
   const [targetId, setTargetId] = useState<string | undefined>(instance?.id ?? instances[0]?.id)
   const target = instance ?? instances.find((entry) => entry.id === targetId) ?? instances[0]
   // A vanilla destination cannot load mods or shaders at all, with or without

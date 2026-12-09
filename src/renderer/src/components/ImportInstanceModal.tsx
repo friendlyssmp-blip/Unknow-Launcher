@@ -76,7 +76,9 @@ export function ImportInstanceModal({
   const background = useRef(false)
   const cancelled = useRef(false)
   const finished = useRef<ImportResult | null>(null)
-  const { toast, refreshInstances } = useApp()
+  const toast = useApp((state) => state.toast)
+
+  const refreshInstances = useApp((state) => state.refreshInstances)
   const boxes = useRef<Array<HTMLInputElement | null>>([])
   const longRef = useRef<HTMLTextAreaElement | null>(null)
   /** The code the preview was asked for, so typing does not ask twice. */

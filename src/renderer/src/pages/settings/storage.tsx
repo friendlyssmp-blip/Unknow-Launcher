@@ -25,7 +25,7 @@ function progressText(progress: StorageProgress): string {
 }
 
 export function StorageSection({ settings, patch, reset }: SectionProps): React.JSX.Element {
-  const { toast } = useApp()
+  const toast = useApp((state) => state.toast)
   const [scan, setScan] = useState<StorageScan | null>(null)
   const [progress, setProgress] = useState<StorageProgress | null>(null)
   const [scanning, setScanning] = useState(false)

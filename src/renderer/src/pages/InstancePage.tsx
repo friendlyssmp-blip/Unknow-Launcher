@@ -51,7 +51,19 @@ const CONTENT_TABS: { type: ContentType | 'worlds'; label: string }[] = [
 const VANILLA_TABS: (ContentType | 'worlds')[] = ['resourcepack', 'datapack', 'worlds']
 
 export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.Element {
-  const { instances, refreshInstances, navigate, toast, progress, route, tasks } = useApp()
+  const instances = useApp((state) => state.instances)
+
+  const refreshInstances = useApp((state) => state.refreshInstances)
+
+  const navigate = useApp((state) => state.navigate)
+
+  const toast = useApp((state) => state.toast)
+
+  const progress = useApp((state) => state.progress)
+
+  const route = useApp((state) => state.route)
+
+  const tasks = useApp((state) => state.tasks)
   const [instance, setInstance] = useState<Instance | null>(instances.find((entry) => entry.id === instanceId) ?? null)
   const [tab, setTab] = useState<'content' | 'logs' | 'screenshots'>('content')
   const [contentTab, setContentTab] = useState<ContentType | 'worlds'>('mod')

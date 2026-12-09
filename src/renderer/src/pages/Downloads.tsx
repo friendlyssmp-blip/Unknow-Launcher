@@ -28,7 +28,15 @@ function statusTone(state: TaskSnapshot['state']): string {
 }
 
 export function DownloadsPage(): React.JSX.Element {
-  const { tasks, downloads, clearTasks, toast, settings } = useApp()
+  const tasks = useApp((state) => state.tasks)
+
+  const downloads = useApp((state) => state.downloads)
+
+  const clearTasks = useApp((state) => state.clearTasks)
+
+  const toast = useApp((state) => state.toast)
+
+  const settings = useApp((state) => state.settings)
   const [log, setLog] = useState<{ title: string; text: string } | null>(null)
 
   const isActive = (task: TaskSnapshot): boolean =>

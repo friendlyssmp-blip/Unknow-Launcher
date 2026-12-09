@@ -11,7 +11,7 @@ import type { AppSettings } from '@shared/types'
 const CUSTOM_SWATCH = 'conic-gradient(from 210deg, #3560E0, #4C7DFF, #7FA2FF, #6C7BFF, #3560E0)'
 
 export function AppearanceSection({ settings, patch, reset }: SectionProps): React.JSX.Element {
-  const { toast } = useApp()
+  const toast = useApp((state) => state.toast)
   const [naming, setNaming] = useState(false)
   const [themeName, setThemeName] = useState('')
   const [measuring, setMeasuring] = useState(false)

@@ -58,7 +58,11 @@ function LoaderBadge({ instance, className }: { instance: Instance; className?: 
 }
 
 export function InstanceCard({ instance, view }: { instance: Instance; view: 'grid' | 'list' }): React.JSX.Element {
-  const { navigate, toast, refreshInstances } = useApp()
+  const navigate = useApp((state) => state.navigate)
+
+  const toast = useApp((state) => state.toast)
+
+  const refreshInstances = useApp((state) => state.refreshInstances)
   const tilt = useTilt(4)
   const banner = mediaUrl(instance.banner)
   const running = instance.status === 'running'

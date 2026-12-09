@@ -4,7 +4,7 @@ import { useApp } from '../store'
 import { ContentBrowser } from '../components/ContentBrowser'
 
 export function BrowsePage(): React.JSX.Element {
-  const { route } = useApp()
+  const route = useApp((state) => state.route)
   const [key, setKey] = useState(0)
 
   useEffect(() => {

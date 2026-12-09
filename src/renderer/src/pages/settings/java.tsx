@@ -7,7 +7,7 @@ import { Note, Panel, Row, SectionHeader, type SectionProps } from './parts'
 import type { JavaInfo } from '@shared/types'
 
 export function JavaSection({ settings, patch, reset }: SectionProps): React.JSX.Element {
-  const { toast } = useApp()
+  const toast = useApp((state) => state.toast)
   const [runtimes, setRuntimes] = useState<JavaInfo[]>([])
   const [detecting, setDetecting] = useState(false)
   const [downloading, setDownloading] = useState<number | null>(null)

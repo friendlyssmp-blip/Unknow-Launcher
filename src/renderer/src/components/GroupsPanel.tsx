@@ -38,7 +38,7 @@ export function GroupsPanel({
   instances: Instance[]
   onChanged: () => Promise<void> | void
 }): React.JSX.Element {
-  const { toast } = useApp()
+  const toast = useApp((state) => state.toast)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')

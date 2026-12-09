@@ -6,7 +6,7 @@ import { Panel, Row, SectionHeader, type SectionProps } from './parts'
 import type { ConnectionCheck } from '@shared/types'
 
 export function AdvancedSection({ settings, patch, reset }: SectionProps): React.JSX.Element {
-  const { toast } = useApp()
+  const toast = useApp((state) => state.toast)
   const [copied, setCopied] = useState(false)
   const [checking, setChecking] = useState(false)
   const [checks, setChecks] = useState<ConnectionCheck[] | null>(null)
