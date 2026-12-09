@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Activity, Globe2, Plus, RefreshCw, Search, Server, Trash2, Users, Wifi, WifiOff } from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, EmptyState, Field, IconButton, Modal, Select, Skeleton, TextInput } from '../components/ui'
+import { TaskProgress } from '../components/Progress'
 import { cn } from '../lib/utils'
 import type { FeaturedServer, ServerInfo } from '@shared/types'
 
@@ -88,14 +89,23 @@ export function ServersPage(): React.JSX.Element {
   const [versionFilter, setVersionFilter] = useState('all')
   const [savingId, setSavingId] = useState<string | null>(null)
   const [pingProgress, setPingProgress] = useState<{ done: number; total: number } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const load = async (): Promise<void> => {
     setLoading(true)
-    const [saved, featuredList] = await Promise.all([window.api.servers.list(), window.api.servers.featured()])
-    setServers(saved)
-    setFeatured(featuredList)
-    setLoading(false)
-    void pingAll(saved, featuredList)
+    setLoadError(null)
+    try {
+      const [saved, featuredList] = await Promise.all([window.api.servers.list(), window.api.servers.featured()])
+      setServers(saved)
+      setFeatured(featuredList)
+      void pingAll(saved, featuredList)
+    } catch (failure) {
+      // Without this the skeleton stayed on screen forever: the rejection left
+      // loading at true and no retry was possible.
+      setLoadError(failure instanceof Error ? failure.message : 'Could not load your servers')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const pingAll = async (saved = servers, featuredList = featured): Promise<void> => {
@@ -278,7 +288,14 @@ export function ServersPage(): React.JSX.Element {
 
       <section className="mb-7">
         <h2 className="mb-3 text-[13px] font-semibold text-neutral-200">Your servers</h2>
-        {loading ? (
+        {loadError ? (
+          <EmptyState
+            icon={<WifiOff size={24} />}
+            title="Could not load your servers"
+            description={loadError}
+            action={<Button variant="secondary" size="sm" onClick={() => void load()}><RefreshCw size={12} /> Retry</Button>}
+          />
+        ) : loading ? (
           <div className="space-y-2">{Array.from({ length: 3 }).map((_, index) => <Skeleton key={index} className="h-[76px]" />)}</div>
         ) : servers.length === 0 ? (
           <EmptyState
@@ -298,17 +315,13 @@ export function ServersPage(): React.JSX.Element {
 
       <section>
         {pingProgress && (
-          <div className="mb-3 flex items-center gap-2 text-[10.5px] text-neutral-500">
-            <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/5">
-              <span
-                className="block h-full rounded-full bg-accent/70 transition-[width] duration-300"
-                style={{ width: `${Math.round((pingProgress.done / Math.max(1, pingProgress.total)) * 100)}%` }}
-              />
-            </span>
-            <span className="tabular">
-              Checking {pingProgress.done}/{pingProgress.total}
-            </span>
-          </div>
+          <TaskProgress
+            className="mb-3"
+            label="Checking servers"
+            current={pingProgress.done}
+            total={pingProgress.total}
+            compact
+          />
         )}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-[13px] font-semibold text-neutral-200">

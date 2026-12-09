@@ -374,6 +374,18 @@ textarea:focus {
     width: 100%;
     opacity: 0.45;
   }
+
+  /* Loading and hover motion are decorative too: the skeleton becomes a flat
+     tint and nothing moves under the pointer. */
+  .skeleton {
+    animation: none;
+    background: rgb(var(--accent) / 0.1);
+  }
+
+  .card-hover:hover,
+  .press-scale:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 .markdown-body {

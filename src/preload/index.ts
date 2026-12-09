@@ -154,6 +154,7 @@ const api: AppApi = {
   content: {
     search: (query: SearchQuery) => ipcRenderer.invoke('content:search', query),
     project: (provider, id) => ipcRenderer.invoke('content:project', provider, id),
+    banner: (provider, id) => ipcRenderer.invoke('content:banner', provider, id),
     files: (provider, id, mcVersion, loader) => ipcRenderer.invoke('content:files', provider, id, mcVersion, loader),
     install: (instanceId, provider, type, projectId, fileId, options) =>
       ipcRenderer.invoke('content:install', instanceId, provider, type, projectId, fileId, options),

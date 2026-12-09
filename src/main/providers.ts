@@ -763,6 +763,44 @@ export async function projectLogo(provider: Provider, projectId: string): Promis
   }
 }
 
+/**
+ * Wide image for a project card: the first gallery shot. Cached like the logo,
+ * because Discover asks for the same dozen packs on every visit and the
+ * providers only expose the gallery in the project payload.
+ */
+const bannerCache = new Map<string, { at: number; value?: string }>()
+
+export async function projectBanner(provider: Provider, projectId: string): Promise<string | undefined> {
+  const key = `${provider}:${projectId}`
+  const hit = bannerCache.get(key)
+  if (hit && Date.now() - hit.at < LOGO_TTL_MS) return hit.value
+  try {
+    let value: string | undefined
+    if (provider === 'curseforge') {
+      const response = await cfRequest<{ data: CfProject }>(`/mods/${projectId}`)
+      const shot = response.data?.screenshots?.[0]
+      value = imageUrl(shot?.thumbnailUrl ?? shot?.url, shot?.url)
+    } else {
+      const project = await fetchJson<MrProject>(`${MODRINTH}/project/${projectId}`, {
+        headers: { 'User-Agent': USER_AGENT }
+      })
+      value = imageUrl(project.gallery?.[0]?.url)
+    }
+    bannerCache.set(key, { at: Date.now(), value })
+    if (bannerCache.size > 500) {
+      const oldest = [...bannerCache.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, 100)
+      for (const [entry] of oldest) bannerCache.delete(entry)
+    }
+    return value
+  } catch (error) {
+    mainLog.warn(`Could not read the banner of ${key}`, error)
+    // A miss is remembered briefly so a pack without screenshots is not asked
+    // again by every card, while a transient failure is retried later.
+    bannerCache.set(key, { at: Date.now() - LOGO_TTL_MS + 10 * 60 * 1000 })
+    return undefined
+  }
+}
+
 export async function getProject(provider: Provider, id: string): Promise<ProjectDetail> {
   if (provider === 'curseforge') return cfProject(id)
   return mrProject(id)

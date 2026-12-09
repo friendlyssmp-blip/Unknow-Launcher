@@ -107,6 +107,7 @@ import {
   getContentFiles,
   getProject,
   listCategories,
+  projectBanner,
   searchContent
 } from './providers'
 import { addServer, featuredServers, listServers, pingServer, pingServers, removeServer } from './servers'
@@ -691,6 +692,9 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('content:search', (_event, query: SearchQuery) => searchContent(query))
   ipcMain.handle('content:project', (_event, provider: 'curseforge' | 'modrinth', id: string) =>
     getProject(provider, id)
+  )
+  ipcMain.handle('content:banner', (_event, provider: 'curseforge' | 'modrinth', id: string) =>
+    projectBanner(provider, id)
   )
   ipcMain.handle(
     'content:files',

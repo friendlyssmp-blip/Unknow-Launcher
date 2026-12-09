@@ -9,7 +9,8 @@ import {
   XCircle
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, IconButton, Modal, ProgressBar } from './ui'
+import { Badge, Button, IconButton, Modal } from './ui'
+import { TaskProgress } from './Progress'
 import { RemoteImage } from './RemoteImage'
 import { cn, formatBytes, mediaUrl } from '../lib/utils'
 import type { TaskSnapshot } from '@shared/types'
@@ -22,12 +23,6 @@ import type { TaskSnapshot } from '@shared/types'
  * the only thing that empties the list, and it stays available for every task
  * that is not running.
  */
-
-function eta(seconds?: number): string | undefined {
-  if (!seconds || seconds < 1) return undefined
-  if (seconds < 60) return `${seconds}s left`
-  return `${Math.round(seconds / 60)} min left`
-}
 
 function stepLabel(task: TaskSnapshot): string | undefined {
   if (task.steps && task.step) return `Step ${task.step} of ${task.steps}`
@@ -165,13 +160,13 @@ export function TaskBar(): React.JSX.Element | null {
                                 : task.detail ?? (activeRow ? 'Working…' : 'Done')}
                         </p>
                         {activeRow && (
-                          <div className="mt-1">
-                            {task.percent === undefined ? (
-                              <ProgressBar value={0} max={100} indeterminate />
-                            ) : (
-                              <ProgressBar value={task.percent} max={100} />
-                            )}
-                          </div>
+                          <TaskProgress
+                            className="mt-1"
+                            compact
+                            percent={task.percent}
+                            speed={task.speed}
+                            etaSeconds={task.etaSeconds}
+                          />
                         )}
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
@@ -179,9 +174,6 @@ export function TaskBar(): React.JSX.Element | null {
                           <span className="text-[9px] text-neutral-600">
                             {formatBytes(task.received ?? 0)} / {formatBytes(task.size)}
                           </span>
-                        ) : null}
-                        {activeRow && task.etaSeconds ? (
-                          <span className="text-[9px] text-neutral-600">{eta(task.etaSeconds)}</span>
                         ) : null}
                         {activeRow && task.cancelable && (
                           <Button

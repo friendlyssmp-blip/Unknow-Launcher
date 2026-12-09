@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AlertTriangle,
   ArrowRight,
   CalendarDays,
   Compass,
@@ -15,8 +16,8 @@ import { ProjectDetailModal } from '../components/ProjectDetailModal'
 import { RemoteImage, projectTone } from '../components/RemoteImage'
 import { ProviderBadge } from '../components/ProviderIcon'
 import { useCachedResource } from '../lib/cache'
-import { formatNumber } from '../lib/utils'
-import type { FeaturedServer, Loader, SearchHit, VersionSummary } from '@shared/types'
+import { formatDate, formatNumber, loaderLabel } from '../lib/utils'
+import type { FeaturedServer, Loader, Provider, SearchHit, VersionSummary } from '@shared/types'
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
@@ -58,42 +59,165 @@ function dayIndex(length: number): number {
   return day % length
 }
 
+/**
+ * Banners come from the project payload, not from the search hit, so they are
+ * asked for only when a card is about to be seen. Three requests at a time and
+ * one shared cache: scrolling a long page never floods the providers.
+ */
+const BANNER_PARALLEL = 3
+const bannerCache = new Map<string, string | null>()
+const bannerPending = new Map<string, Promise<string | null>>()
+const bannerQueue: (() => void)[] = []
+let bannerActive = 0
+
+function requestBanner(provider: Provider, id: string): Promise<string | null> {
+  const key = `${provider}:${id}`
+  if (bannerCache.has(key)) return Promise.resolve(bannerCache.get(key) ?? null)
+  const pending = bannerPending.get(key)
+  if (pending) return pending
+  const task = new Promise<string | null>((resolve) => {
+    const run = (): void => {
+      bannerActive += 1
+      window.api.content
+        .banner(provider, id)
+        .then((value) => value ?? null)
+        .catch(() => null)
+        .then((value) => {
+          bannerCache.set(key, value)
+          // A long session can walk through many packs; the cache stays small.
+          if (bannerCache.size > 400) bannerCache.clear()
+          bannerPending.delete(key)
+          resolve(value)
+        })
+        .finally(() => {
+          bannerActive = Math.max(0, bannerActive - 1)
+          bannerQueue.shift()?.()
+        })
+    }
+    if (bannerActive < BANNER_PARALLEL) run()
+    else bannerQueue.push(run)
+  })
+  bannerPending.set(key, task)
+  return task
+}
+
+function useBanner(provider: Provider, id: string): {
+  ref: React.RefObject<HTMLDivElement>
+  banner: string | null
+  loading: boolean
+} {
+  const key = `${provider}:${id}`
+  const ref = useRef<HTMLDivElement>(null)
+  const [banner, setBanner] = useState<string | null>(() => bannerCache.get(key) ?? null)
+  const [loading, setLoading] = useState(() => !bannerCache.has(key))
+
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    if (bannerCache.has(key)) {
+      setBanner(bannerCache.get(key) ?? null)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return
+        observer.disconnect()
+        void requestBanner(provider, id).then((value) => {
+          setBanner(value)
+          setLoading(false)
+        })
+      },
+      { rootMargin: '240px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [key, provider, id])
+
+  return { ref, banner, loading }
+}
+
 function PackCard({ hit, onClick }: { hit: SearchHit; onClick: () => void }): React.JSX.Element {
+  const { ref, banner, loading } = useBanner(hit.provider, hit.id)
+  const loader = hit.loaders[0]
   return (
     <button
       onClick={onClick}
-      className="card-hover group flex flex-col overflow-hidden rounded-2xl border border-white/5 bg-ink-800 text-left"
+      title={hit.name}
+      className="card-hover group flex h-full flex-col overflow-hidden rounded-2xl border border-white/5 bg-ink-800 text-left"
     >
-      {/* The logo is a square, so it is never stretched into a banner: the
-          header is a solid gradient in the pack's own colour. */}
-      <div className="relative h-[92px] w-full overflow-hidden bg-ink-750">
-        <div
-          aria-hidden
-          className={`absolute inset-0 bg-gradient-to-br ${projectTone(hit.name)} opacity-80`}
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/40 to-transparent" />
-        <div className="absolute bottom-2 left-3 flex items-center gap-2">
+      {/* A gallery shot fills the header; without one the pack's own logo is
+          shown large over its colour, never stretched into a banner. */}
+      <div ref={ref} className="relative h-[124px] w-full shrink-0 overflow-hidden bg-ink-750">
+        {banner ? (
           <RemoteImage
-            src={hit.iconUrl}
+            src={banner}
             seed={hit.name}
-            letter
-            rounded="rounded-lg"
-            className="h-9 w-9 shrink-0 border border-white/15"
+            className="h-full w-full"
+            imageClassName="transition-transform duration-300 ease-out group-hover:scale-[1.03]"
           />
+        ) : (
+          <>
+            <div aria-hidden className={`absolute inset-0 bg-gradient-to-br ${projectTone(hit.name)}`} />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <RemoteImage
+                src={hit.iconUrl}
+                seed={hit.name}
+                letter
+                rounded="rounded-xl"
+                className="h-14 w-14 border border-white/15 shadow-lg"
+              />
+            </div>
+          </>
+        )}
+        {loading && !banner && <div aria-hidden className="skeleton absolute inset-0" />}
+        <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/10 to-transparent" />
+        <div className="absolute right-2 top-2">
           <ProviderBadge provider={hit.provider} compact />
         </div>
+        {banner && (
+          <span className="absolute bottom-2 left-3 block">
+            <RemoteImage
+              src={hit.iconUrl}
+              seed={hit.name}
+              letter
+              rounded="rounded-lg"
+              className="h-8 w-8 border border-white/20"
+            />
+          </span>
+        )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col p-3">
-        <p className="truncate text-[12.5px] font-semibold text-neutral-100">{hit.name}</p>
-        <p className="truncate text-[10px] text-neutral-500">by {hit.author}</p>
+        <p className="truncate text-[12.5px] font-semibold text-neutral-100" title={hit.name}>
+          {hit.name}
+        </p>
+        <p className="truncate text-[10px] text-neutral-500" title={`by ${hit.author}`}>
+          by {hit.author}
+        </p>
         <p className="mt-1.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-relaxed text-neutral-500">
           {hit.summary}
         </p>
-        <div className="mt-auto flex items-center justify-between pt-2 text-[9.5px] text-neutral-600">
-          <span className="tabular flex items-center gap-1">
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {loader && (
+            <span className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[9px] text-neutral-400">
+              {loaderLabel(loader as Loader)}
+            </span>
+          )}
+          {hit.versions.slice(0, 2).map((version) => (
+            <span
+              key={version}
+              className="rounded bg-white/[0.03] px-1.5 py-0.5 text-[9px] text-neutral-500"
+            >
+              MC {version}
+            </span>
+          ))}
+        </div>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-[9.5px] text-neutral-600">
+          <span className="tabular flex shrink-0 items-center gap-1">
             <Download size={9} /> {formatNumber(hit.downloads)}
           </span>
-          <span className="truncate">{hit.versions.slice(0, 2).join(' · ')}</span>
+          <span className="truncate">{formatDate(hit.updated)}</span>
         </div>
       </div>
     </button>
@@ -118,13 +242,13 @@ function Row({
     <section className="mb-8">
       <SectionHeading title={title} subtitle={subtitle} />
       {loading ? (
-        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 items-stretch gap-2.5 md:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-[206px]" />
+            <Skeleton key={index} className="h-[250px]" />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 items-stretch gap-2.5 md:grid-cols-3 xl:grid-cols-4">
           {hits.slice(0, 8).map((hit) => (
             <PackCard key={`${hit.provider}-${hit.id}`} hit={hit} onClick={() => onOpen(hit)} />
           ))}
@@ -240,6 +364,9 @@ export function DiscoverPage(): React.JSX.Element {
 
   const hero = trending.data?.[dayIndex(trending.data.length)]
   const anyLoading = trending.loading || updated.loading || fresh.loading
+  // Nothing cached and the providers refused: one clear message and a retry,
+  // instead of a page of empty rows.
+  const failure = !trending.data && (trending.error ?? updated.error ?? fresh.error)
   const serverList = (servers.data ?? []).slice(0, 8)
   const topServers = useMemo(
     () => [...serverList].sort((a, b) => (b.players ?? 0) - (a.players ?? 0)).slice(0, 4),
@@ -297,6 +424,16 @@ export function DiscoverPage(): React.JSX.Element {
           </Button>
         </div>
       </div>
+
+      {failure && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-red-400/20 bg-red-500/[0.06] px-4 py-3">
+          <AlertTriangle size={15} className="shrink-0 text-red-300" />
+          <p className="min-w-0 flex-1 text-[11.5px] leading-relaxed text-red-200/90">{failure}</p>
+          <Button variant="secondary" size="sm" onClick={refreshAll}>
+            <RefreshCw size={12} /> Retry
+          </Button>
+        </div>
+      )}
 
       {/* Featured pack: deterministic by date, so it changes every day without
           depending on the order the provider happened to answer. */}

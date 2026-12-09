@@ -258,6 +258,8 @@ export interface AppApi {
   content: {
     search(query: SearchQuery): Promise<SearchResults>
     project(provider: 'curseforge' | 'modrinth', id: string): Promise<ProjectDetail>
+    /** First gallery image of a project, used as the card banner. */
+    banner(provider: 'curseforge' | 'modrinth', id: string): Promise<string | undefined>
     files(provider: 'curseforge' | 'modrinth', id: string, mcVersion?: string, loader?: Loader): Promise<ContentFile[]>
     install(
       instanceId: string,

@@ -13,11 +13,12 @@ import {
   X
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, Modal, ProgressBar, Select, Skeleton, Spinner } from './ui'
+import { Badge, Button, Modal, Select, Skeleton, Spinner } from './ui'
+import { TaskProgress } from './Progress'
 import { ProjectDetailModal } from './ProjectDetailModal'
 import { RemoteImage } from './RemoteImage'
 import { CurseForgeIcon, ModrinthIcon, ProviderBadge } from './ProviderIcon'
-import { cn, formatDate, formatNumber, loaderLabel, mediaUrl } from '../lib/utils'
+import { cn, formatBytes, formatDate, formatNumber, loaderLabel, mediaUrl } from '../lib/utils'
 import { installToast } from '../lib/live'
 import { reloadHint } from '@shared/contentTypes'
 import type {
@@ -589,19 +590,11 @@ export function ContentBrowser({
           progress &&
           (!progress.instanceId || progress.instanceId === target?.id) && (
             <div className="mb-3 rounded-lg border border-accent/20 bg-accent/[0.05] px-3 py-2">
-              <div className="flex items-center justify-between gap-3 text-[11px]">
-                <span className="flex min-w-0 items-center gap-2 text-neutral-300">
-                  <Spinner size={11} className="shrink-0 text-accent" />
-                  <span className="truncate">{progress.detail ?? progress.stage}</span>
-                </span>
-                <span className="shrink-0 text-neutral-500">
-                  {Math.round((progress.current / Math.max(1, progress.total)) * 100)}%
-                </span>
-              </div>
-              <ProgressBar
-                className="mt-2"
-                value={progress.current}
-                max={Math.max(1, progress.total)}
+              <TaskProgress
+                label={progress.detail ?? progress.stage}
+                count={`${formatBytes(progress.current)} / ${formatBytes(progress.total)}`}
+                current={progress.current}
+                total={progress.total}
               />
             </div>
           )}
