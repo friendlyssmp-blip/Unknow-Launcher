@@ -1,3 +1,25 @@
+<!-- 0.9.21 -->
+Unknow Launcher 0.9.21 does the same work with a fraction of the CPU: the window no longer redraws itself on every download tick, provider logos are fetched once and served at the size a row draws them, and no CurseForge or Modrinth logo can come out broken.
+
+## Smoothness
+
+- **One update no longer redraws everything.** Thirty components subscribed to the whole store, so every download or task tick re-rendered all mounted screens: 11.7 ms of script per tick on Browse, 18.5 ms on Instances. They now subscribe only to the fields they draw, and the window applies at most one download or task update per frame.
+- **Downloads report in groups.** Six transfers used to send about thirty IPC messages a second, each carrying the whole task list; the main process now sends the newest list about eight times a second.
+- **Measured on the same machine and the same build:** fifty store updates went from 634 ms of window CPU on Browse to 9 ms (98 % less), from 1008 ms to 10 ms on Instances and from 538 ms to 9 ms on Discover; scrolling Browse went from 1594 ms of work per three seconds with six long tasks (the longest 230 ms) to 218 ms with none.
+
+## Icons
+
+- **One service for every logo.** Provider images are downloaded in the main process, checked to be real images, retried with a growing wait, fetched six at a time, and kept on disk with an ETag so a stale copy is revalidated instead of downloaded again. The window never talks to a CDN, so a blocked host or an expired URL no longer leaves a hole in the grid.
+- **Logos arrive at the size the slot draws.** Icons are served at 128 px and banners at 512 px, built from the real dimensions read from the file header, and never enlarged. PNG and JPEG are resized in the main process; WebP, GIF and AVIF go through the browser's own decoder. An animated logo keeps its animation at full size and is only flattened at icon size.
+- **A failure is never repeated for every row:** a missing picture answers 404 for ninety seconds and the card draws its initial avatar in a stable colour.
+- Tested with 392 mixed projects: 385 with an icon, 385 of 385 loaded, not one broken picture, average decoded width 117 px instead of 256-400.
+
+## Checks
+
+- `npm run typecheck`, `npx eslint` on the touched files, `npm test` (289 checks) and `npm run build` pass; the app was started and every screen walked with the new build.
+- Pixel comparison against the previous build: Home 0.06 %, Instances 0.05 % and Discover 0.03 % of pixels changed; Browse and Servers differ only where the search results and the server pings were different between the two runs. No stylesheet, class or inline style was touched, and the blur and star background measured as not being the cost, so they stayed.
+- Not verified from this environment: frame rate with a real GPU (this session rasterises in software), a 4 GB machine, a thirty-minute memory soak, and a slow or offline network.
+
 <!-- 0.9.20 -->
 Unknow Launcher 0.9.20 tells you why Play failed, refuses a second copy of a mod that is already installed, keeps every server's status its own, paints the background under every screen, makes notices compact, draws real progress with real loading states, and gives Discover modpack cards that look like the packs they show.
 
