@@ -388,7 +388,9 @@ function BackgroundImage({ source }: { source: string }): React.JSX.Element {
       ref={canvasRef}
       aria-hidden="true"
       className="absolute inset-0 h-full w-full"
-      style={{ opacity: Math.min(0.75, 0.2 + dim * 0.6) }}
+      // The picture itself is fully opaque; the dim layer above it decides how
+      // dark the backdrop reads, so a bright photo never washes out the text.
+      style={{ opacity: Math.min(1, 0.55 + dim * 0.45) }}
     />
   )
 }
@@ -407,6 +409,7 @@ export function BackgroundFX(): React.JSX.Element {
   const density = settings?.starDensity ?? 0.8
   const brightness = settings?.starBrightness ?? 1
   const backgroundImage = settings?.backgroundImage ?? null
+  const dim = settings?.backgroundDim ?? 0.55
   const gameRunning = instances.some((instance) => instance.status === 'running' || instance.status === 'preparing')
   const reduced = !animations || staticBackground
 
@@ -713,16 +716,22 @@ export function BackgroundFX(): React.JSX.Element {
         }}
       />
       {backgroundImage && <BackgroundImage source={backgroundImage} />}
+      {backgroundImage && (
+        <div
+          className="absolute inset-0"
+          style={{ background: `rgba(4, 6, 13, ${0.15 + dim * 0.45})` }}
+        />
+      )}
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       <div className="bg-grain" />
       {/* Haze at the bottom keeps the task bar readable over the stars. */}
       <div
         className="absolute inset-x-0 bottom-0 h-1/3"
-        style={{ background: 'linear-gradient(to top, rgba(4, 6, 13, 0.85), transparent)' }}
+        style={{ background: 'linear-gradient(to top, rgba(4, 6, 13, 0.7), transparent)' }}
       />
       <div
         className="absolute inset-0"
-        style={{ background: 'radial-gradient(ellipse at center, transparent 48%, rgba(2, 4, 10, 0.8) 100%)' }}
+        style={{ background: 'radial-gradient(ellipse at center, transparent 52%, rgba(2, 4, 10, 0.55) 100%)' }}
       />
     </div>
   )

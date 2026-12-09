@@ -216,9 +216,9 @@ function Shell(): React.JSX.Element {
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar onCreate={() => setCreateOpen(true)} />
-        {/* Solid surface, no alpha: the animated background is never
-            re-composited behind the whole app on every frame. */}
-        <div className="flex min-w-0 flex-1 flex-col bg-ink-900">
+        {/* Translucent, so the image or GIF behind the shell is visible on
+            every screen; the blur keeps text readable over a busy picture. */}
+        <div className="flex min-w-0 flex-1 flex-col bg-ink-900/55 backdrop-blur-[3px]">
           <TopBar onCreate={() => setCreateOpen(true)} />
           <main className="min-h-0 flex-1 overflow-y-auto">
             <div key={pageKey} className="page-in min-h-full">

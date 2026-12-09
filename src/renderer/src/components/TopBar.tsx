@@ -100,7 +100,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
 
   return (
     <>
-      <div className="z-30 shrink-0 border-b border-white/[0.06] bg-ink-900">
+      <div className="z-30 shrink-0 border-b border-white/[0.06] bg-ink-900/70 backdrop-blur-md">
         <div className="flex h-11 items-center gap-2 px-3">
           {/* Global search is a command palette: instances, settings and projects. */}
           <button

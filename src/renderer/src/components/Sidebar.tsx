@@ -125,7 +125,7 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
   return (
     <aside
       className={cn(
-        'relative z-30 flex shrink-0 flex-col border-r border-white/[0.06] bg-ink-950 transition-[width] duration-150 ease-out motion-reduce:transition-none',
+        'relative z-30 flex shrink-0 flex-col border-r border-white/[0.06] bg-ink-950/80 backdrop-blur-md transition-[width] duration-150 ease-out motion-reduce:transition-none',
         collapsed ? 'w-[58px]' : 'w-[202px]'
       )}
     >
