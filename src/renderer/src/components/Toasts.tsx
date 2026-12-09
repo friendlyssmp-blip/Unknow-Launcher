@@ -28,8 +28,8 @@ import type { TaskSnapshot } from '@shared/types'
  * - animation is transform/opacity only, reduced motion is honoured by CSS.
  */
 
-const MAX_VISIBLE = 4
-const SUCCESS_MS = 4000
+const MAX_VISIBLE = 3
+const SUCCESS_MS = 2500
 const TOAST_MS: Record<Toast['kind'], number> = { info: SUCCESS_MS, success: SUCCESS_MS, error: 0 }
 
 const KIND_LABEL: Record<TaskSnapshot['kind'], string> = {
@@ -304,7 +304,9 @@ function ToastNotice({
     <div
       role="status"
       className={cn(
-        'toast-card pointer-events-auto flex items-center gap-2.5 rounded-xl border bg-ink-850/95 px-2.5 py-2 shadow-lg',
+        // One line, 40 px tall, never wider than 320 px: a notice must not
+        // cover the Play or Install button it is talking about.
+        'toast-card pointer-events-auto flex h-10 w-[320px] max-w-[86vw] items-center gap-2 rounded-lg border bg-ink-850/95 px-2 shadow-lg',
         danger ? 'border-red-500/25' : toast.kind === 'success' ? 'border-emerald-500/20' : 'border-white/[0.09]'
       )}
     >
@@ -313,13 +315,13 @@ function ToastNotice({
           src={toast.icon}
           seed={toast.seed ?? toast.title ?? toast.message}
           letter
-          className="h-7 w-7 shrink-0"
-          rounded="rounded-lg"
+          className="h-5 w-5 shrink-0"
+          rounded="rounded-md"
         />
       ) : (
         <span
           className={cn(
-            'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border',
+            'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border',
             danger
               ? 'border-red-400/20 bg-red-500/10 text-red-300'
               : toast.kind === 'success'
@@ -327,15 +329,13 @@ function ToastNotice({
                 : 'border-accent/20 bg-accent/10 text-accent'
           )}
         >
-          {danger ? <AlertTriangle size={12} /> : toast.kind === 'success' ? <CheckCircle2 size={12} /> : <Info size={12} />}
+          {danger ? <AlertTriangle size={11} /> : toast.kind === 'success' ? <CheckCircle2 size={11} /> : <Info size={11} />}
         </span>
       )}
-      <div className="min-w-0 flex-1">
-        {toast.title && <p className="truncate text-[11px] font-semibold text-neutral-100">{toast.title}</p>}
-        <p className="truncate text-[10.5px] text-neutral-400" title={toast.message}>
-          {toast.message}
-        </p>
-      </div>
+      <p className="min-w-0 flex-1 truncate text-[10.5px] text-neutral-300" title={toast.message}>
+        {toast.title && <span className="font-semibold text-neutral-100">{toast.title} · </span>}
+        {toast.message}
+      </p>
       {toast.action && (
         <ActionButton
           onClick={() => {
@@ -375,7 +375,7 @@ export function Toasts(): React.JSX.Element | null {
   const instances = useApp((state) => state.instances)
   const tasksOpen = useApp((state) => state.tasksOpen)
   const downloadsOpen = useApp((state) => state.downloadsOpen)
-  const toggleTasks = useApp((state) => state.toggleTasks)
+  const settings = useApp((state) => state.settings)
   const dismissToast = useApp((state) => state.dismissToast)
   const dismissAllToasts = useApp((state) => state.dismissAllToasts)
   const toast = useApp((state) => state.toast)
@@ -512,7 +512,17 @@ export function Toasts(): React.JSX.Element | null {
     })
   }
 
+  // "Only errors" and "Do not disturb while playing" hide the quiet notices;
+  // errors always come through, because they are the ones that need a fix.
+  const playing = instances.some(
+    (instance) => instance.status === 'running' || instance.status === 'preparing'
+  )
+  const quiet = (notice: Toast): boolean =>
+    notice.kind !== 'error' &&
+    ((settings?.toastOnlyErrors ?? false) || ((settings?.toastDoNotDisturb ?? false) && playing))
+
   for (const notice of [...toasts].reverse()) {
+    if (quiet(notice)) continue
     rows.push({
       key: `toast:${notice.id}`,
       node: <ToastNotice key={notice.id} toast={notice} paused={paused} onDismiss={() => dismissToast(notice.id)} />
@@ -532,18 +542,19 @@ export function Toasts(): React.JSX.Element | null {
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
       onBlurCapture={() => setPaused(false)}
-      className="pointer-events-none fixed bottom-3 right-3 z-[70] flex w-[342px] max-w-[92vw] flex-col gap-1.5"
+      className={cn(
+        'pointer-events-none fixed z-[70] flex w-[320px] max-w-[86vw] flex-col gap-1.5',
+        settings?.toastPosition === 'bottom-left'
+          ? 'bottom-3 left-3 items-start'
+          : settings?.toastPosition === 'top-right'
+            ? 'right-3 top-11 items-end'
+            : settings?.toastPosition === 'top-left'
+              ? 'left-3 top-11 items-start'
+              : 'bottom-3 right-3 items-end'
+      )}
     >
       {(rows.length > 0 || busy) && (
         <div className="pointer-events-auto flex items-center gap-1.5 px-1">
-          <button
-            onClick={() => toggleTasks(true)}
-            className="flex items-center gap-1 rounded-full bg-white/[0.04] px-2 py-0.5 text-[9.5px] font-medium text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white"
-          >
-            <ScrollText size={9} />
-            Tasks
-            {active.length > 0 && <span className="text-accent">{active.length}</span>}
-          </button>
           <div className="flex-1" />
           {overflow > 0 && (
             <button

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ExternalLink,
   Info,
+  ListChecks,
   LogOut,
   MoreVertical,
   Plus,
@@ -32,6 +33,17 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null)
   const [setupOpen, setSetupOpen] = useState(false)
   const [version, setVersion] = useState('0.1.0')
+  const tasks = useApp((state) => state.tasks)
+  const toggleTasks = useApp((state) => state.toggleTasks)
+  const activeTasks = tasks.filter(
+    (task) => task.state !== 'done' && task.state !== 'error' && task.state !== 'cancelled'
+  ).length
+  const taskPercent = tasks.length
+    ? Math.round(
+        tasks.reduce((sum, task) => sum + (task.percent ?? (task.state === 'done' ? 100 : 0)), 0) /
+          tasks.length
+      )
+    : 0
 
   useEffect(() => {
     const unsubscribe = window.api.accounts.onDeviceCode((info) => setDeviceCode(info))
@@ -117,6 +129,28 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
           </button>
 
           <div className="flex-1" />
+
+          {/* Tasks live here, not in a floating card: a badge with the active
+              count and a hairline of real progress. */}
+          {tasks.length > 0 && (
+            <button
+              onClick={() => toggleTasks()}
+              title={`${activeTasks} task${activeTasks === 1 ? '' : 's'} running`}
+              className="relative flex h-7 items-center gap-1.5 overflow-hidden rounded-md px-2 text-[10.5px] font-medium text-neutral-400 transition-colors hover:bg-white/[0.05] hover:text-white"
+            >
+              <ListChecks size={12} />
+              Tasks
+              {activeTasks > 0 && (
+                <span className="rounded bg-accent/20 px-1 text-[9.5px] font-semibold text-accent">
+                  {activeTasks}
+                </span>
+              )}
+              <span
+                className="absolute inset-x-0 bottom-0 h-0.5 bg-accent/70 transition-[width] duration-300"
+                style={{ width: `${taskPercent}%` }}
+              />
+            </button>
+          )}
 
           {updateReady && (
             <button

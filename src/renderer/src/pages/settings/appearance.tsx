@@ -6,6 +6,7 @@ import { ColorPicker } from '../../components/ColorPicker'
 import { THEME_ORDER, THEME_PRESETS } from '../../lib/theme'
 import { cn, mediaUrl } from '../../lib/utils'
 import { Note, Panel, Row, SectionHeader, Slider, type SectionProps } from './parts'
+import type { AppSettings } from '@shared/types'
 
 const CUSTOM_SWATCH = 'conic-gradient(from 210deg, #3560E0, #4C7DFF, #7FA2FF, #6C7BFF, #3560E0)'
 
@@ -568,6 +569,55 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
               { value: 'reduced', label: 'On hover' },
               { value: 'paused', label: 'Paused' }
             ]}
+          />
+        </Row>
+      </Panel>
+
+      <Panel
+        title="Notifications"
+        id="appearance-notifications"
+        onReset={() => {
+          reset('toastPosition')
+          reset('toastOnlyErrors')
+          reset('toastDoNotDisturb')
+        }}
+      >
+        <Row
+          id="appearance-toast-position"
+          title="Position"
+          description="Where notices appear. They stay small and never cover Play or Install."
+          onReset={() => reset('toastPosition')}
+        >
+          <select
+            value={settings.toastPosition}
+            onChange={(event) =>
+              patch({ toastPosition: event.target.value as AppSettings['toastPosition'] })
+            }
+            className="h-7 rounded-md border border-white/10 bg-ink-900 px-2 text-[11px] text-neutral-200 outline-none focus:border-accent/60"
+          >
+            <option value="bottom-right">Bottom right</option>
+            <option value="bottom-left">Bottom left</option>
+            <option value="top-right">Top right</option>
+            <option value="top-left">Top left</option>
+          </select>
+        </Row>
+        <Row
+          id="appearance-toast-errors"
+          title="Only errors"
+          description="Hide info and success notices. Errors always show until you close them."
+          onReset={() => reset('toastOnlyErrors')}
+        >
+          <Toggle checked={settings.toastOnlyErrors} onChange={(value) => patch({ toastOnlyErrors: value })} />
+        </Row>
+        <Row
+          id="appearance-toast-dnd"
+          title="Do not disturb while playing"
+          description="Quiet notices wait until the game closes. Errors still appear."
+          onReset={() => reset('toastDoNotDisturb')}
+        >
+          <Toggle
+            checked={settings.toastDoNotDisturb}
+            onChange={(value) => patch({ toastDoNotDisturb: value })}
           />
         </Row>
       </Panel>

@@ -168,6 +168,12 @@ export interface AppSettings {
   backgroundPaletteMode: 'auto' | 'manual'
   /** Draw the image once: no animation, no frames, no GPU cost. */
   backgroundPerformanceMode: boolean
+  /** Corner where notices appear. */
+  toastPosition: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
+  /** Hide info and success notices; errors always show. */
+  toastOnlyErrors: boolean
+  /** Hide quiet notices while a game is running. */
+  toastDoNotDisturb: boolean
   /** Themes saved by the user, applied in one click. */
   themes: SavedTheme[]
   showIntro: boolean
