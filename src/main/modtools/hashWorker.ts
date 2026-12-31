@@ -1,5 +1,7 @@
 import { parentPort } from 'node:worker_threads'
-import { computeHashes } from './hash'
+// Imported straight from jar.ts: hash.ts imports the logger, which needs
+// Electron and cannot load inside a worker thread.
+import { computeHashes } from './jar'
 
 /**
  * Worker entry: the main process sends one file at a time and gets its three

@@ -129,6 +129,26 @@ async function fetchText(url: string): Promise<string> {
   return response.text()
 }
 
+/** The Forge and NeoForge maven listings are large XML files that change
+ * slowly: reading them once per ten minutes keeps version switching instant. */
+const MAVEN_TTL = 10 * 60 * 1000
+let forgeMavenCache: { at: number; versions: string[] } | null = null
+let neoForgeMavenCache: { at: number; versions: string[] } | null = null
+
+async function forgeMavenVersions(): Promise<string[]> {
+  if (forgeMavenCache && Date.now() - forgeMavenCache.at < MAVEN_TTL) return forgeMavenCache.versions
+  const versions = parseMavenVersions(await fetchText(FORGE_METADATA))
+  forgeMavenCache = { at: Date.now(), versions }
+  return versions
+}
+
+async function neoForgeMavenVersions(): Promise<string[]> {
+  if (neoForgeMavenCache && Date.now() - neoForgeMavenCache.at < MAVEN_TTL) return neoForgeMavenCache.versions
+  const versions = parseMavenVersions(await fetchText(NEOFORGE_METADATA))
+  neoForgeMavenCache = { at: Date.now(), versions }
+  return versions
+}
+
 let forgePromosCache: { at: number; data: Record<string, string> } | null = null
 
 async function forgePromos(): Promise<Record<string, string>> {
@@ -141,11 +161,10 @@ async function forgePromos(): Promise<Record<string, string>> {
 }
 
 async function loadForgeVersions(mcVersion: string): Promise<LoaderVersion[]> {
-  const [xml, promos] = await Promise.all([
-    fetchText(FORGE_METADATA),
+  const [all, promos] = await Promise.all([
+    forgeMavenVersions(),
     forgePromos().catch(() => ({}) as Record<string, string>)
   ])
-  const all = parseMavenVersions(xml)
   // Both schemes publish "<minecraft>-<forge>": "1.21.1-52.1.21" and
   // "26.3-66.1.9" / "26.1.2-64.1.6". The loader version itself never has a
   // dash, so a plain prefix match is enough for both.
@@ -172,8 +191,7 @@ async function loadNeoForgeVersions(mcVersion: string): Promise<LoaderVersion[]>
     mainLog.info(`NeoForge builds: Minecraft ${mcVersion} predates NeoForge 1.20.2, nothing to query`)
     return []
   }
-  const xml = await fetchText(NEOFORGE_METADATA)
-  const all = parseMavenVersions(xml)
+  const all = await neoForgeMavenVersions()
   const stable = all.filter((version) => version.startsWith(prefix) && !version.includes('-'))
   // Some loader lines only ever published pre-releases; show them instead of “no builds”.
   const candidates = stable.length ? stable : all.filter((version) => version.startsWith(prefix))

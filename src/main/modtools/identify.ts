@@ -2,7 +2,7 @@ import path from 'node:path'
 import type { Loader, ModSource, Provider, SearchHit } from '../../shared/types'
 import { fetchWithRetry, pool } from '../net'
 import { computeHashes } from './jar'
-import { CF_PROXY, searchContent } from '../providers'
+import { CF_PROXY, cfProxyBlocked, markCfProxyDown, searchContent } from '../providers'
 import { mainLog } from '../logger'
 import { cachedApi } from './cache'
 
@@ -47,7 +47,7 @@ export interface IdentifyInput {
   murmur2?: number
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
+async function postJson<T>(url: string, body: unknown, retries = 2, timeoutMs = 20000): Promise<T> {
   const response = await fetchWithRetry(
     url,
     {
@@ -55,8 +55,8 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': USER_AGENT },
       body: JSON.stringify(body)
     },
-    2,
-    20000
+    retries,
+    timeoutMs
   )
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return (await response.json()) as T
@@ -152,6 +152,9 @@ async function curseforgeByFingerprint(
   bySha1: Map<string, string>
 ): Promise<Map<string, ModSource>> {
   const found = new Map<string, ModSource>()
+  // The proxy is a small community host; when it is asleep or down, every
+  // fingerprint call used to wait its full timeout (a minute per mod).
+  if (cfProxyBlocked()) return found
   const chunked: IdentifyInput[][] = []
   for (let start = 0; start < entries.length; start += BATCH) chunked.push(entries.slice(start, start + BATCH))
   for (const chunk of chunked) {
@@ -161,7 +164,9 @@ async function curseforgeByFingerprint(
         {
           fingerprints: chunk.map((entry) => ({ fileId: 0, fingerprint: entry.murmur2 ?? 0 })),
           gameId: 432
-        }
+        },
+        0,
+        5000
       )
       for (const match of response.data?.exactMatches ?? []) {
         const file = match.file
@@ -180,6 +185,7 @@ async function curseforgeByFingerprint(
         })
       }
     } catch (error) {
+      markCfProxyDown()
       mainLog.warn('CurseForge fingerprint lookup is unavailable; falling back to names', error)
       break
     }

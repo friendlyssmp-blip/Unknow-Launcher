@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { ImagePlus, Info, Layers, Loader2, Plus, Sparkles, X } from 'lucide-react'
 import { useApp } from '../store'
 import { Button, Field, Modal, ProgressBar, Segmented, Select, Spinner, TextInput } from './ui'
@@ -18,6 +18,27 @@ const LOADERS: { value: Loader; label: string; hint: string }[] = [
   { value: 'neoforge', label: 'NeoForge', hint: 'A modern fork of Forge for Minecraft 1.20.2 and newer.' },
   { value: 'quilt', label: 'Quilt', hint: 'A Fabric-compatible loader focused on extensibility.' }
 ]
+
+/**
+ * The full Mojang list has hundreds of entries. Keeping the options in one
+ * memoized component stops every keystroke in the name field from rebuilding
+ * all of them, which made the dialog feel heavy.
+ */
+const VersionOptions = memo(function VersionOptions({
+  versions
+}: {
+  versions: VersionSummary[]
+}): React.JSX.Element {
+  return (
+    <>
+      {versions.map((version) => (
+        <option key={version.id} value={version.id}>
+          {version.id} {version.type !== 'release' ? `(${version.type.replace('old_', 'legacy ')})` : ''}
+        </option>
+      ))}
+    </>
+  )
+})
 
 const LAST_CHOICE_KEY = 'unknow.create.lastChoice'
 
@@ -134,6 +155,7 @@ export function CreateProfileDialog({
   useEffect(() => {
     if (!open || !mcVersion) return
     let active = true
+    setMatrix(null)
     setMatrixLoading(true)
     window.api.versions
       .matrix(mcVersion)
@@ -455,11 +477,7 @@ export function CreateProfileDialog({
                 <option value="" disabled hidden>
                   Select a version
                 </option>
-                {filteredVersions.map((version) => (
-                  <option key={version.id} value={version.id}>
-                    {version.id} {version.type !== 'release' ? `(${version.type.replace('old_', 'legacy ')})` : ''}
-                  </option>
-                ))}
+                <VersionOptions versions={filteredVersions} />
               </Select>
               <div className="flex items-center rounded-lg border border-white/5 bg-ink-900/60 px-3 text-[10.5px] text-neutral-500">
                 {loadingVersions ? (
@@ -482,7 +500,7 @@ export function CreateProfileDialog({
                 </span>
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               {LOADERS.map((option) => (
                 <button
                   key={option.value}

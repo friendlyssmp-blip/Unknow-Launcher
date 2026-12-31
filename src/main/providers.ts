@@ -26,6 +26,22 @@ const USER_AGENT = 'UnknowLauncher/0.1.0 (github.com/friendlyssmp-blip/Unknow-La
 
 /** How long one CurseForge route stays in cooldown after a real failure. */
 const CF_COOLDOWN_MS = 60 * 1000
+/** The proxy itself can be asleep or unreachable (onrender free instances
+ * take a long time to answer). One failed attempt mutes every proxy call for
+ * a few minutes instead of letting each caller wait for its own timeout. */
+const CF_PROXY_COOLDOWN_MS = 5 * 60 * 1000
+let cfProxyDownUntil = 0
+
+/** True while the community proxy is known to be down or asleep. */
+export function cfProxyBlocked(): boolean {
+  return Date.now() < cfProxyDownUntil
+}
+
+/** Records that the proxy did not answer, so later calls fail fast. */
+export function markCfProxyDown(): void {
+  cfProxyDownUntil = Date.now() + CF_PROXY_COOLDOWN_MS
+}
+
 /** Failures are remembered per route: one dead file listing must not mute the
  * whole provider for a minute. */
 const cfDown = new Map<string, number>()
@@ -215,7 +231,7 @@ async function cfRequest<T>(pathname: string, params: Record<string, string | nu
   // A hundred mods asking a route that is down must not mean a hundred
   // timeouts: after one real failure that route fails fast for a minute.
   const route = cfRoute(pathname)
-  if ((cfDown.get(route) ?? 0) > Date.now()) {
+  if (cfProxyBlocked() || (cfDown.get(route) ?? 0) > Date.now()) {
     throw new Error('CurseForge is temporarily unavailable. Try Modrinth or retry in a moment.')
   }
   const query = new URLSearchParams()
@@ -241,7 +257,10 @@ async function cfRequest<T>(pathname: string, params: Record<string, string | nu
     }
     return (await response.json()) as T
   } catch (error) {
-    if (outage) cfDown.set(route, Date.now() + CF_COOLDOWN_MS)
+    if (outage) {
+      cfDown.set(route, Date.now() + CF_COOLDOWN_MS)
+      markCfProxyDown()
+    }
     mainLog.warn(`CurseForge request failed (${pathname})`, error)
     throw new Error('CurseForge is temporarily unavailable. Try Modrinth or retry in a moment.')
   } finally {

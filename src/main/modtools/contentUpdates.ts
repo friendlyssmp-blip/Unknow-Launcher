@@ -25,7 +25,7 @@ import { downloadToFile, fetchWithRetry, pool, sha1File } from '../net'
 import { ensureDir } from '../paths'
 import { getInstance, instanceRoot, listContent, recordContentUpdate } from '../instances'
 import { pauseContentWatch, resumeContentWatch } from '../contentWatch'
-import { CF_PROXY, findCompatibleFile, getContentFiles, searchContent } from '../providers'
+import { CF_PROXY, cfProxyBlocked, findCompatibleFile, getContentFiles, markCfProxyDown, searchContent } from '../providers'
 import { settingsStore } from '../store'
 import { parseJar } from './jar'
 import { storeIcon } from './iconCache'
@@ -166,7 +166,7 @@ interface FileOnDisk {
   iconUrl?: string
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
+async function postJson<T>(url: string, body: unknown, retries = 2, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
   const response = await fetchWithRetry(
     url,
     {
@@ -178,8 +178,8 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
       },
       body: JSON.stringify(body)
     },
-    2,
-    REQUEST_TIMEOUT_MS
+    retries,
+    timeoutMs
   )
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return (await response.json()) as T
@@ -329,16 +329,28 @@ async function curseforgeMatches(
   files: { relPath: string; fileName: string; sha1?: string; murmur2?: number }[]
 ): Promise<Map<string, { projectId: string; fileId: string }>> {
   const found = new Map<string, { projectId: string; fileId: string }>()
+  if (cfProxyBlocked()) return found
   const hashable = files.filter((file) => typeof file.murmur2 === 'number')
   const bySha1 = new Map<string, string>()
   for (const file of hashable) if (file.sha1) bySha1.set(file.sha1.toLowerCase(), file.relPath)
 
   for (let start = 0; start < hashable.length; start += BATCH) {
     const chunk = hashable.slice(start, start + BATCH)
-    const answer = await postJson<FingerprintAnswer>(`${CF_PROXY}/fingerprints`, {
-      fingerprints: chunk.map((file) => ({ fileId: 0, fingerprint: file.murmur2 ?? 0 })),
-      gameId: 432
-    })
+    let answer: FingerprintAnswer
+    try {
+      answer = await postJson<FingerprintAnswer>(
+        `${CF_PROXY}/fingerprints`,
+        {
+          fingerprints: chunk.map((file) => ({ fileId: 0, fingerprint: file.murmur2 ?? 0 })),
+          gameId: 432
+        },
+        0,
+        5000
+      )
+    } catch (error) {
+      markCfProxyDown()
+      throw error
+    }
     for (const match of answer.data?.exactMatches ?? []) {
       const file = match.file
       if (!file?.modId || !file.id) continue

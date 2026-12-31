@@ -2607,15 +2607,6 @@ async function installContentNow(
   // entries are read first so a jar installed before this check still counts.
   if (type === 'mod') {
     await hydrateModIdentities(instance, items)
-    const installedJar = path.join(instanceRoot(instanceId), entry.relPath)
-    // The other provider's project id is resolved from the bytes, so the next
-    // search on CurseForge already knows this mod is installed.
-    try {
-      const ids = await resolveProviderIds(installedJar)
-      entry.projectIds = { ...(entry.projectIds ?? {}), ...ids }
-    } catch (error) {
-      mainLog.warn('Could not resolve the other provider id for the installed jar', error)
-    }
   }
   if (type === 'mod' && !options.replace) {
     const parsed = parseJar(path.join(instanceRoot(instanceId), entry.relPath), instance.loader)
@@ -2656,6 +2647,22 @@ async function installContentNow(
     new Set([key])
   )
   saveContent(instanceId, items)
+  if (type === 'mod') {
+    // The other provider's id is resolved in the background: a slow or
+    // sleeping CurseForge proxy must never make an install wait a minute.
+    const installedJar = path.join(instanceRoot(instanceId), entry.relPath)
+    const entryKey = entry.key
+    void resolveProviderIds(installedJar)
+      .then((ids) => {
+        if (!ids.modrinth && !ids.curseforge) return
+        const current = contentFor(instanceId)
+        const target = current.find((item) => item.key === entryKey)
+        if (!target) return
+        target.projectIds = { ...(target.projectIds ?? {}), ...ids }
+        saveContent(instanceId, current)
+      })
+      .catch((error) => mainLog.warn('Could not resolve the other provider id for the installed jar', error))
+  }
   const touched = items.filter((item) => !previousKeys.has(item.key) || item.key === key)
   if (isGameRunning(instanceId) && type !== 'modpack') {
     await applyLive(instance, touched)

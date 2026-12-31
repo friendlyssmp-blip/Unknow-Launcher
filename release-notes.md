@@ -1,3 +1,18 @@
+<!-- 0.9.23 -->
+Unknow Launcher 0.9.23 makes a new instance ready in seconds, fixes the broken jar hashing worker and makes the Create instance dialog respond at once.
+
+## Fixed
+
+- **Creating an instance no longer takes minutes.** After installing a starter mod, the launcher asked the CurseForge proxy for its fingerprint and waited about a minute for each timeout. The lookup now runs in the background, uses a 5-second limit and is skipped for 5 minutes after the proxy fails, so Fabric, Fabric API, Mod Menu and Sodium install in about a second.
+- **Jar hashing runs in its worker again.** The worker loaded the logger, which needs Electron and crashed, so hashing fell back to the main thread and the window stuttered. It now loads only the jar reader.
+- **Loader lists switch instantly.** The large Forge and NeoForge maven listings are cached in memory for ten minutes instead of being downloaded on every Minecraft version change.
+- **The Create instance dialog answers every keystroke.** The long version list is memoized and no longer rebuilt while typing the name or description, and the loader choice shows an empty state while the new version is checked.
+
+## Checks
+
+- `npm run typecheck`, `npm test` (289 checks) and `npm run build` pass.
+- Not checked on screen: the dialog was not opened in a running launcher from this environment.
+
 <!-- 0.9.22 -->
 Unknow Launcher 0.9.22 is a small update with no code changes. It checks that the in-app update reaches every launcher.
 
