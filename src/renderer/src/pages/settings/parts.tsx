@@ -46,7 +46,7 @@ function ResetAction({
         onClick={() => setArmed(true)}
         title="Reset to default"
         aria-label={`Reset ${label} to default`}
-        className="rounded-md p-1 text-neutral-700 opacity-0 transition-opacity hover:text-accent focus-visible:opacity-100 group-hover:opacity-100"
+        className="rounded-md p-1 text-[#6B707C] opacity-0 transition-opacity hover:text-accent focus-visible:opacity-100 group-hover:opacity-100"
       >
         <RotateCcw size={12} />
       </button>
@@ -54,7 +54,7 @@ function ResetAction({
       <button
         type="button"
         onClick={() => setArmed(true)}
-        className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] text-neutral-600 transition-colors hover:text-accent"
+        className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] text-[#6B707C] transition-colors hover:text-accent"
       >
         <RotateCcw size={10} /> Reset
       </button>
@@ -73,8 +73,8 @@ function ResetAction({
         className={cn(
           'rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors',
           left > 0
-            ? 'cursor-not-allowed bg-red-500/10 text-red-300/40'
-            : 'bg-red-500/20 text-red-200 hover:bg-red-500/30'
+            ? 'cursor-not-allowed bg-[#F87171]/10 text-[#F87171]/40'
+            : 'bg-[#F87171]/20 text-[#F87171] hover:bg-[#F87171]/30'
         )}
       >
         {left > 0 ? `Reset in ${left}s` : 'Confirm reset'}
@@ -82,7 +82,7 @@ function ResetAction({
       <button
         type="button"
         onClick={() => setArmed(false)}
-        className="text-[10px] text-neutral-500 hover:text-white"
+        className="text-[10px] text-[#8B909C] hover:text-[#F4F5F7]"
       >
         Cancel
       </button>
@@ -111,11 +111,11 @@ export function Row({
   return (
     <div
       data-setting-id={id}
-      className="group flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.04] py-3.5 last:border-0"
+      className="group flex flex-wrap items-center justify-between gap-3 border-b border-[#242832] py-3.5 last:border-0"
     >
       <div className="min-w-[200px] flex-1">
-        <p className="text-[12.5px] font-medium text-neutral-200">{title}</p>
-        {description && <p className="mt-1 max-w-xl text-[11px] leading-relaxed text-neutral-500">{description}</p>}
+        <p className="text-[12.5px] font-medium text-[#F4F5F7]">{title}</p>
+        {description && <p className="mt-1 max-w-xl text-[11px] leading-relaxed text-[#8B909C]">{description}</p>}
       </div>
       <div className="flex items-center gap-2">
         {children}
@@ -141,12 +141,12 @@ export function Panel({
   return (
     <section
       data-setting-id={id}
-      className="mb-4 rounded-xl border border-white/[0.06] bg-ink-800/60 px-4 py-3 backdrop-blur-sm"
+      className="mb-4 rounded-[14px] border border-[#242832] bg-[#12151B] px-4 py-3"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-500">{title}</h3>
-          {description && <p className="mt-1 text-[11px] leading-relaxed text-neutral-600">{description}</p>}
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">{title}</h3>
+          {description && <p className="mt-1 text-[11px] leading-relaxed text-[#6B707C]">{description}</p>}
         </div>
         {onReset && <ResetAction label={title} onReset={onReset} variant="text" />}
       </div>
@@ -158,15 +158,15 @@ export function Panel({
 export function SectionHeader({ title, subtitle }: { title: string; subtitle: string }): React.JSX.Element {
   return (
     <header className="mb-5">
-      <h2 className="font-display text-[19px] font-semibold text-neutral-50">{title}</h2>
-      <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-neutral-500">{subtitle}</p>
+      <h2 className="font-display text-[19px] font-semibold text-[#F4F5F7]">{title}</h2>
+      <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-[#8B909C]">{subtitle}</p>
     </header>
   )
 }
 
 /** A quiet explanatory line, used under a panel instead of more rows. */
 export function Note({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <p className="pt-2 text-[10.5px] leading-relaxed text-neutral-700">{children}</p>
+  return <p className="pt-2 text-[10.5px] leading-relaxed text-[#6B707C]">{children}</p>
 }
 
 /** Highlights the typed term inside a result title or description. */
@@ -215,7 +215,7 @@ export function Slider({
         className={cn('w-40 accent-[rgb(var(--accent))]')}
         aria-label={label}
       />
-      <span className="tabular w-12 text-right text-[11px] text-neutral-500">
+      <span className="tabular w-12 text-right text-[11px] text-[#8B909C]">
         {format ? format(value) : `${Math.round(value * 100)}%`}
       </span>
     </div>

@@ -111,7 +111,7 @@ export function AdvancedSection({ settings, patch, reset }: SectionProps): React
       >
         <div className="max-h-80 overflow-y-auto">
           <table className="w-full text-left text-[11px]">
-            <thead className="sticky top-0 bg-ink-850 text-[10px] uppercase tracking-wider text-neutral-600">
+            <thead className="sticky top-0 bg-[#12151B] text-[10px] uppercase tracking-wider text-[#6B707C]">
               <tr>
                 <th className="py-1.5 pr-2 font-medium">Host</th>
                 <th className="py-1.5 pr-2 font-medium">IPv4</th>
@@ -123,18 +123,18 @@ export function AdvancedSection({ settings, patch, reset }: SectionProps): React
             </thead>
             <tbody>
               {(checks ?? []).map((check) => (
-                <tr key={check.host} className="border-t border-white/[0.04]">
+                <tr key={check.host} className="border-t border-[#242832]">
                   <td className="py-1.5 pr-2">
-                    <span className="block text-neutral-200">{check.host}</span>
-                    <span className="text-[9.5px] text-neutral-600">{check.stage}</span>
+                    <span className="block text-[#F4F5F7]">{check.host}</span>
+                    <span className="text-[9.5px] text-[#6B707C]">{check.stage}</span>
                   </td>
-                  <td className={check.ipv4 ? 'text-emerald-400' : 'text-red-400'}>{check.ipv4 ? 'ok' : 'no'}</td>
-                  <td className={check.ipv6 ? 'text-emerald-400' : 'text-neutral-600'}>
+                  <td className={check.ipv4 ? 'text-[#4ADE80]' : 'text-[#F87171]'}>{check.ipv4 ? 'ok' : 'no'}</td>
+                  <td className={check.ipv6 ? 'text-[#4ADE80]' : 'text-[#6B707C]'}>
                     {check.ipv6 ? 'ok' : 'no'}
                   </td>
-                  <td className="text-neutral-400">{check.connectMs !== undefined ? `${check.connectMs} ms` : '—'}</td>
-                  <td className="text-neutral-400">{check.tlsMs !== undefined ? `${check.tlsMs} ms` : '—'}</td>
-                  <td className={check.error ? 'text-amber-300' : 'text-neutral-300'}>
+                  <td className="text-[#A7ACB8]">{check.connectMs !== undefined ? `${check.connectMs} ms` : '—'}</td>
+                  <td className="text-[#A7ACB8]">{check.tlsMs !== undefined ? `${check.tlsMs} ms` : '—'}</td>
+                  <td className={check.error ? 'text-accent' : 'text-[#F4F5F7]'}>
                     {check.status !== undefined ? `HTTP ${check.status}` : (check.error ?? '—')}
                   </td>
                 </tr>

@@ -142,7 +142,7 @@ export function SettingsPage(): React.JSX.Element {
   }
 
   if (!settings) {
-    return <div className="p-6 text-xs text-neutral-600">Loading settings...</div>
+    return <div className="p-6 text-xs text-[#6B707C]">Loading settings...</div>
   }
 
   const patch = (value: Partial<AppSettings>): void => {
@@ -159,12 +159,12 @@ export function SettingsPage(): React.JSX.Element {
 
   return (
     <div className="flex min-h-full">
-      <aside className="sticky top-0 flex h-screen w-[214px] shrink-0 flex-col border-r border-white/[0.05] px-2.5 py-5">
+      <aside className="sticky top-0 flex h-screen w-[214px] shrink-0 flex-col border-r border-[#242832] px-2.5 py-5">
         <div className="mb-4 flex items-baseline justify-between px-1.5">
-          <h1 className="font-display text-[15px] font-semibold text-neutral-50">Settings</h1>
+          <h1 className="font-display text-[15px] font-semibold text-[#F4F5F7]">Settings</h1>
           <span
             className={cn(
-              'text-[10px] text-accent/80 transition-opacity duration-200',
+              'text-[10px] text-accent/80 transition-opacity duration-150',
               saved ? 'opacity-100' : 'opacity-0'
             )}
             role="status"
@@ -175,7 +175,7 @@ export function SettingsPage(): React.JSX.Element {
         </div>
 
         <div className="relative mb-3 px-0.5">
-          <Search size={12} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-600" />
+          <Search size={12} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6B707C]" />
           <input
             ref={searchRef}
             value={search}
@@ -196,12 +196,12 @@ export function SettingsPage(): React.JSX.Element {
             }}
             placeholder="Search settings..."
             aria-label="Search settings"
-            className="h-8 w-full rounded-lg border border-white/[0.06] bg-ink-800 pl-8 pr-10 text-[11.5px] text-neutral-200 placeholder:text-neutral-700 focus:border-accent/50"
+            className="h-8 w-full rounded-lg border border-[#242832] bg-[#12151B] pl-8 pr-10 text-[11.5px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
           />
           {searching ? (
             <button
               onClick={() => setSearch('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-600 hover:text-white"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B707C] hover:text-[#F4F5F7]"
               aria-label="Clear settings search"
             >
               <X size={11} />
@@ -224,11 +224,11 @@ export function SettingsPage(): React.JSX.Element {
               className={cn(
                 'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] transition-colors',
                 !searching && section === entry.id
-                  ? 'bg-white/[0.06] text-neutral-50'
-                  : 'text-neutral-500 hover:bg-white/[0.03] hover:text-neutral-200'
+                  ? 'bg-[#1C1F26] text-[#F4F5F7]'
+                  : 'text-[#8B909C] hover:bg-[#1C1F26] hover:text-[#F4F5F7]'
               )}
             >
-              <span className={!searching && section === entry.id ? 'text-accent' : 'text-neutral-600'}>
+              <span className={!searching && section === entry.id ? 'text-accent' : 'text-[#6B707C]'}>
                 {SECTION_ICONS[entry.id]}
               </span>
               {entry.label}
@@ -239,7 +239,7 @@ export function SettingsPage(): React.JSX.Element {
           ))}
         </nav>
 
-        <p className="mt-3 px-2 text-[9.5px] leading-relaxed text-neutral-800">Changes apply as you make them.</p>
+        <p className="mt-3 px-2 text-[9.5px] leading-relaxed text-[#6B707C]">Changes apply as you make them.</p>
       </aside>
 
       <div className="min-w-0 flex-1 px-7 py-6">
@@ -247,8 +247,8 @@ export function SettingsPage(): React.JSX.Element {
           <div className="max-w-3xl">
             <div className="mb-4 flex items-start justify-between gap-2">
               <div>
-                <h2 className="font-display text-[17px] font-semibold text-neutral-50">Search results</h2>
-                <p className="mt-1 text-[11px] text-neutral-500">
+                <h2 className="font-display text-[17px] font-semibold text-[#F4F5F7]">Search results</h2>
+                <p className="mt-1 text-[11px] text-[#8B909C]">
                   {matches.length} option{matches.length === 1 ? '' : 's'} for “{search.trim()}”
                 </p>
               </div>
@@ -258,10 +258,10 @@ export function SettingsPage(): React.JSX.Element {
             </div>
 
             {matches.length === 0 ? (
-              <div className="rounded-xl border border-white/[0.06] bg-ink-800/60 p-7 text-center">
-                <Search size={20} className="mx-auto text-neutral-700" />
-                <p className="mt-2 text-[12.5px] font-medium text-neutral-300">No settings match “{search.trim()}”</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-neutral-600">
+              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-7 text-center">
+                <Search size={20} className="mx-auto text-[#6B707C]" />
+                <p className="mt-2 text-[12.5px] font-medium text-[#F4F5F7]">No settings match “{search.trim()}”</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#6B707C]">
                   Try a simpler word, or jump to a category. RAM lives in Java &amp; memory, colours in Appearance,
                   disk space in Storage and accounts in Accounts.
                 </p>
@@ -270,7 +270,7 @@ export function SettingsPage(): React.JSX.Element {
                     <button
                       key={suggestion.label}
                       onClick={() => goTo(suggestion.section)}
-                      className="rounded-md border border-white/10 px-2 py-1 text-[10.5px] text-neutral-400 transition-colors hover:border-accent/40 hover:text-accent"
+                      className="rounded-md border border-[#242832] px-2 py-1 text-[10.5px] text-[#A7ACB8] transition-colors hover:border-accent/40 hover:text-accent"
                     >
                       {suggestion.label}
                     </button>
@@ -281,24 +281,24 @@ export function SettingsPage(): React.JSX.Element {
               <div className="space-y-4">
                 {resultGroups.map((group) => (
                   <section key={group.section.id}>
-                    <p className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-neutral-600">
+                    <p className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#6B707C]">
                       {SECTION_ICONS[group.section.id]} {group.section.label}
-                      <span className="rounded bg-white/5 px-1 text-[9.5px] text-neutral-600">{group.matches.length}</span>
+                      <span className="rounded bg-[#1C1F26] px-1 text-[9.5px] text-[#6B707C]">{group.matches.length}</span>
                     </p>
-                    <div className="overflow-hidden rounded-xl border border-white/[0.06] bg-ink-800/60">
+                    <div className="overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
                       {group.matches.map((match) => (
                         <button
                           key={match.option.id}
                           onClick={() => goTo(match.option.section, match.option.id)}
-                          className="flex w-full items-start gap-2 border-b border-white/[0.04] px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-white/[0.03]"
+                          className="flex w-full items-start gap-2 border-b border-[#242832] px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-[#1C1F26]"
                         >
-                          <Search size={12} className="mt-0.5 shrink-0 text-neutral-700" />
+                          <Search size={12} className="mt-0.5 shrink-0 text-[#6B707C]" />
                           <span className="min-w-0 flex-1">
-                            <span className="block text-[12px] font-medium text-neutral-200">
+                            <span className="block text-[12px] font-medium text-[#F4F5F7]">
                               <Highlight text={match.option.title} query={search} />
                             </span>
                             {match.option.description && (
-                              <span className="mt-0.5 block text-[10.5px] leading-relaxed text-neutral-500">
+                              <span className="mt-0.5 block text-[10.5px] leading-relaxed text-[#8B909C]">
                                 <Highlight text={match.option.description} query={search} />
                               </span>
                             )}

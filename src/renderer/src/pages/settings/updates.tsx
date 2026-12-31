@@ -54,26 +54,26 @@ export function UpdatesSection({ settings, patch, reset }: SectionProps): React.
             ) : (
               <Badge color="neutral">Not checked yet</Badge>
             )}
-            <span className="tabular text-[11px] text-neutral-500">
+            <span className="tabular text-[11px] text-[#8B909C]">
               Installed v{info?.version ?? update.currentVersion ?? '0.0.0'}
             </span>
           </div>
 
-          {update.status === 'checking' && <p className="text-[11px] text-neutral-400">Looking for a newer version…</p>}
+          {update.status === 'checking' && <p className="text-[11px] text-[#A7ACB8]">Looking for a newer version…</p>}
           {update.status === 'not-available' && (
-            <p className="text-[11px] text-neutral-400">You are on the latest version. Nothing to install.</p>
+            <p className="text-[11px] text-[#A7ACB8]">You are on the latest version. Nothing to install.</p>
           )}
           {update.status === 'error' && (
-            <div className="space-y-2 rounded-lg border border-red-500/25 bg-red-500/[0.06] p-3">
-              <p className="text-[11px] font-medium text-red-300">
+            <div className="space-y-2 rounded-lg border border-[#F87171]/25 bg-[#F87171]/[0.06] p-3">
+              <p className="text-[11px] font-medium text-[#F87171]">
                 {update.failedVersion ? `The update to v${update.failedVersion} did not install.` : 'The update could not be checked.'}
               </p>
-              <p className="text-[10.5px] text-neutral-400">
+              <p className="text-[10.5px] text-[#A7ACB8]">
                 You are still on v{update.currentVersion}. The end of the setup log is below; the full log is in Advanced
                 → Open logs.
               </p>
               {update.attemptLog && (
-                <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-ink-950 p-2 text-[10px] leading-relaxed text-neutral-400">
+                <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-[#0D0F13] p-2 text-[10px] leading-relaxed text-[#A7ACB8]">
                   {update.attemptLog}
                 </pre>
               )}
@@ -98,7 +98,7 @@ export function UpdatesSection({ settings, patch, reset }: SectionProps): React.
           {update.status === 'downloading' && (
             <div className="space-y-1">
               <ProgressBar value={update.percent ?? 0} />
-              <p className="text-[10px] text-neutral-500">
+              <p className="text-[10px] text-[#8B909C]">
                 {update.percent ?? 0}%
                 {update.total ? ` · ${formatBytes(update.transferred ?? 0)} of ${formatBytes(update.total)}` : ''}
               </p>
@@ -109,7 +109,7 @@ export function UpdatesSection({ settings, patch, reset }: SectionProps): React.
               <p className="text-[11px] font-medium text-accent">
                 Update v{update.version ?? ''} is downloaded and installing.
               </p>
-              <p className="text-[10.5px] leading-relaxed text-neutral-400">
+              <p className="text-[10.5px] leading-relaxed text-[#A7ACB8]">
                 The launcher closes for a moment and reopens updated. Minecraft keeps running — an update never closes
                 the game. If it is still waiting, restart it here.
               </p>
@@ -129,11 +129,11 @@ export function UpdatesSection({ settings, patch, reset }: SectionProps): React.
           {(update.status === 'available' || update.status === 'downloaded') &&
             (update.notes ? (
               <div
-                className="markdown-body max-h-56 overflow-y-auto rounded-lg border border-white/[0.06] bg-ink-900/70 p-3"
+                className="markdown-body max-h-56 overflow-y-auto rounded-lg border border-[#242832] bg-[#0D0F13] p-3"
                 dangerouslySetInnerHTML={{ __html: simpleMarkdown(update.notes) }}
               />
             ) : (
-              <p className="text-[10.5px] text-neutral-500">No release notes for this version.</p>
+              <p className="text-[10.5px] text-[#8B909C]">No release notes for this version.</p>
             ))}
           <div className="flex flex-wrap gap-2">
             <Button

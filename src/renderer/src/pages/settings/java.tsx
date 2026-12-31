@@ -73,7 +73,7 @@ export function JavaSection({ settings, patch, reset }: SectionProps): React.JSX
           onReset={() => reset('useRecommendedRam')}
         >
           <div className="flex items-center gap-2">
-            <span className="tabular text-[11px] text-neutral-500">
+            <span className="tabular text-[11px] text-[#8B909C]">
               {Math.max(1, Math.round(settings.ramMaxMb / 1024))} GB
             </span>
             <Toggle checked={settings.useRecommendedRam} onChange={(value) => patch({ useRecommendedRam: value })} />
@@ -152,16 +152,16 @@ export function JavaSection({ settings, patch, reset }: SectionProps): React.JSX
                 'flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors',
                 settings.javaPath === java.path
                   ? 'border-accent/40 bg-accent/[0.05]'
-                  : 'border-white/[0.05] hover:bg-white/[0.04]'
+                  : 'border-[#242832] hover:bg-[#1C1F26]'
               )}
             >
               <Badge color="accent">Java {java.major}</Badge>
-              <span className="min-w-0 flex-1 truncate text-[10.5px] text-neutral-400">{java.path}</span>
-              <span className="text-[9px] uppercase tracking-wide text-neutral-600">{java.vendor?.slice(0, 26)}</span>
+              <span className="min-w-0 flex-1 truncate text-[10.5px] text-[#A7ACB8]">{java.path}</span>
+              <span className="text-[9px] uppercase tracking-wide text-[#6B707C]">{java.vendor?.slice(0, 26)}</span>
             </button>
           ))}
           {!runtimes.length && !detecting && (
-            <p className="py-3 text-[11px] text-neutral-600">
+            <p className="py-3 text-[11px] text-[#6B707C]">
               No Java runtime found yet. Download one, or pick the executable yourself.
             </p>
           )}
@@ -174,7 +174,7 @@ export function JavaSection({ settings, patch, reset }: SectionProps): React.JSX
         >
           <button
             onClick={() => void pickJava()}
-            className="max-w-[260px] truncate rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-[10.5px] text-neutral-400 hover:text-white"
+            className="max-w-[260px] truncate rounded-lg border border-[#242832] bg-[#12151B] px-2.5 py-1.5 text-[10.5px] text-[#A7ACB8] hover:text-[#F4F5F7]"
           >
             {settings.javaPath ?? 'Automatic'}
           </button>

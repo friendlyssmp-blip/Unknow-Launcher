@@ -37,10 +37,10 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | Discover | `pages/Discover.tsx` | Version/loader selects, refresh, featured pack, trending modpacks, new modpacks, open project detail, infinite/scroll loads, error/retry | hecho |
 | Browse | `pages/Browse.tsx` | Install target instance select, search, sort, source chips (both/CurseForge/Modrinth), type chips, cards with install/installed state, remove, pagination | hecho |
 | Servers | `pages/Servers.tsx` | Saved servers (add, edit, delete, join with instance, ping status), Explore servers (search, category/version filters, add, join) | hecho |
-| Skins | `pages/Skins.tsx` | 3D skin preview, Elytra toggle, Rotate, account/model info, Choose skin, Save, Download, Classic/Slim, capes grid (equip/remove), saved skins library (rename, apply, delete), offline skin support | pendiente |
-| Downloads | `pages/Downloads.tsx` | Summary counts, in-progress and finished tasks, cancel, retry, open folder, clear finished, also launches / Java / mod scans | pendiente |
-| Settings | `pages/settings/index.tsx` | Search (Ctrl+F), 11 category chips: General, Appearance, Java & memory, Game, Content & downloads, Storage, Accounts, Network, Advanced, Updates, About; jump to setting + highlight; reset-to-default with confirm; saved indicator | pendiente |
-| Help | `components/Sidebar.tsx` | GitHub link, shortcuts, open logs/data | pendiente |
+| Skins | `pages/Skins.tsx` | 3D skin preview, Elytra toggle, Rotate, account/model info, Choose skin, Save, Download, Classic/Slim, capes grid (equip/remove), saved skins library (rename, apply, delete), offline skin support | hecho |
+| Downloads | `pages/Downloads.tsx` | Summary counts, in-progress and finished tasks, cancel, retry, open folder, clear finished, also launches / Java / mod scans | hecho |
+| Settings | `pages/settings/index.tsx` | Search (Ctrl+F), 11 category chips: General, Appearance, Java & memory, Game, Content & downloads, Storage, Accounts, Network, Advanced, Updates, About; jump to setting + highlight; reset-to-default with confirm; saved indicator | hecho |
+| Help | `components/Sidebar.tsx` | GitHub link, shortcuts, open logs/data | hecho |
 
 ## 3. Dialogs and wizards
 
@@ -74,7 +74,7 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | Instance page Play menu | `pages/InstancePage.tsx` | Play, restart, kill, open folder, export modpack | pendiente |
 | Instance page context menu | `pages/InstancePage.tsx` | Edit, export, open folder, delete | pendiente |
 | Content row menu / actions | `components/ContentListTable.tsx` | Enable/disable, update, remove, info, open file, selection actions (update selected, disable, delete) | hecho |
-| Settings section nav | `pages/settings/index.tsx` | Section selection, search results, focus/highlight | pendiente |
+| Settings section nav | `pages/settings/index.tsx` | Section selection, search results, focus/highlight | hecho |
 | Server dialogs | `pages/Servers.tsx` | Add/edit/delete saved server, join with instance picker, ping refresh | hecho |
 | Toast actions | `components/Toasts.tsx` | Inline actions (Undo, Retry, Replace, Cancel, Delete), dismiss | pendiente |
 | Task panel/drawer | `components/TaskBar.tsx`, `DownloadsPanel.tsx` | Task list, progress, cancel/retry/clear | pendiente |
@@ -84,17 +84,17 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 
 | Category | File | Functions | Status |
 |---|---|---|---|
-| General | `pages/settings/general.tsx` | After launch behavior, close behavior, start with Windows, Discord Rich Presence, settings export/import | pendiente |
-| Appearance | `pages/settings/appearance.tsx` | Theme presets, custom background colour, accent/colour picker, background image, blur, dim, image palette mode, saved themes (save/apply/delete/export/import), animations, compact, glow, toast position, intro options, measure background, performance mode | pendiente |
-| Java & memory | `pages/settings/java.tsx` | Java path detect/browse, RAM min/max, recommended RAM, default JVM args, resolution, fullscreen | pendiente |
-| Game | `pages/settings/game.tsx` | Auto join server, pre-launch/post-exit, game behavior options | pendiente |
-| Content & downloads | `pages/settings/content.tsx` | Parallel downloads, content watch, backup scan seconds, max backups, release channel, clear mod caches, update check interval, auto install updates | pendiente |
-| Storage | `pages/settings/storage.tsx` | Scan disk, categories, clean selected, cached scan, cancel, custom dirs | pendiente |
-| Accounts | `pages/settings/accounts.tsx` | Account list, add Microsoft/offline, refresh session, set active, remove, skins per account | pendiente |
-| Network | `pages/settings/network.tsx` | Proxy, connection test, timeouts? | pendiente |
-| Advanced | `pages/settings/advanced.tsx` | Debug logging, diagnostics report, connection test, per-host checks, open data/logs | pendiente |
-| Updates | `pages/settings/updates.tsx` | Current version, channel, check for updates, download/install, restart, release notes | pendiente |
-| About | `pages/settings/about.tsx` | Version, links (GitHub, logs), credits/licenses | pendiente |
+| General | `pages/settings/general.tsx` | After launch behavior, close behavior, start with Windows, Discord Rich Presence, settings export/import | hecho |
+| Appearance | `pages/settings/appearance.tsx` | Theme presets, custom background colour, accent/colour picker, background image, blur, dim, image palette mode, saved themes (save/apply/delete/export/import), animations, compact, glow, toast position, intro options, measure background, performance mode | hecho |
+| Java & memory | `pages/settings/java.tsx` | Java path detect/browse, RAM min/max, recommended RAM, default JVM args, resolution, fullscreen | hecho |
+| Game | `pages/settings/game.tsx` | Auto join server, pre-launch/post-exit, game behavior options | hecho |
+| Content & downloads | `pages/settings/content.tsx` | Parallel downloads, content watch, backup scan seconds, max backups, release channel, clear mod caches, update check interval, auto install updates | hecho |
+| Storage | `pages/settings/storage.tsx` | Scan disk, categories, clean selected, cached scan, cancel, custom dirs | hecho |
+| Accounts | `pages/settings/accounts.tsx` | Account list, add Microsoft/offline, refresh session, set active, remove, skins per account | hecho |
+| Network | `pages/settings/network.tsx` | Proxy, connection test, timeouts? | hecho |
+| Advanced | `pages/settings/advanced.tsx` | Debug logging, diagnostics report, connection test, per-host checks, open data/logs | hecho |
+| Updates | `pages/settings/updates.tsx` | Current version, channel, check for updates, download/install, restart, release notes | hecho |
+| About | `pages/settings/about.tsx` | Version, links (GitHub, logs), credits/licenses | hecho |
 
 ## 6. Redesign phases
 
@@ -104,7 +104,7 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | 2 | Sidebar, TitleBar, TopBar, Home, shell/ErrorBoundary | hecho |
 | 3 | My Instances, Instance page, Create instance, Add content | hecho |
 | 4 | Discover, Browse, Servers | hecho |
-| 5 | Skins, Downloads, Settings, Help | pendiente |
+| 5 | Skins, Downloads, Settings, Help | hecho |
 | 6 | Dialogs, menus, panels, toasts, intro, overlays and final review | pendiente |
 
 ## 7. Known limits of this environment

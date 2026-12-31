@@ -132,11 +132,11 @@ export function StorageSection({ settings, patch, reset }: SectionProps): React.
       />
 
       {error && (
-        <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/25 bg-red-500/[0.06] p-3 text-[11px] leading-relaxed text-red-200">
+        <div className="mb-4 flex items-start gap-2 rounded-[14px] border border-[#F87171]/25 bg-[#F87171]/[0.06] p-3 text-[11px] leading-relaxed text-[#F87171]">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
           <div>
             <p className="font-medium">The disk could not be measured.</p>
-            <p className="mt-0.5 text-neutral-400">{error}</p>
+            <p className="mt-0.5 text-[#A7ACB8]">{error}</p>
           </div>
         </div>
       )}
@@ -151,10 +151,10 @@ export function StorageSection({ settings, patch, reset }: SectionProps): React.
       >
         <div className="flex flex-wrap items-end justify-between gap-3 pt-3">
           <div>
-            <p className="tabular font-display text-[26px] font-semibold leading-none text-neutral-50">
+            <p className="tabular font-display text-[26px] font-semibold leading-none text-[#F4F5F7]">
               {scan ? formatBytes(barTotal) : '—'}
             </p>
-            <p className="mt-1 text-[10.5px] text-neutral-600">
+            <p className="mt-1 text-[10.5px] text-[#6B707C]">
               {scan
                 ? `Scanned ${timeAgo(scan.scannedAt)} · ${(scan.durationMs / 1000).toFixed(1)}s${
                     scan.freeBytes ? ` · ${formatBytes(scan.freeBytes)} free on this drive` : ''
@@ -176,11 +176,11 @@ export function StorageSection({ settings, patch, reset }: SectionProps): React.
         </div>
 
         <div className="mt-4">
-          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-white/[0.04]">
+          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#1C1F26]">
             {segments.map((category) => (
               <div
                 key={category.id}
-                className="h-full transition-[width] duration-300"
+                className="h-full"
                 style={{
                   width: `${Math.max(0.5, (category.bytes / Math.max(1, barTotal)) * 100)}%`,
                   background: categoryColor(category.id)
@@ -192,7 +192,7 @@ export function StorageSection({ settings, patch, reset }: SectionProps): React.
           {scanning && progress && (
             <p className="mt-2 text-[10.5px] text-accent/80">{progressText(progress)}</p>
           )}
-          {!scanning && !scan && <p className="mt-2 text-[10.5px] text-neutral-600">Run a scan to see the breakdown.</p>}
+          {!scanning && !scan && <p className="mt-2 text-[10.5px] text-[#6B707C]">Run a scan to see the breakdown.</p>}
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
@@ -201,15 +201,15 @@ export function StorageSection({ settings, patch, reset }: SectionProps): React.
             return (
               <div key={category.id} className="flex items-center gap-2 text-[10.5px]">
                 <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: category.color }} />
-                <span className="min-w-0 flex-1 truncate text-neutral-500">{category.label}</span>
-                <span className="tabular text-neutral-400">{value ? formatBytes(value) : '—'}</span>
+                <span className="min-w-0 flex-1 truncate text-[#8B909C]">{category.label}</span>
+                <span className="tabular text-[#A7ACB8]">{value ? formatBytes(value) : '—'}</span>
               </div>
             )
           })}
         </div>
 
         {scan?.cloudWarning && (
-          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-500/[0.06] p-2.5 text-[10.5px] leading-relaxed text-amber-200">
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-accent/25 bg-accent/[0.06] p-2.5 text-[10.5px] leading-relaxed text-accent">
             <AlertTriangle size={12} className="mt-0.5 shrink-0" />
             {scan.cloudWarning}
           </div>
@@ -243,9 +243,9 @@ export function StorageSection({ settings, patch, reset }: SectionProps): React.
           </Select>
         </div>
 
-        <div className="overflow-hidden rounded-lg border border-white/[0.05]">
+        <div className="overflow-hidden rounded-lg border border-[#242832]">
           {entries.length === 0 && (
-            <p className="px-3 py-6 text-center text-[11px] text-neutral-600">
+            <p className="px-3 py-6 text-center text-[11px] text-[#6B707C]">
               {scan ? 'Nothing measured in this view.' : 'Scan the disk to list your folders.'}
             </p>
           )}
@@ -302,14 +302,14 @@ export function StorageSection({ settings, patch, reset }: SectionProps): React.
         <div className="space-y-1.5 py-2">
           {(scan?.locations ?? []).map((location) => (
             <div key={location.label} className="flex items-center gap-2 text-[10.5px]">
-              <span className="w-20 shrink-0 text-neutral-600">{location.label}</span>
-              <span className={cn('min-w-0 flex-1 truncate', location.exists ? 'text-neutral-400' : 'text-neutral-700')}>
+              <span className="w-20 shrink-0 text-[#6B707C]">{location.label}</span>
+              <span className={cn('min-w-0 flex-1 truncate', location.exists ? 'text-[#A7ACB8]' : 'text-[#6B707C]')}>
                 {location.path}
               </span>
               {!location.exists && <Badge color="neutral">Missing</Badge>}
               <button
                 onClick={() => void window.api.app.openPath('folder', location.path)}
-                className="rounded p-1 text-neutral-600 transition-colors hover:text-accent"
+                className="rounded p-1 text-[#6B707C] transition-colors hover:text-accent"
                 aria-label={`Open ${location.label}`}
                 disabled={!location.exists}
               >
@@ -317,7 +317,7 @@ export function StorageSection({ settings, patch, reset }: SectionProps): React.
               </button>
             </div>
           ))}
-          {!scan && <p className="text-[11px] text-neutral-600">Locations appear after the first scan.</p>}
+          {!scan && <p className="text-[11px] text-[#6B707C]">Locations appear after the first scan.</p>}
         </div>
         <Note>
           Moving the instances or cache folder is done in Content &amp; downloads. A folder inside OneDrive is scanned
@@ -333,14 +333,14 @@ export function StorageSection({ settings, patch, reset }: SectionProps): React.
         size="md"
       >
         <div className="space-y-3">
-          <p className="text-[11.5px] leading-relaxed text-neutral-400">
+          <p className="text-[11.5px] leading-relaxed text-[#A7ACB8]">
             These folders are emptied. Modpacks, worlds and screenshots are not part of the list.
           </p>
-          <div className="overflow-hidden rounded-lg border border-white/[0.06]">
+          <div className="overflow-hidden rounded-lg border border-[#242832]">
             {cleanable.map((entry) => (
               <label
                 key={entry.id}
-                className="flex cursor-pointer items-start gap-2 border-b border-white/[0.04] px-3 py-2.5 last:border-0 hover:bg-white/[0.02]"
+                className="flex cursor-pointer items-start gap-2 border-b border-[#242832] px-3 py-2.5 last:border-0 hover:bg-[#1C1F26]"
               >
                 <input
                   type="checkbox"
@@ -350,17 +350,17 @@ export function StorageSection({ settings, patch, reset }: SectionProps): React.
                 />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[11.5px] text-neutral-200">{entry.label}</span>
-                    <span className="tabular shrink-0 text-[10.5px] text-neutral-500">{formatBytes(entry.bytes)}</span>
+                    <span className="truncate text-[11.5px] text-[#F4F5F7]">{entry.label}</span>
+                    <span className="tabular shrink-0 text-[10.5px] text-[#8B909C]">{formatBytes(entry.bytes)}</span>
                   </span>
-                  {entry.detail && <span className="mt-0.5 block text-[10px] leading-relaxed text-neutral-600">{entry.detail}</span>}
+                  {entry.detail && <span className="mt-0.5 block text-[10px] leading-relaxed text-[#6B707C]">{entry.detail}</span>}
                 </span>
               </label>
             ))}
-            {!cleanable.length && <p className="px-3 py-4 text-[11px] text-neutral-600">Nothing to clean right now.</p>}
+            {!cleanable.length && <p className="px-3 py-4 text-[11px] text-[#6B707C]">Nothing to clean right now.</p>}
           </div>
           <div className="flex items-center justify-between gap-2 pt-1">
-            <span className="text-[11px] text-neutral-500">
+            <span className="text-[11px] text-[#8B909C]">
               {selected.length} of {cleanable.length} selected
             </span>
             <div className="flex gap-2">
@@ -388,26 +388,26 @@ function StorageRow({
   onToggle: () => void
 }): React.JSX.Element {
   return (
-    <div className="border-b border-white/[0.04] last:border-0">
+    <div className="border-b border-[#242832] last:border-0">
       <button
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-white/[0.02]"
+        className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[#1C1F26]"
       >
         {open ? (
-          <ChevronDown size={12} className="shrink-0 text-neutral-600" />
+          <ChevronDown size={12} className="shrink-0 text-[#6B707C]" />
         ) : (
-          <ChevronRight size={12} className="shrink-0 text-neutral-600" />
+          <ChevronRight size={12} className="shrink-0 text-[#6B707C]" />
         )}
-        <HardDrive size={12} className="shrink-0 text-neutral-700" />
-        <span className="min-w-0 flex-1 truncate text-[11.5px] text-neutral-200">{entry.label}</span>
-        <span className="tabular shrink-0 text-[10.5px] text-neutral-500">{entry.files.toLocaleString()} files</span>
-        <span className="tabular w-20 shrink-0 text-right text-[11.5px] text-neutral-200">{formatBytes(entry.bytes)}</span>
+        <HardDrive size={12} className="shrink-0 text-[#6B707C]" />
+        <span className="min-w-0 flex-1 truncate text-[11.5px] text-[#F4F5F7]">{entry.label}</span>
+        <span className="tabular shrink-0 text-[10.5px] text-[#8B909C]">{entry.files.toLocaleString()} files</span>
+        <span className="tabular w-20 shrink-0 text-right text-[11.5px] text-[#F4F5F7]">{formatBytes(entry.bytes)}</span>
       </button>
       {open && (
-        <div className="flex flex-wrap items-center gap-3 border-t border-white/[0.03] bg-ink-900/40 px-3 py-2 pl-8">
-          <span className="min-w-0 flex-1 truncate text-[10.5px] text-neutral-600">{entry.path}</span>
-          <span className="text-[10px] text-neutral-700">
+        <div className="flex flex-wrap items-center gap-3 border-t border-[#242832] bg-[#0D0F13] px-3 py-2 pl-8">
+          <span className="min-w-0 flex-1 truncate text-[10.5px] text-[#6B707C]">{entry.path}</span>
+          <span className="text-[10px] text-[#6B707C]">
             {entry.lastModified ? `Changed ${timeAgo(entry.lastModified)}` : 'Not modified'}
           </span>
           <Button variant="ghost" size="xs" onClick={() => void window.api.app.openPath('folder', entry.path)}>

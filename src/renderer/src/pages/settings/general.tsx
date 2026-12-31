@@ -96,7 +96,7 @@ export function GeneralSection({ settings, patch, reset }: SectionProps): React.
         >
           <Toggle checked={settings.discordRpc} onChange={(value) => patch({ discordRpc: value })} />
         </Row>
-        <p className="px-4 pb-3 text-[10.5px] leading-relaxed text-neutral-600">
+        <p className="px-4 pb-3 text-[10.5px] leading-relaxed text-[#6B707C]">
           Only the section, the instance name, the Minecraft version and the loader are sent. Never
           paths, accounts, Microsoft usernames, server addresses or the mods you have installed.
         </p>

@@ -26,14 +26,14 @@ export function AboutSection(_props: SectionProps): React.JSX.Element {
         <div className="flex items-center gap-3 py-2">
           <BrandLogo size={56} alt="Unknow Launcher" />
           <div>
-            <p className="font-display text-base font-semibold text-neutral-50">Unknow Launcher</p>
-            <p className="text-[10.5px] text-neutral-500">Version {info?.version ?? '0.1.0'} · MIT License</p>
-            <p className="text-[10px] text-neutral-700">
+            <p className="font-display text-base font-semibold text-[#F4F5F7]">Unknow Launcher</p>
+            <p className="text-[10.5px] text-[#8B909C]">Version {info?.version ?? '0.1.0'} · MIT License</p>
+            <p className="text-[10px] text-[#6B707C]">
               {info?.platform} · {info?.system.arch}
             </p>
           </div>
         </div>
-        <div className="mt-2 grid gap-1 text-[10.5px] text-neutral-500">
+        <div className="mt-2 grid gap-1 text-[10.5px] text-[#8B909C]">
           <span>CPU: {info?.system.cpu ?? '—'}</span>
           <span>Memory: {info ? formatBytes(info.system.totalMemMb * 1024 * 1024) : '—'}</span>
         </div>
@@ -66,14 +66,14 @@ export function AboutSection(_props: SectionProps): React.JSX.Element {
               src={avatarUrl}
               alt="Ande"
               onError={() => setAvatarFailed(true)}
-              className="h-11 w-11 shrink-0 rounded-full border border-white/10 bg-ink-700 object-cover"
+              className="h-11 w-11 shrink-0 rounded-full border border-[#242832] bg-[#1C1F26] object-cover"
             />
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-semibold text-neutral-100">Creator</p>
+            <p className="text-[12px] font-semibold text-[#F4F5F7]">Creator</p>
             <button
               onClick={() => void window.api.app.openExternal('https://www.youtube.com/@MoustachePetit')}
-              className="truncate text-[10.5px] text-neutral-500 transition-colors hover:text-accent"
+              className="truncate text-[10.5px] text-[#8B909C] transition-colors hover:text-accent"
             >
               @MoustachePetit
             </button>
@@ -86,7 +86,7 @@ export function AboutSection(_props: SectionProps): React.JSX.Element {
             YouTube <ExternalLink size={11} />
           </Button>
         </div>
-        <p className="mt-1 border-t border-white/[0.04] pt-2 text-[10.5px] leading-relaxed text-neutral-500">
+        <p className="mt-1 border-t border-[#242832] pt-2 text-[10.5px] leading-relaxed text-[#8B909C]">
           Launcher design and development by Ande (@MoustachePetit). Data from Mojang, CurseForge (via community proxy)
           and Modrinth. Built with Electron, React, Vite, TailwindCSS and electron-updater.
         </p>

@@ -118,9 +118,9 @@ function SkinPreview({
         ) : fallbackUrl ? (
           <img src={fallbackUrl} alt="Skin" className="h-40 object-contain" />
         ) : (
-          <Shirt size={36} className="text-neutral-700" />
+          <Shirt size={36} className="text-[#6B707C]" />
         )}
-        <p className="text-[10px] text-neutral-600">3D preview unavailable — showing 2D texture</p>
+        <p className="text-[10px] text-[#6B707C]">3D preview unavailable — showing 2D texture</p>
         <Button size="xs" variant="secondary" onClick={() => setAttempt((value) => value + 1)}>
           <RefreshCw size={11} /> Retry 3D
         </Button>
@@ -153,7 +153,7 @@ function CapePreview({ texture, url, className }: { texture?: string; url?: stri
   if (!source || failed) {
     return (
       <div className={cn('flex items-center justify-center', className)}>
-        <Shirt size={18} className="text-neutral-700" />
+        <Shirt size={18} className="text-[#6B707C]" />
       </div>
     )
   }
@@ -631,10 +631,10 @@ export function SkinsPage(): React.JSX.Element {
   return (
     <div className="px-6 py-5">
       <div className="mb-5">
-        <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-white">
+        <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">
           <Shirt size={19} className="text-accent" /> Skins
         </h1>
-        <p className="mt-0.5 text-xs text-neutral-500">
+        <p className="mt-0.5 text-xs text-[#8B909C]">
           Preview in 3D, keep a library of skins and equip capes on Microsoft accounts.
         </p>
       </div>
@@ -648,14 +648,14 @@ export function SkinsPage(): React.JSX.Element {
       ) : (
         <>
           {activeAccount.needsReauth && (
-            <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-300">
+            <div className="mb-4 flex items-center gap-2 rounded-[14px] border border-accent/20 bg-accent/10 px-3 py-2 text-[11.5px] text-accent">
               <RefreshCw size={13} /> Session expired — sign in with Microsoft again from the account menu.
             </div>
           )}
 
           <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
-            <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
-              <div className="mb-3 overflow-hidden rounded-xl border border-white/5">
+            <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
+              <div className="mb-3 overflow-hidden rounded-[14px] border border-[#242832]">
                 <div className="checker flex items-center justify-center">
                   {loading ? (
                     <Skeleton className="h-[360px] w-full" />
@@ -671,9 +671,9 @@ export function SkinsPage(): React.JSX.Element {
                   )}
                 </div>
                 {/* Right under the player: the elytra switch, then Pause. */}
-                <div className="flex items-center justify-between gap-2 border-t border-white/5 bg-ink-850 px-2.5 py-1.5">
+                <div className="flex items-center justify-between gap-2 border-t border-[#242832] bg-[#12151B] px-2.5 py-1.5">
                   <label
-                    className="flex cursor-pointer items-center gap-2 text-[10.5px] text-neutral-400"
+                    className="flex cursor-pointer items-center gap-2 text-[10.5px] text-[#A7ACB8]"
                     title={capeSelected ? 'Wear the selected cape as an elytra' : 'Choose a cape first'}
                   >
                     <Toggle checked={elytra} onChange={setElytra} disabled={!capeSelected} />
@@ -684,7 +684,7 @@ export function SkinsPage(): React.JSX.Element {
                     onClick={() => setRotating((value) => !value)}
                     aria-pressed={rotating}
                     title={rotating ? 'Stop the automatic rotation' : 'Rotate the player automatically'}
-                    className="rounded-md bg-black/40 px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                    className="rounded-md bg-[#0D0F13]/40 px-2 py-1 text-[10px] text-[#F4F5F7] transition-colors hover:bg-[#0D0F13]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     {rotating ? 'Pause rotation' : 'Rotate'}
                   </button>
@@ -692,13 +692,13 @@ export function SkinsPage(): React.JSX.Element {
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <p className="max-w-[160px] truncate text-sm font-semibold text-white">{activeAccount.username}</p>
+                <p className="max-w-[160px] truncate text-sm font-semibold text-[#F4F5F7]">{activeAccount.username}</p>
                 <Badge color={isOffline ? 'yellow' : 'green'}>{isOffline ? 'Offline' : 'Microsoft'}</Badge>
                 <Badge color={previewModel === 'slim' ? 'purple' : 'neutral'}>
                   {previewModel === 'slim' ? 'Slim' : 'Classic'}
                 </Badge>
               </div>
-              <p className="mt-0.5 text-[10.5px] text-neutral-500">{statusLabel}</p>
+              <p className="mt-0.5 text-[10.5px] text-[#8B909C]">{statusLabel}</p>
 
               <div className="mt-3 flex gap-2">
                 <Button
@@ -741,21 +741,21 @@ export function SkinsPage(): React.JSX.Element {
               </div>
               <input ref={fileRef} type="file" accept="image/png" className="hidden" onChange={pickFile} />
 
-              <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-neutral-600">
-                <Check size={11} className="mt-0.5 shrink-0 text-emerald-500" />
+              <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-[#6B707C]">
+                <Check size={11} className="mt-0.5 shrink-0 text-[#4ADE80]" />
                 {isOffline
                   ? 'Choosing a skin equips it immediately. Local skins ship with the game when you press Play; servers may still show the default skin.'
                   : 'Choosing a skin applies it immediately. 64x32 and HD files are converted to the 64x64 PNG Minecraft requires.'}
               </p>
-              <p className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-neutral-600">
+              <p className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-[#6B707C]">
                 <ImageIcon size={11} className="mt-0.5 shrink-0" />
                 PNG only. Slim skins need the narrow arm layout.
               </p>
             </div>
 
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
-                <p className="mb-2 text-xs font-semibold text-neutral-200">Skin model</p>
+              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
+                <p className="mb-2 text-xs font-semibold text-[#F4F5F7]">Skin model</p>
                 <Segmented
                   value={model}
                   onChange={(value) => void changeModel(value)}
@@ -764,12 +764,12 @@ export function SkinsPage(): React.JSX.Element {
                     { value: 'slim', label: 'Slim' }
                   ]}
                 />
-                <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">{modelHint}</p>
+                <p className="mt-2 text-[10px] leading-relaxed text-[#6B707C]">{modelHint}</p>
               </div>
 
-              <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
+              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
                 <div className="mb-2.5 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-neutral-200">Capes</p>
+                  <p className="text-xs font-semibold text-[#F4F5F7]">Capes</p>
                   {loading ? (
                     <Skeleton className="h-4 w-16" />
                   ) : (
@@ -799,11 +799,11 @@ export function SkinsPage(): React.JSX.Element {
                                 : `Equip ${cape.alias}`
                             }
                             className={cn(
-                              'flex w-full flex-col items-center overflow-hidden rounded-xl border text-center transition-colors',
+                              'flex w-full flex-col items-center overflow-hidden rounded-[14px] border text-center transition-colors',
                               'disabled:cursor-default disabled:opacity-70',
                               cape.active
-                                ? 'border-accent/60 bg-accent/[0.06] ring-1 ring-accent/40'
-                                : 'border-white/5 hover:border-white/15 hover:bg-white/[0.02]'
+                                ? 'border-accent/60 bg-accent/[0.06]'
+                                : 'border-[#242832] hover:border-[#242832] hover:bg-[#1C1F26]'
                             )}
                           >
                             <div className="checker relative flex h-[72px] w-full items-center justify-center overflow-hidden">
@@ -813,24 +813,24 @@ export function SkinsPage(): React.JSX.Element {
                                 className="h-[68px] w-[43px] object-contain"
                               />
                               {working && (
-                                <span className="absolute inset-0 flex items-center justify-center bg-black/50">
+                                <span className="absolute inset-0 flex items-center justify-center bg-[#0D0F13]/50">
                                   <Spinner size={14} />
                                 </span>
                               )}
                               {cape.active && !working && (
-                                <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-ink-950">
+                                <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-[#0D0F13]">
                                   <Check size={10} strokeWidth={3} />
                                 </span>
                               )}
                             </div>
                             <div className="flex w-full items-center justify-between gap-1 px-2 py-1.5">
-                              <span className="truncate text-[10px] text-neutral-300">{cape.alias}</span>
+                              <span className="truncate text-[10px] text-[#F4F5F7]">{cape.alias}</span>
                               {cape.active ? (
                                 <span className="flex shrink-0 items-center gap-1 text-[9px] font-medium text-accent">
                                   <X size={9} /> Remove
                                 </span>
                               ) : (
-                                <span className="shrink-0 text-[9px] text-neutral-600">Equip</span>
+                                <span className="shrink-0 text-[9px] text-[#6B707C]">Equip</span>
                               )}
                             </div>
                           </button>
@@ -838,11 +838,11 @@ export function SkinsPage(): React.JSX.Element {
                       })}
                     </div>
                     {isOffline ? (
-                      <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">
+                      <p className="mt-2 text-[10px] leading-relaxed text-[#6B707C]">
                         Offline accounts cannot own Microsoft capes.
                       </p>
                     ) : !profile?.capes.length ? (
-                      <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">
+                      <p className="mt-2 text-[10px] leading-relaxed text-[#6B707C]">
                         No capes on this Microsoft account yet.
                       </p>
                     ) : null}
@@ -850,12 +850,12 @@ export function SkinsPage(): React.JSX.Element {
                 )}
               </div>
 
-              <div className="rounded-2xl border border-white/5 bg-ink-800 p-4">
+              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
                 <div className="mb-3 flex items-center justify-between">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-200">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7]">
                     <Sparkles size={12} className="text-accent" /> My Skins
                   </p>
-                  <span className="text-[10px] text-neutral-600">
+                  <span className="text-[10px] text-[#6B707C]">
                     {library.length ? `${library.length} saved locally` : 'Empty'}
                   </span>
                 </div>
@@ -863,14 +863,14 @@ export function SkinsPage(): React.JSX.Element {
                 <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(132px,152px))]">
                   <button
                     onClick={() => fileRef.current?.click()}
-                    className="flex h-[132px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/15 bg-ink-750/60 text-neutral-400 transition-colors hover:border-accent/50 hover:text-accent"
+                    className="flex h-[132px] flex-col items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-[#242832] bg-[#1C1F26] text-[#A7ACB8] transition-colors hover:border-accent/50 hover:text-accent"
                   >
                     <UploadCloud size={18} />
                     <span className="text-[10px] font-medium">Choose file</span>
                   </button>
                   <button
                     onClick={openSave}
-                    className="flex h-[132px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/15 bg-ink-750/60 text-neutral-400 transition-colors hover:border-accent/50 hover:text-accent"
+                    className="flex h-[132px] flex-col items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-[#242832] bg-[#1C1F26] text-[#A7ACB8] transition-colors hover:border-accent/50 hover:text-accent"
                   >
                     <Save size={18} />
                     <span className="text-[10px] font-medium">Save current</span>
@@ -882,12 +882,12 @@ export function SkinsPage(): React.JSX.Element {
                       <div
                         key={entry.id}
                         className={cn(
-                          'group relative overflow-hidden rounded-xl border bg-ink-750 transition-colors',
+                          'group relative overflow-hidden rounded-[14px] border bg-[#1C1F26] transition-colors',
                           active
-                            ? 'border-accent ring-1 ring-accent/50'
+                            ? 'border-accent'
                             : entry.equipped
-                              ? 'border-emerald-500/40'
-                              : 'border-white/5 hover:border-white/20'
+                              ? 'border-[#4ADE80]/40'
+                              : 'border-[#242832] hover:border-[#242832]'
                         )}
                       >
                         <button
@@ -914,11 +914,11 @@ export function SkinsPage(): React.JSX.Element {
                               style={{ imageRendering: 'pixelated' }}
                             />
                           ) : (
-                            <Shirt size={20} className="text-neutral-700" />
+                            <Shirt size={20} className="text-[#6B707C]" />
                           )}
                         </button>
                         {entry.equipped && (
-                          <span className="absolute left-1 top-1 rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-medium text-emerald-300">
+                          <span className="absolute left-1 top-1 rounded bg-[#4ADE80]/20 px-1 py-0.5 text-[9px] font-medium text-[#4ADE80]">
                             Equipped
                           </span>
                         )}
@@ -926,7 +926,7 @@ export function SkinsPage(): React.JSX.Element {
                           <button
                             onClick={() => void (isOffline ? equip(entry) : applyToMinecraft(entry))}
                             title={isOffline ? 'Equip' : 'Apply to Minecraft'}
-                            className="rounded-md bg-black/70 p-1.5 text-neutral-300 hover:text-accent"
+                            className="rounded-md bg-[#0D0F13]/70 p-1.5 text-[#F4F5F7] hover:text-accent"
                           >
                             <Check size={12} />
                           </button>
@@ -936,7 +936,7 @@ export function SkinsPage(): React.JSX.Element {
                               setRenameValue(entry.name)
                             }}
                             title="Rename"
-                            className="rounded-md bg-black/70 p-1.5 text-neutral-300 hover:text-white"
+                            className="rounded-md bg-[#0D0F13]/70 p-1.5 text-[#F4F5F7] hover:text-[#F4F5F7]"
                           >
                             <Pencil size={12} />
                           </button>
@@ -944,7 +944,7 @@ export function SkinsPage(): React.JSX.Element {
                             <button
                               onClick={() => void window.api.skins.openFile(entry.id)}
                               title="Open file"
-                              className="rounded-md bg-black/70 p-1.5 text-neutral-300 hover:text-white"
+                              className="rounded-md bg-[#0D0F13]/70 p-1.5 text-[#F4F5F7] hover:text-[#F4F5F7]"
                             >
                               <FolderOpen size={12} />
                             </button>
@@ -952,14 +952,14 @@ export function SkinsPage(): React.JSX.Element {
                           <button
                             onClick={() => void removeEntry(entry)}
                             title="Delete"
-                            className="rounded-md bg-black/70 p-1.5 text-neutral-300 hover:text-red-400"
+                            className="rounded-md bg-[#0D0F13]/70 p-1.5 text-[#F4F5F7] hover:text-[#F87171]"
                           >
                             <Trash2 size={12} />
                           </button>
                         </div>
                         <div className="flex items-center justify-between gap-1 px-2 py-1.5">
-                          <span className="truncate text-[10px] text-neutral-300">{entry.name}</span>
-                          <span className="shrink-0 text-[9px] uppercase tracking-wide text-neutral-600">
+                          <span className="truncate text-[10px] text-[#F4F5F7]">{entry.name}</span>
+                          <span className="shrink-0 text-[9px] uppercase tracking-wide text-[#6B707C]">
                             {entry.model}
                           </span>
                         </div>
@@ -969,8 +969,8 @@ export function SkinsPage(): React.JSX.Element {
                 </div>
 
                 {library.length === 0 && (
-                  <p className="mt-3 text-[10.5px] leading-relaxed text-neutral-600">
-                    No saved skins yet. Choose a PNG and press <span className="text-neutral-400">Save</span> to keep it
+                  <p className="mt-3 text-[10.5px] leading-relaxed text-[#6B707C]">
+                    No saved skins yet. Choose a PNG and press <span className="text-[#A7ACB8]">Save</span> to keep it
                     here — {isOffline ? 'equipped skins are applied when you launch.' : 'saved skins upload in one click.'}
                   </p>
                 )}

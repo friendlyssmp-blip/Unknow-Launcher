@@ -8,8 +8,6 @@ import { cn, mediaUrl } from '../../lib/utils'
 import { Note, Panel, Row, SectionHeader, Slider, type SectionProps } from './parts'
 import type { AppSettings } from '@shared/types'
 
-const CUSTOM_SWATCH = 'conic-gradient(from 210deg, #3560E0, #4C7DFF, #7FA2FF, #6C7BFF, #3560E0)'
-
 export function AppearanceSection({ settings, patch, reset }: SectionProps): React.JSX.Element {
   const toast = useApp((state) => state.toast)
   const [naming, setNaming] = useState(false)
@@ -137,7 +135,7 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
     <>
       <SectionHeader
         title="Appearance"
-        subtitle="Midnight blue on near-black: a quiet sky behind every screen, never competing with the content."
+        subtitle="Flat surfaces, gold accent and a quiet background. Every screen stays readable and calm."
       />
 
       <Panel title="Theme" id="appearance-theme" onReset={() => reset('theme')}>
@@ -150,21 +148,21 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
                 key={id}
                 onClick={() => patch({ theme: id, ...(preset ? { accent: preset.accent } : {}) })}
                 className={cn(
-                  'group relative flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors',
-                  active ? 'border-accent/50 bg-accent/[0.08]' : 'border-white/[0.06] hover:border-white/15'
+                  'group relative flex items-center gap-2.5 rounded-[14px] border px-3 py-2.5 text-left transition-colors',
+                  active ? 'border-accent/50 bg-accent/[0.08]' : 'border-[#242832] hover:border-[#242832]'
                 )}
               >
                 <span
-                  className="h-7 w-7 shrink-0 rounded-full border border-white/10"
+                  className="h-7 w-7 shrink-0 rounded-full border border-[#242832]"
                   style={{
-                    background: preset ? `linear-gradient(135deg, ${preset.accent}, ${preset.secondary})` : CUSTOM_SWATCH
+                    background: preset ? preset.accent : 'rgb(var(--accent))'
                   }}
                 />
                 <span className="min-w-0">
-                  <span className="block truncate text-[11.5px] font-medium text-neutral-200">
+                  <span className="block truncate text-[11.5px] font-medium text-[#F4F5F7]">
                     {preset?.label ?? 'Custom'}
                   </span>
-                  <span className="block text-[9.5px] uppercase tracking-wide text-neutral-600">
+                  <span className="block text-[9.5px] uppercase tracking-wide text-[#6B707C]">
                     {preset ? preset.accent : 'your color'}
                   </span>
                 </span>
@@ -333,7 +331,7 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
           onReset={() => reset('backgroundImage')}
         >
           <div className="flex items-center gap-2">
-            <div className="checker h-10 w-16 shrink-0 overflow-hidden rounded-md border border-white/10">
+            <div className="checker h-10 w-16 shrink-0 overflow-hidden rounded-md border border-[#242832]">
               <img
                 src={mediaUrl(settings.backgroundImage ?? undefined)}
                 alt=""
@@ -450,7 +448,7 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
                 }}
                 placeholder="Theme name"
                 maxLength={48}
-                className="h-7 w-40 rounded-md border border-white/10 bg-ink-900 px-2 text-[11px] text-neutral-200 outline-none focus:border-accent/60"
+                className="h-7 w-40 rounded-md border border-[#242832] bg-[#0D0F13] px-2 text-[11px] text-[#F4F5F7] outline-none focus:border-accent/60"
               />
               <Button variant="primary" size="xs" onClick={saveTheme}>
                 Save
@@ -475,24 +473,24 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
           </Button>
         </div>
         {meter && (
-          <p className="pb-2 text-[10.5px] leading-relaxed text-neutral-500">
-            Animated: <span className="text-neutral-300">{meter.animatedFps} FPS</span>, CPU{' '}
-            <span className="text-neutral-300">{meter.animatedCpu}%</span> — frozen:{' '}
-            <span className="text-neutral-300">{meter.stillFps} FPS</span>, CPU{' '}
-            <span className="text-neutral-300">{meter.stillCpu}%</span>. {meter.verdict}
+          <p className="pb-2 text-[10.5px] leading-relaxed text-[#8B909C]">
+            Animated: <span className="text-[#F4F5F7]">{meter.animatedFps} FPS</span>, CPU{' '}
+            <span className="text-[#F4F5F7]">{meter.animatedCpu}%</span> — frozen:{' '}
+            <span className="text-[#F4F5F7]">{meter.stillFps} FPS</span>, CPU{' '}
+            <span className="text-[#F4F5F7]">{meter.stillCpu}%</span>. {meter.verdict}
           </p>
         )}
         <div className="flex flex-wrap gap-2 pb-2">
           {settings.themes.length === 0 && (
-            <span className="text-[10.5px] text-neutral-600">No saved themes yet.</span>
+            <span className="text-[10.5px] text-[#6B707C]">No saved themes yet.</span>
           )}
           {settings.themes.map((theme) => (
             <div
               key={theme.id}
-              className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-2 py-1.5"
+              className="flex items-center gap-1.5 rounded-lg border border-[#242832] px-2 py-1.5"
             >
               <span
-                className="h-4 w-4 rounded-full border border-white/15"
+                className="h-4 w-4 rounded-full border border-[#242832]"
                 style={{ background: theme.accent }}
               />
               <button
@@ -505,7 +503,7 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
                   })
                 }
                 title={`Apply ${theme.name}`}
-                className="max-w-[130px] truncate text-[10.5px] text-neutral-300 hover:text-accent"
+                className="max-w-[130px] truncate text-[10.5px] text-[#F4F5F7] hover:text-accent"
               >
                 {theme.name}
               </button>
@@ -513,7 +511,7 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
                 onClick={() => patch({ themes: settings.themes.filter((entry) => entry.id !== theme.id) })}
                 title={`Delete ${theme.name}`}
                 aria-label={`Delete ${theme.name}`}
-                className="text-neutral-600 hover:text-red-400"
+                className="text-[#6B707C] hover:text-[#F87171]"
               >
                 <X size={10} />
               </button>
@@ -593,7 +591,7 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
             onChange={(event) =>
               patch({ toastPosition: event.target.value as AppSettings['toastPosition'] })
             }
-            className="h-7 rounded-md border border-white/10 bg-ink-900 px-2 text-[11px] text-neutral-200 outline-none focus:border-accent/60"
+            className="h-7 rounded-md border border-[#242832] bg-[#0D0F13] px-2 text-[11px] text-[#F4F5F7] outline-none focus:border-accent/60"
           >
             <option value="bottom-right">Bottom right</option>
             <option value="bottom-left">Bottom left</option>

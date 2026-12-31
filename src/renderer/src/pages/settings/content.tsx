@@ -68,7 +68,7 @@ export function ContentSection({ settings, patch, reset }: SectionProps): React.
             onChange={(event) =>
               patch({ parallelDownloads: Math.min(8, Math.max(1, Math.round(Number(event.target.value) || 1))) })
             }
-            className="h-8 w-14 rounded-lg border border-ink-600 bg-ink-800 px-2 text-center text-[11.5px] text-neutral-200 focus:border-accent/60"
+            className="h-8 w-14 rounded-lg border border-[#242832] bg-[#12151B] px-2 text-center text-[11.5px] text-[#F4F5F7] focus:border-accent/60"
             aria-label="Parallel downloads value"
           />
         </Row>
@@ -84,7 +84,7 @@ export function ContentSection({ settings, patch, reset }: SectionProps): React.
         >
           <button
             onClick={() => void pickFolder('cacheDir')}
-            className="max-w-[280px] truncate rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-[10.5px] text-neutral-400 hover:text-white"
+            className="max-w-[280px] truncate rounded-lg border border-[#242832] bg-[#12151B] px-2.5 py-1.5 text-[10.5px] text-[#A7ACB8] hover:text-[#F4F5F7]"
           >
             {settings.cacheDir ?? 'Default (AppData)'}
           </button>
@@ -110,7 +110,7 @@ export function ContentSection({ settings, patch, reset }: SectionProps): React.
           <div className="flex items-center gap-2">
             <button
               onClick={() => void pickFolder('instancesDir')}
-              className="max-w-[280px] truncate rounded-lg border border-white/10 bg-ink-800 px-2.5 py-1.5 text-[10.5px] text-neutral-400 hover:text-white"
+              className="max-w-[280px] truncate rounded-lg border border-[#242832] bg-[#12151B] px-2.5 py-1.5 text-[10.5px] text-[#A7ACB8] hover:text-[#F4F5F7]"
             >
               {settings.instancesDir ?? 'Default (AppData)'}
             </button>

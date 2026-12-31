@@ -124,14 +124,14 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
   return (
     <aside
       className={cn(
-        'relative z-30 flex shrink-0 flex-col border-r border-[#1C1F26] bg-ink-950/75 transition-[width] duration-150 ease-out motion-reduce:transition-none',
+        'relative z-30 flex shrink-0 flex-col border-r border-[#1C1F26] bg-[#0D0F13] transition-[width] duration-150 ease-out motion-reduce:transition-none',
         collapsed ? 'w-[64px]' : 'w-[224px]'
       )}
     >
       <div className="flex items-center gap-2.5 px-3 pt-3">
         <button
           onClick={() => navigate({ page: 'home' })}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/[0.04]"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[#1C1F26]"
           title="Unknow Launcher"
           aria-label="Unknow Launcher home"
         >
@@ -158,7 +158,7 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
         <button
           onClick={onCreate}
           className={cn(
-            'press-scale flex h-9 items-center gap-2 rounded-xl bg-[#F4F5F7] text-[13px] font-semibold text-[#0D0F13] transition-colors hover:bg-white',
+            'press-scale flex h-9 items-center gap-2 rounded-[14px] bg-[#F4F5F7] text-[13px] font-semibold text-[#0D0F13] transition-colors hover:bg-white',
             collapsed ? 'w-9 justify-center' : 'w-full px-3'
           )}
           title="Create instance"
@@ -187,8 +187,8 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
                     'group relative flex h-9 w-full items-center gap-2.5 rounded-lg text-[13px] font-medium transition-colors duration-150 motion-reduce:transition-none',
                     collapsed ? 'justify-center' : 'px-2.5',
                     item.active
-                      ? 'bg-white/[0.06] text-[#F4F5F7]'
-                      : 'text-[#8B909C] hover:bg-white/[0.04] hover:text-[#F4F5F7]'
+                      ? 'bg-[#1C1F26] text-[#F4F5F7]'
+                      : 'text-[#8B909C] hover:bg-[#1C1F26] hover:text-[#F4F5F7]'
                   )}
                 >
                   {item.active && (
@@ -231,7 +231,7 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
         <button
           onClick={() => navigate({ page: 'settings', section: 'accounts' })}
           className={cn(
-            'flex w-full items-center gap-2.5 rounded-lg py-1.5 text-[#8B909C] transition-colors hover:bg-white/[0.04] hover:text-[#F4F5F7]',
+            'flex w-full items-center gap-2.5 rounded-lg py-1.5 text-[#8B909C] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]',
             collapsed ? 'justify-center' : 'px-1.5'
           )}
           title={activeAccount?.username ?? 'Account'}
@@ -278,7 +278,7 @@ export function Sidebar({ onCreate }: { onCreate: () => void }): React.JSX.Eleme
               ['Close dialogs', <Kbd key="e">Esc</Kbd>],
               ['Refresh page data', <Kbd key="r">F5</Kbd>]
             ].map(([label, key]) => (
-              <div key={String(label)} className="flex items-center justify-between rounded-xl border border-[#242832] bg-[#12151B] px-3 py-2">
+              <div key={String(label)} className="flex items-center justify-between rounded-[14px] border border-[#242832] bg-[#12151B] px-3 py-2">
                 <span>{label}</span>
                 {key}
               </div>

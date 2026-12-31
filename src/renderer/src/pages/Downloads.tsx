@@ -21,9 +21,9 @@ import type { TaskSnapshot } from '@shared/types'
  */
 
 function statusTone(state: TaskSnapshot['state']): string {
-  if (state === 'done') return 'text-emerald-300'
-  if (state === 'error') return 'text-red-300'
-  if (state === 'cancelled') return 'text-neutral-500'
+  if (state === 'done') return 'text-[#4ADE80]'
+  if (state === 'error') return 'text-[#F87171]'
+  if (state === 'cancelled') return 'text-[#8B909C]'
   return 'text-accent'
 }
 
@@ -56,7 +56,7 @@ export function DownloadsPage(): React.JSX.Element {
   return (
     <div className="p-6 pb-24">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="font-display text-lg font-semibold text-white">Downloads</h1>
+        <h1 className="font-display text-lg font-semibold text-[#F4F5F7]">Downloads</h1>
         {activeTasks.length > 0 && <Badge color="accent">{activeTasks.length} running</Badge>}
         <div className="flex-1" />
         <Button variant="secondary" size="sm" onClick={() => void window.api.downloads.clearFinished()}>
@@ -66,32 +66,32 @@ export function DownloadsPage(): React.JSX.Element {
           <Trash2 size={12} /> Clear task history
         </Button>
       </div>
-      <p className="mt-1 text-[11px] text-neutral-500">
+      <p className="mt-1 text-[11px] text-[#8B909C]">
         Game launches, Java runtimes, mod scans and content installs are tracked here. Progress also shows on the
         taskbar icon.
       </p>
 
       <section className="mt-5">
-        <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Running</h2>
+        <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#8B909C]">Running</h2>
         {activeTasks.length === 0 ? (
-          <div className="rounded-xl border border-white/5 bg-ink-850 px-4 py-6 text-center text-[11.5px] text-neutral-500">
+          <div className="rounded-[14px] border border-[#242832] bg-[#12151B] px-4 py-6 text-center text-[11.5px] text-[#8B909C]">
             Nothing is running right now.
           </div>
         ) : (
-          <div className="divide-y divide-white/[0.04] overflow-hidden rounded-xl border border-white/5 bg-ink-850">
+          <div className="divide-y divide-[#1C1F26] overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
             {activeTasks.map((task) => (
               <div key={task.id} className="flex items-center gap-3 px-4 py-3">
                 <RefreshCw size={14} className={cn('shrink-0', settings?.animations === false ? '' : 'animate-spin', 'text-accent')} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <p className="truncate text-[12px] font-medium text-neutral-100">{task.title}</p>
+                    <p className="truncate text-[12px] font-medium text-[#F4F5F7]">{task.title}</p>
                     {task.steps && task.step && (
-                      <span className="text-[9.5px] text-neutral-500">
+                      <span className="text-[9.5px] text-[#8B909C]">
                         Step {task.step} of {task.steps}
                       </span>
                     )}
                   </div>
-                  <p className="truncate text-[10px] text-neutral-500">
+                  <p className="truncate text-[10px] text-[#8B909C]">
                     {task.state === 'finalizing' ? task.detail ?? 'Finalizing…' : task.detail ?? 'Working...'}
                   </p>
                   <div className="mt-1.5">
@@ -103,10 +103,10 @@ export function DownloadsPage(): React.JSX.Element {
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-[10.5px] text-neutral-400">
+                  <p className="text-[10.5px] text-[#A7ACB8]">
                     {task.percent !== undefined ? `${Math.round(task.percent)}%` : '—'}
                   </p>
-                  {task.etaSeconds ? <p className="text-[9.5px] text-neutral-600">{task.etaSeconds}s left</p> : null}
+                  {task.etaSeconds ? <p className="text-[9.5px] text-[#6B707C]">{task.etaSeconds}s left</p> : null}
                 </div>
                 <IconButton onClick={() => void openLog(task)} title="View log">
                   <ScrollText size={13} />
@@ -123,7 +123,7 @@ export function DownloadsPage(): React.JSX.Element {
       </section>
 
       <section className="mt-5">
-        <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
+        <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#8B909C]">
           Transfers {activeDownloads.length ? `(${activeDownloads.length} active)` : ''}
         </h2>
         {downloads.length === 0 ? (
@@ -133,7 +133,7 @@ export function DownloadsPage(): React.JSX.Element {
             description="Installs from Browse and Add Content appear here with live progress."
           />
         ) : (
-          <div className="divide-y divide-white/[0.04] overflow-hidden rounded-xl border border-white/5 bg-ink-850">
+          <div className="divide-y divide-[#1C1F26] overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
             {downloads.slice(0, 40).map((task) => (
               <div key={task.id} className="flex items-center gap-3 px-4 py-2.5">
                 {/* The provider logo, cached by the main process. A missing or
@@ -148,13 +148,13 @@ export function DownloadsPage(): React.JSX.Element {
                   rounded="rounded-md"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[11.5px] text-neutral-200">{task.label}</p>
-                  <p className="truncate text-[9.5px] text-neutral-600">
+                  <p className="truncate text-[11.5px] text-[#F4F5F7]">{task.label}</p>
+                  <p className="truncate text-[9.5px] text-[#6B707C]">
                     {task.total ? `${formatBytes(task.received)} / ${formatBytes(task.total)}` : task.detail ?? ''}
                     {task.speed ? ` · ${formatBytes(task.speed)}/s` : ''}
                   </p>
                 </div>
-                <span className={cn('shrink-0 text-[10px]', task.state === 'error' ? 'text-red-300' : 'text-neutral-500')}>
+                <span className={cn('shrink-0 text-[10px]', task.state === 'error' ? 'text-[#F87171]' : 'text-[#8B909C]')}>
                   {task.state}
                 </span>
                 {task.state === 'error' && (
@@ -169,29 +169,29 @@ export function DownloadsPage(): React.JSX.Element {
       </section>
 
       <section className="mt-5">
-        <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">History</h2>
+        <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#8B909C]">History</h2>
         {history.length === 0 ? (
-          <p className="rounded-xl border border-white/5 bg-ink-850 px-4 py-6 text-center text-[11.5px] text-neutral-500">
+          <p className="rounded-[14px] border border-[#242832] bg-[#12151B] px-4 py-6 text-center text-[11.5px] text-[#8B909C]">
             Finished tasks will be listed here.
           </p>
         ) : (
-          <div className="divide-y divide-white/[0.04] overflow-hidden rounded-xl border border-white/5 bg-ink-850">
+          <div className="divide-y divide-[#1C1F26] overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
             {history.map((task) => (
               <div key={task.id} className="flex items-center gap-3 px-4 py-2.5">
                 {task.state === 'done' ? (
-                  <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
+                  <CheckCircle2 size={13} className="shrink-0 text-[#4ADE80]" />
                 ) : task.state === 'error' ? (
-                  <XCircle size={13} className="shrink-0 text-red-400" />
+                  <XCircle size={13} className="shrink-0 text-[#F87171]" />
                 ) : (
-                  <AlertTriangle size={13} className="shrink-0 text-amber-400/80" />
+                  <AlertTriangle size={13} className="shrink-0 text-accent/80" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[11.5px] text-neutral-200">{task.title}</p>
-                  <p className={cn('truncate text-[9.5px]', task.state === 'error' ? 'text-red-300/80' : 'text-neutral-600')}>
+                  <p className="truncate text-[11.5px] text-[#F4F5F7]">{task.title}</p>
+                  <p className={cn('truncate text-[9.5px]', task.state === 'error' ? 'text-[#F87171]/80' : 'text-[#6B707C]')}>
                     {task.error ?? task.detail ?? task.state}
                   </p>
                 </div>
-                <span className="shrink-0 text-[9.5px] text-neutral-600">
+                <span className="shrink-0 text-[9.5px] text-[#6B707C]">
                   {task.state === 'stalled'
                     ? 'Taking longer'
                     : task.state === 'interrupted'
@@ -215,7 +215,7 @@ export function DownloadsPage(): React.JSX.Element {
       </section>
 
       <Modal open={Boolean(log)} onClose={() => setLog(null)} title={log?.title ?? 'Task log'} size="lg">
-        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-white/5 bg-ink-950 p-3 text-[10.5px] leading-relaxed text-neutral-400">
+        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-[#242832] bg-[#0D0F13] p-3 text-[10.5px] leading-relaxed text-[#A7ACB8]">
           {log?.text ?? ''}
         </pre>
       </Modal>

@@ -125,14 +125,14 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
       />
 
       {msConfigured === false && (
-        <div className="mb-4 rounded-xl border border-amber-400/25 bg-amber-500/[0.06] p-4">
-          <p className="flex items-center gap-2 text-[12px] font-semibold text-amber-200">
+        <div className="mb-4 rounded-[14px] border border-accent/25 bg-accent/[0.06] p-4">
+          <p className="flex items-center gap-2 text-[12px] font-semibold text-accent">
             <Shield size={13} /> Microsoft login is not set up
           </p>
-          <p className="mt-1 text-[10.5px] leading-relaxed text-neutral-400">
+          <p className="mt-1 text-[10.5px] leading-relaxed text-[#A7ACB8]">
             This build has no embedded Azure client ID, so Microsoft sign-in is unavailable. Offline accounts keep
-            working. Maintainers can set <span className="font-mono text-neutral-300">DEFAULT_MS_CLIENT_ID</span> in{' '}
-            <span className="font-mono text-neutral-300">src/shared/msClientId.ts</span>.
+            working. Maintainers can set <span className="font-mono text-[#F4F5F7]">DEFAULT_MS_CLIENT_ID</span> in{' '}
+            <span className="font-mono text-[#F4F5F7]">src/shared/msClientId.ts</span>.
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             <Button variant="secondary" size="sm" onClick={() => setSetupOpen(true)}>
@@ -147,7 +147,7 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
 
       <Panel id="accounts-list" title="Signed in" description={`${accounts.length} account${accounts.length === 1 ? '' : 's'} on this PC`}>
         {accounts.length === 0 ? (
-          <p className="py-3 text-[11px] text-neutral-600">No accounts yet. Add one below to play online.</p>
+          <p className="py-3 text-[11px] text-[#6B707C]">No accounts yet. Add one below to play online.</p>
         ) : (
           <div className="grid gap-2 py-2 sm:grid-cols-2">
             {accounts.map((account) => {
@@ -156,8 +156,8 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
                 <div
                   key={account.id}
                   className={cn(
-                    'flex flex-col gap-2.5 rounded-xl border p-3 transition-colors',
-                    active ? 'border-accent/40 bg-accent/[0.06]' : 'border-white/[0.06] bg-ink-750/50 hover:border-white/10'
+                    'flex flex-col gap-2.5 rounded-[14px] border p-3 transition-colors',
+                    active ? 'border-accent/40 bg-accent/[0.06]' : 'border-[#242832] bg-[#1C1F26] hover:border-[#242832]'
                   )}
                 >
                   <div className="flex items-center gap-3">
@@ -165,21 +165,21 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
                       texture={faces[account.id]}
                       size={44}
                       label={account.username}
-                      className="rounded-lg bg-ink-700"
+                      className="rounded-lg bg-[#1C1F26]"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <p className="truncate text-[12.5px] font-medium text-neutral-100">{account.username}</p>
+                        <p className="truncate text-[12.5px] font-medium text-[#F4F5F7]">{account.username}</p>
                         {active && <Badge color="accent">Active</Badge>}
                         {account.needsReauth && <Badge color="red">Sign in again</Badge>}
                       </div>
-                      <p className="truncate text-[9.5px] uppercase tracking-wider text-neutral-600">
+                      <p className="truncate text-[9.5px] uppercase tracking-wider text-[#6B707C]">
                         {account.type === 'microsoft' ? 'Microsoft' : 'Offline'}
                       </p>
-                      <p className="truncate font-mono text-[9.5px] text-neutral-700">{account.uuid || 'no UUID yet'}</p>
+                      <p className="truncate font-mono text-[9.5px] text-[#6B707C]">{account.uuid || 'no UUID yet'}</p>
                     </div>
                   </div>
-                  <p className="text-[10px] text-neutral-600">
+                  <p className="text-[10px] text-[#6B707C]">
                     {account.type === 'microsoft'
                       ? account.expiresAt
                         ? `Session valid until ${formatDate(account.expiresAt)}`
@@ -207,7 +207,7 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="text-red-400/80 hover:text-red-300"
+                      className="text-[#F87171]/80 hover:text-[#F87171]"
                       onClick={() => setPendingRemove(account)}
                       aria-label={`Remove ${account.username}`}
                     >
@@ -263,11 +263,11 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
         }
       >
         {pendingRemove && (
-          <div className="space-y-2 text-[11.5px] leading-relaxed text-neutral-400">
+          <div className="space-y-2 text-[11.5px] leading-relaxed text-[#A7ACB8]">
             <p>
-              Remove <span className="font-medium text-neutral-100">{pendingRemove.username}</span> from this PC?
+              Remove <span className="font-medium text-[#F4F5F7]">{pendingRemove.username}</span> from this PC?
             </p>
-            <p className="text-neutral-500">
+            <p className="text-[#8B909C]">
               The stored tokens are deleted and the account stops being available for Play. You can sign in again with
               Microsoft at any time.
             </p>
@@ -276,15 +276,15 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
       </Modal>
 
       <Modal open={setupOpen} onClose={() => setSetupOpen(false)} title="Microsoft login is not configured" size="sm">
-        <div className="space-y-3 text-[11px] leading-relaxed text-neutral-400">
+        <div className="space-y-3 text-[11px] leading-relaxed text-[#A7ACB8]">
           <p>
             This build has no public Azure application (client) ID, so Microsoft sign-in is unavailable. Offline accounts
             keep working.
           </p>
-          <p className="text-neutral-500">
-            Maintainers only: paste the ID into <span className="font-mono text-neutral-300">src/shared/msClientId.ts</span>{' '}
-            and rebuild. Development builds may use <span className="font-mono text-neutral-300">MS_CLIENT_ID</span> in{' '}
-            <span className="font-mono text-neutral-300">.env</span> instead.
+          <p className="text-[#8B909C]">
+            Maintainers only: paste the ID into <span className="font-mono text-[#F4F5F7]">src/shared/msClientId.ts</span>{' '}
+            and rebuild. Development builds may use <span className="font-mono text-[#F4F5F7]">MS_CLIENT_ID</span> in{' '}
+            <span className="font-mono text-[#F4F5F7]">.env</span> instead.
           </p>
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="ghost" size="sm" onClick={() => setSetupOpen(false)}>
