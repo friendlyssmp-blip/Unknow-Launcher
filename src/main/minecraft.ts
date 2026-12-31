@@ -32,6 +32,8 @@ interface Library {
     classifiers?: Record<string, LibraryDownload>
   }
   url?: string
+  sha1?: string
+  size?: number
 }
 
 export interface VersionJson {
@@ -85,7 +87,7 @@ export async function getManifest(force = false): Promise<Manifest> {
     }
   }
   try {
-    const manifest = await fetchJson<Manifest>(MANIFEST_URL)
+    const manifest = await fetchJson<Manifest>(MANIFEST_URL, {}, 1, 15000)
     ensureDir(cacheDir())
     fs.writeFileSync(cacheFile, JSON.stringify(manifest))
     manifestCache = manifest
@@ -195,36 +197,61 @@ function mavenUrl(base: string, relative: string): string {
   return `${base.endsWith('/') ? base : `${base}/`}${relative}`
 }
 
-async function downloadLibraries(json: VersionJson, onProgress?: (info: ProgressInfo) => void): Promise<string[]> {
-  const nativesFiles: string[] = []
+async function downloadLibraries(json: VersionJson, onProgress?: (info: ProgressInfo) => void): Promise<{ archive: string; exclude: string[] }[]> {
+  const nativesFiles: { archive: string; exclude: string[] }[] = []
   const libraries = (json.libraries ?? []).filter((library) => isAllowed(library.rules))
   let completed = 0
   let lastReport = 0
-  await pool(libraries, 12, async (library) => {
+  // 8 at most: the target disk is a HDD and more parallel writes just thrash.
+  await pool(libraries, 8, async (library) => {
     try {
       const artifact = library.downloads?.artifact
       if (artifact) {
         const dest = path.join(LIBRARIES_DIR, artifact.path)
-        await downloadToFile(artifact.url, dest, {
-          sha1: artifact.sha1,
-          size: artifact.size,
-          label: `Library ${path.basename(artifact.path)}`,
-          detail: 'Minecraft library',
-          kind: 'library'
-        })
-      } else if (library.name.includes(':') && !nativeOnly(library)) {
-        const rel = libraryRelativePath(library.name)
-        const dest = path.join(LIBRARIES_DIR, rel)
-        if (!fs.existsSync(dest)) {
-          const base = library.url ?? 'https://libraries.minecraft.net/'
-          const url = mavenUrl(base, rel)
-          mainLog.info(`Library ${library.name} from ${url}`)
-          await downloadToFile(url, dest, {
-            sha1: undefined,
-            label: `Library ${path.basename(rel)}`,
+        if (!artifact.url) {
+          // Forge ships patched jars with an empty URL; the installer or the
+          // legacy profile wrote the file already.
+          if (!fs.existsSync(dest) || (artifact.sha1 && !(await verifySha1(dest, artifact.sha1)))) {
+            throw new Error(
+              `The library ${path.basename(artifact.path)} is missing. Reinstall the loader.`
+            )
+          }
+        } else {
+          await downloadToFile(artifact.url, dest, {
+            sha1: artifact.sha1,
+            size: artifact.size,
+            label: `Library ${path.basename(artifact.path)}`,
             detail: 'Minecraft library',
             kind: 'library'
           })
+        }
+      } else if (library.name.includes(':') && !nativeOnly(library)) {
+        const rel = libraryRelativePath(library.name)
+        const dest = path.join(LIBRARIES_DIR, rel)
+        if (!fs.existsSync(dest) || (library.sha1 && !(await verifySha1(dest, library.sha1)))) {
+          const bases = [
+            library.url ?? 'https://libraries.minecraft.net/',
+            'https://libraries.minecraft.net/',
+            'https://maven.minecraftforge.net/'
+          ].filter((base, index, list) => base && list.indexOf(base) === index)
+          let lastError: unknown
+          for (const base of bases) {
+            const url = mavenUrl(base, rel)
+            mainLog.info(`Library ${library.name} from ${url}`)
+            try {
+              await downloadToFile(url, dest, {
+                sha1: library.sha1,
+                label: `Library ${path.basename(rel)}`,
+                detail: 'Minecraft library',
+                kind: 'library'
+              })
+              lastError = undefined
+              break
+            } catch (error) {
+              lastError = error
+            }
+          }
+          if (lastError) throw lastError
         }
       }
 
@@ -240,7 +267,7 @@ async function downloadLibraries(json: VersionJson, onProgress?: (info: Progress
             detail: 'Windows native',
             kind: 'library'
           })
-          nativesFiles.push(archive)
+          nativesFiles.push({ archive, exclude: library.extract?.exclude ?? [] })
         }
       }
     } catch (error) {
@@ -288,7 +315,7 @@ async function downloadAssets(json: VersionJson, onProgress?: (info: ProgressInf
   const entries = Object.entries(index.objects)
   let done = 0
   let lastReport = 0
-  await pool(entries, 24, async ([assetName, entry]) => {
+  await pool(entries, 8, async ([assetName, entry]) => {
     const prefix = entry.hash.slice(0, 2)
     const dest = path.join(ASSETS_DIR, 'objects', prefix, entry.hash)
     if (fs.existsSync(dest)) {
@@ -345,12 +372,13 @@ export async function ensureVersionInstalled(
   await downloadLogging(json)
 
   const nativesDir = ensureDir(path.join(VERSIONS_DIR, versionId, 'natives'))
-  for (const archive of nativesArchives) {
+  for (const { archive, exclude } of nativesArchives) {
     try {
       const zip = new AdmZip(archive)
       for (const entry of zip.getEntries()) {
         if (entry.isDirectory) continue
         if (entry.entryName.startsWith('META-INF/')) continue
+        if (exclude.some((prefix) => entry.entryName.startsWith(prefix))) continue
         const target = path.join(nativesDir, path.basename(entry.entryName))
         fs.writeFileSync(target, entry.getData())
       }
@@ -412,10 +440,16 @@ function mergeVersions(parent: VersionJson, child: VersionJson): VersionJson {
     assets: child.assets || parent.assets,
     downloads: child.downloads ?? parent.downloads,
     javaVersion: child.javaVersion ?? parent.javaVersion,
-    arguments: {
-      game: [...(parent.arguments?.game ?? []), ...(child.arguments?.game ?? [])],
-      jvm: [...(parent.arguments?.jvm ?? []), ...(child.arguments?.jvm ?? [])]
-    },
+    // Old profiles (Forge 1.8.9–1.12.2, Legacy Fabric) use minecraftArguments.
+    // An empty arguments object here used to shadow it and start Java with no
+    // --username, --gameDir or --assetIndex at all.
+    arguments:
+      parent.arguments || child.arguments
+        ? {
+            game: [...(parent.arguments?.game ?? []), ...(child.arguments?.game ?? [])],
+            jvm: [...(parent.arguments?.jvm ?? []), ...(child.arguments?.jvm ?? [])]
+          }
+        : undefined,
     minecraftArguments: child.minecraftArguments ?? parent.minecraftArguments
   }
 }
@@ -423,7 +457,10 @@ function mergeVersions(parent: VersionJson, child: VersionJson): VersionJson {
 export function requiredJavaMajor(json: VersionJson): number {
   if (json.javaVersion?.majorVersion) return json.javaVersion.majorVersion
   const versionId = json.inheritsFrom ?? json.id
-  if (versionId.startsWith('1.20.5') || versionId.startsWith('1.21')) return 21
+  // Calendar releases (26.x) need Java 25; 1.20.5 through 1.21.x need 21.
+  if (/^2\d\./.test(versionId)) return 25
+  if (versionId.startsWith('1.20.5') || versionId.startsWith('1.20.6') || versionId.startsWith('1.21')) return 21
+  if (versionId.startsWith('1.17')) return 16
   if (versionId.startsWith('1.18') || versionId.startsWith('1.19') || versionId.startsWith('1.20')) return 17
   return 8
 }
@@ -665,9 +702,9 @@ export async function buildLaunchCommand(opts: LaunchOptions): Promise<{ command
   }
 
   const gameArgs: string[] = []
-  if (json.arguments?.game) {
+  if (json.arguments?.game?.length) {
     gameArgs.push(...expandArguments(json.arguments.game, vars, features))
-  } else   if (json.minecraftArguments) {
+  } else if (json.minecraftArguments) {
     gameArgs.push(...splitLegacyArguments(substitute(json.minecraftArguments, vars)))
   }
 

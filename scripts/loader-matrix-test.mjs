@@ -62,9 +62,31 @@ test('NeoForge is closed before 1.20.2 even if the API answers', () => {
 })
 
 test('suggestions never name unavailable loaders', () => {
-  const result = matrix.buildLoaderMatrix('1.2.3', { forge: 1 })
+  const result = matrix.buildLoaderMatrix('1.7.10', { forge: 1 })
   assert.deepEqual(matrix.suggestedLoaders(result), ['forge', 'vanilla'])
   assert.equal(matrix.suggestionLabel(matrix.suggestedLoaders(result)), 'Forge or Vanilla')
+})
+
+test('Forge 1.5.2 and older is disabled with Not available', () => {
+  const result = matrix.buildLoaderMatrix('1.5.2', { forge: 12 })
+  assert.equal(result.forge.available, false)
+  assert.match(result.forge.note, /^Not available for 1\.5\.2/)
+})
+
+test('NeoForge exists from 1.20.1', () => {
+  const before = matrix.buildLoaderMatrix('1.20', { neoforge: 0 })
+  assert.equal(before.neoforge.available, false)
+  assert.equal(before.neoforge.note, 'Not available for 1.20')
+  const at = matrix.buildLoaderMatrix('1.20.1', { neoforge: 4 })
+  assert.equal(at.neoforge.available, true)
+})
+
+test('Quilt starts at 1.14', () => {
+  const old = matrix.buildLoaderMatrix('1.13.2', { quilt: 2 })
+  assert.equal(old.quilt.available, false)
+  assert.equal(old.quilt.note, 'Not available for 1.13.2')
+  const modern = matrix.buildLoaderMatrix('1.14.4', { quilt: 2 })
+  assert.equal(modern.quilt.available, true)
 })
 
 test.after(() => {

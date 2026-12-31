@@ -288,8 +288,13 @@ export async function fetchWithRetry(
   throw asPlayFailure(lastError ?? new Error('Network request failed'), url)
 }
 
-export async function fetchJson<T>(url: string, init: RequestInit = {}, retries = 3): Promise<T> {
-  const response = await fetchWithRetry(url, init, retries)
+export async function fetchJson<T>(
+  url: string,
+  init: RequestInit = {},
+  retries = 3,
+  timeoutMs = 30000
+): Promise<T> {
+  const response = await fetchWithRetry(url, init, retries, timeoutMs)
   if (!response.ok) {
     // The structured failure names the step and the host: a 403 from a school
     // proxy and a 404 from a retired build are different problems.
@@ -333,10 +338,72 @@ export interface DownloadOptions {
   headers?: Record<string, string>
 }
 
-export async function downloadToFile(url: string, dest: string, options: DownloadOptions = {}): Promise<void> {
+/** One download per destination path, shared by every caller and instance. */
+const inFlight = new Map<string, Promise<void>>()
+
+const LOCKED_FILE_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/** Renames over a locked destination with five growing waits (200 ms to 3.2 s). */
+async function renameIntoPlace(from: string, to: string, url: string): Promise<void> {
+  let last: NodeJS.ErrnoException | null = null
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      fs.renameSync(from, to)
+      return
+    } catch (error) {
+      last = error as NodeJS.ErrnoException
+      if (!last.code || !LOCKED_FILE_CODES.has(last.code)) throw last
+      if (attempt < 4) {
+        const delay = 200 * 2 ** attempt
+        mainLog.warn(
+          `Could not replace ${path.basename(to)} (${last.code}); retry ${attempt + 1} of 4 in ${delay} ms`
+        )
+        await wait(delay)
+      }
+    }
+  }
+  const name = path.basename(to)
+  const message = `Could not replace ${name} because another program is using it. Close Minecraft or Java and try again.`
+  mainLog.warn(`${message} (${last?.code ?? 'locked'})`)
+  throw new PlayFailureError(buildFailure({ message, url, code: 'disk' }))
+}
+
+export function downloadToFile(url: string, dest: string, options: DownloadOptions = {}): Promise<void> {
+  const key = path.resolve(dest).toLowerCase()
+  const running = inFlight.get(key)
+  if (running) {
+    mainLog.info(`Download of ${path.basename(dest)} is already running; sharing it`)
+    return running
+  }
+  const promise = runDownloadToFile(url, dest, options).finally(() => {
+    if (inFlight.get(key) === promise) inFlight.delete(key)
+  })
+  inFlight.set(key, promise)
+  return promise
+}
+
+async function runDownloadToFile(url: string, dest: string, options: DownloadOptions = {}): Promise<void> {
   ensureDir(path.dirname(dest))
-  if (options.sha1 && fs.existsSync(dest) && (await verifySha1(dest, options.sha1))) {
-    options.onProgress?.(options.size ?? fs.statSync(dest).size, options.size ?? fs.statSync(dest).size)
+  const tmpPath = `${dest}.part`
+  if (fs.existsSync(dest)) {
+    // A correct destination wins over a partial file left by an old attempt.
+    if (!options.sha1 || (await verifySha1(dest, options.sha1))) {
+      if (fs.existsSync(tmpPath)) fs.rmSync(tmpPath, { force: true })
+      const size = options.size ?? fs.statSync(dest).size
+      options.onProgress?.(size, size)
+      if (options.taskId) downloads.complete(options.taskId)
+      return
+    }
+  }
+  if (options.sha1 && fs.existsSync(tmpPath) && (await verifySha1(tmpPath, options.sha1))) {
+    // The previous run downloaded the full file but could not rename it.
+    await renameIntoPlace(tmpPath, dest, url)
+    const size = options.size ?? fs.statSync(dest).size
+    options.onProgress?.(size, size)
     if (options.taskId) downloads.complete(options.taskId)
     return
   }
@@ -461,6 +528,11 @@ async function transferToFile(
     await new Promise<void>((resolve, reject) => {
       writeStream.end((err?: Error | null) => (err ? reject(err) : resolve()))
     })
+    // Wait for the file handle to close before the rename: on Windows a file
+    // that is still open can not be moved, which was the EPERM on .part files.
+    if (!writeStream.closed) {
+      await new Promise<void>((resolve) => writeStream.once('close', resolve))
+    }
   } catch (error) {
     writeStream.destroy()
     if (controller.signal.aborted) {
@@ -494,7 +566,13 @@ async function transferToFile(
     }
   }
 
-  fs.renameSync(tmp, dest)
+  if (options.sha1 && fs.existsSync(dest) && (await verifySha1(dest, options.sha1))) {
+    // Another instance finished the same file while this one was downloading.
+    fs.rmSync(tmp, { force: true })
+    downloads.complete(taskId)
+    return
+  }
+  await renameIntoPlace(tmp, dest, url)
   downloads.complete(taskId)
   mainLog.info(`Downloaded ${path.basename(dest)}`)
 }

@@ -1,3 +1,35 @@
+<!-- 0.9.29 -->
+Unknow Launcher 0.9.29 fixes downloads, old and new mod loaders, and Java for each Minecraft version.
+
+## Downloads
+
+- **One download per file path.** Duplicate calls share the same transfer, even across instances. The `.part` file is closed before the rename, a valid destination with the right SHA1 is reused, and a locked file is retried five times with growing waits. If it stays locked, the message names the file and says to close Minecraft or Java.
+- **At most 8 parallel downloads** for libraries and assets.
+
+## Fabric on every version
+
+- **Fabric is the only choice.** 1.14+ uses Fabric; 1.3–1.13.2 uses Legacy Fabric under the hood. The build list always comes from the metadata for that Minecraft version, with the newest stable build marked as recommended.
+- **Legacy Fabric API.** Old versions install `legacy-fabric-api`, never the modern Fabric API. On 1.13.2 there is no compatible build, so the instance is created without it and the launcher says so. The installed API stays locked as Required.
+- **Old profiles launch again.** Profiles that use `minecraftArguments` were started without `--username`, `--gameDir` or `--assetIndex` because an empty argument list shadowed them. Fixed.
+
+## Forge, NeoForge and Quilt
+
+- **Forge 1.6–1.12.2** is installed from `install_profile.json` (`versionInfo` or `version.json`), because old installers reject `--installClient`. Forge 1.13+ runs the installer and its processors. Forge 1.5.2 and older is disabled with “Not available for {version}”.
+- **NeoForge 1.20.1** is supported from its real metadata (`net.neoforged:forge`). Versions before 1.20.1 are disabled.
+- **Quilt** starts at 1.14. The launcher picks the newest stable Quilt build, which fixes the old beta that broke paths with spaces on Windows.
+- **Loader lists** have disk cache, a 15-second limit and a Retry button. Install steps and timings are logged. `--installClient` output shows the real installer step.
+
+## Java and errors
+
+- **Java by version:** 8 up to 1.16.5, 16 for 1.17, 17 for 1.18–1.20.4, 21 from 1.20.5, 25 for 26.x. Natives use the version's own rules and LWJGL 2 in old versions.
+- **Clear failures.** A failed loader install deletes the half-created instance and shows the reason with Retry and View log. Other instances and worlds are not touched.
+
+## Tested
+
+- Every combination of 1.8.9, 1.12.2, 1.16.5, 1.20.1 and 26.3 reached the main menu: Vanilla, Fabric (Legacy on old versions), Forge, NeoForge 1.20.1/26.3 and Quilt. 1.13.2 Fabric also works without Legacy Fabric API.
+- Checks: main and web typecheck, `npm test` (292 checks) and `npm run build` pass.
+- Not checked on screen: the Retry/View log dialogs, the “Not available” cards and a real EPERM lock with a running Java. The installer step has no exact percentage.
+
 <!-- 0.9.28 -->
 Unknow Launcher 0.9.28 removes offline accounts, makes Microsoft sign-in the only way in, and improves the interface and updates.
 

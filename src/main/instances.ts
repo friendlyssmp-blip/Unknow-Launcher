@@ -1256,10 +1256,18 @@ export async function createInstance(
       if (!staging) finishProgress(id, `${label} could not be installed: ${message}`, true)
     }
   }
-  // A staged import that cannot install its loader is not a usable instance:
-  // failing here lets the import delete it instead of ending half-made.
-  if (staging && loaderFailure) {
-    throw new Error(`The loader could not be installed: ${loaderFailure}`)
+  // A new instance that cannot install its loader is not usable: delete the
+  // partial folder instead of leaving a broken instance behind. Other
+  // instances and their worlds are never touched.
+  if (loaderFailure) {
+    try {
+      await deleteInstance(id)
+    } catch (error) {
+      mainLog.warn('Could not remove the half-created instance folder', error)
+    }
+    throw new Error(
+      `${loaderDisplayName(loader)} could not be installed: ${loaderFailure}`
+    )
   }
 
   await checkCancelled()
@@ -1277,17 +1285,16 @@ export async function createInstance(
 }
 
 /**
- * Fabric API and Mod Menu only exist for 1.14+, so older versions get Legacy
- * Fabric API and no menu instead of a download that would always fail. Legacy
- * Fabric API itself stops at 1.12.2, and calendar releases such as 26.3 are
- * always modern, so versions are compared instead of parsed as "1.<minor>".
+ * Fabric API and Mod Menu only exist for 1.14+. Legacy Fabric (1.3–1.13.2)
+ * uses its own project, legacy-fabric-api, which stops at 1.12.2: on 1.13.2
+ * there is no compatible build, so the instance is created without it and the
+ * skip message says so. Calendar releases such as 26.3 are always modern.
  */
 export function starterModsFor(loader: Loader, mcVersion: string): string[] {
   if (loader === 'quilt') return ['qsl', 'modmenu']
   if (loader !== 'fabric' && loader !== 'legacyfabric') return []
   if (loader === 'legacyfabric' || compareMcVersions(mcVersion, '1.14') < 0) {
-    // 1.13 has no Fabric API build on either branch, so it gets nothing.
-    return compareMcVersions(mcVersion, '1.13') < 0 ? ['legacy-fabric-api'] : []
+    return ['legacy-fabric-api']
   }
   return compareMcVersions(mcVersion, '1.17') >= 0
     ? ['fabric-api', 'modmenu', 'sodium']

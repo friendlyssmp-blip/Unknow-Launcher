@@ -90,6 +90,10 @@ export function CreateProfileDialog({
   const [loaderVersion, setLoaderVersion] = useState('')
   const [loaderVersions, setLoaderVersions] = useState<LoaderVersion[]>([])
   const [loadingLoaders, setLoadingLoaders] = useState(false)
+  const [loaderError, setLoaderError] = useState('')
+  const [loaderReload, setLoaderReload] = useState(0)
+  const [versionsError, setVersionsError] = useState('')
+  const [versionsReload, setVersionsReload] = useState(0)
   const [group, setGroup] = useState('')
   const [groups, setGroups] = useState<InstanceGroup[]>([])
   const [newGroupOpen, setNewGroupOpen] = useState(false)
@@ -134,6 +138,7 @@ export function CreateProfileDialog({
   useEffect(() => {
     if (!open) return
     setLoadingVersions(true)
+    setVersionsError('')
     window.api.versions
       .list('all')
       .then((list) => {
@@ -157,21 +162,25 @@ export function CreateProfileDialog({
           setLoader(remembered!.loader)
         }
         setName((current) => current || `Instance ${instances.length + 1}`)
-        if (!latestRelease) toast('error', 'Could not load the Minecraft version list. Check your connection.')
+        if (!latestRelease) setVersionsError('The Minecraft version list is empty.')
       })
-      .catch(() => toast('error', 'Could not load the Minecraft version list.'))
+      .catch((error) =>
+        setVersionsError(error instanceof Error ? error.message : 'Could not load the Minecraft version list.')
+      )
       .finally(() => setLoadingVersions(false))
-  }, [open])
+  }, [open, versionsReload])
 
   useEffect(() => {
     if (!open || !mcVersion || loader === 'vanilla') {
       setLoaderVersions([])
       setLoaderVersion('')
+      setLoaderError('')
       return
     }
     let active = true
     setLoadingLoaders(true)
     setLoaderVersions([])
+    setLoaderError('')
     window.api.versions
       .loaders(loader, mcVersion)
       .then((list) => {
@@ -180,12 +189,15 @@ export function CreateProfileDialog({
         const recommended = list.find((entry) => entry.recommended) ?? list[0]
         setLoaderVersion(recommended?.version ?? '')
       })
-      .catch(() => active && toast('error', `Could not load ${loader} versions.`))
+      .catch((error) => {
+        if (!active) return
+        setLoaderError(error instanceof Error ? error.message : 'Could not load the loader versions.')
+      })
       .finally(() => active && setLoadingLoaders(false))
     return () => {
       active = false
     }
-  }, [loader, mcVersion, open])
+  }, [loader, mcVersion, open, loaderReload])
 
   const selectedLoaderLabel = LOADERS.find((entry) => entry.value === loader)?.label ?? loader
   const selectedGroup = groups.find((entry) => entry.name === group) ?? null
@@ -420,7 +432,7 @@ export function CreateProfileDialog({
               variant="primary"
               size="lg"
               onClick={() => void create()}
-              disabled={!mcVersion || loadingVersions || loaderMissing || loadingLoaders}
+              disabled={!mcVersion || loadingVersions || loaderMissing || loadingLoaders || Boolean(loaderError)}
             >
               <Plus size={16} />
               Create instance
@@ -446,6 +458,9 @@ export function CreateProfileDialog({
           <div className="flex items-center justify-end gap-3">
             <Button variant="secondary" onClick={closeAll}>
               Close
+            </Button>
+            <Button variant="secondary" onClick={() => void window.api.app.openPath('logs')}>
+              View log
             </Button>
             <Button variant="primary" size="lg" onClick={() => void create()}>
               Retry
@@ -701,6 +716,14 @@ export function CreateProfileDialog({
                 ]}
               />
               {loadingVersions && <Loader2 size={14} className="animate-spin text-[#8B909C]" />}
+              {versionsError && (
+                <>
+                  <span className="text-[12px] text-[#F87171]">Could not load versions: {versionsError}</span>
+                  <Button variant="secondary" size="sm" onClick={() => setVersionsReload((value) => value + 1)}>
+                    Retry
+                  </Button>
+                </>
+              )}
             </div>
           </div>
 
@@ -726,11 +749,11 @@ export function CreateProfileDialog({
                   aria-disabled={!loaderAvailable(option.value)}
                   aria-label={`${option.label} modloader`}
                   className={cn(
-                    'flex h-20 min-w-[110px] flex-col items-center justify-center gap-1.5 rounded-[12px] border transition-colors',
+                    'flex min-h-[84px] min-w-[110px] flex-col items-center justify-center gap-1.5 rounded-[12px] border py-2 transition-colors',
                     loader === option.value
                       ? 'border-accent bg-transparent'
                       : 'border-[#242832] bg-transparent hover:border-[#323845]',
-                    !loaderAvailable(option.value) && 'cursor-not-allowed opacity-35 hover:border-[#242832]'
+                    !loaderAvailable(option.value) && 'cursor-not-allowed opacity-50 hover:border-[#242832]'
                   )}
                   title={
                     matrix
@@ -745,6 +768,12 @@ export function CreateProfileDialog({
                     draggable={false}
                   />
                   <span className="text-[13px] font-medium text-[#F4F5F7]">{option.label}</span>
+                  {!loaderAvailable(option.value) && matrix &&
+                    (matrix[option.value === 'legacyfabric' ? 'fabric' : option.value]?.note ?? '').startsWith('Not available') && (
+                      <span className="px-1 text-center text-[9px] leading-tight text-[#8B909C]">
+                        {matrix[option.value === 'legacyfabric' ? 'fabric' : option.value]?.note}
+                      </span>
+                    )}
                 </button>
               ))}
             </div>
@@ -752,29 +781,48 @@ export function CreateProfileDialog({
 
           {loaderMissing && (
             <div className="rounded-[12px] border border-[#F87171]/25 px-3.5 py-2.5 text-[12px] leading-relaxed text-[#F87171]">
-              {selectedLoaderLabel} has no builds for Minecraft {mcVersion}.{' '}
-              {suggestions.length > 1
-                ? `Try ${suggestionLabel(suggestions)}, or pick another Minecraft version.`
-                : 'Only Vanilla works for this version. Pick another version for mods.'}
+              {(matrix?.[loader === 'legacyfabric' ? 'fabric' : loader]?.note ?? '').startsWith('Not available') ? (
+                <>{matrix?.[loader === 'legacyfabric' ? 'fabric' : loader]?.note}. Pick another loader or version.</>
+              ) : (
+                <>
+                  {selectedLoaderLabel} has no builds for Minecraft {mcVersion}.{' '}
+                  {suggestions.length > 1
+                    ? `Try ${suggestionLabel(suggestions)}, or pick another Minecraft version.`
+                    : 'Only Vanilla works for this version. Pick another version for mods.'}
+                </>
+              )}
             </div>
           )}
 
           {loader !== 'vanilla' && (
             <div>
               <p className="mb-2 text-[13px] font-medium text-[#8B909C]">Modloader version</p>
-              <Select
-                value={loaderVersion}
-                onChange={(event) => setLoaderVersion(event.target.value)}
-                aria-label="Modloader version"
-                className="h-11 w-full rounded-[14px]"
-              >
-                {loaderVersions.length === 0 && <option value="">No versions available</option>}
-                {loaderVersions.map((entry) => (
-                  <option key={entry.version} value={entry.version}>
-                    {entry.version} {entry.recommended ? '(recommended)' : entry.stable ? '(stable)' : ''}
-                  </option>
-                ))}
-              </Select>
+              {loaderError ? (
+                <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[#F87171]/25 px-3.5 py-2.5 text-[12px] text-[#F87171]">
+                  <span className="min-w-0 flex-1 break-words">
+                    Could not load {selectedLoaderLabel} versions: {loaderError}
+                  </span>
+                  <Button variant="secondary" size="sm" onClick={() => setLoaderReload((value) => value + 1)}>
+                    Retry
+                  </Button>
+                </div>
+              ) : (
+                <Select
+                  value={loaderVersion}
+                  onChange={(event) => setLoaderVersion(event.target.value)}
+                  aria-label="Modloader version"
+                  disabled={loadingLoaders}
+                  className="h-11 w-full rounded-[14px]"
+                >
+                  {loadingLoaders && <option value="">Loading...</option>}
+                  {!loadingLoaders && loaderVersions.length === 0 && <option value="">No versions available</option>}
+                  {loaderVersions.map((entry) => (
+                    <option key={entry.version} value={entry.version}>
+                      {entry.version} {entry.recommended ? '(recommended)' : entry.stable ? '(stable)' : ''}
+                    </option>
+                  ))}
+                </Select>
+              )}
             </div>
           )}
         </div>

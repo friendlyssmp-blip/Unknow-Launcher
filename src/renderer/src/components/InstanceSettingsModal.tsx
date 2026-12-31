@@ -40,6 +40,8 @@ export function InstanceSettingsModal({
   const [versions, setVersions] = useState<VersionSummary[]>([])
   const [loaderVersions, setLoaderVersions] = useState<LoaderVersion[]>([])
   const [loadingLoaders, setLoadingLoaders] = useState(false)
+  const [loaderError, setLoaderError] = useState('')
+  const [loaderReload, setLoaderReload] = useState(0)
   const [javaPath, setJavaPath] = useState(instance.settings.javaPath ?? '')
   const [javaList, setJavaList] = useState<JavaInfo[]>([])
   const [detecting, setDetecting] = useState(false)
@@ -99,10 +101,12 @@ export function InstanceSettingsModal({
   useEffect(() => {
     if (!open || loader === 'vanilla' || !mcVersion) {
       setLoaderVersions([])
+      setLoaderError('')
       return
     }
     let active = true
     setLoadingLoaders(true)
+    setLoaderError('')
     // Legacy Fabric is selected internally; the build list always comes from Fabric.
     window.api.versions
       .loaders(loader === 'legacyfabric' ? 'fabric' : loader, mcVersion)
@@ -111,11 +115,15 @@ export function InstanceSettingsModal({
         setLoaderVersions(list)
         setLoaderVersion((current) => current || list.find((entry) => entry.recommended)?.version || list[0]?.version || '')
       })
+      .catch((error) => {
+        if (!active) return
+        setLoaderError(error instanceof Error ? error.message : 'Could not load the loader versions.')
+      })
       .finally(() => active && setLoadingLoaders(false))
     return () => {
       active = false
     }
-  }, [open, loader, mcVersion])
+  }, [open, loader, mcVersion, loaderReload])
 
   const releases = useMemo(() => versions.filter((version) => version.type === 'release'), [versions])
   const snapshots = useMemo(() => versions.filter((version) => version.type !== 'release'), [versions])
@@ -422,15 +430,24 @@ export function InstanceSettingsModal({
               </Field>
               {loader !== 'vanilla' && (
                 <Field label="Loader version">
-                  <Select value={loaderVersion} onChange={(event) => setLoaderVersion(event.target.value)} disabled={loadingLoaders}>
-                    {loadingLoaders && <option>Loading...</option>}
-                    {!loadingLoaders && loaderVersions.length === 0 && <option value="">No builds</option>}
-                    {loaderVersions.map((entry) => (
-                      <option key={entry.version} value={entry.version}>
-                        {entry.version} {entry.recommended ? '(recommended)' : ''}
-                      </option>
-                    ))}
-                  </Select>
+                  {loaderError ? (
+                    <div className="flex items-center gap-2 text-[11px] text-[#F87171]">
+                      <span className="min-w-0 flex-1 break-words">Could not load versions: {loaderError}</span>
+                      <Button size="xs" variant="secondary" onClick={() => setLoaderReload((value) => value + 1)}>
+                        Retry
+                      </Button>
+                    </div>
+                  ) : (
+                    <Select value={loaderVersion} onChange={(event) => setLoaderVersion(event.target.value)} disabled={loadingLoaders}>
+                      {loadingLoaders && <option>Loading...</option>}
+                      {!loadingLoaders && loaderVersions.length === 0 && <option value="">No builds</option>}
+                      {loaderVersions.map((entry) => (
+                        <option key={entry.version} value={entry.version}>
+                          {entry.version} {entry.recommended ? '(recommended)' : ''}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
                 </Field>
               )}
             </div>
