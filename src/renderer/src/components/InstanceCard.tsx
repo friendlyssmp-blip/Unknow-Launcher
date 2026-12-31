@@ -63,7 +63,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
   const toast = useApp((state) => state.toast)
 
   const refreshInstances = useApp((state) => state.refreshInstances)
-  const tilt = useTilt(4)
+  const tilt = useTilt(7)
   const banner = mediaUrl(instance.banner)
   const running = instance.status === 'running'
   const starting = ['preparing', 'launching', 'downloading'].includes(instance.status)
@@ -381,9 +381,10 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
         onPointerLeave={tilt.onPointerLeave}
         onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
         onContextMenu={openMenu}
-        className="card-hover tilt-card content-card group relative flex cursor-pointer flex-col overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]"
+        className="card-hover tilt-card content-card group relative flex cursor-pointer flex-col rounded-[14px] border border-[#242832] bg-[#12151B]"
       >
-        <div className={cn('relative h-[104px] overflow-hidden ', LOADER_COLORS[instance.loader])}>
+        <span className="tilt-shine" aria-hidden="true" />
+        <div className={cn('relative h-[104px] overflow-hidden rounded-t-[14px] ', LOADER_COLORS[instance.loader])}>
           {banner ? (
             // Banner: centre crop with a bottom gradient, so the chips and the
             // name stay readable over bright artwork.
@@ -417,7 +418,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
             <InstanceLogo
               instance={instance}
               size="md"
-              className="-mt-12 rounded-[14px] border-2 border-[#12151B] bg-[#1C1F26] "
+              className="tilt-icon -mt-12 rounded-[14px] border-2 border-[#12151B] bg-[#1C1F26] "
             />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-[#F4F5F7]">{instance.name}</p>

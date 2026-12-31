@@ -4,11 +4,10 @@ import { cn } from '../lib/utils'
 /**
  * Every project logo and screenshot goes through here.
  *
- * The rule the interface follows: an image is never a broken glyph and never a
- * checkerboard. While it loads there is a skeleton, and if it cannot load the
- * slot becomes a flat #242832 box with its initial.
- * Provider images already arrive through `unknow://img`, which retries them,
- * so a failure here means the cache gave up, not that the CDN blinked.
+ * While the image loads the slot shows a skeleton. If it fails the main image
+ * service already retried twice with a wait and kept the icon in its disk
+ * cache; the slot then becomes a flat #242832 box with a large initial
+ * (28 px in a 64 px card, never a tiny percent-sized letter).
  */
 
 /** Flat placeholder surface: no gradients, one neutral box for every project. */
@@ -34,6 +33,7 @@ export function RemoteImage({
   className,
   imageClassName,
   letter,
+  letterSize = 28,
   rounded
 }: {
   src?: string
@@ -44,6 +44,8 @@ export function RemoteImage({
   imageClassName?: string
   /** Show the project initial inside the flat fallback. */
   letter?: boolean
+  /** Pixel size of the fallback initial; 28 px is made for a 64 px box. */
+  letterSize?: number
   /** Corner radius applied to both the image and the fallback. */
   rounded?: string
 }): React.JSX.Element {
@@ -70,7 +72,10 @@ export function RemoteImage({
         className={cn('flex items-center justify-center overflow-hidden bg-[#242832]', rounded, className)}
       >
         {letter ? (
-          <span className="font-display text-[45%] font-semibold leading-none text-[#F4F5F7]">
+          <span
+            className="flex h-full w-full items-center justify-center font-display font-semibold leading-none text-[#F4F5F7]"
+            style={{ fontSize: `${letterSize}px` }}
+          >
             {projectInitial(seed)}
           </span>
         ) : null}
@@ -91,7 +96,7 @@ export function RemoteImage({
         onLoad={() => setState('ready')}
         onError={() => setState('error')}
         className={cn(
-          'h-full w-full object-cover transition-opacity duration-150 ease-out',
+          'h-full w-full object-contain transition-opacity duration-150 ease-out',
           state === 'ready' ? 'opacity-100' : 'opacity-0',
           imageClassName
         )}

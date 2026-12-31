@@ -203,43 +203,93 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
       </Panel>
 
       <Panel
-        title="Layout"
-        onReset={() => {
-          reset('compact')
-          reset('sidebarPinned')
-        }}
+        title="Themes you keep"
+        description="Save the current colours and background, then apply them in one click. Export them to move them to another computer."
+        onReset={() => patch({ themes: [] })}
       >
-        <Row
-          id="appearance-compact"
-          title="Compact mode"
-          description="Smaller type and denser tables, for small screens."
-          onReset={() => reset('compact')}
-        >
-          <Toggle checked={settings.compact} onChange={(value) => patch({ compact: value })} />
-        </Row>
-        <Row
-          id="appearance-sidebar-pinned"
-          title="Keep the sidebar pinned"
-          description="Show labels at all times instead of collapsing to icons."
-          onReset={() => reset('sidebarPinned')}
-        >
-          <Toggle checked={settings.sidebarPinned} onChange={(value) => patch({ sidebarPinned: value })} />
-        </Row>
-        <Row
-          id="appearance-glow"
-          title="Glow intensity"
-          description="Accent halo on primary buttons and active rows."
-          onReset={() => reset('glowIntensity')}
-        >
-          <Slider
-            value={settings.glowIntensity}
-            min={0}
-            max={1}
-            step={0.05}
-            onChange={(value) => patch({ glowIntensity: value })}
-            label="Glow intensity"
-          />
-        </Row>
+        <div className="flex flex-wrap items-center gap-2 py-2">
+          {naming ? (
+            <div className="flex items-center gap-1">
+              <input
+                autoFocus
+                value={themeName}
+                onChange={(event) => setThemeName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') saveTheme()
+                  if (event.key === 'Escape') setNaming(false)
+                }}
+                placeholder="Theme name"
+                maxLength={48}
+                className="h-7 w-40 rounded-md border border-[#242832] bg-[#0D0F13] px-2 text-[11px] text-[#F4F5F7] outline-none focus:border-accent/60"
+              />
+              <Button variant="primary" size="xs" onClick={saveTheme}>
+                Save
+              </Button>
+              <Button variant="ghost" size="xs" onClick={() => setNaming(false)}>
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => setNaming(true)}>
+              <Save size={12} /> Save current theme
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => void exportThemes()}>
+            <Download size={12} /> Export
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => void importThemes()}>
+            <Upload size={12} /> Import
+          </Button>
+          <Button variant="ghost" size="sm" disabled={measuring} onClick={() => void measure()}>
+            <Gauge size={12} /> {measuring ? 'Measuring...' : 'Measure background'}
+          </Button>
+        </div>
+        {meter && (
+          <p className="pb-2 text-[10.5px] leading-relaxed text-[#8B909C]">
+            Animated: <span className="text-[#F4F5F7]">{meter.animatedFps} FPS</span>, CPU{' '}
+            <span className="text-[#F4F5F7]">{meter.animatedCpu}%</span> — frozen:{' '}
+            <span className="text-[#F4F5F7]">{meter.stillFps} FPS</span>, CPU{' '}
+            <span className="text-[#F4F5F7]">{meter.stillCpu}%</span>. {meter.verdict}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2 pb-2">
+          {settings.themes.length === 0 && (
+            <span className="text-[10.5px] text-[#6B707C]">No saved themes yet.</span>
+          )}
+          {settings.themes.map((theme) => (
+            <div
+              key={theme.id}
+              className="flex items-center gap-1.5 rounded-lg border border-[#242832] px-2 py-1.5"
+            >
+              <span
+                className="h-4 w-4 rounded-full border border-[#242832]"
+                style={{ background: theme.accent }}
+              />
+              <button
+                onClick={() =>
+                  patch({
+                    accent: theme.accent,
+                    theme: theme.theme,
+                    backgroundImage: theme.backgroundImage,
+                    backgroundPaletteMode: theme.backgroundPaletteMode
+                  })
+                }
+                title={`Apply ${theme.name}`}
+                className="max-w-[130px] truncate text-[10.5px] text-[#F4F5F7] hover:text-accent"
+              >
+                {theme.name}
+              </button>
+              <button
+                onClick={() => patch({ themes: settings.themes.filter((entry) => entry.id !== theme.id) })}
+                title={`Delete ${theme.name}`}
+                aria-label={`Delete ${theme.name}`}
+                className="text-[#6B707C] hover:text-[#F87171]"
+              >
+                <X size={10} />
+              </button>
+            </div>
+          ))}
+        </div>
       </Panel>
 
       <Panel
@@ -431,93 +481,43 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
       </Panel>
 
       <Panel
-        title="Themes you keep"
-        description="Save the current colours and background, then apply them in one click. Export them to move them to another computer."
-        onReset={() => patch({ themes: [] })}
+        title="Layout"
+        onReset={() => {
+          reset('compact')
+          reset('sidebarPinned')
+        }}
       >
-        <div className="flex flex-wrap items-center gap-2 py-2">
-          {naming ? (
-            <div className="flex items-center gap-1">
-              <input
-                autoFocus
-                value={themeName}
-                onChange={(event) => setThemeName(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') saveTheme()
-                  if (event.key === 'Escape') setNaming(false)
-                }}
-                placeholder="Theme name"
-                maxLength={48}
-                className="h-7 w-40 rounded-md border border-[#242832] bg-[#0D0F13] px-2 text-[11px] text-[#F4F5F7] outline-none focus:border-accent/60"
-              />
-              <Button variant="primary" size="xs" onClick={saveTheme}>
-                Save
-              </Button>
-              <Button variant="ghost" size="xs" onClick={() => setNaming(false)}>
-                Cancel
-              </Button>
-            </div>
-          ) : (
-            <Button variant="secondary" size="sm" onClick={() => setNaming(true)}>
-              <Save size={12} /> Save current theme
-            </Button>
-          )}
-          <Button variant="ghost" size="sm" onClick={() => void exportThemes()}>
-            <Download size={12} /> Export
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => void importThemes()}>
-            <Upload size={12} /> Import
-          </Button>
-          <Button variant="ghost" size="sm" disabled={measuring} onClick={() => void measure()}>
-            <Gauge size={12} /> {measuring ? 'Measuring...' : 'Measure background'}
-          </Button>
-        </div>
-        {meter && (
-          <p className="pb-2 text-[10.5px] leading-relaxed text-[#8B909C]">
-            Animated: <span className="text-[#F4F5F7]">{meter.animatedFps} FPS</span>, CPU{' '}
-            <span className="text-[#F4F5F7]">{meter.animatedCpu}%</span> — frozen:{' '}
-            <span className="text-[#F4F5F7]">{meter.stillFps} FPS</span>, CPU{' '}
-            <span className="text-[#F4F5F7]">{meter.stillCpu}%</span>. {meter.verdict}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2 pb-2">
-          {settings.themes.length === 0 && (
-            <span className="text-[10.5px] text-[#6B707C]">No saved themes yet.</span>
-          )}
-          {settings.themes.map((theme) => (
-            <div
-              key={theme.id}
-              className="flex items-center gap-1.5 rounded-lg border border-[#242832] px-2 py-1.5"
-            >
-              <span
-                className="h-4 w-4 rounded-full border border-[#242832]"
-                style={{ background: theme.accent }}
-              />
-              <button
-                onClick={() =>
-                  patch({
-                    accent: theme.accent,
-                    theme: theme.theme,
-                    backgroundImage: theme.backgroundImage,
-                    backgroundPaletteMode: theme.backgroundPaletteMode
-                  })
-                }
-                title={`Apply ${theme.name}`}
-                className="max-w-[130px] truncate text-[10.5px] text-[#F4F5F7] hover:text-accent"
-              >
-                {theme.name}
-              </button>
-              <button
-                onClick={() => patch({ themes: settings.themes.filter((entry) => entry.id !== theme.id) })}
-                title={`Delete ${theme.name}`}
-                aria-label={`Delete ${theme.name}`}
-                className="text-[#6B707C] hover:text-[#F87171]"
-              >
-                <X size={10} />
-              </button>
-            </div>
-          ))}
-        </div>
+        <Row
+          id="appearance-compact"
+          title="Compact mode"
+          description="Smaller type and denser tables, for small screens."
+          onReset={() => reset('compact')}
+        >
+          <Toggle checked={settings.compact} onChange={(value) => patch({ compact: value })} />
+        </Row>
+        <Row
+          id="appearance-sidebar-pinned"
+          title="Keep the sidebar pinned"
+          description="Show labels at all times instead of collapsing to icons."
+          onReset={() => reset('sidebarPinned')}
+        >
+          <Toggle checked={settings.sidebarPinned} onChange={(value) => patch({ sidebarPinned: value })} />
+        </Row>
+        <Row
+          id="appearance-glow"
+          title="Glow intensity"
+          description="Accent halo on primary buttons and active rows."
+          onReset={() => reset('glowIntensity')}
+        >
+          <Slider
+            value={settings.glowIntensity}
+            min={0}
+            max={1}
+            step={0.05}
+            onChange={(value) => patch({ glowIntensity: value })}
+            label="Glow intensity"
+          />
+        </Row>
       </Panel>
 
       <Panel

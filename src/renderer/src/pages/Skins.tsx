@@ -3,7 +3,6 @@ import {
   Check,
   Download,
   FolderOpen,
-  Image as ImageIcon,
   Pencil,
   RefreshCw,
   Save,
@@ -43,6 +42,7 @@ function SkinPreview({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const viewerRef = useRef<{
     dispose: () => void
+    autoRotate: boolean
     autoRotateSpeed: number
     loadSkin: (texture: string, options: { model: string }) => Promise<void>
     loadCape: (texture: string, options: { backEquipment: string }) => Promise<void>
@@ -62,7 +62,8 @@ function SkinPreview({
         try {
           const viewer = new mod.SkinViewer({ canvas: canvasRef.current, width: 300, height: 360 })
           viewer.animation = new mod.IdleAnimation()
-          viewer.autoRotate = true
+          // Still by default: the player only turns when Rotate is on.
+          viewer.autoRotate = rotating
           viewer.autoRotateSpeed = 0.8
           viewer.controls.enablePan = false
           viewer.controls.minDistance = 40
@@ -102,7 +103,9 @@ function SkinPreview({
   }, [cape, backEquipment, mounted])
 
   useEffect(() => {
-    if (viewerRef.current) viewerRef.current.autoRotateSpeed = rotating ? 0.8 : 0
+    if (!viewerRef.current) return
+    viewerRef.current.autoRotate = rotating
+    viewerRef.current.autoRotateSpeed = 0.8
   }, [rotating])
 
   if (failed) {
@@ -180,89 +183,90 @@ function CapePreview({ texture, url, className }: { texture?: string; url?: stri
 }
 
 /**
- * The elytra wings sample ONE 10x20x2 box at texOffs(22, 0) of a 64x32 sheet.
- * Those are the values of `ElytraModel` in the game and of `setCapeUVs` in
- * skinview3d 3.4.2, so both the preview and Minecraft read the same rectangle.
- *
- * A cape draws its art at (0, 0) in 10x16. This repaints the cape into every
- * face of that box: front (24,2) and back (36,2, mirrored), the two 2 px sides
- * at (22,2) and (34,2), and the top (24,0) and bottom (34,0) strips. Blitting
- * the art into the first 10x20 pixels — what this did before — left most of the
- * front face empty, which is the deformation that showed on screen.
+ * skinview3d 3.4.2 carries the real Minecraft elytra model: two separate
+ * mirrored wings that read the elytra UV rectangle at (22, 0) of a 64x32
+ * sheet, alphaTest on transparent pixels and nearest filtering. We pass the
+ * equipped cape sheet straight to its elytra mode, so the preview and the
+ * game read the same pixels. A sheet with no elytra pixels gets the default
+ * grey elytra texture instead of invisible wings.
  */
-const ELYTRA_BOX = { u: 22, v: 0, w: 10, h: 20, d: 2 }
+const ELYTRA_UV = { x: 22, y: 0, w: 10, h: 20 }
+let defaultElytra: string | undefined
 
-function elytraSheetFrom(image: HTMLImageElement): string | undefined {
-  try {
-    const { u, v, w, h, d } = ELYTRA_BOX
-    // HD capes are 64x32 multiples: one nearest-neighbour downscale first, so
-    // every face below reads the same 10x16 panel.
-    const flat = document.createElement('canvas')
-    flat.width = 64
-    flat.height = 32
-    const flatContext = flat.getContext('2d')
-    if (!flatContext) return undefined
-    flatContext.imageSmoothingEnabled = false
-    flatContext.drawImage(image, 0, 0, 64, 32)
-
-    // The cape panel, stretched from 10x16 to the 10x20 wing.
-    const art = document.createElement('canvas')
-    art.width = w
-    art.height = h
-    const artContext = art.getContext('2d')
-    if (!artContext) return undefined
-    artContext.imageSmoothingEnabled = false
-    artContext.drawImage(flat, 0, 0, 10, 16, 0, 0, w, h)
-
-    const sheet = document.createElement('canvas')
-    sheet.width = 64
-    sheet.height = 32
-    const context = sheet.getContext('2d')
-    if (!context) return undefined
-    context.imageSmoothingEnabled = false
-    // Front face, then the back face painted right-to-left: the mirrored face.
-    context.drawImage(art, u + d, v + d)
-    context.save()
-    context.translate(u + d + w + d + w, v + d)
-    context.scale(-1, 1)
-    context.drawImage(art, 0, 0)
-    context.restore()
-    // Sides: the first and last column of the art, so no seam shows.
-    context.drawImage(art, 0, 0, 1, h, u, v + d, d, h)
-    context.drawImage(art, w - 1, 0, 1, h, u + d + w, v + d, d, h)
-    // Top and bottom edges: the first and last row.
-    context.drawImage(art, 0, 0, w, 1, u + d, v, w, d)
-    context.drawImage(art, 0, h - 1, w, 1, u + d + w, v, w, d)
-    return sheet.toDataURL('image/png')
-  } catch {
-    // A texture that cannot be read (cross-origin without CORS) hides the
-    // wings instead of showing the cape mesh as a broken elytra.
-    return undefined
+function defaultElytraSheet(): string {
+  if (defaultElytra) return defaultElytra
+  const sheet = document.createElement('canvas')
+  sheet.width = 64
+  sheet.height = 32
+  const context = sheet.getContext('2d')
+  if (!context) return ''
+  context.imageSmoothingEnabled = false
+  const { x, y, w, h } = ELYTRA_UV
+  const pixels = [
+    ['#8a8494', 0, 0, w, h],
+    ['#696375', 0, 0, 2, h],
+    ['#7c7688', 2, 0, 6, h],
+    ['#5b5668', 8, 0, 2, h],
+    ['#9a94a6', 2, 1, 6, 2],
+    ['#4d4859', 2, 6, 6, 1],
+    ['#4d4859', 2, 12, 6, 1],
+    ['#4d4859', 2, 18, 6, 1]
+  ] as const
+  for (const [color, px, py, pw, ph] of pixels) {
+    context.fillStyle = color
+    context.fillRect(x + px, y + py, pw, ph)
   }
+  defaultElytra = sheet.toDataURL('image/png')
+  return defaultElytra
 }
 
-function useElytraSheet(source?: string): string | undefined {
-  const [sheet, setSheet] = useState<string | undefined>(undefined)
+function useElytraTexture(source: string | undefined, enabled: boolean): string | undefined {
+  const [texture, setTexture] = useState<string | undefined>(undefined)
 
   useEffect(() => {
-    setSheet(undefined)
+    if (!enabled) {
+      setTexture(undefined)
+      return
+    }
+    setTexture(defaultElytraSheet())
     if (!source) return
     let cancelled = false
     const image = new Image()
     image.onload = () => {
       if (cancelled) return
-      setSheet(elytraSheetFrom(image))
+      try {
+        const flat = document.createElement('canvas')
+        flat.width = 64
+        flat.height = 32
+        const context = flat.getContext('2d')
+        if (!context) return
+        context.imageSmoothingEnabled = false
+        context.drawImage(image, 0, 0, 64, 32)
+        const { x, y, w, h } = ELYTRA_UV
+        const data = context.getImageData(x, y, w, h).data
+        let solid = false
+        for (let index = 3; index < data.length; index += 4) {
+          if (data[index] > 0) {
+            solid = true
+            break
+          }
+        }
+        setTexture(solid ? source : defaultElytraSheet())
+      } catch {
+        // A remote sheet that taints the canvas still shows its own texture.
+        setTexture(source)
+      }
     }
     image.onerror = () => {
-      if (!cancelled) setSheet(undefined)
+      if (!cancelled) setTexture(defaultElytraSheet())
     }
     image.src = source
     return () => {
       cancelled = true
     }
-  }, [source])
+  }, [source, enabled])
 
-  return sheet
+  return texture
 }
 
 export function SkinsPage(): React.JSX.Element {
@@ -283,8 +287,8 @@ export function SkinsPage(): React.JSX.Element {
   const [capeBusy, setCapeBusy] = useState<string | null>(null)
   /** Wear whichever cape is selected on the elytra mesh. */
   const [elytra, setElytra] = useState(false)
-  /** Owned here so the pause button sits under the player, next to Elytra. */
-  const [rotating, setRotating] = useState(true)
+  /** Still on entry: the player only turns when Rotate is switched on. */
+  const [rotating, setRotating] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedTexture, setSelectedTexture] = useState<string | undefined>(undefined)
   const [renameEntry, setRenameEntry] = useState<SkinLibraryEntry | null>(null)
@@ -340,17 +344,8 @@ export function SkinsPage(): React.JSX.Element {
   const activeCape = profile?.capes.find((entry) => entry.active)
   const capeTexture = activeCape?.textureDataUrl ?? activeCape?.url
   const capeSelected = Boolean(capeTexture)
-  const elytraSheet = useElytraSheet(elytra ? capeTexture : undefined)
+  const elytraTexture = useElytraTexture(capeTexture, elytra)
   const texture = pending ?? selectedTexture ?? profile?.textureDataUrl
-  const statusLabel = pending
-    ? 'New skin — not saved yet'
-    : selectedEntry
-      ? `Previewing “${selectedEntry.name}”`
-      : profile?.textureDataUrl
-        ? isOffline
-          ? 'Equipped locally'
-          : 'Current Minecraft skin'
-        : 'No skin selected'
 
   /** Uploads through the structured answer: a failure is a sentence, not an IPC error. */
   const uploadSkin = async (dataUrl: string, skinModel: SkinModel): Promise<void> => {
@@ -620,10 +615,6 @@ export function SkinsPage(): React.JSX.Element {
     }
   }
 
-  useEffect(() => {
-    if (!capeSelected) setElytra(false)
-  }, [capeSelected])
-
   const modelHint = isOffline
     ? 'Saved with the skin. Local skins follow the model you pick here.'
     : 'Changing the model applies it right away on Microsoft accounts.'
@@ -659,34 +650,30 @@ export function SkinsPage(): React.JSX.Element {
                     <SkinPreview
                       texture={texture}
                       model={previewModel}
-                      cape={elytra ? elytraSheet : capeTexture}
+                      cape={elytra ? (elytraTexture ?? capeTexture) : capeTexture}
                       backEquipment={elytra ? 'elytra' : 'cape'}
                       rotating={rotating}
                       fallbackUrl={skinHead(activeAccount.uuid, 160)}
                     />
                   )}
                 </div>
-                {/* Right under the player: the elytra switch, then Pause. */}
               </div>
 
-              <div className="mb-4 flex items-center gap-3">
+              <div className="flex items-center justify-center gap-6 py-4">
                 <label
-                  className="flex cursor-pointer items-center gap-2 text-[13px] text-[#A7ACB8]"
-                  title={capeSelected ? 'Wear the selected cape as an elytra' : 'Choose a cape first'}
+                  className="flex min-w-[96px] cursor-pointer items-center justify-between gap-2.5 text-[13px] text-[#A7ACB8]"
+                  title={capeSelected ? 'Wear the selected cape as an elytra' : 'Show the normal elytra'}
                 >
-                  <Toggle checked={elytra} onChange={setElytra} disabled={!capeSelected} />
-                  Elytra
+                  <span>Elytra</span>
+                  <Toggle checked={elytra} onChange={setElytra} />
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setRotating((value) => !value)}
-                  aria-pressed={rotating}
-                  title={rotating ? 'Stop the automatic rotation' : 'Rotate the player automatically'}
-                  className="h-9 rounded-[12px] border border-[#242832] px-3.5 text-[13px] font-medium text-[#F4F5F7] transition-colors hover:border-[#323845] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                <label
+                  className="flex min-w-[96px] cursor-pointer items-center justify-between gap-2.5 text-[13px] text-[#A7ACB8]"
+                  title="Turn the player automatically; drag to turn it by hand"
                 >
-                  {rotating ? 'Pause rotation' : 'Rotate'}
-                </button>
-                <span className="ml-auto text-[11px] text-[#8B909C]">{statusLabel}</span>
+                  <span>Rotate</span>
+                  <Toggle checked={rotating} onChange={setRotating} />
+                </label>
               </div>
 
               <p className="max-w-full truncate text-[18px] font-semibold text-[#F4F5F7]" title={activeAccount.username}>
@@ -696,62 +683,43 @@ export function SkinsPage(): React.JSX.Element {
                 {isOffline ? 'Offline' : 'Microsoft'} · {previewModel === 'slim' ? 'Slim' : 'Classic'}
               </p>
 
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-4">
                 <Button
                   variant="primary"
-                  size="sm"
-                 
+                  className="w-full"
                   onClick={() => fileRef.current?.click()}
                   disabled={busy || validating}
                 >
                   {validating || busy ? <Spinner size={12} /> : <UploadCloud size={14} />}
                   {validating ? 'Checking image...' : 'Choose skin'}
                 </Button>
-                <Button
-                  variant="secondary"
-                 
-                  onClick={openSave}
-                  disabled={busy || !pending}
-                >
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <Button variant="secondary" onClick={openSave} disabled={busy || !pending}>
                   Save
                 </Button>
-              </div>
-              <div className="mt-2 flex gap-2">
                 <Button
                   variant="secondary"
-                  size="sm"
-                 
                   onClick={() => void downloadSkin()}
                   disabled={downloading || !texture}
                   title="Save the previewed skin as a 64x64 PNG file"
                 >
                   {downloading ? <Spinner size={12} /> : <Download size={14} />} Download
                 </Button>
-                {(pending || selectedEntry) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setPending(null)
-                      setSelectedId(null)
-                    }}
-                  >
-                    Clear
-                  </Button>
-                )}
               </div>
+              {(pending || selectedEntry) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPending(null)
+                    setSelectedId(null)
+                  }}
+                  className="mt-2 w-full rounded-lg py-1.5 text-center text-[11px] text-[#6B707C] transition-colors hover:text-[#F4F5F7]"
+                >
+                  Clear preview
+                </button>
+              )}
               <input ref={fileRef} type="file" accept="image/png" className="hidden" onChange={pickFile} />
-
-              <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-[#6B707C]">
-                <Check size={11} className="mt-0.5 shrink-0 text-[#4ADE80]" />
-                {isOffline
-                  ? 'Choosing a skin equips it immediately. Local skins ship with the game when you press Play; servers may still show the default skin.'
-                  : 'Choosing a skin applies it immediately. 64x32 and HD files are converted to the 64x64 PNG Minecraft requires.'}
-              </p>
-              <p className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-[#6B707C]">
-                <ImageIcon size={11} className="mt-0.5 shrink-0" />
-                PNG only. Slim skins need the narrow arm layout.
-              </p>
             </div>
 
             <div className="space-y-4">

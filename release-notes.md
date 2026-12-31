@@ -1,3 +1,35 @@
+<!-- 0.9.27 -->
+Unknow Launcher 0.9.27 fixes section screens, skins and project logos, and adds soft 3D cards.
+
+## Fixes
+
+- **Fixed header without sideways scroll.** The header stays still above the content in Settings and Discover.
+- **Settings in two columns.** A fixed 200 px category list sits on the left and one column up to 760 px on the right, with compact rows.
+- **Appearance order and dependencies.** Theme, Themes you keep, Background, Layout, Motion, Notifications. Moon and star options show only with Night sky.
+- **Keep the sidebar pinned works.** The menu shows icons and names when it is on, and icons only when it is off.
+- **Create instance ends with Continue.** It opens the new instance page without starting the game.
+- **Stop is not a crash.** A game closed with Stop shows as closed, not as code 1.
+- **Crash cause and View log.** A real crash notice shows the last error line and a View log button.
+- **Project logos.** Skeleton while loading, two retries with a wait, cached icons, a large 28 px initial in the 64 px box and "…" for long names.
+
+## Skins
+
+- **Elytra preview.** Uses the skinview3d elytra model with the equipped cape texture, hides the flat cape and shows the normal elytra when the cape has no elytra texture.
+- **Rotate is off by default.** The player stays still until Rotate is on, and can be turned by dragging.
+- **New controls and buttons.** Elytra and Rotate switches under the preview, a full-width Choose skin button and Save and Download side by side.
+- **Fewer helper texts.** Removed the three small notes above the skin library; checking and conversion still work.
+
+## Motion
+
+- **3D cards.** Instance and project cards tilt up to 7 degrees, scale to 1.02 and show a soft reflection that follows the pointer. The icon rises slightly.
+- **Motion rules.** The tilt uses only transform and opacity with requestAnimationFrame, returns in 250 ms and turns off with Animations off or reduced motion.
+
+## Notes
+
+- All existing functions remain.
+- The UI was not opened from this environment. Checks: web and main typecheck, `npm test` (289 checks in 59 suites) and `npm run build` pass.
+- Manual checks still needed: scroll in Settings and Discover, test the 8 capes with Elytra, turn Rotate and launch the game.
+
 <!-- 0.9.26 -->
 Unknow Launcher 0.9.26 fixes layout and controls, adds real progress screens and brings subtle motion back.
 

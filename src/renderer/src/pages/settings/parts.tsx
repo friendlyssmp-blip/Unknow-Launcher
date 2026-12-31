@@ -111,11 +111,11 @@ export function Row({
   return (
     <div
       data-setting-id={id}
-      className="group flex flex-wrap items-center justify-between gap-3 border-t border-[#1C1F26] py-4 first:border-t-0"
+      className="group flex flex-wrap items-center justify-between gap-3 border-t border-[#1C1F26] py-3 first:border-t-0"
     >
       <div className="min-w-[200px] flex-1">
-        <p className="text-[15px] font-semibold text-[#F4F5F7]">{title}</p>
-        {description && <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-[#8B909C]">{description}</p>}
+        <p className="text-[14px] font-semibold text-[#F4F5F7]">{title}</p>
+        {description && <p className="mt-0.5 truncate text-[12px] text-[#8B909C]">{description}</p>}
       </div>
       <div className="flex items-center gap-2">
         {children}
@@ -141,16 +141,16 @@ export function Panel({
   return (
     <section
       data-setting-id={id}
-      className="mb-4 rounded-[14px] border border-[#242832] bg-[#12151B] px-6 py-[22px]"
+      className="mb-4 rounded-[14px] border border-[#242832] bg-[#12151B] px-5 py-3.5"
     >
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-[17px] font-semibold text-[#F4F5F7]">{title}</h3>
-          {description && <p className="mt-1 text-[13px] leading-relaxed text-[#8B909C]">{description}</p>}
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-semibold text-[#F4F5F7]">{title}</h3>
+          {description && <p className="mt-0.5 truncate text-[12px] text-[#8B909C]">{description}</p>}
         </div>
         {onReset && <ResetAction label={title} onReset={onReset} variant="text" />}
       </div>
-      <div className="mt-2">{children}</div>
+      <div className="mt-1">{children}</div>
     </section>
   )
 }

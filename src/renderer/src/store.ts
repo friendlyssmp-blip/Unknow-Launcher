@@ -97,6 +97,10 @@ interface AppState {
   toasts: Toast[]
   update: UpdateState
   progress: (ProgressInfo & { instanceId?: string }) | null
+  /** Log viewer opened from a crash notice or a task row. */
+  logView: { title: string; text: string } | null
+  openInstanceLog: (instanceId: string, title: string) => Promise<void>
+  setLogView: (view: { title: string; text: string } | null) => void
   init: () => Promise<void>
   refreshInstances: () => Promise<void>
   refreshAccounts: () => Promise<void>
@@ -218,6 +222,7 @@ export const useApp = create<AppState>((set, get) => ({
   toasts: [],
   update: { status: 'idle' },
   progress: null,
+  logView: null,
 
   init: async () => {
     // Publish the design tokens before anything paints.
@@ -291,7 +296,15 @@ export const useApp = create<AppState>((set, get) => ({
         )
       })
       if (event.status === 'crashed') {
-        get().toast('error', event.message ?? 'Minecraft crashed. Check the Logs tab for details.')
+        const name = get().instances.find((instance) => instance.id === event.instanceId)?.name ?? 'Instance'
+        get().toast('error', event.message ?? 'Minecraft crashed. Check the Logs tab for details.', undefined, name, {
+          actions: [
+            {
+              label: 'View log',
+              run: () => void get().openInstanceLog(event.instanceId, name)
+            }
+          ]
+        })
       } else if (event.status === 'exited') {
         get().toast('success', 'Minecraft closed')
         void get().refreshInstances()
@@ -383,6 +396,16 @@ export const useApp = create<AppState>((set, get) => ({
 
   dismissToast: (id) => set({ toasts: get().toasts.filter((toast) => toast.id !== id) }),
   dismissAllToasts: () => set({ toasts: [] }),
+  openInstanceLog: async (instanceId, title) => {
+    try {
+      const lines = await window.api.instances.logs(instanceId)
+      const text = lines.map((entry) => entry.line).join('\n').trim()
+      set({ logView: { title: `${title} · launch log`, text: text || 'No log lines were recorded for this run.' } })
+    } catch (error) {
+      get().toast('error', error instanceof Error ? error.message : 'Could not read the launch log')
+    }
+  },
+  setLogView: (view) => set({ logView: view }),
   toggleDownloads: (open) => set({ downloadsOpen: open ?? !get().downloadsOpen }),
   toggleTasks: (open) => set({ tasksOpen: open ?? !get().tasksOpen }),
   clearTasks: async () => {

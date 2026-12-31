@@ -2,12 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
-  FolderOpen,
   ImagePlus,
   Info,
   Layers,
   Loader2,
-  Play,
   Plus,
   X
 } from 'lucide-react'
@@ -440,11 +438,8 @@ export function CreateProfileDialog({
           </div>
         ) : phase === 'done' ? (
           <div className="flex items-center justify-end gap-3">
-            <Button variant="secondary" onClick={() => openInstance(false)}>
-              <FolderOpen size={15} /> Open instance
-            </Button>
-            <Button variant="primary" size="lg" onClick={() => openInstance(true)}>
-              <Play size={16} fill="currentColor" /> Play
+            <Button variant="primary" size="lg" onClick={() => openInstance(false)}>
+              Continue
             </Button>
           </div>
         ) : (

@@ -39,17 +39,17 @@ import { UpdatesSection } from './updates'
 import { AboutSection } from './about'
 
 const SECTION_ICONS: Record<string, React.ReactNode> = {
-  general: <SettingsIcon size={14} />,
-  appearance: <Palette size={14} />,
-  java: <Cpu size={14} />,
-  game: <Gauge size={14} />,
-  content: <Boxes size={14} />,
-  storage: <HardDrive size={14} />,
-  accounts: <User size={14} />,
-  network: <Globe size={14} />,
-  advanced: <Activity size={14} />,
-  updates: <RefreshCw size={14} />,
-  about: <Info size={14} />
+  general: <SettingsIcon size={15} />,
+  appearance: <Palette size={15} />,
+  java: <Cpu size={15} />,
+  game: <Gauge size={15} />,
+  content: <Boxes size={15} />,
+  storage: <HardDrive size={15} />,
+  accounts: <User size={15} />,
+  network: <Globe size={15} />,
+  advanced: <Activity size={15} />,
+  updates: <RefreshCw size={15} />,
+  about: <Info size={15} />
 }
 
 /** Old routes and palette entries still point at the merged categories. */
@@ -74,15 +74,10 @@ const SUGGESTIONS: { label: string; section: SettingsSectionId }[] = [
 
 export function SettingsPage(): React.JSX.Element {
   const settings = useApp((state) => state.settings)
-
   const setSettings = useApp((state) => state.setSettings)
-
   const route = useApp((state) => state.route)
-
   const settingsSavedAt = useApp((state) => state.settingsSavedAt)
-
   const update = useApp((state) => state.update)
-
   const toast = useApp((state) => state.toast)
   const [section, setSection] = useState<SettingsSectionId>(normalizeSection(route.section))
   const [search, setSearch] = useState('')
@@ -156,9 +151,10 @@ export function SettingsPage(): React.JSX.Element {
   }
 
   const sectionProps: SectionProps = { settings, patch, reset, goTo }
+  const activeSection = SETTINGS_SECTIONS.find((entry) => entry.id === section) ?? SETTINGS_SECTIONS[0]
 
   return (
-    <div className="px-10 pb-10">
+    <div className="flex flex-col px-10 pb-10">
       <div className="mb-5 mt-7 flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-baseline gap-3">
@@ -218,102 +214,105 @@ export function SettingsPage(): React.JSX.Element {
         </div>
       </div>
 
-      {!searching && (
-        <div className="mb-5 flex flex-wrap items-center gap-2">
-          {SETTINGS_SECTIONS.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() => {
-                setSearch('')
-                setSection(entry.id)
-              }}
-              className={cn(
-                'relative flex h-9 items-center gap-1.5 rounded-[18px] border px-3.5 text-[13px] font-medium transition-colors',
-                section === entry.id
-                  ? 'border-[#F2C14E] text-[#F2C14E]'
-                  : 'border-[#242832] text-[#8B909C] hover:border-[#323845] hover:text-[#F4F5F7]'
-              )}
-            >
-              {entry.label}
-              {entry.id === 'updates' && (update.status === 'available' || update.status === 'downloaded') && (
-                <span className="h-1.5 w-1.5 rounded-full bg-[#F2C14E]" />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="min-w-0">
-        {searching ? (
-          <div className="max-w-3xl">
-            <div className="mb-4 flex items-start justify-between gap-2">
-              <div>
-                <h2 className="font-display text-[19px] font-semibold text-[#F4F5F7]">Search results</h2>
-                <p className="mt-1 text-[13px] text-[#8B909C]">
-                  {matches.length} option{matches.length === 1 ? '' : 's'} for “{search.trim()}”
-                </p>
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => setSearch('')}>
-                <X size={12} /> Clear
-              </Button>
+      {searching ? (
+        <div className="w-full max-w-[760px] min-w-0">
+          <div className="mb-4 flex items-start justify-between gap-2">
+            <div>
+              <h2 className="font-display text-[19px] font-semibold text-[#F4F5F7]">Search results</h2>
+              <p className="mt-1 text-[13px] text-[#8B909C]">
+                {matches.length} option{matches.length === 1 ? '' : 's'} for “{search.trim()}”
+              </p>
             </div>
+            <Button variant="ghost" size="sm" onClick={() => setSearch('')}>
+              <X size={12} /> Clear
+            </Button>
+          </div>
 
-            {matches.length === 0 ? (
-              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-7 text-center">
-                <Search size={20} className="mx-auto text-[#6B707C]" />
-                <p className="mt-2 text-[14px] font-medium text-[#F4F5F7]">No settings match “{search.trim()}”</p>
-                <p className="mt-1 text-[13px] leading-relaxed text-[#8B909C]">
-                  Try a simpler word, or jump to a category. RAM lives in Java &amp; memory, colours in Appearance,
-                  disk space in Storage and accounts in Accounts.
-                </p>
-                <div className="mt-3 flex flex-wrap justify-center gap-2">
-                  {SUGGESTIONS.map((suggestion) => (
-                    <button
-                      key={suggestion.label}
-                      onClick={() => goTo(suggestion.section)}
-                      className="h-9 rounded-[18px] border border-[#242832] px-3.5 text-[13px] text-[#A7ACB8] transition-colors hover:border-[#F2C14E] hover:text-[#F2C14E]"
-                    >
-                      {suggestion.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {resultGroups.map((group) => (
-                  <section key={group.section.id}>
-                    <p className="mb-2 text-[12px] font-medium uppercase tracking-[0.1em] text-[#8B909C]">
-                      {group.section.label}
-                    </p>
-                    <div className="overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
-                      {group.matches.map((match) => (
-                        <button
-                          key={match.option.id}
-                          onClick={() => goTo(match.option.section, match.option.id)}
-                          className="flex w-full items-start gap-2 border-b border-[#1C1F26] px-4 py-3 text-left transition-colors last:border-0 hover:bg-[#1C1F26]"
-                        >
-                          <Search size={13} className="mt-0.5 shrink-0 text-[#6B707C]" />
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-[15px] font-semibold text-[#F4F5F7]">
-                              <Highlight text={match.option.title} query={search} />
-                            </span>
-                            {match.option.description && (
-                              <span className="mt-0.5 block text-[13px] leading-relaxed text-[#8B909C]">
-                                <Highlight text={match.option.description} query={search} />
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
+          {matches.length === 0 ? (
+            <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-7 text-center">
+              <Search size={20} className="mx-auto text-[#6B707C]" />
+              <p className="mt-2 text-[14px] font-medium text-[#F4F5F7]">No settings match “{search.trim()}”</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-[#8B909C]">
+                Try a simpler word, or jump to a category. RAM lives in Java &amp; memory, colours in Appearance,
+                disk space in Storage and accounts in Accounts.
+              </p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion.label}
+                    onClick={() => goTo(suggestion.section)}
+                    className="h-9 rounded-[18px] border border-[#242832] px-3.5 text-[13px] text-[#A7ACB8] transition-colors hover:border-[#F2C14E] hover:text-[#F2C14E]"
+                  >
+                    {suggestion.label}
+                  </button>
                 ))}
               </div>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(460px,1fr))] items-start gap-4">
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {resultGroups.map((group) => (
+                <section key={group.section.id}>
+                  <p className="mb-2 text-[12px] font-medium uppercase tracking-[0.1em] text-[#8B909C]">
+                    {group.section.label}
+                  </p>
+                  <div className="overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
+                    {group.matches.map((match) => (
+                      <button
+                        key={match.option.id}
+                        onClick={() => goTo(match.option.section, match.option.id)}
+                        className="flex w-full items-start gap-2 border-b border-[#1C1F26] px-4 py-3 text-left transition-colors last:border-0 hover:bg-[#1C1F26]"
+                      >
+                        <Search size={13} className="mt-0.5 shrink-0 text-[#6B707C]" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[14px] font-semibold text-[#F4F5F7]">
+                            <Highlight text={match.option.title} query={search} />
+                          </span>
+                          {match.option.description && (
+                            <span className="mt-0.5 block text-[12px] leading-relaxed text-[#8B909C]">
+                              <Highlight text={match.option.description} query={search} />
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex min-h-0 items-start gap-6">
+          <nav className="sticky top-0 w-[200px] shrink-0" aria-label="Settings categories">
+            <div className="flex flex-col gap-0.5 rounded-[14px] border border-[#242832] bg-[#12151B] p-1.5">
+              {SETTINGS_SECTIONS.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => {
+                    setSearch('')
+                    setSection(entry.id)
+                  }}
+                  aria-current={section === entry.id ? 'page' : undefined}
+                  className={cn(
+                    'relative flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13px] font-medium transition-colors',
+                    section === entry.id
+                      ? 'bg-[#1C1F26] text-[#F2C14E]'
+                      : 'text-[#8B909C] hover:bg-[#1C1F26]/60 hover:text-[#F4F5F7]'
+                  )}
+                >
+                  <span className="shrink-0">{SECTION_ICONS[entry.id]}</span>
+                  <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                  {entry.id === 'updates' && (update.status === 'available' || update.status === 'downloaded') && (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F2C14E]" />
+                  )}
+                </button>
+              ))}
+            </div>
+          </nav>
+
+          <div className="min-w-0 w-full max-w-[760px]">
+            <div className="mb-3 hidden" aria-hidden="true" data-section-title={activeSection.label} />
             {section === 'general' && <GeneralSection {...sectionProps} />}
             {section === 'appearance' && <AppearanceSection {...sectionProps} />}
             {section === 'java' && <JavaSection {...sectionProps} />}
@@ -326,8 +325,8 @@ export function SettingsPage(): React.JSX.Element {
             {section === 'updates' && <UpdatesSection {...sectionProps} />}
             {section === 'about' && <AboutSection {...sectionProps} />}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -16,6 +16,7 @@ import { ProjectDetailModal } from '../components/ProjectDetailModal'
 import { RemoteImage } from '../components/RemoteImage'
 import { ProviderBadge } from '../components/ProviderIcon'
 import { useCachedResource } from '../lib/cache'
+import { useTilt } from '../lib/useTilt'
 import { formatDate, formatNumber, loaderLabel } from '../lib/utils'
 import type { FeaturedServer, Loader, Provider, SearchHit, VersionSummary } from '@shared/types'
 
@@ -140,15 +141,27 @@ function useBanner(provider: Provider, id: string): {
 
 function PackCard({ hit, onClick }: { hit: SearchHit; onClick: () => void }): React.JSX.Element {
   const { ref, banner, loading } = useBanner(hit.provider, hit.id)
+  const tilt = useTilt(7)
   const loader = hit.loaders[0]
   return (
-    <button
-      type="button"
+    <div
+      ref={tilt.ref}
+      onPointerMove={tilt.onPointerMove}
+      onPointerLeave={tilt.onPointerLeave}
+      role="button"
+      tabIndex={0}
       onClick={onClick}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onClick()
+        }
+      }}
       title={hit.name}
-      className="card-hover group flex h-full flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-[14px] text-left"
+      className="tilt-card card-hover group flex h-full min-w-0 cursor-pointer flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-[14px] text-left"
     >
-      <div ref={ref} className="relative flex h-[100px] w-full shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#1C1F26]">
+      <span className="tilt-shine" aria-hidden="true" />
+      <div ref={ref} className="tilt-icon relative flex h-[100px] w-full shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#1C1F26]">
         <RemoteImage
           src={hit.iconUrl}
           seed={hit.name}
@@ -158,7 +171,7 @@ function PackCard({ hit, onClick }: { hit: SearchHit; onClick: () => void }): Re
         />
         {loading && !banner && <div aria-hidden className="hidden" />}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col pt-[14px]">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col pt-[14px]">
         <p className="truncate text-[15px] font-semibold text-[#F4F5F7]" title={hit.name}>
           {hit.name}
         </p>
@@ -167,7 +180,7 @@ function PackCard({ hit, onClick }: { hit: SearchHit; onClick: () => void }): Re
         </p>
         <p className="mt-0.5 text-[12px] text-[#8B909C]">{formatNumber(hit.downloads)} downloads</p>
       </div>
-    </button>
+    </div>
   )
 }
 

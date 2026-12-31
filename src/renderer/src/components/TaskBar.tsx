@@ -122,6 +122,7 @@ export function TaskBar(): React.JSX.Element | null {
                             src={instance.icon ? mediaUrl(instance.icon) : undefined}
                             seed={instance.name}
                             letter
+                            letterSize={14}
                             className="h-full w-full"
                           />
                         ) : task.state === 'done' ? (

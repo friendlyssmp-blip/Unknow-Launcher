@@ -359,11 +359,12 @@ export function ProjectDetailModal({
                 src={project.iconUrl}
                 seed={project.name}
                 letter
+                letterSize={44}
                 rounded="rounded-[14px]"
                 className="h-24 w-24 shrink-0 border border-[#242832]"
               />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#F4F5F7]">{project.name}</p>
+                <p className="truncate text-sm font-semibold text-[#F4F5F7]" title={project.name}>{project.name}</p>
                 <p className="mt-1 text-xs leading-relaxed text-[#A7ACB8]">{project.summary}</p>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {project.categories.slice(0, 6).map((category) => (

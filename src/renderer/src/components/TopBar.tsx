@@ -115,7 +115,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
 
   return (
     <>
-      <header className="z-30 flex shrink-0 items-center justify-between gap-4 px-10 pt-6">
+      <header className="relative z-30 flex shrink-0 items-center justify-between gap-4 border-b border-[#1C1F26] bg-[#0D0F13]/95 px-10 pb-4 pt-6">
         <span className="text-[13px] font-medium uppercase tracking-[0.18em] text-[#8B909C]">UNKNOW LAUNCHER</span>
 
         <div className="relative">

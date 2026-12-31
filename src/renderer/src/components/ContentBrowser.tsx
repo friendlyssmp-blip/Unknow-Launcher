@@ -19,6 +19,7 @@ import { TaskProgress } from './Progress'
 import { ContentTypeMenu } from './ContentTypeMenu'
 import { ProjectDetailModal } from './ProjectDetailModal'
 import { RemoteImage } from './RemoteImage'
+import { TiltCard } from './TiltCard'
 import { CurseForgeIcon, ModrinthIcon, ProviderBadge } from './ProviderIcon'
 import { cn, formatBytes, formatDate, formatNumber, loaderLabel, mediaUrl } from '../lib/utils'
 import { installToast } from '../lib/live'
@@ -648,9 +649,9 @@ export function ContentBrowser({
                 entry && isFabricFamily((instance ?? target)?.loader) && isFabricApiIdentity(entry)
               )
               return (
-                <div
+                <TiltCard
                   key={key}
-                  className="card-hover group flex flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-[14px]"
+                  className="card-hover group flex min-w-0 flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-[14px]"
                 >
                   <button
                     type="button"
@@ -661,8 +662,9 @@ export function ContentBrowser({
                       src={hit.iconUrl}
                       seed={hit.name}
                       letter
+                      letterSize={24}
                       rounded="rounded-[10px]"
-                      className="h-[52px] w-[52px] shrink-0 border border-[#242832]"
+                      className="tilt-icon h-[52px] w-[52px] shrink-0 border border-[#242832]"
                     />
                     <span className="min-w-0">
                       <span className="block truncate text-[16px] font-semibold text-[#F4F5F7]">{hit.name}</span>
@@ -732,7 +734,7 @@ export function ContentBrowser({
                       )}
                     </div>
                   </div>
-                </div>
+                </TiltCard>
               )
             })}
           </div>
@@ -775,6 +777,7 @@ export function ContentBrowser({
                       src={hit.iconUrl}
                       seed={hit.name}
                       letter
+                      letterSize={20}
                       rounded="rounded-lg"
                       className="h-11 w-11"
                     />

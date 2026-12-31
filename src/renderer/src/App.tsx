@@ -240,9 +240,9 @@ function Shell(): React.JSX.Element {
         <Sidebar />
         {/* Translucent, so the image or GIF behind the shell is visible on
             every screen; the blur keeps text readable over a busy picture. */}
-        <div className="flex min-w-0 flex-1 flex-col bg-[#0D0F13]/85">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#0D0F13]/85">
           <TopBar onCreate={() => setCreateOpen(true)} />
-          <main className="min-h-0 flex-1 overflow-y-auto">
+          <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             <div key={pageKey} className="page-in flex h-full min-h-0 flex-1 flex-col">
               <Suspense fallback={<PageFallback />}>
                 {route.page === 'home' && <HomePage onCreate={() => setCreateOpen(true)} />}

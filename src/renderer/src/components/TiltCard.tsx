@@ -2,8 +2,8 @@ import { useTilt } from '../lib/useTilt'
 import { cn } from '../lib/utils'
 
 /**
- * Card wrapper with the soft 3D tilt and the violet glow that follows the
- * pointer. Clickable cards keep keyboard access: the wrapper becomes a button
+ * Card wrapper with the soft 3D tilt, the cursor reflection and the raised
+ * icon. Clickable cards keep keyboard access: the wrapper becomes a button
  * role and responds to Enter and Space.
  */
 export function TiltCard({
@@ -12,7 +12,7 @@ export function TiltCard({
   onClick,
   ...rest
 }: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
-  const tilt = useTilt(3)
+  const tilt = useTilt(7)
   const clickable = Boolean(onClick)
 
   return (
@@ -36,6 +36,7 @@ export function TiltCard({
       }
       className={cn('tilt-card content-card', className)}
     >
+      <span className="tilt-shine" aria-hidden="true" />
       {children}
     </div>
   )

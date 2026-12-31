@@ -223,7 +223,8 @@ function download(
     try {
       const attempts: string[] = []
       for (const url of entry.urls) {
-        for (let attempt = 0; attempt < 2; attempt += 1) {
+        // Two retries after the first try, each after a short wait.
+        for (let attempt = 0; attempt < 3; attempt += 1) {
           try {
             const headers: Record<string, string> = {
               'User-Agent': USER_AGENT,
@@ -248,7 +249,7 @@ function download(
               attempts.push(`${url} → HTTP ${response.status}`)
               // 4xx except 429 will not improve on a retry: try the next URL.
               if (response.status < 500 && response.status !== 429) break
-              await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)))
+              await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)))
               continue
             }
             const buffer = Buffer.from(await response.arrayBuffer())

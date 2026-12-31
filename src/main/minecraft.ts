@@ -733,11 +733,16 @@ export async function launchInstance(
     alive: () => child.exitCode === null && child.signalCode === null
   })
 
+  // Last error-looking line of this run, so a non-zero exit can say why.
+  let lastError = ''
   const forward = (chunk: Buffer, stream: 'stdout' | 'stderr'): void => {
     const text = chunk.toString('utf-8')
     logStream.write(text)
     for (const line of text.split(/\r?\n/)) {
       if (!line.trim()) continue
+      if (/\b(error|exception|fatal|caused by)\b/i.test(line) && !/^WARNING:/i.test(line)) {
+        lastError = line.replace(/^\[[^\]]+\]\s*(\[[^\]]+\]:?\s*)?/, '').trim()
+      }
       opts.onLog?.({ stream, line, time: Date.now() })
     }
   }
@@ -757,10 +762,11 @@ export async function launchInstance(
     logStream.write(`\n[launcher] Process exited with code ${code}\n`)
     runningProcesses.delete(opts.instance.id)
     forgetRunningGame(opts.instance.id)
+    const detail = lastError ? `: ${lastError.slice(0, 180)}` : ''
     emit({
       instanceId: opts.instance.id,
       status: code === 0 ? 'exited' : 'crashed',
-      message: code === 0 ? 'Game closed' : `Game exited with code ${code}`
+      message: code === 0 ? 'Game closed' : `Game exited with code ${code}${detail}`
     })
     logStream.end()
   })

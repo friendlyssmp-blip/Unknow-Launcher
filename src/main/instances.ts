@@ -405,6 +405,8 @@ function defaultSettings(): Instance['settings'] {
 
 /** Instances between Play and a live process; keeps refresh from flashing Play. */
 const launchingInstances = new Set<string>()
+/** Games stopped by the launcher itself; their exit code is not a crash. */
+const stoppingInstances = new Set<string>()
 
 export function listInstances(): Instance[] {
   return instancesStore.get().map((instance) => ({
@@ -1656,6 +1658,7 @@ export async function playInstance(id: string): Promise<void> {
     throw error
   }
 
+  stoppingInstances.delete(id)
   launchingInstances.add(id)
   setStatus(id, 'preparing')
   try {
@@ -1764,8 +1767,16 @@ export async function playInstance(id: string): Promise<void> {
         agent: agent ?? undefined
       },
       async (event) => {
-        playSink(event)
-        if (event.status === 'running') {
+        // taskkill on Windows ends the JVM with code 1. When the user pressed
+        // Stop, that is a normal close, not a crash.
+        const stopped = stoppingInstances.delete(id)
+        const finalEvent =
+          event.status === 'crashed' && stopped
+            ? { ...event, status: 'exited' as const, message: 'Game closed' }
+            : event
+        if (finalEvent.status === 'exited' || finalEvent.status === 'crashed') stoppingInstances.delete(id)
+        playSink(finalEvent)
+        if (finalEvent.status === 'running') {
           launchingInstances.delete(id)
           startTimes.set(id, Date.now())
           // The loader already read the folders, so anything marked before this
@@ -1775,7 +1786,7 @@ export async function playInstance(id: string): Promise<void> {
           startContentWatcher(id)
           persist({ ...base, status: 'running', lastPlayed: Date.now() })
         }
-        if (event.status === 'exited' || event.status === 'crashed') {
+        if (finalEvent.status === 'exited' || finalEvent.status === 'crashed') {
           launchingInstances.delete(id)
           runningProcesses.delete(id)
           // The game is closed: the files installed meanwhile load next time.
@@ -1785,7 +1796,7 @@ export async function playInstance(id: string): Promise<void> {
           startTimes.delete(id)
           const current = getInstance(id) ?? base
           const elapsed = started ? Date.now() - started : 0
-          persist({ ...current, status: event.status, playtimeMs: current.playtimeMs + elapsed })
+          persist({ ...current, status: finalEvent.status, playtimeMs: current.playtimeMs + elapsed })
           if (settings.afterLaunch === 'close') {
             // window handling lives in the renderer; nothing to close here
           }
@@ -1793,7 +1804,7 @@ export async function playInstance(id: string): Promise<void> {
             exec(base.settings.postExit, { cwd: instanceRoot(id), windowsHide: true })
           }
         }
-        if (event.status === 'launching' || event.status === 'running') {
+        if (finalEvent.status === 'launching' || finalEvent.status === 'running') {
           // Keep status in the store until the process exits.
         }
       }
@@ -1824,6 +1835,7 @@ export async function killInstance(id: string): Promise<void> {
     if (instance && instance.status !== 'idle') persist({ ...instance, status: 'idle' })
     return
   }
+  stoppingInstances.add(id)
   game.kill()
   const deadline = Date.now() + 6000
   while (Date.now() < deadline && game.alive()) {

@@ -172,6 +172,7 @@ function TaskNotice({
           src={instance?.icon ? mediaUrl(instance.icon) : undefined}
           seed={instance?.name ?? task.title}
           letter
+          letterSize={16}
           className="h-7 w-7 shrink-0"
           rounded="rounded-lg"
         />
@@ -254,6 +255,7 @@ function TaskGroupRow({
           src={icon ? mediaUrl(icon) : undefined}
           seed={label}
           letter
+          letterSize={16}
           className="h-7 w-7 shrink-0"
           rounded="rounded-lg"
         />
@@ -315,6 +317,7 @@ function ToastNotice({
           src={toast.icon}
           seed={toast.seed ?? toast.title ?? toast.message}
           letter
+          letterSize={12}
           className="h-5 w-5 shrink-0"
           rounded="rounded-md"
         />
@@ -379,6 +382,8 @@ export function Toasts(): React.JSX.Element | null {
   const dismissToast = useApp((state) => state.dismissToast)
   const dismissAllToasts = useApp((state) => state.dismissAllToasts)
   const toast = useApp((state) => state.toast)
+  const logView = useApp((state) => state.logView)
+  const setLogView = useApp((state) => state.setLogView)
 
   const [paused, setPaused] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -592,6 +597,11 @@ export function Toasts(): React.JSX.Element | null {
       <Modal open={Boolean(log)} onClose={() => setLog(null)} title={log?.title ?? 'Task log'} size="lg">
         <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-[#242832] bg-[#0D0F13] p-3 text-[10.5px] leading-relaxed text-[#A7ACB8]">
           {log?.text ?? ''}
+        </pre>
+      </Modal>
+      <Modal open={Boolean(logView)} onClose={() => setLogView(null)} title={logView?.title ?? 'Launch log'} size="lg">
+        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-[#242832] bg-[#0D0F13] p-3 text-[10.5px] leading-relaxed text-[#A7ACB8]">
+          {logView?.text ?? ''}
         </pre>
       </Modal>
     </>

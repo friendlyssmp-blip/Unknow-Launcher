@@ -53,6 +53,7 @@ export function DownloadsPage(): React.JSX.Element {
           src={task.iconUrl}
           seed={task.label}
           letter
+          letterSize={20}
           className="h-11 w-11 shrink-0"
           rounded="rounded-[10px]"
         />
