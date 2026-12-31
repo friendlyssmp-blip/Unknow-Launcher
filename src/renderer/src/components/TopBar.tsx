@@ -2,44 +2,37 @@ import { useEffect, useState } from 'react'
 import {
   Boxes,
   Check,
-  ChevronDown,
   ExternalLink,
   Info,
   ListChecks,
   LogOut,
-  MoreVertical,
   Plus,
   RefreshCw,
-  Search,
   Settings,
-  Sparkles,
   UserPlus,
   Users
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, Field, IconButton, Kbd, Modal, TextInput } from './ui'
+import { Badge, Button, Field, Modal, TextInput } from './ui'
 import { MicrosoftSignInModal } from './MicrosoftSignInModal'
 import { SkinFace } from './SkinFace'
 import type { DeviceCodeInfo } from '@shared/types'
 
+/**
+ * Common page header: the launcher name on the left and the account pill on
+ * the right. The pill opens the account menu; extra launcher actions live in
+ * the same menu.
+ */
 export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Element {
   const navigate = useApp((state) => state.navigate)
-
   const activeAccount = useApp((state) => state.activeAccount)
-
   const accounts = useApp((state) => state.accounts)
-
   const faces = useApp((state) => state.faces)
-
   const refreshAccounts = useApp((state) => state.refreshAccounts)
-
-  const update = useApp((state) => state.update)
-
   const toast = useApp((state) => state.toast)
-
-  const togglePalette = useApp((state) => state.togglePalette)
+  const tasks = useApp((state) => state.tasks)
+  const toggleTasks = useApp((state) => state.toggleTasks)
   const [accountOpen, setAccountOpen] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [offlineOpen, setOfflineOpen] = useState(false)
   const [offlineName, setOfflineName] = useState('')
@@ -47,17 +40,9 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null)
   const [setupOpen, setSetupOpen] = useState(false)
   const [version, setVersion] = useState('0.1.0')
-  const tasks = useApp((state) => state.tasks)
-  const toggleTasks = useApp((state) => state.toggleTasks)
   const activeTasks = tasks.filter(
     (task) => task.state !== 'done' && task.state !== 'error' && task.state !== 'cancelled'
   ).length
-  const taskPercent = tasks.length
-    ? Math.round(
-        tasks.reduce((sum, task) => sum + (task.percent ?? (task.state === 'done' ? 100 : 0)), 0) /
-          tasks.length
-      )
-    : 0
 
   useEffect(() => {
     const unsubscribe = window.api.accounts.onDeviceCode((info) => setDeviceCode(info))
@@ -66,7 +51,6 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   }, [])
 
   const startMicrosoft = async (): Promise<void> => {
-    // Fail fast with a short empty state instead of a long Azure essay.
     const configured = await window.api.accounts.hasMicrosoftConfig().catch(() => false)
     if (!configured) {
       setAccountOpen(false)
@@ -122,172 +106,122 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
     toast('info', 'Account removed')
   }
 
-  const updateReady = update.status === 'available' || update.status === 'downloaded'
-
   const menuItemClass =
     'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-[#A7ACB8] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]'
 
   return (
     <>
-      <div className="z-30 shrink-0 border-b border-[#1C1F26] bg-[#0D0F13]/60">
-        <div className="flex h-14 items-center gap-2 px-4">
-          {/* Global search is a command palette: instances, settings and projects. */}
+      <header className="z-30 flex shrink-0 items-center justify-between gap-4 px-10 pt-6">
+        <span className="text-[13px] font-medium uppercase tracking-[0.18em] text-[#8B909C]">UNKNOW LAUNCHER</span>
+
+        <div className="relative">
           <button
-            onClick={() => togglePalette(true)}
-            className="group flex h-9 w-full max-w-[380px] items-center gap-2.5 rounded-[14px] border border-[#242832] bg-[#12151B] px-3 text-left text-[13px] text-[#8B909C] transition-colors hover:border-[#323845] hover:text-[#F4F5F7]"
-            aria-label="Open search and commands"
+            type="button"
+            onClick={() => setAccountOpen((value) => !value)}
+            aria-label="Account menu"
+            aria-expanded={accountOpen}
+            className="flex h-11 items-center gap-2.5 rounded-[22px] border border-[#242832] bg-[#0D0F13] pl-3 pr-4 transition-colors hover:border-[#323845] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            <Search size={15} className="shrink-0 text-[#8B909C] group-hover:text-accent" />
-            <span className="min-w-0 flex-1 truncate">Search instances, settings and projects</span>
-            <span className="hidden shrink-0 items-center gap-1 sm:flex">
-              <Kbd>Ctrl</Kbd>
-              <Kbd>K</Kbd>
+            <SkinFace
+              texture={activeAccount ? faces[activeAccount.id] : undefined}
+              size={22}
+              label={activeAccount?.username}
+              className="rounded-md border border-[#242832] bg-[#12151B]"
+            />
+            <span
+              className="max-w-[140px] truncate text-[14px] font-medium text-[#F4F5F7]"
+              title={activeAccount?.username ?? 'Add account'}
+            >
+              {activeAccount?.username ?? 'Add account'}
             </span>
+            {activeAccount?.needsReauth && <span title="Sign in again" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F2C14E]" />}
           </button>
 
-          <div className="flex-1" />
-
-          {/* Tasks live here, not in a floating card: a badge with the active
-              count and a hairline of real progress. */}
-          {tasks.length > 0 && (
-            <button
-              onClick={() => toggleTasks()}
-              title={`${activeTasks} task${activeTasks === 1 ? '' : 's'} running`}
-              className="relative flex h-9 items-center gap-1.5 overflow-hidden rounded-[14px] px-3 text-[12px] font-medium text-[#A7ACB8] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]"
-            >
-              <ListChecks size={14} />
-              Tasks
-              {activeTasks > 0 && (
-                <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[11px] font-semibold text-accent">
-                  {activeTasks}
-                </span>
-              )}
-              <span
-                className="absolute inset-x-0 bottom-0 h-0.5 bg-accent/70 motion-reduce:transition-none"
-                style={{ width: `${taskPercent}%` }}
-              />
-            </button>
-          )}
-
-          {updateReady && (
-            <button
-              onClick={() => navigate({ page: 'settings', section: 'updates' })}
-              className="hidden h-9 items-center gap-2 rounded-[14px] border border-accent/30 px-3 text-[12px] font-medium text-accent transition-colors hover:bg-accent/10 md:flex"
-            >
-              <Sparkles size={13} />
-              {update.status === 'downloaded' ? 'Restart to install' : `v${update.version} available`}
-            </button>
-          )}
-
-          <div className="relative">
-            <button
-              onClick={() => setAccountOpen((value) => !value)}
-              className="flex h-9 items-center gap-2 rounded-[14px] px-1.5 pr-2.5 transition-colors hover:bg-[#1C1F26]"
-            >
-              <SkinFace
-                texture={activeAccount ? faces[activeAccount.id] : undefined}
-                size={24}
-                label={activeAccount?.username}
-                className="rounded-lg border border-[#242832] bg-[#12151B]"
-              />
-              <span
-                className="max-w-[140px] truncate text-[13px] font-medium text-[#F4F5F7]"
-                title={activeAccount?.username ?? 'Add account'}
-              >
-                {activeAccount?.username ?? 'Add account'}
-              </span>
-              {activeAccount?.needsReauth && <span title="Sign in again" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
-              <ChevronDown size={13} className="text-[#8B909C]" />
-            </button>
-
-            {accountOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setAccountOpen(false)} />
-                <div className="absolute right-0 top-11 z-50 w-[300px] overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B] animate-slide-up">
-                  <div className="border-b border-[#1C1F26] px-4 py-2.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">Accounts</p>
-                  </div>
-                  <div className="max-h-64 overflow-y-auto p-1.5">
-                    {accounts.length === 0 && (
-                      <p className="px-2.5 py-4 text-center text-[12px] text-[#8B909C]">No accounts yet</p>
-                    )}
-                    {accounts.map((account) => (
-                      <button
-                        key={account.id}
-                        onClick={() => void switchAccount(account.id)}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[#1C1F26]"
-                      >
-                        <SkinFace
-                          texture={faces[account.id]}
-                          size={28}
-                          label={account.username}
-                          className="rounded-lg border border-[#242832] bg-[#12151B]"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5 text-[13px] font-medium text-[#F4F5F7]">
-                            {account.username}
-                            {account.type === 'offline' && <Badge color="yellow">Offline</Badge>}
-                            {account.needsReauth && <Badge color="red">Sign in again</Badge>}
-                          </span>
-                          <span className="text-[11px] text-[#8B909C]">
-                            {account.type === 'microsoft'
-                              ? account.needsReauth
-                                ? 'Session expired — sign in again'
-                                : 'Microsoft account'
-                              : 'Offline account'}
-                          </span>
-                        </span>
-                        {activeAccount?.id === account.id && <Check size={14} className="text-accent" />}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="border-t border-[#1C1F26] p-1.5">
-                    <button onClick={() => void startMicrosoft()} className={menuItemClass}>
-                      <UserPlus size={14} className="text-accent" /> Add Microsoft account
-                    </button>
-                    <button
-                      onClick={() => {
-                        setAccountOpen(false)
-                        setOfflineOpen(true)
-                      }}
-                      className={menuItemClass}
-                    >
-                      <Users size={14} /> Add offline account
-                    </button>
-                    <button
-                      onClick={() => {
-                        setAccountOpen(false)
-                        navigate({ page: 'settings', section: 'accounts' })
-                      }}
-                      className={menuItemClass}
-                    >
-                      <Settings size={14} /> Manage accounts
-                    </button>
-                    {activeAccount && (
-                      <button
-                        onClick={() => void signOut()}
-                        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-[#F87171] transition-colors hover:bg-[#F87171]/10"
-                      >
-                        <LogOut size={14} /> Sign out
-                      </button>
-                    )}
-                  </div>
+          {accountOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setAccountOpen(false)} />
+              <div className="absolute right-0 top-[52px] z-50 w-[300px] overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B] animate-slide-up">
+                <div className="border-b border-[#1C1F26] px-4 py-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">Accounts</p>
                 </div>
-              </>
-            )}
-          </div>
-
-          <div className="relative">
-            <IconButton onClick={() => setMenuOpen((value) => !value)} aria-label="More options" className="h-9 w-9 rounded-[14px]">
-              <MoreVertical size={16} />
-            </IconButton>
-            {menuOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 top-11 z-50 w-56 overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B] p-1.5 animate-slide-up">
+                <div className="max-h-64 overflow-y-auto p-1.5">
+                  {accounts.length === 0 && (
+                    <p className="px-2.5 py-4 text-center text-[12px] text-[#8B909C]">No accounts yet</p>
+                  )}
+                  {accounts.map((account) => (
+                    <button
+                      key={account.id}
+                      onClick={() => void switchAccount(account.id)}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[#1C1F26]"
+                    >
+                      <SkinFace
+                        texture={faces[account.id]}
+                        size={28}
+                        label={account.username}
+                        className="rounded-lg border border-[#242832] bg-[#12151B]"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-[13px] font-medium text-[#F4F5F7]">
+                          {account.username}
+                          {account.type === 'offline' && <Badge color="yellow">Offline</Badge>}
+                          {account.needsReauth && <Badge color="red">Sign in again</Badge>}
+                        </span>
+                        <span className="text-[11px] text-[#8B909C]">
+                          {account.type === 'microsoft'
+                            ? account.needsReauth
+                              ? 'Session expired — sign in again'
+                              : 'Microsoft account'
+                            : 'Offline account'}
+                        </span>
+                      </span>
+                      {activeAccount?.id === account.id && <Check size={14} className="text-[#F2C14E]" />}
+                    </button>
+                  ))}
+                </div>
+                <div className="border-t border-[#1C1F26] p-1.5">
+                  <button onClick={() => void startMicrosoft()} className={menuItemClass}>
+                    <UserPlus size={14} className="text-[#F2C14E]" /> Add Microsoft account
+                  </button>
                   <button
                     onClick={() => {
-                      setMenuOpen(false)
+                      setAccountOpen(false)
+                      setOfflineOpen(true)
+                    }}
+                    className={menuItemClass}
+                  >
+                    <Users size={14} /> Add offline account
+                  </button>
+                  <button
+                    onClick={() => {
+                      setAccountOpen(false)
+                      navigate({ page: 'settings', section: 'accounts' })
+                    }}
+                    className={menuItemClass}
+                  >
+                    <Settings size={14} /> Manage accounts
+                  </button>
+                  <button
+                    onClick={() => {
+                      setAccountOpen(false)
+                      toggleTasks()
+                    }}
+                    className={menuItemClass}
+                  >
+                    <ListChecks size={14} /> Tasks{activeTasks > 0 ? ` (${activeTasks})` : ''}
+                  </button>
+                  {activeAccount && (
+                    <button
+                      onClick={() => void signOut()}
+                      className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-[#F87171] transition-colors hover:bg-[#F87171]/10"
+                    >
+                      <LogOut size={14} /> Sign out
+                    </button>
+                  )}
+                </div>
+                <div className="border-t border-[#1C1F26] p-1.5">
+                  <button
+                    onClick={() => {
+                      setAccountOpen(false)
                       onCreate()
                     }}
                     className={menuItemClass}
@@ -296,7 +230,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                   </button>
                   <button
                     onClick={() => {
-                      setMenuOpen(false)
+                      setAccountOpen(false)
                       void window.api.instances.importFromFile().then((result) => {
                         if (result.instances.length) {
                           void useApp.getState().refreshInstances()
@@ -310,7 +244,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                   </button>
                   <button
                     onClick={() => {
-                      setMenuOpen(false)
+                      setAccountOpen(false)
                       navigate({ page: 'settings' })
                     }}
                     className={menuItemClass}
@@ -319,7 +253,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                   </button>
                   <button
                     onClick={() => {
-                      setMenuOpen(false)
+                      setAccountOpen(false)
                       void window.api.updater.check().then((state) => {
                         toast(state.status === 'available' ? 'success' : 'info', state.message ?? `Updates: ${state.status}`)
                       })
@@ -330,7 +264,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                   </button>
                   <button
                     onClick={() => {
-                      setMenuOpen(false)
+                      setAccountOpen(false)
                       void window.api.app.openPath('data')
                     }}
                     className={menuItemClass}
@@ -339,7 +273,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                   </button>
                   <button
                     onClick={() => {
-                      setMenuOpen(false)
+                      setAccountOpen(false)
                       setAboutOpen(true)
                     }}
                     className={menuItemClass}
@@ -347,11 +281,11 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                     <Info size={14} /> About
                   </button>
                 </div>
-              </>
-            )}
-          </div>
+              </div>
+            </>
+          )}
         </div>
-      </div>
+      </header>
 
       <MicrosoftSignInModal
         open={signingIn}

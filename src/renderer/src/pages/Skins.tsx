@@ -629,14 +629,10 @@ export function SkinsPage(): React.JSX.Element {
     : 'Changing the model applies it right away on Microsoft accounts.'
 
   return (
-    <div className="px-6 py-5">
-      <div className="mb-5">
-        <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">
-          <Shirt size={19} className="text-accent" /> Skins
-        </h1>
-        <p className="mt-0.5 text-xs text-[#8B909C]">
-          Preview in 3D, keep a library of skins and equip capes on Microsoft accounts.
-        </p>
+    <div className="px-10 pb-8">
+      <div className="mb-5 mt-7">
+        <h1 className="font-display text-[28px] font-semibold leading-tight text-[#F4F5F7]">Skins</h1>
+        <p className="mt-1 text-[13px] text-[#8B909C]">Preview in 3D, keep a skin library and equip capes</p>
       </div>
 
       {!activeAccount ? (
@@ -653,10 +649,10 @@ export function SkinsPage(): React.JSX.Element {
             </div>
           )}
 
-          <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
-            <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
-              <div className="mb-3 overflow-hidden rounded-[14px] border border-[#242832]">
-                <div className="checker flex items-center justify-center">
+          <div className="grid items-start gap-4 lg:grid-cols-[300px_1fr]">
+            <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-[18px]">
+              <div className="mb-4">
+                <div className="checker mx-auto flex h-[312px] w-full max-w-[264px] items-center justify-center overflow-hidden rounded-[10px]">
                   {loading ? (
                     <Skeleton className="h-[360px] w-full" />
                   ) : (
@@ -671,60 +667,65 @@ export function SkinsPage(): React.JSX.Element {
                   )}
                 </div>
                 {/* Right under the player: the elytra switch, then Pause. */}
-                <div className="flex items-center justify-between gap-2 border-t border-[#242832] bg-[#12151B] px-2.5 py-1.5">
-                  <label
-                    className="flex cursor-pointer items-center gap-2 text-[10.5px] text-[#A7ACB8]"
-                    title={capeSelected ? 'Wear the selected cape as an elytra' : 'Choose a cape first'}
-                  >
-                    <Toggle checked={elytra} onChange={setElytra} disabled={!capeSelected} />
-                    Elytra
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setRotating((value) => !value)}
-                    aria-pressed={rotating}
-                    title={rotating ? 'Stop the automatic rotation' : 'Rotate the player automatically'}
-                    className="rounded-md bg-[#0D0F13]/40 px-2 py-1 text-[10px] text-[#F4F5F7] transition-colors hover:bg-[#0D0F13]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  >
-                    {rotating ? 'Pause rotation' : 'Rotate'}
-                  </button>
-                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <p className="max-w-[160px] truncate text-sm font-semibold text-[#F4F5F7]">{activeAccount.username}</p>
-                <Badge color={isOffline ? 'yellow' : 'green'}>{isOffline ? 'Offline' : 'Microsoft'}</Badge>
-                <Badge color={previewModel === 'slim' ? 'purple' : 'neutral'}>
-                  {previewModel === 'slim' ? 'Slim' : 'Classic'}
-                </Badge>
+              <div className="mb-4 flex items-center gap-3">
+                <label
+                  className="flex cursor-pointer items-center gap-2 text-[13px] text-[#A7ACB8]"
+                  title={capeSelected ? 'Wear the selected cape as an elytra' : 'Choose a cape first'}
+                >
+                  <Toggle checked={elytra} onChange={setElytra} disabled={!capeSelected} />
+                  Elytra
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setRotating((value) => !value)}
+                  aria-pressed={rotating}
+                  title={rotating ? 'Stop the automatic rotation' : 'Rotate the player automatically'}
+                  className="h-9 rounded-[12px] border border-[#242832] px-3.5 text-[13px] font-medium text-[#F4F5F7] transition-colors hover:border-[#323845] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  {rotating ? 'Pause rotation' : 'Rotate'}
+                </button>
+                <span className="ml-auto text-[11px] text-[#8B909C]">{statusLabel}</span>
               </div>
-              <p className="mt-0.5 text-[10.5px] text-[#8B909C]">{statusLabel}</p>
 
-              <div className="mt-3 flex gap-2">
+              <p className="max-w-full truncate text-[18px] font-semibold text-[#F4F5F7]" title={activeAccount.username}>
+                {activeAccount.username}
+              </p>
+              <p className="mt-0.5 text-[13px] text-[#8B909C]">
+                {isOffline ? 'Offline' : 'Microsoft'} · {previewModel === 'slim' ? 'Slim' : 'Classic'}
+              </p>
+
+              <div className="mt-4 flex flex-wrap gap-2">
                 <Button
                   variant="primary"
                   size="sm"
-                  className="flex-1"
+                  className="h-11 rounded-[12px] px-[18px] text-[14px]"
                   onClick={() => fileRef.current?.click()}
                   disabled={busy || validating}
                 >
-                  {validating || busy ? <Spinner size={12} /> : <UploadCloud size={12} />}
+                  {validating || busy ? <Spinner size={12} /> : <UploadCloud size={14} />}
                   {validating ? 'Checking image...' : 'Choose skin'}
                 </Button>
-                <Button variant="secondary" size="sm" onClick={openSave} disabled={busy || !pending}>
-                  <Save size={12} /> Save
+                <Button
+                  variant="secondary"
+                  className="h-11 rounded-[12px] px-[18px] text-[14px]"
+                  onClick={openSave}
+                  disabled={busy || !pending}
+                >
+                  Save
                 </Button>
               </div>
               <div className="mt-2 flex gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="flex-1"
+                  className="h-11 rounded-[12px] px-[18px] text-[14px]"
                   onClick={() => void downloadSkin()}
                   disabled={downloading || !texture}
                   title="Save the previewed skin as a 64x64 PNG file"
                 >
-                  {downloading ? <Spinner size={12} /> : <Download size={12} />} Download skin
+                  {downloading ? <Spinner size={12} /> : <Download size={14} />} Download
                 </Button>
                 {(pending || selectedEntry) && (
                   <Button
@@ -754,27 +755,26 @@ export function SkinsPage(): React.JSX.Element {
             </div>
 
             <div className="space-y-4">
-              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
-                <p className="mb-2 text-xs font-semibold text-[#F4F5F7]">Skin model</p>
-                <Segmented
-                  value={model}
-                  onChange={(value) => void changeModel(value)}
-                  options={[
-                    { value: 'classic', label: 'Classic' },
-                    { value: 'slim', label: 'Slim' }
-                  ]}
-                />
+              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[15px] font-semibold text-[#F4F5F7]">Skin model</p>
+                  <Segmented
+                    value={model}
+                    onChange={(value) => void changeModel(value)}
+                    options={[
+                      { value: 'classic', label: 'Classic' },
+                      { value: 'slim', label: 'Slim' }
+                    ]}
+                  />
+                </div>
                 <p className="mt-2 text-[10px] leading-relaxed text-[#6B707C]">{modelHint}</p>
               </div>
 
-              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
-                <div className="mb-2.5 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#F4F5F7]">Capes</p>
-                  {loading ? (
-                    <Skeleton className="h-4 w-16" />
-                  ) : (
-                    <Badge>{profile?.capes.length ?? 0} available</Badge>
-                  )}
+              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-[18px]">
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="text-[15px] font-semibold text-[#F4F5F7]">
+                    Capes{loading ? '' : ` · ${profile?.capes.length ?? 0} available`}
+                  </p>
                 </div>
                 {loading ? (
                   <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(120px,132px))]">
@@ -784,7 +784,7 @@ export function SkinsPage(): React.JSX.Element {
                   </div>
                 ) : (
                   <>
-                    <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(120px,132px))]">
+                    <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(130px,1fr))]">
                       {(profile?.capes ?? []).map((cape) => {
                         const working = capeBusy === cape.id
                         return (
@@ -806,11 +806,11 @@ export function SkinsPage(): React.JSX.Element {
                                 : 'border-[#242832] hover:border-[#242832] hover:bg-[#1C1F26]'
                             )}
                           >
-                            <div className="checker relative flex h-[72px] w-full items-center justify-center overflow-hidden">
+                            <div className="relative flex h-[120px] w-full items-center justify-center overflow-hidden">
                               <CapePreview
                                 texture={cape.textureDataUrl}
                                 url={cape.url}
-                                className="h-[68px] w-[43px] object-contain"
+                                className="h-[69px] w-[44px] object-contain"
                               />
                               {working && (
                                 <span className="absolute inset-0 flex items-center justify-center bg-[#0D0F13]/50">
@@ -823,15 +823,10 @@ export function SkinsPage(): React.JSX.Element {
                                 </span>
                               )}
                             </div>
-                            <div className="flex w-full items-center justify-between gap-1 px-2 py-1.5">
-                              <span className="truncate text-[10px] text-[#F4F5F7]">{cape.alias}</span>
-                              {cape.active ? (
-                                <span className="flex shrink-0 items-center gap-1 text-[9px] font-medium text-accent">
-                                  <X size={9} /> Remove
-                                </span>
-                              ) : (
-                                <span className="shrink-0 text-[9px] text-[#6B707C]">Equip</span>
-                              )}
+                            <div className="flex w-full items-center justify-center gap-1 px-2 py-1.5">
+                              <span className="truncate text-[12px] text-[#F4F5F7]">
+                                {cape.alias}{cape.active ? ' ✓' : ''}
+                              </span>
                             </div>
                           </button>
                         )
@@ -850,31 +845,31 @@ export function SkinsPage(): React.JSX.Element {
                 )}
               </div>
 
-              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7]">
-                    <Sparkles size={12} className="text-accent" /> My Skins
-                  </p>
-                  <span className="text-[10px] text-[#6B707C]">
-                    {library.length ? `${library.length} saved locally` : 'Empty'}
-                  </span>
+              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-[18px]">
+                <p className="text-[15px] font-semibold text-[#F4F5F7]">My Skins</p>
+                {library.length === 0 && (
+                  <p className="mt-1 text-[13px] text-[#8B909C]">No saved skins yet. Choose a PNG and press Save.</p>
+                )}
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    className="h-11 rounded-[12px] px-[18px] text-[14px]"
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    Choose file
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    className="h-11 rounded-[12px] px-[18px] text-[14px]"
+                    onClick={openSave}
+                  >
+                    Save current
+                  </Button>
                 </div>
 
-                <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(132px,152px))]">
-                  <button
-                    onClick={() => fileRef.current?.click()}
-                    className="flex h-[132px] flex-col items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-[#242832] bg-[#1C1F26] text-[#A7ACB8] transition-colors hover:border-accent/50 hover:text-accent"
-                  >
-                    <UploadCloud size={18} />
-                    <span className="text-[10px] font-medium">Choose file</span>
-                  </button>
-                  <button
-                    onClick={openSave}
-                    className="flex h-[132px] flex-col items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-[#242832] bg-[#1C1F26] text-[#A7ACB8] transition-colors hover:border-accent/50 hover:text-accent"
-                  >
-                    <Save size={18} />
-                    <span className="text-[10px] font-medium">Save current</span>
-                  </button>
+                {library.length > 0 && (
+                <div className="mt-3 grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(132px,152px))]">
 
                   {library.map((entry) => {
                     const active = entry.id === selectedId
@@ -967,12 +962,6 @@ export function SkinsPage(): React.JSX.Element {
                     )
                   })}
                 </div>
-
-                {library.length === 0 && (
-                  <p className="mt-3 text-[10.5px] leading-relaxed text-[#6B707C]">
-                    No saved skins yet. Choose a PNG and press <span className="text-[#A7ACB8]">Save</span> to keep it
-                    here — {isOffline ? 'equipped skins are applied when you launch.' : 'saved skins upload in one click.'}
-                  </p>
                 )}
               </div>
             </div>

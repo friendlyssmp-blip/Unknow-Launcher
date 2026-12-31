@@ -24,3 +24,6 @@ tmp-*.cjs
 tmp-*.mjs
 tmp-*.png
 
+
+# Design reference images (never commit)
+referencia/

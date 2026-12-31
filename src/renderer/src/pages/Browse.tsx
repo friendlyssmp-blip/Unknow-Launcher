@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Search } from 'lucide-react'
 import { useApp } from '../store'
 import { ContentBrowser } from '../components/ContentBrowser'
 
@@ -12,15 +11,10 @@ export function BrowsePage(): React.JSX.Element {
   }, [route.query])
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="px-6 pb-3 pt-5">
-        <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">
-          <Search size={19} className="text-accent" /> Browse
-        </h1>
-        <p className="mt-0.5 text-xs text-[#8B909C]">
-          Search CurseForge and Modrinth together. Compatible versions and loaders are preselected
-          per instance.
-        </p>
+    <div className="flex h-full min-h-0 flex-col px-10 pb-6">
+      <div className="mb-5 mt-7">
+        <h1 className="font-display text-[28px] font-semibold leading-tight text-[#F4F5F7]">Browse</h1>
+        <p className="mt-1 text-[13px] text-[#8B909C]">Find mods on CurseForge and Modrinth</p>
       </div>
       <div className="min-h-0 flex-1">
         <ContentBrowser key={key} initialType="mod" initialQuery={route.query} />

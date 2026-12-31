@@ -165,64 +165,59 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
   }
 
   return (
-    <div className="px-6 py-5">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="px-10 pb-8">
+      <div className="mb-5 mt-7 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">My Instances</h1>
-          <p className="mt-0.5 text-xs text-[#8B909C]">
-            {instances.length} instance{instances.length === 1 ? '' : 's'} · {Math.round(totalPlaytime(instances) / 3_600_000)} hours played
-            {groups.length > 0 ? ` · ${groups.length} group${groups.length === 1 ? '' : 's'}` : ''}
+          <h1 className="font-display text-[28px] font-semibold leading-tight text-[#F4F5F7]">My Instances</h1>
+          <p className="mt-1 text-[13px] text-[#8B909C]">
+            {instances.length} instance{instances.length === 1 ? '' : 's'} · {Math.round(totalPlaytime(instances) / 3_600_000)} hours played · {groups.length} group{groups.length === 1 ? '' : 's'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" size="sm" onClick={onCreate}>
-            <Plus size={13} /> Create instance
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setImportOpen(true)}>
+            Import
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
-            <Import size={13} /> Import
+          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setGroupsOpen(true)}>
+            Groups
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setGroupsOpen(true)}>
-            <Layers size={13} /> Groups
+          <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={onCreate}>
+            <Plus size={15} /> Create instance
           </Button>
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#242832] bg-[#12151B] p-2">
-        <div className="relative min-w-[190px] flex-1">
-          <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B909C]" />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[200px] flex-1">
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search instances..."
-            className="h-8 w-full rounded-lg border border-[#242832] bg-[#12151B] pl-8 pr-3 text-[12px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
+            placeholder="Search instances"
+            className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] px-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/70"
           />
         </div>
-        <div className="flex items-center gap-1.5">
-          <SlidersHorizontal size={13} className="text-[#6B707C]" />
-          <Select value={loaderFilter} onChange={(event) => setLoaderFilter(event.target.value as typeof loaderFilter)} className="h-8 w-[128px] text-[11px]">
-            <option value="all">All loaders</option>
-            <option value="vanilla">Vanilla</option>
-            <option value="fabric">Fabric</option>
-            <option value="forge">Forge</option>
-            <option value="neoforge">NeoForge</option>
-            <option value="quilt">Quilt</option>
-          </Select>
-          <Select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} className="h-8 w-[142px] text-[11px]">
-            <option value="lastPlayed">Last played</option>
-            <option value="name">Name</option>
-            <option value="created">Recently created</option>
-            <option value="playtime">Most played</option>
-          </Select>
-        </div>
-        <div className="flex items-center rounded-lg border border-[#242832] bg-[#12151B] p-0.5">
-          <IconButton className="h-6 w-7 rounded" onClick={() => setView('grid')} aria-label="Grid view">
-            <Grid2x2 size={13} className={view === 'grid' ? 'text-[#F4F5F7]' : 'text-[#6B707C]'} />
+        <Select value={loaderFilter} onChange={(event) => setLoaderFilter(event.target.value as typeof loaderFilter)} className="h-11 w-[150px] rounded-[12px] bg-transparent text-[14px]">
+          <option value="all">All loaders</option>
+          <option value="vanilla">Vanilla</option>
+          <option value="fabric">Fabric</option>
+          <option value="forge">Forge</option>
+          <option value="neoforge">NeoForge</option>
+          <option value="quilt">Quilt</option>
+        </Select>
+        <Select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} className="h-11 w-[150px] rounded-[12px] bg-transparent text-[14px]">
+          <option value="lastPlayed">Last played</option>
+          <option value="name">Name</option>
+          <option value="created">Recently created</option>
+          <option value="playtime">Most played</option>
+        </Select>
+        <div className="flex items-center gap-1">
+          <IconButton className="h-11 w-11 rounded-[12px] border border-[#242832]" onClick={() => setView('grid')} aria-label="Grid view" title="Grid view">
+            <Grid2x2 size={16} className={view === 'grid' ? 'text-[#F2C14E]' : 'text-[#8B909C]'} />
           </IconButton>
-          <IconButton className="h-6 w-7 rounded" onClick={() => setView('list')} aria-label="List view">
-            <LayoutList size={13} className={view === 'list' ? 'text-[#F4F5F7]' : 'text-[#6B707C]'} />
+          <IconButton className="h-11 w-11 rounded-[12px] border border-[#242832]" onClick={() => setView('list')} aria-label="List view" title="List view">
+            <LayoutList size={16} className={view === 'list' ? 'text-[#F2C14E]' : 'text-[#8B909C]'} />
           </IconButton>
-          <IconButton className="h-6 w-7 rounded" onClick={() => setView('gallery')} aria-label="Gallery view">
-            <LayoutGrid size={13} className={view === 'gallery' ? 'text-[#F4F5F7]' : 'text-[#6B707C]'} />
+          <IconButton className="h-11 w-11 rounded-[12px] border border-[#242832]" onClick={() => setView('gallery')} aria-label="Gallery view" title="Gallery view">
+            <LayoutGrid size={16} className={view === 'gallery' ? 'text-[#F2C14E]' : 'text-[#8B909C]'} />
           </IconButton>
         </div>
       </div>
@@ -272,16 +267,16 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
         </div>
       ) : instances.length === 0 ? (
         <EmptyState
-          icon={<Boxes size={30} />}
+          className="min-h-[520px]"
           title="No instances yet"
-          description="Create your first instance with any Minecraft version and modloader, or import an existing CurseForge, Modrinth or Prism modpack."
+          description="Create your first instance, or import a CurseForge, Modrinth or Prism modpack."
           action={
-            <div className="flex gap-2">
-              <Button variant="primary" onClick={onCreate}>
+            <div className="flex gap-3">
+              <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={onCreate}>
                 <Plus size={14} /> Create instance
               </Button>
-              <Button variant="secondary" onClick={() => setImportOpen(true)}>
-                <Import size={14} /> Import modpack
+              <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setImportOpen(true)}>
+                Import modpack
               </Button>
             </div>
           }
@@ -369,7 +364,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
                 </div>
                 {!isCollapsed &&
                   (view === 'grid' ? (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
                       {section.items.map((instance) => (
                         <InstanceCard key={instance.id} instance={instance} view="grid" />
                       ))}

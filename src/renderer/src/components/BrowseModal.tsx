@@ -1,4 +1,4 @@
-import { Modal } from './ui'
+import { Modal, Button } from './ui'
 import { ContentBrowser } from './ContentBrowser'
 import type { ContentType, Instance } from '@shared/types'
 
@@ -19,15 +19,18 @@ export function BrowseModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={
-        <span>
-          Add content to <span className="text-accent">{instance.name}</span>
-        </span>
+      title={`Add content to ${instance.name}`}
+      subtitle={`Minecraft ${instance.mcVersion} · ${instance.loader}${instance.loaderVersion ? ` ${instance.loaderVersion}` : ''}`}
+      size="xl"
+      footer={
+        <div className="flex justify-end">
+          <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={onClose}>
+            Done
+          </Button>
+        </div>
       }
-      subtitle={`Filters pre-applied: Minecraft ${instance.mcVersion} · ${instance.loader}${instance.loaderVersion ? ` ${instance.loaderVersion}` : ''}`}
-      fullScreen
     >
-      <div className="h-full min-h-0">
+      <div className="h-[62vh] min-h-0">
         <ContentBrowser instance={instance} initialType={initialType} onInstalled={onInstalled} compact />
       </div>
     </Modal>

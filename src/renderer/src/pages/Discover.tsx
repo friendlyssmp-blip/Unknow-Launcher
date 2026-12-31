@@ -143,81 +143,29 @@ function PackCard({ hit, onClick }: { hit: SearchHit; onClick: () => void }): Re
   const loader = hit.loaders[0]
   return (
     <button
+      type="button"
       onClick={onClick}
       title={hit.name}
-      className="card-hover group flex h-full flex-col overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B] text-left"
+      className="card-hover group flex h-full flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-[14px] text-left"
     >
-      {/* A gallery shot fills the header; without one the pack's own logo is
-          shown large over its colour, never stretched into a banner. */}
-      <div ref={ref} className="relative h-[124px] w-full shrink-0 overflow-hidden bg-[#1C1F26]">
-        {banner ? (
-          <RemoteImage
-            src={banner}
-            seed={hit.name}
-            className="h-full w-full"
-            imageClassName="transition-opacity duration-150 ease-out group-hover:opacity-90"
-          />
-        ) : (
-          <>
-            <div aria-hidden className="absolute inset-0 bg-[#1C1F26]" />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <RemoteImage
-                src={hit.iconUrl}
-                seed={hit.name}
-                letter
-                rounded="rounded-xl"
-                className="h-14 w-14 border border-[#242832]"
-              />
-            </div>
-          </>
-        )}
-        {loading && !banner && <div aria-hidden className="skeleton absolute inset-0" />}
-        <div className="absolute right-2 top-2">
-          <ProviderBadge provider={hit.provider} compact />
-        </div>
-        {banner && (
-          <span className="absolute bottom-2 left-3 block">
-            <RemoteImage
-              src={hit.iconUrl}
-              seed={hit.name}
-              letter
-              rounded="rounded-lg"
-              className="h-8 w-8 border border-[#242832]"
-            />
-          </span>
-        )}
+      <div ref={ref} className="relative flex h-[100px] w-full shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#1C1F26]">
+        <RemoteImage
+          src={hit.iconUrl}
+          seed={hit.name}
+          letter
+          rounded="rounded-[10px]"
+          className="h-16 w-16"
+        />
+        {loading && !banner && <div aria-hidden className="hidden" />}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col p-3">
-        <p className="truncate text-[12.5px] font-semibold text-[#F4F5F7]" title={hit.name}>
+      <div className="flex min-h-0 flex-1 flex-col pt-[14px]">
+        <p className="truncate text-[15px] font-semibold text-[#F4F5F7]" title={hit.name}>
           {hit.name}
         </p>
-        <p className="truncate text-[10px] text-[#8B909C]" title={`by ${hit.author}`}>
+        <p className="truncate text-[13px] text-[#8B909C]" title={`by ${hit.author}`}>
           by {hit.author}
         </p>
-        <p className="mt-1.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-relaxed text-[#8B909C]">
-          {hit.summary}
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {loader && (
-            <span className="rounded bg-[#1C1F26] px-1.5 py-0.5 text-[9px] text-[#A7ACB8]">
-              {loaderLabel(loader as Loader)}
-            </span>
-          )}
-          {hit.versions.slice(0, 2).map((version) => (
-            <span
-              key={version}
-              className="rounded bg-[#1C1F26] px-1.5 py-0.5 text-[9px] text-[#8B909C]"
-            >
-              MC {version}
-            </span>
-          ))}
-        </div>
-        <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-[9.5px] text-[#6B707C]">
-          <span className="tabular flex shrink-0 items-center gap-1">
-            <Download size={9} /> {formatNumber(hit.downloads)}
-          </span>
-          <span className="truncate">{formatDate(hit.updated)}</span>
-        </div>
+        <p className="mt-0.5 text-[12px] text-[#8B909C]">{formatNumber(hit.downloads)} downloads</p>
       </div>
     </button>
   )
@@ -241,13 +189,13 @@ function Row({
     <section className="mb-8">
       <SectionHeading title={title} subtitle={subtitle} />
       {loading ? (
-        <div className="grid grid-cols-2 items-stretch gap-2.5 md:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
           {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-[250px]" />
+            <Skeleton key={index} className="h-[190px]" />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 items-stretch gap-2.5 md:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
           {hits.slice(0, 8).map((hit) => (
             <PackCard key={`${hit.provider}-${hit.id}`} hit={hit} onClick={() => onOpen(hit)} />
           ))}
@@ -382,21 +330,17 @@ export function DiscoverPage(): React.JSX.Element {
   }
 
   return (
-    <div className="px-6 py-5">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="px-10 pb-8">
+      <div className="mb-5 mt-7 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">
-            <Compass size={19} className="text-accent" /> Discover
-          </h1>
-          <p className="mt-0.5 text-xs text-[#8B909C]">
-            Modpacks to start and servers to join. Individual mods live in Browse.
-          </p>
+          <h1 className="font-display text-[28px] font-semibold leading-tight text-[#F4F5F7]">Discover</h1>
+          <p className="mt-1 text-[13px] text-[#8B909C]">Modpacks to start and servers to join</p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-3">
           <Select
             value={mcVersion}
             onChange={(event) => setMcVersion(event.target.value)}
-            className="h-8 w-[140px] text-[11px]"
+            className="h-11 w-[160px] rounded-[12px] bg-transparent text-[14px]"
             aria-label="Minecraft version filter"
           >
             <option value="">All versions</option>
@@ -409,7 +353,7 @@ export function DiscoverPage(): React.JSX.Element {
           <Select
             value={loader}
             onChange={(event) => setLoader(event.target.value as 'all' | Loader)}
-            className="h-8 w-[126px] text-[11px]"
+            className="h-11 w-[150px] rounded-[12px] bg-transparent text-[14px]"
             aria-label="Mod loader filter"
           >
             <option value="all">All loaders</option>
@@ -418,8 +362,8 @@ export function DiscoverPage(): React.JSX.Element {
             <option value="neoforge">NeoForge</option>
             <option value="quilt">Quilt</option>
           </Select>
-          <Button variant="secondary" size="sm" onClick={refreshAll}>
-            <RefreshCw size={12} className={anyLoading ? 'animate-spin' : ''} /> Refresh
+          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={refreshAll}>
+            <RefreshCw size={15} className={anyLoading ? 'animate-spin' : ''} /> Refresh
           </Button>
         </div>
       </div>
@@ -436,11 +380,11 @@ export function DiscoverPage(): React.JSX.Element {
 
       {/* Featured pack: deterministic by date, so it changes every day without
           depending on the order the provider happened to answer. */}
-      <section className="relative mb-8 overflow-hidden rounded-[16px] border border-[#242832] bg-[#12151B]">
-        <div className="relative flex flex-wrap items-end justify-between gap-6 p-6">
+      <section className="relative mb-8 overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
+        <div className="relative flex flex-wrap items-center justify-between gap-6 p-7">
           <div className="min-w-0 max-w-xl">
-            <span className="flex items-center gap-1.5 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-accent">
-              <CalendarDays size={11} /> Featured today
+            <span className="text-[12px] font-medium uppercase tracking-[0.12em] text-[#8B909C]">
+              FEATURED TODAY
             </span>
             {trending.loading ? (
               <>
@@ -449,15 +393,12 @@ export function DiscoverPage(): React.JSX.Element {
               </>
             ) : hero ? (
               <>
-                <h2 className="mt-2 font-display text-[28px] font-semibold leading-tight text-[#F4F5F7]">
+                <h2 className="mt-2 font-display text-[26px] font-semibold leading-tight text-[#F4F5F7]">
                   {hero.name}
                 </h2>
-                <p className="mt-1 text-[11px] text-[#8B909C]">
+                <p className="mt-1 text-[13px] text-[#8B909C]">
                   by {hero.author} · {formatNumber(hero.downloads)} downloads
                   {hero.versions[0] ? ` · MC ${hero.versions[0]}` : ''}
-                </p>
-                <p className="mt-2 line-clamp-2 max-w-lg text-[12px] leading-relaxed text-[#A7ACB8]">
-                  {hero.summary}
                 </p>
               </>
             ) : (
@@ -466,14 +407,14 @@ export function DiscoverPage(): React.JSX.Element {
               </p>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-3">
             {hero && (
-              <Button variant="primary" onClick={() => setDetail(hero)}>
-                <Sparkles size={13} /> View pack
+              <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setDetail(hero)}>
+                View pack
               </Button>
             )}
-            <Button variant="secondary" onClick={() => goBrowse({ page: 'browse' })}>
-              Browse everything <ArrowRight size={13} />
+            <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => goBrowse({ page: 'browse' })}>
+              Browse everything
             </Button>
           </div>
         </div>

@@ -269,302 +269,296 @@ export function CreateProfileDialog({
       open={open}
       onClose={creating ? () => undefined : onClose}
       title="Create instance"
-      subtitle="Pick a version and a loader. Java is handled automatically."
+      subtitle="Pick a version and a loader. Java is automatic."
       size="lg"
       footer={
-        <div className="flex items-center justify-between">
-          <p className="flex items-center gap-1.5 text-[10.5px] text-[#6B707C]">
-            <Info size={11} /> Modloader installs can take a few minutes on first launch.
-          </p>
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={onClose} disabled={creating}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => void create()}
-              disabled={creating || !mcVersion || loadingVersions || loaderMissing || loadingLoaders}
-            >
-              {creating ? <Spinner size={14} /> : <Plus size={14} />}
-              {creating ? 'Creating...' : 'Create instance'}
-            </Button>
-          </div>
+        <div className="flex items-center justify-end gap-3">
+          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={onClose} disabled={creating}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            className="h-11 rounded-[12px] px-[18px] text-[14px]"
+            onClick={() => void create()}
+            disabled={creating || !mcVersion || loadingVersions || loaderMissing || loadingLoaders}
+          >
+            {creating ? <Spinner size={14} /> : <Plus size={14} />}
+            {creating ? 'Creating...' : 'Create instance'}
+          </Button>
         </div>
       }
     >
-      {creating && progress && (
-        <div className="mb-4 rounded-[14px] border border-accent/20 bg-accent/[0.05] px-4 py-3">
-          <div className="mb-1.5 flex items-center justify-between text-[11px]">
-            <span className="flex items-center gap-2 text-[#A7ACB8]">
-              <Spinner size={12} className="text-accent" /> {progress.detail ?? 'Preparing files...'}
-            </span>
-            <span className="text-[#8B909C]">
-              {Math.round((progress.current / Math.max(1, progress.total)) * 100)}%
-            </span>
-          </div>
-          <ProgressBar value={progress.current} max={progress.total} />
-        </div>
-      )}
-
-      <div className="grid gap-5 md:grid-cols-[150px_1fr]">
-        <div>
-          <button
-            onClick={() => void pickIcon()}
-            disabled={creating}
-            className="group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-[14px] border border-dashed border-[#242832] bg-[#12151B] transition-colors hover:border-accent/40 hover:bg-[#1C1F26]"
-          >
-            {iconPath ? (
-              <>
-                <img src={mediaUrl(iconPath)} alt="Instance icon" className="h-full w-full object-cover" />
-                <span className="absolute inset-0 flex items-center justify-center bg-[#0D0F13]/70 opacity-0 transition-opacity group-hover:opacity-100">
-                  <span className="text-[11px] font-medium text-[#F4F5F7]">Change icon</span>
-                </span>
-              </>
-            ) : (
-              <>
-                <ImagePlus size={24} className="text-[#6B707C]" />
-                <span className="mt-2 text-[10.5px] text-[#8B909C]">Upload icon</span>
-                <span className="mt-0.5 text-[9.5px] text-[#6B707C]">PNG or JPG</span>
-              </>
-            )}
-          </button>
-          {iconPath && (
-            <button
-              onClick={() => setIconPath(undefined)}
-              className="mt-1.5 flex w-full items-center justify-center gap-1 text-[10px] text-[#8B909C] hover:text-[#F87171]"
-            >
-              <X size={10} /> Remove icon
-            </button>
-          )}
-          <p className="mt-2 text-[10px] leading-relaxed text-[#6B707C]">
-            A square image works best. You can change it later in instance settings.
-          </p>
-
-          <button
-            onClick={() => void pickBanner()}
-            disabled={creating}
-            className="group relative mt-3 flex aspect-[16/7] w-full flex-col items-center justify-center overflow-hidden rounded-[14px] border border-dashed border-[#242832] bg-[#12151B] transition-colors hover:border-accent/40 hover:bg-[#1C1F26]"
-            title="Optional wide banner for the instance card"
-          >
-            {bannerPath ? (
-              <>
-                <img src={mediaUrl(bannerPath)} alt="Instance banner" className="h-full w-full object-cover" />
-                <span className="absolute inset-0 flex items-center justify-center bg-[#0D0F13]/70 opacity-0 transition-opacity group-hover:opacity-100">
-                  <span className="text-[10.5px] font-medium text-[#F4F5F7]">Change banner</span>
-                </span>
-              </>
-            ) : (
-              <>
-                <ImagePlus size={18} className="text-[#6B707C]" />
-                <span className="mt-1 text-[9.5px] text-[#8B909C]">Add banner (optional)</span>
-              </>
-            )}
-          </button>
-          {bannerPath && (
-            <button
-              onClick={() => setBannerPath(undefined)}
-              className="mt-1.5 flex w-full items-center justify-center gap-1 text-[10px] text-[#8B909C] hover:text-[#F87171]"
-            >
-              <X size={10} /> Remove banner
-            </button>
-          )}
-        </div>
-
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Modpack name">
-              <TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="My adventure" maxLength={80} />
-            </Field>
-            <Field label="Group" hint="Optional. Pick an existing group or create one right here.">
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#242832] bg-[#12151B] text-[13px]"
-                  style={
-                    selectedGroup
-                      ? { background: `${selectedGroup.color}26`, color: selectedGroup.color }
-                      : undefined
-                  }
-                  aria-hidden
-                >
-                  {selectedGroup?.icon ?? <Layers size={14} className={selectedGroup ? '' : 'text-[#6B707C]'} />}
-                </span>
-                <Select
-                  value={group}
-                  onChange={(event) => setGroup(event.target.value)}
-                  disabled={creating}
-                  aria-label="Instance group"
-                  className="flex-1"
-                >
-                  <option value="">No group</option>
-                  {groups.map((entry) => (
-                    <option key={entry.id} value={entry.name}>
-                      {entry.icon ? `${entry.icon} ` : ''}
-                      {entry.name}
-                    </option>
-                  ))}
-                </Select>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="h-9 shrink-0"
-                  onClick={() => setNewGroupOpen((value) => !value)}
-                  aria-expanded={newGroupOpen}
-                  disabled={creating}
-                >
-                  <Plus size={12} /> New
-                </Button>
-              </div>
-              {newGroupOpen && (
-                <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-[#242832] bg-[#12151B] p-2">
-                  <input
-                    value={newGroupName}
-                    onChange={(event) => setNewGroupName(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault()
-                        void createGroupInline()
-                      }
-                    }}
-                    placeholder="New group name"
-                    maxLength={40}
-                    autoFocus
-                    className="h-8 min-w-0 flex-1 rounded-md border border-[#242832] bg-[#0D0F13] px-2 text-[12px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/60"
-                  />
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => void createGroupInline()}
-                    disabled={creatingGroup || !newGroupName.trim()}
-                  >
-                    {creatingGroup ? <Spinner size={12} /> : <Plus size={12} />} Create
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setNewGroupOpen(false)} disabled={creatingGroup}>
-                    Cancel
-                  </Button>
-                </div>
-              )}
-            </Field>
-          </div>
-          <Field label="Description" hint="Shown on the instance card and page.">
-            <TextInput
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="A short description of this instance"
-              maxLength={160}
-            />
-          </Field>
-
-          <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold text-[#F4F5F7]">Minecraft version</p>
-                <p className="text-[10px] text-[#8B909C]">Released versions are recommended.</p>
-              </div>
-              <Segmented
-                size="sm"
-                value={versionMode}
-                onChange={setVersionMode}
-                options={[
-                  { value: 'release', label: 'Releases' },
-                  { value: 'snapshot', label: 'Snapshots' },
-                  { value: 'all', label: 'All' }
-                ]}
-              />
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Select value={mcVersion} onChange={(event) => setMcVersion(event.target.value)} disabled={loadingVersions || creating}>
-                {/* Placeholder only: disabled and hidden so it can never be picked or counted. */}
-                <option value="" disabled hidden>
-                  Select a version
-                </option>
-                <VersionOptions versions={filteredVersions} />
-              </Select>
-              <div className="flex items-center rounded-lg border border-[#242832] bg-[#12151B] px-3 text-[10.5px] text-[#8B909C]">
-                {loadingVersions ? (
-                  <span className="flex items-center gap-2"><Loader2 size={11} className="animate-spin" /> Loading versions...</span>
-                ) : (
-                  <span>{filteredVersions.length} versions available</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-2 flex items-center gap-1.5">
-              <p className="text-xs font-semibold text-[#F4F5F7]">Modloader</p>
-              <span className="group relative">
-                <Info size={12} className="text-[#6B707C]" />
-                <span className="pointer-events-none absolute bottom-5 left-1/2 z-20 w-60 -translate-x-1/2 rounded-lg border border-[#242832] bg-[#1C1F26] px-3 py-2 text-[10.5px] leading-relaxed text-[#A7ACB8] opacity-0 transition-opacity group-hover:opacity-100">
-                  Vanilla runs the game without mods. Fabric and Quilt are light and fast, Forge supports older
-                  modpacks, and NeoForge is the modern Forge fork.
-                </span>
+      <div className="space-y-4">
+        {creating && progress && (
+          <div className="rounded-[14px] border border-[#242832] bg-[#12151B] px-4 py-3">
+            <div className="mb-1.5 flex items-center justify-between text-[12px]">
+              <span className="flex items-center gap-2 text-[#A7ACB8]">
+                <Spinner size={12} /> {progress.detail ?? 'Preparing files...'}
+              </span>
+              <span className="text-[#8B909C]">
+                {Math.round((progress.current / Math.max(1, progress.total)) * 100)}%
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              {LOADERS.map((option) => (
-                <button
-                  key={option.value}
-                  onClick={() => setLoader(option.value)}
-                  disabled={creating || !loaderAvailable(option.value)}
-                  aria-pressed={loader === option.value}
-                  aria-disabled={!loaderAvailable(option.value)}
-                  aria-label={`${option.label} modloader`}
-                  className={cn(
-                    'relative flex flex-col items-start gap-1 rounded-[14px] border p-2.5 text-left transition-colors',
-                    loader === option.value
-                      ? 'border-accent/60 bg-accent/[0.07]'
-                      : 'border-[#242832] bg-[#12151B] hover:border-[#323845] hover:bg-[#1C1F26]',
-                    !loaderAvailable(option.value) && 'cursor-not-allowed opacity-35 hover:border-[#242832]'
-                  )}
-                  title={
-                    matrix
-                      ? matrix[option.value === 'legacyfabric' ? 'fabric' : option.value]?.note ?? option.hint
-                      : option.hint
-                  }
-                >
-                  <img src={LOADER_LOGOS[option.value]} alt="" className="h-7 w-full max-w-[88px] object-contain object-left" draggable={false} />
-                  <span className="text-[11px] font-medium text-[#F4F5F7]">{option.label}</span>
-                  {loader === option.value && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-accent" />}
-                </button>
-              ))}
-            </div>
+            <ProgressBar value={progress.current} max={progress.total} />
           </div>
+        )}
 
-          {loaderMissing && (
-            <div className="rounded-[14px] border border-accent/25 bg-accent/[0.07] px-3.5 py-2.5 text-[11px] leading-relaxed text-accent">
-              {selectedLoaderLabel} has no builds for Minecraft {mcVersion}.{' '}
-              {suggestions.length > 1 ? `Try ${suggestionLabel(suggestions)}, or pick another Minecraft version.` : 'Only Vanilla works for this version. Pick another version for mods.'}
-            </div>
-          )}
-
-          {loader !== 'vanilla' && (
-            <Field
-              label={
-                <span className="flex items-center gap-1.5">
-                  Modloader version <Sparkles size={11} className="text-accent" />
-                </span>
-              }
-              hint={
-                loadingLoaders
-                  ? 'Loading available builds...'
-                  : loaderVersions.some((entry) => entry.legacy)
-                    ? 'These are the Fabric builds published for this Minecraft version.'
-                    : loaderVersions.find((entry) => entry.version === loaderVersion)?.recommended
-                      ? 'Recommended build is preselected.'
-                      : 'Pick a build. The latest stable build is a safe default.'
-              }
+        <div className="flex flex-wrap items-start gap-3">
+          <div>
+            <button
+              type="button"
+              onClick={() => void pickIcon()}
+              disabled={creating}
+              className="flex h-11 items-center gap-2 rounded-[12px] border border-[#242832] px-[18px] text-[14px] font-medium text-[#F4F5F7] transition-colors hover:border-[#323845] disabled:opacity-45"
             >
-              <Select value={loaderVersion} onChange={(event) => setLoaderVersion(event.target.value)} disabled={loadingLoaders || creating}>
-                {loaderVersions.length === 0 && <option value="">No versions available</option>}
-                {loaderVersions.map((entry) => (
-                  <option key={entry.version} value={entry.version}>
-                    {entry.version} {entry.recommended ? '(recommended)' : entry.stable ? '(stable)' : ''}
+              {iconPath ? (
+                <img src={mediaUrl(iconPath)} alt="" className="h-6 w-6 rounded object-cover" />
+              ) : (
+                <ImagePlus size={15} />
+              )}
+              Upload icon
+            </button>
+            {iconPath && (
+              <button
+                type="button"
+                onClick={() => setIconPath(undefined)}
+                className="mt-1.5 flex items-center gap-1 text-[11px] text-[#8B909C] hover:text-[#F87171]"
+              >
+                <X size={11} /> Remove icon
+              </button>
+            )}
+          </div>
+          <div>
+            <button
+              type="button"
+              onClick={() => void pickBanner()}
+              disabled={creating}
+              className="flex h-11 items-center gap-2 rounded-[12px] border border-[#242832] px-[18px] text-[14px] font-medium text-[#F4F5F7] transition-colors hover:border-[#323845] disabled:opacity-45"
+              title="Optional wide banner for the instance card"
+            >
+              {bannerPath ? (
+                <img src={mediaUrl(bannerPath)} alt="" className="h-6 w-10 rounded object-cover" />
+              ) : (
+                <ImagePlus size={15} />
+              )}
+              Add banner (optional)
+            </button>
+            {bannerPath && (
+              <button
+                type="button"
+                onClick={() => setBannerPath(undefined)}
+                className="mt-1.5 flex items-center gap-1 text-[11px] text-[#8B909C] hover:text-[#F87171]"
+              >
+                <X size={11} /> Remove banner
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+          <Field label="Modpack name">
+            <TextInput
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Instance 1"
+              maxLength={80}
+              className="rounded-[14px]"
+            />
+          </Field>
+          <Field label="Group">
+            <div className="flex items-center gap-3">
+              <Select
+                value={group}
+                onChange={(event) => setGroup(event.target.value)}
+                disabled={creating}
+                aria-label="Instance group"
+                className="h-11 w-[160px] rounded-[12px] bg-transparent"
+              >
+                <option value="">No group</option>
+                {groups.map((entry) => (
+                  <option key={entry.id} value={entry.name}>
+                    {entry.icon ? `${entry.icon} ` : ''}
+                    {entry.name}
                   </option>
                 ))}
               </Select>
-            </Field>
-          )}
+              <Button
+                variant="secondary"
+                className="h-11 shrink-0 rounded-[12px] px-[18px] text-[14px]"
+                onClick={() => setNewGroupOpen((value) => !value)}
+                aria-expanded={newGroupOpen}
+                disabled={creating}
+              >
+                <Plus size={14} /> New
+              </Button>
+            </div>
+            {selectedGroup && (
+              <span className="mt-1.5 flex items-center gap-1.5 text-[12px] text-[#8B909C]">
+                <Layers size={12} style={{ color: selectedGroup.color }} />
+                {selectedGroup.name}
+              </span>
+            )}
+          </Field>
         </div>
+
+        {newGroupOpen && (
+          <div className="flex items-center gap-2 rounded-[12px] border border-[#242832] bg-[#12151B] p-2.5">
+            <input
+              value={newGroupName}
+              onChange={(event) => setNewGroupName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void createGroupInline()
+                }
+              }}
+              placeholder="New group name"
+              maxLength={40}
+              autoFocus
+              className="h-9 min-w-0 flex-1 rounded-[10px] border border-[#242832] bg-[#0D0F13] px-3 text-[13px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
+            />
+            <Button
+              variant="primary"
+              className="h-9 rounded-[10px] px-3 text-[13px]"
+              onClick={() => void createGroupInline()}
+              disabled={creatingGroup || !newGroupName.trim()}
+            >
+              {creatingGroup ? <Spinner size={12} /> : <Plus size={12} />} Create
+            </Button>
+            <Button variant="ghost" className="h-9 rounded-[10px] px-3 text-[13px]" onClick={() => setNewGroupOpen(false)} disabled={creatingGroup}>
+              Cancel
+            </Button>
+          </div>
+        )}
+
+        <Field label="Description">
+          <TextInput
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="A short description of this instance"
+            maxLength={160}
+            className="rounded-[14px]"
+          />
+        </Field>
+
+        <div>
+          <p className="mb-2 text-[13px] font-medium text-[#8B909C]">Minecraft version</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Select
+              value={mcVersion}
+              onChange={(event) => setMcVersion(event.target.value)}
+              disabled={loadingVersions || creating}
+              aria-label="Minecraft version"
+              className="h-11 w-[120px] rounded-[12px] bg-transparent text-[14px]"
+            >
+              <option value="" disabled hidden>
+                Select a version
+              </option>
+              <VersionOptions versions={filteredVersions} />
+            </Select>
+            <div className="inline-flex items-center gap-2">
+              {(
+                [
+                  { value: 'release', label: 'Releases' },
+                  { value: 'snapshot', label: 'Snapshots' },
+                  { value: 'all', label: 'All' }
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={versionMode === option.value}
+                  onClick={() => setVersionMode(option.value)}
+                  className={
+                    versionMode === option.value
+                      ? 'h-9 rounded-[18px] border border-[#F2C14E] px-3.5 text-[13px] font-medium text-[#F2C14E]'
+                      : 'h-9 rounded-[18px] border border-[#242832] px-3.5 text-[13px] font-medium text-[#8B909C] transition-colors hover:border-[#323845] hover:text-[#F4F5F7]'
+                  }
+                >
+                  {option.label} {option.value === 'all' && filteredVersions.length ? '' : ''}
+                </button>
+              ))}
+              {loadingVersions && <Loader2 size={14} className="animate-spin text-[#8B909C]" />}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <p className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-[#8B909C]">
+            Modloader
+            <span className="group relative">
+              <Info size={12} className="text-[#6B707C]" />
+              <span className="pointer-events-none absolute bottom-5 left-1/2 z-20 w-60 -translate-x-1/2 rounded-[10px] border border-[#242832] bg-[#1C1F26] px-3 py-2 text-[11px] leading-relaxed text-[#A7ACB8] opacity-0 transition-opacity group-hover:opacity-100">
+                Vanilla runs the game without mods. Fabric and Quilt are light and fast, Forge supports older
+                modpacks, and NeoForge is the modern Forge fork.
+              </span>
+            </span>
+          </p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {LOADERS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setLoader(option.value)}
+                disabled={creating || !loaderAvailable(option.value)}
+                aria-pressed={loader === option.value}
+                aria-disabled={!loaderAvailable(option.value)}
+                aria-label={`${option.label} modloader`}
+                className={cn(
+                  'flex h-20 min-w-[110px] flex-col items-center justify-center gap-1.5 rounded-[12px] border transition-colors',
+                  loader === option.value
+                    ? 'border-[#F2C14E] bg-transparent'
+                    : 'border-[#242832] bg-transparent hover:border-[#323845]',
+                  !loaderAvailable(option.value) && 'cursor-not-allowed opacity-35 hover:border-[#242832]'
+                )}
+                title={
+                  matrix
+                    ? matrix[option.value === 'legacyfabric' ? 'fabric' : option.value]?.note ?? option.hint
+                    : option.hint
+                }
+              >
+                <img
+                  src={LOADER_LOGOS[option.value]}
+                  alt=""
+                  className={cn(
+                    'h-7 object-contain',
+                    option.value === 'forge' ? 'w-[84px]' : 'w-7'
+                  )}
+                  draggable={false}
+                />
+                <span className="text-[13px] font-medium text-[#F4F5F7]">{option.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {loaderMissing && (
+          <div className="rounded-[12px] border border-[#F87171]/25 px-3.5 py-2.5 text-[12px] leading-relaxed text-[#F87171]">
+            {selectedLoaderLabel} has no builds for Minecraft {mcVersion}.{' '}
+            {suggestions.length > 1
+              ? `Try ${suggestionLabel(suggestions)}, or pick another Minecraft version.`
+              : 'Only Vanilla works for this version. Pick another version for mods.'}
+          </div>
+        )}
+
+        {loader !== 'vanilla' && (
+          <div>
+            <p className="mb-2 text-[13px] font-medium text-[#8B909C]">Modloader version</p>
+            <Select
+              value={loaderVersion}
+              onChange={(event) => setLoaderVersion(event.target.value)}
+              disabled={loadingLoaders || creating}
+              className="h-11 rounded-[14px] text-center text-[14px]"
+            >
+              {loaderVersions.length === 0 && <option value="">No versions available</option>}
+              {loaderVersions.map((entry) => (
+                <option key={entry.version} value={entry.version}>
+                  {entry.version} {entry.recommended ? '(recommended)' : entry.stable ? '(stable)' : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
       </div>
     </Modal>
   )

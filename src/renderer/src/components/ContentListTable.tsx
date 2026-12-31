@@ -68,7 +68,7 @@ function normalize(value: string): string {
   return value.replace(/\\/g, '/').toLowerCase()
 }
 
-function RowIcon({ row, size = 34 }: { row: ContentUpdateRow; size?: number }): React.JSX.Element {
+function RowIcon({ row, size = 44 }: { row: ContentUpdateRow; size?: number }): React.JSX.Element {
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [row.iconUrl])
   const label = (row.name || row.fileName).trim().charAt(0).toUpperCase() || '?'
@@ -660,17 +660,17 @@ export function ContentListTable({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#242832] px-4 py-2.5">
-        <div className="relative min-w-[170px] flex-1">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[200px] flex-1">
           <Search
-            size={12}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B909C]"
+            size={15}
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8B909C]"
           />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={`Search installed ${TYPE_LABEL[type] ?? 'files'}...`}
-            className="h-8 w-full rounded-lg border border-[#242832] bg-[#12151B] pl-8 pr-3 text-[11.5px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
+            placeholder={`Search installed ${TYPE_LABEL[type] ?? 'files'}`}
+            className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] pl-11 pr-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
           />
         </div>
         <IconButton
@@ -678,14 +678,14 @@ export function ContentListTable({
           disabled={checking}
           title="Check the folder and the providers again"
           aria-label="Check for updates"
+          className="h-11 w-11 rounded-[12px] border border-[#242832]"
         >
-          <RefreshCw size={14} className={checking ? 'animate-spin' : ''} />
+          <RefreshCw size={15} className={checking ? 'animate-spin' : ''} />
         </IconButton>
-        <div className="flex-1" />
         {type === 'mod' && (
           <Button
             variant="secondary"
-            size="sm"
+            className="h-11 rounded-[12px] px-[18px] text-[14px]"
             disabled={duplicateBusy}
             onClick={() => void reviewDuplicates()}
             title="Find the same mod installed twice. Only an exact mod id counts."
@@ -695,7 +695,7 @@ export function ContentListTable({
         )}
         <Button
           variant="secondary"
-          size="sm"
+          className="h-11 rounded-[12px] px-[18px] text-[14px]"
           disabled={!updateRows.length || updatingAll}
           onClick={() => void runUpdates(updateRows)}
           title={
@@ -817,7 +817,7 @@ export function ContentListTable({
         </div>
       )}
 
-      <div className="mt-1 overflow-x-auto">
+      <div className="overflow-x-auto">
         <div className="min-w-[640px]">
           <div
             className={cn(
@@ -861,8 +861,10 @@ export function ContentListTable({
                 style={{ height: ROW_HEIGHT }}
                 className={cn(
                   GRID,
-                  'border-b border-[#1C1F26] px-4 transition-colors',
-                  isChecked ? 'bg-accent/[0.06]' : 'hover:bg-[#1C1F26]'
+                  'mb-2 rounded-[14px] border px-[18px] transition-colors',
+                  isChecked
+                    ? 'border-[#F2C14E]/60 bg-[#F2C14E]/[0.06]'
+                    : 'border-[#242832] bg-[#12151B] hover:border-[#323845]'
                 )}
               >
                 <input

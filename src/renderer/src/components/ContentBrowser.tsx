@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  Check,
   Download,
   Grid2x2,
   List,
@@ -13,7 +14,7 @@ import {
   X
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, Modal, Select, Skeleton, Spinner } from './ui'
+import { Badge, Button, Chip, Modal, Select, Skeleton, Spinner } from './ui'
 import { TaskProgress } from './Progress'
 import { ProjectDetailModal } from './ProjectDetailModal'
 import { RemoteImage } from './RemoteImage'
@@ -394,61 +395,22 @@ export function ContentBrowser({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div
-        className={cn('border-b border-[#242832] bg-[#12151B]/80', compact ? 'px-5 py-3' : 'px-1 pb-3')}
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-lg border border-[#242832] bg-[#12151B] p-0.5">
-            {(['curseforge', 'modrinth', 'both'] as ProviderFilter[]).map((value) => (
-              <button
-                key={value}
-                onClick={() => setProvider(value)}
-                title={value === 'both' ? 'CurseForge + Modrinth' : undefined}
-                className={cn(
-                  'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors',
-                  provider === value
-                    ? 'bg-[#242832] text-[#F4F5F7] '
-                    : 'text-[#8B909C] hover:text-[#F4F5F7]'
-                )}
-              >
-                {value === 'curseforge' && <CurseForgeIcon size={12} className="text-[#f16436]" />}
-                {value === 'modrinth' && <ModrinthIcon size={12} className="text-[#1bd96a]" />}
-                {value === 'both' ? 'Both' : value === 'curseforge' ? 'CurseForge' : 'Modrinth'}
-              </button>
-            ))}
-          </div>
-
-          <Select
-            value={type}
-            onChange={(event) => setType(event.target.value as ContentType)}
-            className="h-8 w-[140px] text-[11.5]"
-          >
-            {allowedTypes
-              .filter((entry) => !instance || entry.value !== 'modpack')
-              .map((entry) => (
-                <option key={entry.value} value={entry.value}>
-                  {entry.label}
-                </option>
-              ))}
-          </Select>
-
-          <div className="relative min-w-[180px] flex-1">
-            <Search
-              size={13}
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B909C]"
-            />
+      <div className={compact ? 'pb-3' : 'pb-4'}>
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <div className="relative min-w-[200px] flex-1">
+            <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8B909C]" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={`Search ${TYPES.find((entry) => entry.value === type)?.label.toLowerCase() ?? 'content'}...`}
-              className="h-8 w-full rounded-lg border border-[#242832] bg-[#12151B] pl-8 pr-3 text-[12px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
+              placeholder="Search mods"
+              className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] pl-11 pr-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
             />
           </div>
-
           <Select
             value={sort}
             onChange={(event) => setSort(event.target.value)}
-            className="h-8 w-[140px] text-[11.5px]"
+            aria-label="Sort"
+            className="h-11 w-[190px] rounded-[12px] bg-transparent text-[14px]"
           >
             {SORTS.map((entry) => (
               <option key={entry.value} value={entry.value}>
@@ -456,12 +418,82 @@ export function ContentBrowser({
               </option>
             ))}
           </Select>
+          {!compact && (
+            <Select
+              value={target?.id ?? ''}
+              onChange={(event) => setTargetId(event.target.value)}
+              aria-label="Install target"
+              className="h-11 w-[240px] rounded-[12px] bg-transparent text-[14px]"
+            >
+              {instances.length === 0 && <option value="">Install to: No instances</option>}
+              {!target && instances.length > 0 && <option value="">Install to: pick an instance</option>}
+              {instances.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  Install to: {entry.name}
+                </option>
+              ))}
+            </Select>
+          )}
+          <button
+            type="button"
+            onClick={() => void search(0, true)}
+            className="flex h-11 items-center gap-2 rounded-[12px] border border-[#242832] px-[18px] text-[14px] font-medium text-[#F4F5F7] transition-colors hover:border-[#323845]"
+            title="Refresh"
+          >
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh
+          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setView('grid')}
+              className={cn(
+                'flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#242832]',
+                view === 'grid' ? 'text-[#F2C14E]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
+              )}
+              title="Grid view"
+              aria-label="Grid view"
+            >
+              <Grid2x2 size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('list')}
+              className={cn(
+                'flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#242832]',
+                view === 'list' ? 'text-[#F2C14E]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
+              )}
+              title="List view"
+              aria-label="List view"
+            >
+              <List size={16} />
+            </button>
+          </div>
+        </div>
 
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <Chip active={provider === 'both'} onClick={() => setProvider('both')}>
+            All sources
+          </Chip>
+          <Chip active={provider === 'curseforge'} onClick={() => setProvider('curseforge')}>
+            <CurseForgeIcon size={14} className="text-[#F16436]" /> CurseForge
+          </Chip>
+          <Chip active={provider === 'modrinth'} onClick={() => setProvider('modrinth')}>
+            <ModrinthIcon size={14} className="text-[#1BD96A]" /> Modrinth
+          </Chip>
+          <span className="mx-1 h-6 w-px bg-[#242832]" aria-hidden="true" />
+          {allowedTypes
+            .filter((entry) => !instance || entry.value !== 'modpack')
+            .map((entry) => (
+              <Chip key={entry.value} active={type === entry.value} onClick={() => setType(entry.value)}>
+                {entry.label}
+              </Chip>
+            ))}
           {provider !== 'both' && categories.length > 0 && (
             <Select
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              className="h-8 w-[140px] text-[11.5px]"
+              aria-label="Category"
+              className="h-9 w-[160px] rounded-[18px] text-[13px]"
             >
               <option value="">All categories</option>
               {categories.map((entry) => (
@@ -471,81 +503,26 @@ export function ContentBrowser({
               ))}
             </Select>
           )}
-
-          <div className="flex items-center rounded-lg border border-[#242832] bg-[#12151B] p-0.5">
-            <button
-              onClick={() => setView('list')}
-              className={cn(
-                'rounded p-1.5',
-                view === 'list' ? 'bg-[#242832] text-[#F4F5F7]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
-              )}
-              title="List view"
-            >
-              <List size={13} />
-            </button>
-            <button
-              onClick={() => setView('grid')}
-              className={cn(
-                'rounded p-1.5',
-                view === 'grid' ? 'bg-[#242832] text-[#F4F5F7]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
-              )}
-              title="Grid view"
-            >
-              <Grid2x2 size={13} />
-            </button>
-          </div>
-
-          <button
-            onClick={() => void search(0, true)}
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-[#242832] bg-[#12151B] px-2.5 text-[11px] text-[#A7ACB8] hover:text-[#F4F5F7]"
-          >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
-          </button>
-        </div>
-
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {/* The destination is always visible: every action below depends on
-              it, and switching instances is one click away. */}
-          <span className="text-[10px] uppercase tracking-wider text-[#6B707C]">Install to</span>
-          <Select
-            value={target?.id ?? ''}
-            onChange={(event) => setTargetId(event.target.value)}
-            className="h-7 w-[170px] text-[11px]"
-          >
-            {instances.length === 0 && <option value="">No instances</option>}
-            {!target && <option value="">Pick an instance</option>}
-            {instances.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name} · {entry.mcVersion}
-              </option>
-            ))}
-          </Select>
           {instance && (
             <>
-              {useMc && (
-                <FilterChip
-                  label={`Minecraft ${instance.mcVersion}`}
-                  onRemove={() => setUseMc(false)}
-                />
-              )}
+              {useMc && <FilterChip label={'Minecraft ' + instance.mcVersion} onRemove={() => setUseMc(false)} />}
               {useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
-                <FilterChip
-                  label={loaderLabel(instance.loader)}
-                  onRemove={() => setUseLoader(false)}
-                />
+                <FilterChip label={loaderLabel(instance.loader)} onRemove={() => setUseLoader(false)} />
               )}
               {!useMc && (
                 <button
+                  type="button"
                   onClick={() => setUseMc(true)}
-                  className="rounded-md border border-dashed border-[#242832] px-2 py-1 text-[10px] text-[#8B909C] hover:text-[#F4F5F7]"
+                  className="h-9 rounded-[18px] border border-dashed border-[#242832] px-3.5 text-[13px] text-[#8B909C] hover:text-[#F4F5F7]"
                 >
                   + Minecraft {instance.mcVersion}
                 </button>
               )}
               {!useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
                 <button
+                  type="button"
                   onClick={() => setUseLoader(true)}
-                  className="rounded-md border border-dashed border-[#242832] px-2 py-1 text-[10px] text-[#8B909C] hover:text-[#F4F5F7]"
+                  className="h-9 rounded-[18px] border border-dashed border-[#242832] px-3.5 text-[13px] text-[#8B909C] hover:text-[#F4F5F7]"
                 >
                   + {loaderLabel(instance.loader)}
                 </button>
@@ -553,9 +530,7 @@ export function ContentBrowser({
             </>
           )}
           <div className="flex-1" />
-          <span className="flex items-center gap-1 text-[10px] text-[#8B909C]">
-            <SlidersHorizontal size={10} /> {activeFilters} filters · {formatNumber(total)} results
-          </span>
+          <span className="text-[12px] text-[#8B909C]">{formatNumber(total)} results</span>
         </div>
       </div>
 
@@ -643,80 +618,89 @@ export function ContentBrowser({
             </p>
           </div>
         ) : view === 'grid' ? (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
             {results.map((hit) => {
-              const key = `${hit.provider}:${hit.id}`
+              const key = hit.provider + ':' + hit.id
               const entry = installedFor(hit)
               const isInstalled = Boolean(entry) && hit.type !== 'modpack'
               return (
                 <div
                   key={key}
-                  className="group flex flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-3 transition-colors hover:border-[#323845]"
+                  className="group flex flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-[14px] transition-colors hover:border-[#323845]"
                 >
                   <button
-                    className="flex items-start gap-2.5 text-left"
+                    type="button"
+                    className="flex items-center gap-3 text-left"
                     onClick={() => setDetail({ provider: hit.provider, id: hit.id })}
                   >
                     <RemoteImage
                       src={hit.iconUrl}
                       seed={hit.name}
                       letter
-                      rounded="rounded-lg"
-                      className="h-12 w-12 shrink-0 border border-[#242832]"
+                      rounded="rounded-[10px]"
+                      className="h-[52px] w-[52px] shrink-0 border border-[#242832]"
                     />
-                    <div className="min-w-0">
-                      <p className="truncate text-[12.5px] font-semibold text-[#F4F5F7]">
-                        {hit.name}
-                      </p>
-                      <p className="truncate text-[10.5px] text-[#8B909C]">by {hit.author}</p>
-                      <div className="mt-1 flex items-center gap-1">
-                        <ProviderBadge provider={hit.provider} compact />
-                        <span className="text-[10px] text-[#6B707C]">
-                          {formatNumber(hit.downloads)}
-                        </span>
-                      </div>
-                    </div>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[16px] font-semibold text-[#F4F5F7]">{hit.name}</span>
+                      <span
+                        className="mt-0.5 flex items-center gap-1.5 text-[12px]"
+                        style={{ color: hit.provider === 'curseforge' ? '#F16436' : '#1BD96A' }}
+                      >
+                        {hit.provider === 'curseforge' ? (
+                          <CurseForgeIcon size={12} />
+                        ) : (
+                          <ModrinthIcon size={12} />
+                        )}
+                        {hit.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'}
+                      </span>
+                    </span>
                   </button>
-                  <p className="mt-2 line-clamp-2 min-h-[30px] text-[10.5px] leading-relaxed text-[#8B909C]">
+                  <p className="mt-3 line-clamp-2 min-h-[40px] text-[14px] leading-relaxed text-[#8B909C]">
                     {hit.summary}
                   </p>
-                  <div className="mt-2 flex-1" />
-                  <Button
-                    variant={
-                      isInstalled ? (entry?.updateFileId ? 'secondary' : 'danger') : 'primary'
-                    }
-                    size="sm"
-                    className="w-full"
-                    onClick={() => {
-                      if (!entry) return void install(hit)
-                      if (entry.updateFileId) return void updateInTarget(hit, entry)
-                      return void removeFromTarget(hit, entry)
-                    }}
-                    disabled={isInstalling(hit.id) || removing.has(hit.id)}
-                  >
-                    {isInstalling(hit.id) || removing.has(hit.id) ? (
-                      <Spinner size={12} />
-                    ) : isInstalled ? (
-                      entry?.updateFileId ? (
-                        <RefreshCw size={12} />
-                      ) : (
-                        <Trash2 size={12} />
-                      )
-                    ) : (
-                      <Download size={12} />
-                    )}
-                    {isInstalling(hit.id)
-                      ? 'Installing...'
-                      : removing.has(hit.id)
-                        ? 'Removing...'
-                        : isInstalled
-                          ? entry?.updateFileId
-                            ? 'Update'
-                            : 'Remove'
-                          : hit.type === 'modpack'
-                            ? 'Create instance'
-                            : 'Install'}
-                  </Button>
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-[12px] text-[#8B909C]">{formatNumber(hit.downloads)} downloads</span>
+                    <div className="flex items-center gap-2">
+                      {isInstalled && !entry?.updateFileId && (
+                        <span className="flex items-center gap-1 text-[12px] font-medium text-[#4ADE80]">
+                          <Check size={13} /> Installed
+                        </span>
+                      )}
+                      <Button
+                        variant={isInstalled ? (entry?.updateFileId ? 'secondary' : 'danger') : 'primary'}
+                        className="h-10 rounded-[12px] px-4 text-[14px]"
+                        onClick={() => {
+                          if (!entry) return void install(hit)
+                          if (entry.updateFileId) return void updateInTarget(hit, entry)
+                          return void removeFromTarget(hit, entry)
+                        }}
+                        disabled={isInstalling(hit.id) || removing.has(hit.id)}
+                      >
+                        {isInstalling(hit.id) || removing.has(hit.id) ? (
+                          <Spinner size={12} />
+                        ) : isInstalled ? (
+                          entry?.updateFileId ? (
+                            <RefreshCw size={12} />
+                          ) : (
+                            <Trash2 size={12} />
+                          )
+                        ) : (
+                          <Download size={12} />
+                        )}
+                        {isInstalling(hit.id)
+                          ? 'Installing...'
+                          : removing.has(hit.id)
+                            ? 'Removing...'
+                            : isInstalled
+                              ? entry?.updateFileId
+                                ? 'Update'
+                                : 'Remove'
+                              : hit.type === 'modpack'
+                                ? 'Create instance'
+                                : 'Install'}
+                      </Button>
+                    </div>
+                  </div>
                 </div>
               )
             })}

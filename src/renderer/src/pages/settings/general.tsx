@@ -31,7 +31,6 @@ export function GeneralSection({ settings, patch, reset }: SectionProps): React.
 
   return (
     <>
-      <SectionHeader title="General" subtitle="How the launcher starts, behaves and stays out of the way." />
       <Panel
         title="Launcher behavior"
         onReset={() => {
@@ -43,13 +42,13 @@ export function GeneralSection({ settings, patch, reset }: SectionProps): React.
         <Row
           id="general-after-launch"
           title="After launching the game"
-          description="What should the launcher do once Minecraft starts?"
+          description="When Minecraft starts"
           onReset={() => reset('afterLaunch')}
         >
           <Select
             value={settings.afterLaunch}
             onChange={(event) => patch({ afterLaunch: event.target.value as typeof settings.afterLaunch })}
-            className="h-8 w-[160px] text-[11px]"
+            className="h-11 w-[190px] rounded-[12px] bg-transparent text-[14px]"
             aria-label="After launching the game"
           >
             <option value="keep">Keep open</option>
@@ -60,13 +59,13 @@ export function GeneralSection({ settings, patch, reset }: SectionProps): React.
         <Row
           id="general-close-to-tray"
           title="When the launcher closes"
-          description="Stay in the background to finish downloads, or exit completely."
+          description="Finish downloads or exit"
           onReset={() => reset('closeToTray')}
         >
           <Select
             value={settings.closeToTray ? 'background' : 'close'}
             onChange={(event) => patch({ closeToTray: event.target.value === 'background' })}
-            className="h-8 w-[180px] text-[11px]"
+            className="h-11 w-[200px] rounded-[12px] bg-transparent text-[14px]"
             aria-label="When the launcher closes"
           >
             <option value="background">Stay in background</option>
@@ -84,37 +83,32 @@ export function GeneralSection({ settings, patch, reset }: SectionProps): React.
       </Panel>
 
       <Panel
-        title="Discord Rich Presence"
+        title="Discord"
         description="Show the launcher and the running game in your Discord status."
         onReset={() => reset('discordRpc')}
       >
         <Row
           id="general-discord-rpc"
-          title="Enable Discord Rich Presence"
-          description="The section you are on, the game you are playing with its loader, and installs in progress. Turning it off removes the presence immediately, even while playing."
+          title="Rich Presence"
+          description="Show what you're playing in your status"
           onReset={() => reset('discordRpc')}
         >
           <Toggle checked={settings.discordRpc} onChange={(value) => patch({ discordRpc: value })} />
         </Row>
         <p className="px-4 pb-3 text-[10.5px] leading-relaxed text-[#6B707C]">
-          Only the section, the instance name, the Minecraft version and the loader are sent. Never
-          paths, accounts, Microsoft usernames, server addresses or the mods you have installed.
+          The section you are on, the game you are playing with its loader, and installs in progress. Turning it off removes the presence immediately, even while playing. Only the section, the instance name, the Minecraft version and the loader are sent. Never paths, accounts, Microsoft usernames, server addresses or the mods you have installed.
         </p>
       </Panel>
 
       <Panel title="Backup" description="A JSON file with every option on these pages.">
-        <Row id="general-export" title="Export settings" description="Save a copy you can restore later.">
-          <Button variant="secondary" size="sm" onClick={() => void exportSettings()}>
-            <Download size={12} /> Export
+        <Row id="general-export" title="Export settings" description="Save a copy">
+          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => void exportSettings()}>
+            Export
           </Button>
         </Row>
-        <Row
-          id="general-import"
-          title="Import settings"
-          description="Old backups are migrated: retired keys are dropped and colours moved to the current palette."
-        >
-          <Button variant="secondary" size="sm" onClick={() => void importSettings()}>
-            <Upload size={12} /> Import
+        <Row id="general-import" title="Import settings" description="Restore a copy">
+          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => void importSettings()}>
+            Import
           </Button>
         </Row>
       </Panel>

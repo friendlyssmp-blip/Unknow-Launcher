@@ -33,7 +33,7 @@ export function TitleBar(): React.JSX.Element {
   const checking = update.status === 'checking'
 
   return (
-    <header className="titlebar-drag relative z-40 flex h-9 shrink-0 items-center border-b border-[#1C1F26] bg-ink-950/80 pl-3">
+    <header className="titlebar-drag relative z-40 flex h-9 shrink-0 items-center border-b border-[#1C1F26] bg-[#0D0F13]/80 pl-3">
       <div className="flex items-center gap-2">
         <BrandLogo size={16} alt="Unknow Launcher" />
         <span className="text-[11px] font-semibold tracking-[0.14em] text-[#F4F5F7]">UNKNOW</span>

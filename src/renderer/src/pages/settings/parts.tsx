@@ -111,11 +111,11 @@ export function Row({
   return (
     <div
       data-setting-id={id}
-      className="group flex flex-wrap items-center justify-between gap-3 border-b border-[#242832] py-3.5 last:border-0"
+      className="group flex flex-wrap items-center justify-between gap-3 border-t border-[#1C1F26] py-4 first:border-t-0"
     >
       <div className="min-w-[200px] flex-1">
-        <p className="text-[12.5px] font-medium text-[#F4F5F7]">{title}</p>
-        {description && <p className="mt-1 max-w-xl text-[11px] leading-relaxed text-[#8B909C]">{description}</p>}
+        <p className="text-[15px] font-semibold text-[#F4F5F7]">{title}</p>
+        {description && <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-[#8B909C]">{description}</p>}
       </div>
       <div className="flex items-center gap-2">
         {children}
@@ -141,25 +141,24 @@ export function Panel({
   return (
     <section
       data-setting-id={id}
-      className="mb-4 rounded-[14px] border border-[#242832] bg-[#12151B] px-4 py-3"
+      className="mb-4 rounded-[14px] border border-[#242832] bg-[#12151B] px-6 py-[22px]"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">{title}</h3>
-          {description && <p className="mt-1 text-[11px] leading-relaxed text-[#6B707C]">{description}</p>}
+          <h3 className="text-[17px] font-semibold text-[#F4F5F7]">{title}</h3>
+          {description && <p className="mt-1 text-[13px] leading-relaxed text-[#8B909C]">{description}</p>}
         </div>
         {onReset && <ResetAction label={title} onReset={onReset} variant="text" />}
       </div>
-      <div className="mt-1">{children}</div>
+      <div className="mt-2">{children}</div>
     </section>
   )
 }
 
 export function SectionHeader({ title, subtitle }: { title: string; subtitle: string }): React.JSX.Element {
   return (
-    <header className="mb-5">
-      <h2 className="font-display text-[19px] font-semibold text-[#F4F5F7]">{title}</h2>
-      <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-[#8B909C]">{subtitle}</p>
+    <header className="mb-2 hidden" aria-hidden="true" data-section-title={title} data-section-subtitle={subtitle}>
+      {title}
     </header>
   )
 }

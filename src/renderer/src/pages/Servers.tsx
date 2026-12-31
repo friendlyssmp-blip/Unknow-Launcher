@@ -271,24 +271,21 @@ export function ServersPage(): React.JSX.Element {
   }
 
   return (
-    <div className="px-6 py-5">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="px-10 pb-8">
+      <div className="mb-5 mt-7 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">
-            <Server size={19} className="text-accent" /> Servers
-          </h1>
-          <p className="mt-0.5 text-xs text-[#8B909C]">Save servers per instance and launch straight into them.</p>
+          <h1 className="font-display text-[28px] font-semibold leading-tight text-[#F4F5F7]">Servers</h1>
+          <p className="mt-1 text-[13px] text-[#8B909C]">Save servers per instance and launch straight into them</p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={() => void pingAll()} disabled={Boolean(pingProgress)}>
-            <RefreshCw size={12} className={pingProgress ? 'animate-spin' : ''} /> Refresh status
+        <div className="flex gap-3">
+          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => void pingAll()} disabled={Boolean(pingProgress)}>
+            <RefreshCw size={15} className={pingProgress ? 'animate-spin' : ''} /> Refresh status
           </Button>
-          <Button variant="primary" size="sm" onClick={() => setAddOpen(true)}><Plus size={13} /> Add server</Button>
+          <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setAddOpen(true)}><Plus size={15} /> Add server</Button>
         </div>
       </div>
 
       <section className="mb-7">
-        <h2 className="mb-3 text-[13px] font-semibold text-[#F4F5F7]">Your servers</h2>
         {loadError ? (
           <EmptyState
             icon={<WifiOff size={24} />}
@@ -299,12 +296,15 @@ export function ServersPage(): React.JSX.Element {
         ) : loading ? (
           <div className="space-y-2">{Array.from({ length: 3 }).map((_, index) => <Skeleton key={index} className="h-[76px]" />)}</div>
         ) : servers.length === 0 ? (
-          <EmptyState
-            icon={<Globe2 size={24} />}
-            title="No saved servers"
-            description="Add the servers you play on to see live status and join with one click."
-            action={<Button variant="primary" size="sm" onClick={() => setAddOpen(true)}><Plus size={12} /> Add your first server</Button>}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-[#242832] bg-[#12151B] p-[18px]">
+            <div>
+              <p className="text-[15px] font-semibold text-[#F4F5F7]">No saved servers</p>
+              <p className="mt-1 text-[13px] text-[#8B909C]">Add the servers you play on to join with one click.</p>
+            </div>
+            <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setAddOpen(true)}>
+              Add your first server
+            </Button>
+          </div>
         ) : (
           <div className="space-y-2">
             {servers.map((server) =>
@@ -324,26 +324,22 @@ export function ServersPage(): React.JSX.Element {
             compact
           />
         )}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-[13px] font-semibold text-[#F4F5F7]">
-            <Activity size={13} className="text-accent" /> Explore servers
-          </h2>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div className="relative">
-              <Search size={11} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[#8B909C]" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search servers..."
-                className="h-8 w-[176px] rounded-lg border border-[#242832] bg-[#12151B] pl-7 pr-2 text-[11px] text-[#F4F5F7] placeholder:text-[#6B707C] transition-colors focus:border-accent/70"
-              />
-            </div>
-            <Select
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-              className="h-8 w-[132px] text-[11px]"
-              aria-label="Server category"
-            >
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <h2 className="text-[15px] font-semibold text-[#F4F5F7]">Explore servers</h2>
+          <div className="relative min-w-[200px] flex-1">
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search servers"
+              className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] px-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
+            />
+          </div>
+          <Select
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            className="h-11 w-[160px] rounded-[12px] bg-transparent text-[14px]"
+            aria-label="Server category"
+          >
               <option value="all">All categories</option>
               {categories.map((entry) => (
                 <option key={entry} value={entry}>
@@ -351,12 +347,12 @@ export function ServersPage(): React.JSX.Element {
                 </option>
               ))}
             </Select>
-            <Select
-              value={versionFilter}
-              onChange={(event) => setVersionFilter(event.target.value)}
-              className="h-8 w-[124px] text-[11px]"
-              aria-label="Server version"
-            >
+          <Select
+            value={versionFilter}
+            onChange={(event) => setVersionFilter(event.target.value)}
+            className="h-11 w-[160px] rounded-[12px] bg-transparent text-[14px]"
+            aria-label="Server version"
+          >
               <option value="all">All versions</option>
               {versionOptions.map((entry) => (
                 <option key={entry} value={entry}>
@@ -364,64 +360,41 @@ export function ServersPage(): React.JSX.Element {
                 </option>
               ))}
             </Select>
-            <button
-              onClick={() =>
-                void window.api.servers.featured().then((list) => {
-                  setFeatured(list)
-                  return pingAll(servers, list)
-                })
-              }
-              className="text-[10.5px] text-[#8B909C] hover:text-accent"
-            >
-              Update status
-            </button>
-          </div>
         </div>
         {visibleFeatured.length === 0 && (
           <p className="rounded-xl border border-[#242832] bg-[#12151B] p-4 text-center text-[11px] text-[#8B909C]">
             No servers match these filters.
           </p>
         )}
-        <div className="grid gap-2 md:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(440px,1fr))] gap-3">
           {visibleFeatured.map((server) => (
-            <div key={server.id} className="rounded-xl border border-[#242832] bg-[#12151B] p-3">
-              <div className="flex items-start gap-2.5">
-                <ServerIcon address={server.address} icon={pings[server.address]?.icon} className="h-10 w-10" />
+            <div key={server.id} className="rounded-[14px] border border-[#242832] bg-[#12151B] p-[18px]">
+              <div className="flex items-center gap-3">
+                <ServerIcon address={server.address} icon={pings[server.address]?.icon} className="h-11 w-11" />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-[12px] font-semibold text-[#F4F5F7]">{server.name}</p>
-                    {pings[server.address]?.online === true ? (
-                      <Wifi size={11} className="text-[#4ADE80]" />
-                    ) : pings[server.address]?.online === false ? (
-                      <WifiOff size={11} className="text-[#F87171]" />
-                    ) : (
-                      <span className="text-[9px] text-[#6B707C]">checking</span>
-                    )}
-                  </div>
-                  <p className="text-[10px] text-[#6B707C]">{server.address}</p>
-                  <p className="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-[#8B909C]">
-                    {pings[server.address]?.motd || server.description}
+                  <p className="truncate text-[15px] font-semibold text-[#F4F5F7]">{server.name}</p>
+                  <p className="truncate text-[13px] text-[#8B909C]">{server.address}</p>
+                  <p className="mt-0.5 truncate text-[12px] text-[#8B909C]">
+                    {pings[server.address]?.online === undefined
+                      ? 'Checking...'
+                      : pings[server.address]?.online
+                        ? pings[server.address]?.players
+                          ? `${pings[server.address]!.players!.online} / ${pings[server.address]!.players!.max}`
+                          : 'Online'
+                        : 'Offline'}
                   </p>
-                  {(pings[server.address]?.players || pings[server.address]?.version) && (
-                    <p className="mt-1 flex items-center gap-2 text-[9.5px] text-[#6B707C]">
-                      {pings[server.address]?.players && (
-                        <span className="flex items-center gap-1">
-                          <Users size={9} /> {pings[server.address]!.players!.online}/{pings[server.address]!.players!.max}
-                        </span>
-                      )}
-                      {pings[server.address]?.version && <span className="truncate">{pings[server.address]!.version}</span>}
-                    </p>
-                  )}
                 </div>
-                <div className="flex shrink-0 flex-col gap-1">
-                  <Button size="xs" variant="secondary" onClick={() => setJoinTarget(server)}>Join</Button>
+                <div className="flex shrink-0 items-center gap-2">
                   <Button
-                    size="xs"
-                    variant="ghost"
+                    variant="secondary"
+                    className="h-11 rounded-[12px] px-[18px] text-[14px]"
                     onClick={() => void addFeatured(server)}
                     disabled={savingId === server.id}
                   >
-                    {savingId === server.id ? <RefreshCw size={10} className="animate-spin" /> : <Plus size={10} />} Add
+                    {savingId === server.id ? <RefreshCw size={12} className="animate-spin" /> : <Plus size={14} />} Add
+                  </Button>
+                  <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setJoinTarget(server)}>
+                    Join
                   </Button>
                 </div>
               </div>

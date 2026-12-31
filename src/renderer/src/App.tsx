@@ -217,10 +217,10 @@ function Shell(): React.JSX.Element {
       <BackgroundFX />
       <TitleBar />
       <div className="flex min-h-0 flex-1">
-        <Sidebar onCreate={() => setCreateOpen(true)} />
+        <Sidebar />
         {/* Translucent, so the image or GIF behind the shell is visible on
             every screen; the blur keeps text readable over a busy picture. */}
-        <div className="flex min-w-0 flex-1 flex-col bg-[#0D0F13]/55">
+        <div className="flex min-w-0 flex-1 flex-col bg-[#0D0F13]/85">
           <TopBar onCreate={() => setCreateOpen(true)} />
           <main className="min-h-0 flex-1 overflow-y-auto">
             <div key={pageKey} className="page-in min-h-full">

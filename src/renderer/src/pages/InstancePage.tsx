@@ -421,199 +421,149 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   )
 
   return (
-    <div className="pb-8">
-      {/* Banner header: the instance image stays visible instead of being blurred
-          into the background, with the same actions on the right. */}
-      <div className="relative overflow-hidden border-b border-[#242832] bg-[#12151B]">
-        {(instance.banner || icon) && (
-          <AnimatedImage
-            src={mediaUrl(instance.banner) ?? icon}
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-45"
-          />
-        )}
-        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[#0D0F13]/65" />
-        <div className="relative px-6 py-5">
-          <button onClick={() => navigate({ page: 'instances' })} className="mb-3 flex items-center gap-1 text-[10.5px] text-[#8B909C] hover:text-[#F4F5F7]">
-            <ArrowLeft size={11} /> My Instances <span className="text-[#6B707C]">/</span> <span className="text-[#A7ACB8]">{instance.name}</span>
-          </button>
+    <div className="px-10 pb-8">
+      <div className="mb-5 mt-7 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="truncate font-display text-[28px] font-semibold leading-tight text-[#F4F5F7]">{instance.name}</h1>
+          <p className="mt-1 text-[13px] text-[#8B909C]">
+            Minecraft {instance.mcVersion} · {loaderLabel(instance.loader)} {instance.loaderVersion} ·{' '}
+            {instance.lastPlayed ? timeAgo(instance.lastPlayed) : 'Never played'} · {instance.settings.maxRamMb} MB RAM
+          </p>
+          {instance.description && (
+            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-[#8B909C]">{instance.description}</p>
+          )}
+        </div>
 
-          <div className="flex flex-wrap items-start gap-4">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="secondary"
+            className="h-11 rounded-[12px] px-[18px] text-[14px]"
+            onClick={() => setSettingsOpen(true)}
+            title="Instance settings"
+          >
+            Edit
+          </Button>
+          <div className="flex items-stretch">
             <button
               type="button"
-              onClick={() => setLogoOpen(true)}
-              title="Change the instance logo"
-              className="group relative shrink-0 rounded-xl"
-            >
-              <InstanceLogo
-                instance={instance}
-                size="lg"
-                className="rounded-xl border border-[#242832] bg-[#1C1F26]"
-              />
-              <span className="pointer-events-none absolute inset-0 hidden items-center justify-center rounded-xl bg-[#0D0F13]/70 text-[10px] font-medium text-[#F4F5F7] group-hover:flex">
-                Change logo
-              </span>
-            </button>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">{instance.name}</h1>
-                <Badge color="neutral">Minecraft {instance.mcVersion}</Badge>
-                <span title={instance.loader === 'legacyfabric' ? 'This version uses Legacy Fabric under the hood.' : undefined}>
-                  <Badge color={instance.loader === 'fabric' || instance.loader === 'legacyfabric' ? 'yellow' : instance.loader === 'forge' ? 'red' : instance.loader === 'neoforge' ? 'accent' : 'purple'}>
-                    {loaderLabel(instance.loader)} {instance.loaderVersion}
-                  </Badge>
-                </span>
-                {instance.group && <Badge color="blue">{instance.group}</Badge>}
-                {instance.modpack && <Badge color="green">Modpack</Badge>}
-              </div>
-              <p className="mt-1 text-[10.5px] text-[#8B909C]">
-                by <span className="text-[#A7ACB8]">{instance.author?.trim() || 'Unknown'}</span>
-              </p>
-              <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-[#8B909C]">
-                {instance.description || 'No description yet. Edit this instance to add one.'}
-              </p>
-              <div className="mt-2 flex flex-wrap items-center gap-4 text-[10.5px] text-[#8B909C]">
-                <span className="flex items-center gap-1"><Clock size={10} /> Last played {timeAgo(instance.lastPlayed)}</span>
-                <span className="flex items-center gap-1"><RefreshCw size={10} /> {formatPlaytime(instance.playtimeMs)} played</span>
-                <span className="flex items-center gap-1"><Boxes size={10} /> {instance.settings.maxRamMb} MB RAM</span>
-                <span className="flex items-center gap-1"><Folder size={10} /> {instance.settings.javaPath ? 'Custom Java' : 'Automatic Java'}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <IconButton onClick={() => setSettingsOpen(true)} title="Instance settings">
-                <Settings2 size={16} />
-              </IconButton>
-              <div className="flex items-stretch overflow-hidden rounded-lg">
-                <button
-                  className={cn(
-                    'flex h-11 items-center gap-2 rounded-l-lg px-5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed',
-                    running
-                      ? 'bg-[#F87171] text-[#0D0F13] hover:bg-[#E45F5F]'
-                      : starting
-                        ? 'bg-[#1C1F26] text-[#A7ACB8]'
-                        : 'bg-[#F2C14E] text-[#0D0F13] hover:bg-[#F6D27A]'
-                  )}
-                  onClick={() => void (running ? kill() : play())}
-                  disabled={playing || starting}
-                >
-                  {running ? (
-                    <Square size={14} fill="currentColor" />
-                  ) : starting ? (
-                    <Loader2 size={15} className="animate-spin" />
-                  ) : (
-                    <Play size={15} fill="currentColor" />
-                  )}
-                  {running ? 'Stop' : starting ? 'Starting...' : 'Play'}
-                </button>
-                <button
-                  ref={menuBtnRef}
-                  onClick={openMenu}
-                  className={cn(
-                    'flex h-11 w-9 items-center justify-center rounded-r-lg transition-colors',
-                    running
-                      ? 'bg-[#F87171] text-[#0D0F13] hover:bg-[#E45F5F]'
-                      : starting
-                        ? 'bg-[#1C1F26] text-[#A7ACB8]'
-                        : 'bg-[#F2C14E] text-[#0D0F13] hover:bg-[#F6D27A]'
-                  )}
-                  aria-label="Instance actions"
-                  aria-haspopup="menu"
-                  aria-expanded={Boolean(menuPos)}
-                >
-                  <ChevronDown size={15} className={cn('', menuPos && 'rotate-180')} />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {menuPos &&
-            createPortal(
-              <>
-                <div className="fixed inset-0 z-[60]" onMouseDown={() => setMenuPos(null)} onContextMenu={(event) => { event.preventDefault(); setMenuPos(null) }} />
-                <div
-                  className="fixed z-[61] w-60 rounded-xl border border-[#242832] bg-[#12151B] p-1 animate-slide-up"
-                  style={{ top: menuPos.top, left: menuPos.left }}
-                  role="menu"
-                >
-                  {running ? (
-                    <MenuItem icon={<Square size={13} />} label="Stop" onClick={() => { setMenuPos(null); void kill() }} />
-                  ) : (
-                    <MenuItem icon={<Play size={13} />} label="Play" onClick={() => { setMenuPos(null); void play() }} />
-                  )}
-                  <MenuItem icon={<Settings2 size={13} />} label="Launch options" onClick={() => { setMenuPos(null); setSettingsOpen(true) }} />
-                  <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { setMenuPos(null); void window.api.instances.openFolder(instanceId) }} />
-                  <MenuItem icon={<ImageIcon size={13} />} label="Change logo…" onClick={() => { setMenuPos(null); setLogoOpen(true) }} />
-                  <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
-                  <MenuItem icon={<Download size={13} />} label="Export…" onClick={() => { setMenuPos(null); setExportOpen(true) }} />
-                  <div className="my-1 border-t border-[#242832]" />
-                  <MenuItem icon={<RefreshCw size={13} />} label={repairing ? 'Repairing...' : 'Repair files'} onClick={() => void repair()} />
-                  <MenuItem icon={<ArchiveRestore size={13} />} label="Backup now" onClick={() => void backupNow()} />
-                  <MenuItem icon={<RotateCcw size={13} />} label="Backups" onClick={() => void openBackups()} />
-                  <div className="my-1 border-t border-[#242832]" />
-                  <MenuItem icon={<Trash2 size={13} />} label="Delete instance" danger onClick={() => { setMenuPos(null); setDeleteOpen(true) }} />
-                </div>
-              </>,
-              document.body
-            )}
-
-          {instanceTask ? (
-            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-accent/15 bg-accent/[0.04] px-3 py-2">
-              <Spinner size={12} className="text-accent" />
-              <span className="min-w-0 truncate text-[10.5px] text-[#A7ACB8]">
-                {instanceTask.detail ?? instanceTask.title}
-              </span>
-              {instanceTask.percent !== undefined && (
-                <span className="text-[9.5px] text-[#8B909C]">{Math.round(instanceTask.percent)}%</span>
+              className={cn(
+                'flex h-11 items-center gap-2 rounded-l-[12px] px-5 text-[14px] font-medium transition-colors disabled:cursor-not-allowed',
+                running
+                  ? 'bg-[#F87171] text-[#0D0F13] hover:bg-[#E45F5F]'
+                  : starting
+                    ? 'bg-[#1C1F26] text-[#A7ACB8]'
+                    : 'bg-[#F4F5F7] text-[#0D0F13] hover:bg-white'
               )}
-              {instanceTask.etaSeconds ? (
-                <span className="text-[9.5px] text-[#6B707C]">{instanceTask.etaSeconds}s left</span>
-              ) : null}
-              <ProgressBar
-                className="max-w-xs"
-                value={instanceTask.percent ?? 0}
-                max={100}
-                indeterminate={instanceTask.percent === undefined}
-              />
-            </div>
-          ) : progress && progress.instanceId === instanceId ? (
-            <div className="mt-3 flex items-center gap-3 rounded-lg border border-accent/15 bg-accent/[0.04] px-3 py-2">
-              <Spinner size={12} className="text-accent" />
-              <span className="text-[10.5px] text-[#A7ACB8]">{progress.detail ?? progress.stage}</span>
-              <ProgressBar className="max-w-xs" value={progress.current} max={progress.total} />
-            </div>
-          ) : null}
+              onClick={() => void (running ? kill() : play())}
+              disabled={playing || starting}
+            >
+              {running ? (
+                <Square size={14} fill="currentColor" />
+              ) : starting ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <Play size={14} fill="currentColor" />
+              )}
+              {running ? 'Stop' : starting ? 'Starting...' : 'Play'}
+            </button>
+            <button
+              ref={menuBtnRef}
+              type="button"
+              onClick={openMenu}
+              className={cn(
+                'flex h-11 w-9 items-center justify-center rounded-r-[12px] border-l transition-colors',
+                running
+                  ? 'border-[#0D0F13]/15 bg-[#F87171] text-[#0D0F13] hover:bg-[#E45F5F]'
+                  : starting
+                    ? 'border-[#242832] bg-[#1C1F26] text-[#A7ACB8]'
+                    : 'border-[#0D0F13]/15 bg-[#F4F5F7] text-[#0D0F13] hover:bg-white'
+              )}
+              aria-label="Instance actions"
+              aria-haspopup="menu"
+              aria-expanded={Boolean(menuPos)}
+            >
+              <ChevronDown size={15} className={cn('', menuPos && 'rotate-180')} />
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-[#242832] px-5">
-        {[
-          { value: 'content' as const, label: 'Content', icon: <Boxes size={13} /> },
-          { value: 'logs' as const, label: 'Logs', icon: <ArchiveRestore size={13} /> },
-          { value: 'screenshots' as const, label: 'Screenshots', icon: <ImageIcon size={13} /> }
-        ].map((entry) => (
-          <button
-            key={entry.value}
-            onClick={() => setTab(entry.value)}
-            className={cn(
-              'relative flex items-center gap-1.5 px-3 py-3 text-[12px] font-medium transition-colors',
-              tab === entry.value ? 'text-[#F4F5F7]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
-            )}
-          >
-            {entry.icon}
-            {entry.label}
-            {entry.value === 'content' && contentDirty && tab !== 'content' && (
-              <span
-                className="h-1.5 w-1.5 rounded-full bg-accent"
-                title="Files changed on disk — open to see the updated list"
-              />
-            )}
-            {tab === entry.value && <span className="absolute inset-x-2 bottom-0 h-[2px] bg-accent" />}
-          </button>
-        ))}
-        <div className="flex-1" />
+      {menuPos &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-[60]" onMouseDown={() => setMenuPos(null)} onContextMenu={(event) => { event.preventDefault(); setMenuPos(null) }} />
+            <div
+              className="fixed z-[61] w-60 rounded-[14px] border border-[#242832] bg-[#12151B] p-1 animate-slide-up"
+              style={{ top: menuPos.top, left: menuPos.left }}
+              role="menu"
+            >
+              {running ? (
+                <MenuItem icon={<Square size={13} />} label="Stop" onClick={() => { setMenuPos(null); void kill() }} />
+              ) : (
+                <MenuItem icon={<Play size={13} />} label="Play" onClick={() => { setMenuPos(null); void play() }} />
+              )}
+              <MenuItem icon={<Settings2 size={13} />} label="Launch options" onClick={() => { setMenuPos(null); setSettingsOpen(true) }} />
+              <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { setMenuPos(null); void window.api.instances.openFolder(instanceId) }} />
+              <MenuItem icon={<ImageIcon size={13} />} label="Change logo…" onClick={() => { setMenuPos(null); setLogoOpen(true) }} />
+              <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
+              <MenuItem icon={<Download size={13} />} label="Export…" onClick={() => { setMenuPos(null); setExportOpen(true) }} />
+              <div className="my-1 border-t border-[#242832]" />
+              <MenuItem icon={<RefreshCw size={13} />} label={repairing ? 'Repairing...' : 'Repair files'} onClick={() => void repair()} />
+              <MenuItem icon={<ArchiveRestore size={13} />} label="Backup now" onClick={() => void backupNow()} />
+              <MenuItem icon={<RotateCcw size={13} />} label="Backups" onClick={() => void openBackups()} />
+              <div className="my-1 border-t border-[#242832]" />
+              <MenuItem icon={<Trash2 size={13} />} label="Delete instance" danger onClick={() => { setMenuPos(null); setDeleteOpen(true) }} />
+            </div>
+          </>,
+          document.body
+        )}
+
+      {instanceTask ? (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[12px] border border-[#242832] bg-[#12151B] px-3 py-2">
+          <Spinner size={12} />
+          <span className="min-w-0 truncate text-[12px] text-[#A7ACB8]">{instanceTask.detail ?? instanceTask.title}</span>
+          {instanceTask.percent !== undefined && (
+            <span className="text-[11px] text-[#8B909C]">{Math.round(instanceTask.percent)}%</span>
+          )}
+          {instanceTask.etaSeconds ? <span className="text-[11px] text-[#8B909C]">{instanceTask.etaSeconds}s left</span> : null}
+          <ProgressBar className="max-w-xs" value={instanceTask.percent ?? 0} max={100} indeterminate={instanceTask.percent === undefined} />
+        </div>
+      ) : progress && progress.instanceId === instanceId ? (
+        <div className="mb-4 flex items-center gap-3 rounded-[12px] border border-[#242832] bg-[#12151B] px-3 py-2">
+          <Spinner size={12} />
+          <span className="text-[12px] text-[#A7ACB8]">{progress.detail ?? progress.stage}</span>
+          <ProgressBar className="max-w-xs" value={progress.current} max={progress.total} />
+        </div>
+      ) : null}
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          {[
+            { value: 'content' as const, label: 'Content' },
+            { value: 'logs' as const, label: 'Logs' },
+            { value: 'screenshots' as const, label: 'Screenshots' }
+          ].map((entry) => (
+            <button
+              key={entry.value}
+              type="button"
+              onClick={() => setTab(entry.value)}
+              className={cn(
+                'flex h-9 items-center gap-1.5 rounded-[18px] border px-3.5 text-[13px] font-medium transition-colors',
+                tab === entry.value
+                  ? 'border-[#F2C14E] text-[#F2C14E]'
+                  : 'border-[#242832] text-[#8B909C] hover:border-[#323845] hover:text-[#F4F5F7]'
+              )}
+            >
+              {entry.label}
+              {entry.value === 'content' && contentDirty && tab !== 'content' && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#F2C14E]" title="Files changed on disk — open to see the updated list" />
+              )}
+            </button>
+          ))}
+        </div>
         {tab === 'content' && (
-          <Button variant="primary" size="sm" onClick={() => setBrowseOpen(true)}>
-            <Plus size={13} /> Add Content
+          <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setBrowseOpen(true)}>
+            <Plus size={15} /> Add content
           </Button>
         )}
       </div>
@@ -654,14 +604,16 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               Forge, NeoForge or Quilt for anything else.
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-1 border-b border-[#242832] px-5 py-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             {contentTabs.map((entry) => (
               <button
                 key={entry.type}
                 onClick={() => setContentTab(entry.type)}
                 className={cn(
-                  'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium transition-colors',
-                  contentTab === entry.type ? 'bg-accent/10 text-accent' : 'text-[#8B909C] hover:text-[#F4F5F7]'
+                  'flex h-9 items-center gap-1.5 rounded-[18px] border px-3.5 text-[13px] font-medium transition-colors',
+                  contentTab === entry.type
+                    ? 'border-[#F2C14E] text-[#F2C14E]'
+                    : 'border-[#242832] text-[#8B909C] hover:border-[#323845] hover:text-[#F4F5F7]'
                 )}
               >
                 {entry.label}

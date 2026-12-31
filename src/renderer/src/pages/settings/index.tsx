@@ -158,24 +158,27 @@ export function SettingsPage(): React.JSX.Element {
   const sectionProps: SectionProps = { settings, patch, reset, goTo }
 
   return (
-    <div className="flex min-h-full">
-      <aside className="sticky top-0 flex h-screen w-[214px] shrink-0 flex-col border-r border-[#242832] px-2.5 py-5">
-        <div className="mb-4 flex items-baseline justify-between px-1.5">
-          <h1 className="font-display text-[15px] font-semibold text-[#F4F5F7]">Settings</h1>
-          <span
-            className={cn(
-              'text-[10px] text-accent/80 transition-opacity duration-150',
-              saved ? 'opacity-100' : 'opacity-0'
-            )}
-            role="status"
-            aria-live="polite"
-          >
-            Saved
-          </span>
+    <div className="px-10 pb-10">
+      <div className="mb-5 mt-7 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-baseline gap-3">
+            <h1 className="font-display text-[28px] font-semibold leading-tight text-[#F4F5F7]">Settings</h1>
+            <span
+              className={cn(
+                'text-[12px] text-[#4ADE80] transition-opacity duration-150',
+                saved ? 'opacity-100' : 'opacity-0'
+              )}
+              role="status"
+              aria-live="polite"
+            >
+              Saved
+            </span>
+          </div>
+          <p className="mt-1 text-[13px] text-[#8B909C]">Changes are saved automatically</p>
         </div>
 
-        <div className="relative mb-3 px-0.5">
-          <Search size={12} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6B707C]" />
+        <div className="relative w-[260px]">
+          <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8B909C]" />
           <input
             ref={searchRef}
             value={search}
@@ -194,17 +197,18 @@ export function SettingsPage(): React.JSX.Element {
                 }
               }
             }}
-            placeholder="Search settings..."
+            placeholder="Search settings"
             aria-label="Search settings"
-            className="h-8 w-full rounded-lg border border-[#242832] bg-[#12151B] pl-8 pr-10 text-[11.5px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
+            className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] pl-10 pr-12 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
           />
           {searching ? (
             <button
+              type="button"
               onClick={() => setSearch('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B707C] hover:text-[#F4F5F7]"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8B909C] hover:text-[#F4F5F7]"
               aria-label="Clear settings search"
             >
-              <X size={11} />
+              <X size={14} />
             </button>
           ) : (
             <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">
@@ -212,43 +216,41 @@ export function SettingsPage(): React.JSX.Element {
             </span>
           )}
         </div>
+      </div>
 
-        <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+      {!searching && (
+        <div className="mb-5 flex flex-wrap items-center gap-2">
           {SETTINGS_SECTIONS.map((entry) => (
             <button
               key={entry.id}
+              type="button"
               onClick={() => {
                 setSearch('')
                 setSection(entry.id)
               }}
               className={cn(
-                'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] transition-colors',
-                !searching && section === entry.id
-                  ? 'bg-[#1C1F26] text-[#F4F5F7]'
-                  : 'text-[#8B909C] hover:bg-[#1C1F26] hover:text-[#F4F5F7]'
+                'relative flex h-9 items-center gap-1.5 rounded-[18px] border px-3.5 text-[13px] font-medium transition-colors',
+                section === entry.id
+                  ? 'border-[#F2C14E] text-[#F2C14E]'
+                  : 'border-[#242832] text-[#8B909C] hover:border-[#323845] hover:text-[#F4F5F7]'
               )}
             >
-              <span className={!searching && section === entry.id ? 'text-accent' : 'text-[#6B707C]'}>
-                {SECTION_ICONS[entry.id]}
-              </span>
               {entry.label}
               {entry.id === 'updates' && (update.status === 'available' || update.status === 'downloaded') && (
-                <span className="ml-auto h-1.5 w-1.5 rounded-full bg-accent" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#F2C14E]" />
               )}
             </button>
           ))}
-        </nav>
+        </div>
+      )}
 
-        <p className="mt-3 px-2 text-[9.5px] leading-relaxed text-[#6B707C]">Changes apply as you make them.</p>
-      </aside>
-
-      <div className="min-w-0 flex-1 px-7 py-6">
+      <div className="min-w-0">
         {searching ? (
           <div className="max-w-3xl">
             <div className="mb-4 flex items-start justify-between gap-2">
               <div>
-                <h2 className="font-display text-[17px] font-semibold text-[#F4F5F7]">Search results</h2>
-                <p className="mt-1 text-[11px] text-[#8B909C]">
+                <h2 className="font-display text-[19px] font-semibold text-[#F4F5F7]">Search results</h2>
+                <p className="mt-1 text-[13px] text-[#8B909C]">
                   {matches.length} option{matches.length === 1 ? '' : 's'} for “{search.trim()}”
                 </p>
               </div>
@@ -260,17 +262,17 @@ export function SettingsPage(): React.JSX.Element {
             {matches.length === 0 ? (
               <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-7 text-center">
                 <Search size={20} className="mx-auto text-[#6B707C]" />
-                <p className="mt-2 text-[12.5px] font-medium text-[#F4F5F7]">No settings match “{search.trim()}”</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#6B707C]">
+                <p className="mt-2 text-[14px] font-medium text-[#F4F5F7]">No settings match “{search.trim()}”</p>
+                <p className="mt-1 text-[13px] leading-relaxed text-[#8B909C]">
                   Try a simpler word, or jump to a category. RAM lives in Java &amp; memory, colours in Appearance,
                   disk space in Storage and accounts in Accounts.
                 </p>
-                <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
                   {SUGGESTIONS.map((suggestion) => (
                     <button
                       key={suggestion.label}
                       onClick={() => goTo(suggestion.section)}
-                      className="rounded-md border border-[#242832] px-2 py-1 text-[10.5px] text-[#A7ACB8] transition-colors hover:border-accent/40 hover:text-accent"
+                      className="h-9 rounded-[18px] border border-[#242832] px-3.5 text-[13px] text-[#A7ACB8] transition-colors hover:border-[#F2C14E] hover:text-[#F2C14E]"
                     >
                       {suggestion.label}
                     </button>
@@ -281,24 +283,23 @@ export function SettingsPage(): React.JSX.Element {
               <div className="space-y-4">
                 {resultGroups.map((group) => (
                   <section key={group.section.id}>
-                    <p className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#6B707C]">
-                      {SECTION_ICONS[group.section.id]} {group.section.label}
-                      <span className="rounded bg-[#1C1F26] px-1 text-[9.5px] text-[#6B707C]">{group.matches.length}</span>
+                    <p className="mb-2 text-[12px] font-medium uppercase tracking-[0.1em] text-[#8B909C]">
+                      {group.section.label}
                     </p>
                     <div className="overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
                       {group.matches.map((match) => (
                         <button
                           key={match.option.id}
                           onClick={() => goTo(match.option.section, match.option.id)}
-                          className="flex w-full items-start gap-2 border-b border-[#242832] px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-[#1C1F26]"
+                          className="flex w-full items-start gap-2 border-b border-[#1C1F26] px-4 py-3 text-left transition-colors last:border-0 hover:bg-[#1C1F26]"
                         >
-                          <Search size={12} className="mt-0.5 shrink-0 text-[#6B707C]" />
+                          <Search size={13} className="mt-0.5 shrink-0 text-[#6B707C]" />
                           <span className="min-w-0 flex-1">
-                            <span className="block text-[12px] font-medium text-[#F4F5F7]">
+                            <span className="block text-[15px] font-semibold text-[#F4F5F7]">
                               <Highlight text={match.option.title} query={search} />
                             </span>
                             {match.option.description && (
-                              <span className="mt-0.5 block text-[10.5px] leading-relaxed text-[#8B909C]">
+                              <span className="mt-0.5 block text-[13px] leading-relaxed text-[#8B909C]">
                                 <Highlight text={match.option.description} query={search} />
                               </span>
                             )}
@@ -312,7 +313,7 @@ export function SettingsPage(): React.JSX.Element {
             )}
           </div>
         ) : (
-          <div className="max-w-3xl">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(460px,1fr))] items-start gap-4">
             {section === 'general' && <GeneralSection {...sectionProps} />}
             {section === 'appearance' && <AppearanceSection {...sectionProps} />}
             {section === 'java' && <JavaSection {...sectionProps} />}

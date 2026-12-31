@@ -136,13 +136,12 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
       title={running ? 'Stop' : starting ? 'Starting...' : 'Play'}
       aria-label={running ? `Stop ${instance.name}` : starting ? `Starting ${instance.name}` : `Play ${instance.name}`}
       className={cn(
-        'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
+        'flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-[12px] px-3 text-[13px] font-medium transition-colors',
         running
           ? 'bg-[#F87171] text-[#F4F5F7] hover:bg-[#E45F5F]'
           : starting
             ? 'cursor-not-allowed bg-[#1C1F26] text-[#A7ACB8]'
-            : // Always visible: Play is the main action of a card, not a hover secret.
-              'bg-[#F2C14E] text-[#0D0F13] hover:bg-[#F6D27A]'
+            : 'bg-[#F4F5F7] text-[#0D0F13] hover:bg-white'
       )}
     >
       {running ? (
@@ -150,8 +149,9 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
       ) : starting ? (
         <Loader2 size={13} className="animate-spin" />
       ) : (
-        <Play size={13} fill="currentColor" />
+        <Play size={12} fill="currentColor" />
       )}
+      <span className="hidden sm:inline">{running ? 'Stop' : starting ? 'Starting' : 'Play'}</span>
     </button>
   )
 

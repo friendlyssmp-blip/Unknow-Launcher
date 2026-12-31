@@ -31,7 +31,7 @@ export function Button({
   const sizes: Record<ButtonSize, string> = {
     xs: 'h-7 px-2.5 text-[11px] gap-1 rounded-lg',
     sm: 'h-9 px-3 text-[12px] gap-1.5 rounded-xl',
-    md: 'h-10 px-4 text-[13px] gap-2 rounded-xl',
+    md: 'h-11 px-[18px] text-[14px] gap-2 rounded-[12px]',
     lg: 'h-11 px-[18px] text-[14px] gap-2 rounded-xl'
   }
   return (
@@ -153,9 +153,9 @@ export function Modal({
           fullScreen && 'max-w-[97vw]'
         )}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#1C1F26] px-6 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-[#242832] px-6 py-[18px]">
           <div className="min-w-0">
-            <h2 className="truncate text-[18px] font-semibold text-[#F4F5F7]">{title}</h2>
+            <h2 className="truncate text-[22px] font-semibold text-[#F4F5F7]">{title}</h2>
             {subtitle && <p className="mt-1 truncate text-[13px] text-[#8B909C]">{subtitle}</p>}
           </div>
           <IconButton onClick={onClose} aria-label="Close" className="-mr-2 -mt-1">
