@@ -3,30 +3,46 @@
 @tailwind utilities;
 
 :root {
-  /* Midnight identity. lib/theme.ts overwrites every value at runtime. */
-  --accent: 76 125 255;
-  --accent-hover: 127 162 255;
-  --accent-active: 53 96 224;
-  --accent-2: 108 123 255;
-  --accent-3: 169 196 255;
-  --surface-950: #04060d;
-  --surface-900: #0a1020;
-  --surface-850: #0d1527;
-  --surface-800: #101a33;
-  --surface-750: #16223f;
-  --surface-700: #1d2c4e;
-  --surface-600: #243860;
-  --surface-500: #2e4573;
-  --text-strong: #eaf0ff;
-  --text-base: #9fb0d6;
-  --text-muted: #7c8cb0;
-  --border-base: rgba(120, 160, 255, 0.12);
-  --border-strong: rgba(120, 160, 255, 0.24);
-  --glow-strength: 0.6;
+  /* Minimalist identity. lib/theme.ts overwrites every value at runtime. */
+  --accent: 242 193 78;
+  --accent-hover: 246 210 122;
+  --accent-active: 217 169 59;
+  --accent-2: 224 178 74;
+  --accent-3: 247 220 155;
+  --surface-950: #07080a;
+  --surface-900: #0d0f13;
+  --surface-850: #12151b;
+  --surface-800: #12151b;
+  --surface-750: #1a1e26;
+  --surface-700: #1c1f26;
+  --surface-600: #242832;
+  --surface-500: #2b303b;
+  --surface-950-rgb: 7 8 10;
+  --surface-900-rgb: 13 15 19;
+  --surface-850-rgb: 18 21 27;
+  --surface-800-rgb: 18 21 27;
+  --surface-750-rgb: 26 30 38;
+  --surface-700-rgb: 28 31 38;
+  --surface-650-rgb: 32 35 45;
+  --surface-600-rgb: 36 40 50;
+  --surface-500-rgb: 43 48 59;
+  --text-strong: #f4f5f7;
+  --text-base: #a7acb8;
+  --text-muted: #8b909c;
+  --border-base: #242832;
+  --border-strong: #323845;
+  --glow-strength: 0;
   --bg-strength: 0.7;
-  --gradient-brand: linear-gradient(135deg, #3560e0 0%, #4c7dff 52%, #6c7bff 100%);
-  --panel: 10 16 32;
-  --panel-soft: 16 26 51;
+  --gradient-brand: #f2c14e;
+  --panel: 18 21 27;
+  --panel-soft: 28 31 38;
+  /* Status and provider colours. */
+  --color-success: #4ade80;
+  --color-error: #f87171;
+  --color-cf: #f16436;
+  --color-modrinth: #1bd96a;
+  --color-switch-off: #2b303b;
+  --modal-backdrop: #07080a;
   /* Instance logo: the only place its size is defined. The cards, the list
      rows, the instance header and the command palette all read these tokens,
      so the logo cannot end up a different size on each screen. The card size
@@ -47,9 +63,9 @@ body,
 
 body {
   margin: 0;
-  background: var(--surface-950, #04060d);
-  color: var(--text-base, #9fb0d6);
-  font-family: var(--font-body, 'Inter Variable', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif);
+  background: var(--surface-900, #0d0f13);
+  color: var(--text-strong, #f4f5f7);
+  font-family: var(--font-body, 'Inter Variable', 'Inter', system-ui, sans-serif);
   font-size: 13.5px;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
@@ -59,7 +75,7 @@ body {
 h1,
 h2,
 .font-display {
-  font-family: var(--font-display, 'Sora Variable', 'Sora', 'Segoe UI', system-ui, sans-serif);
+  font-family: var(--font-display, 'Inter Variable', 'Inter', system-ui, sans-serif);
   letter-spacing: -0.015em;
 }
 
@@ -101,13 +117,13 @@ h2,
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgb(var(--accent) / 0.22);
+  background: #242832;
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgb(var(--accent) / 0.4);
+  background: #323845;
   background-clip: padding-box;
 }
 

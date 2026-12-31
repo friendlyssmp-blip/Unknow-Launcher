@@ -59,30 +59,29 @@ describe('palette', () => {
     assert.deepEqual(theme.THEME_ORDER, ['midnight', 'deep-ocean', 'obsidian', 'custom'])
   })
 
-  test('midnight uses the exact spec colours', () => {
+  test('midnight uses the minimalist gold palette', () => {
     const preset = theme.THEME_PRESETS.midnight
-    assert.equal(preset.accent, '#4C7DFF')
-    assert.equal(preset.hover, '#7FA2FF')
-    assert.equal(preset.active, '#3560E0')
-    assert.equal(preset.secondary, '#6C7BFF')
-    assert.equal(theme.DEFAULT_ACCENT, '#4C7DFF')
+    assert.equal(preset.accent, '#F2C14E')
+    assert.equal(preset.hover, '#F6D27A')
+    assert.equal(preset.active, '#D9A93B')
+    assert.equal(preset.secondary, '#E0B24A')
+    assert.equal(theme.DEFAULT_ACCENT, '#F2C14E')
   })
 
-  test('surfaces and borders match the spec', () => {
-    assert.equal(theme.tokens.color.surface[950], '#04060D')
-    assert.equal(theme.THEME_PRESETS.midnight.surface[900], '#0A1020')
-    assert.equal(theme.THEME_PRESETS.midnight.surface[800], '#101A33')
-    assert.equal(theme.tokens.color.border.base, 'rgba(120, 160, 255, 0.12)')
-    assert.equal(theme.tokens.color.text.base, '#9FB0D6')
-    assert.equal(theme.tokens.color.text.strong, '#EAF0FF')
+  test('surfaces and borders match the minimalist spec', () => {
+    assert.equal(theme.tokens.color.surface[950], '#07080A')
+    assert.equal(theme.tokens.color.surface[900], '#0D0F13')
+    assert.equal(theme.tokens.color.surface[850], '#12151B')
+    assert.equal(theme.tokens.color.surface[600], '#242832')
+    assert.equal(theme.tokens.color.border.base, '#242832')
+    assert.equal(theme.tokens.color.text.base, '#A7ACB8')
+    assert.equal(theme.tokens.color.text.strong, '#F4F5F7')
   })
 
-  test('every preset keeps the accent in the blue family', () => {
+  test('every preset keeps a valid accent and its own surfaces', () => {
     for (const preset of Object.values(theme.THEME_PRESETS)) {
-      const accent = preset.accent.replace('#', '')
-      const r = parseInt(accent.slice(0, 2), 16)
-      const b = parseInt(accent.slice(4, 6), 16)
-      assert.ok(b > r, `${preset.id} accent must be bluer than it is red`)
+      assert.match(preset.accent, /^#[0-9A-F]{6}$/)
+      assert.equal(preset.surface[900], preset.surface[900].toUpperCase())
     }
   })
 })
@@ -90,22 +89,20 @@ describe('palette', () => {
 describe('contrast', () => {
   test('body and muted text reach WCAG AA on every surface', () => {
     const { text } = theme.tokens.color
-    for (const surface of ['#04060D', '#0A1020', '#101A33']) {
+    for (const surface of ['#07080A', '#0D0F13', '#12151B', '#1C1F26']) {
       assert.ok(contrast(text.muted, surface) >= 4.5, `muted on ${surface} = ${contrast(text.muted, surface).toFixed(2)}`)
       assert.ok(contrast(text.base, surface) >= 4.5, `base on ${surface}`)
       assert.ok(contrast(text.strong, surface) >= 7, `strong on ${surface}`)
     }
   })
 
-  test('white labels on the brand gradient reach 4.5:1', () => {
-    // applyTheme publishes a darkened gradient; the presets themselves are the
-    // source, so test the darkest and brightest stop.
-    for (const preset of Object.values(theme.THEME_PRESETS)) {
-      for (const stop of [preset.active, preset.accent, preset.secondary]) {
-        const white = (1.05) / (luminance(stop) + 0.05)
-        assert.ok(white >= 3, `${preset.id} ${stop} keeps white visible`)
-      }
-    }
+  test('primary buttons and gold selection stay readable', () => {
+    // Primary buttons use dark text on the near-white button fill; the gold
+    // accent is used for text, borders and selection, never behind white text.
+    const darkText = (luminance('#F4F5F7') + 0.05) / (luminance('#0D0F13') + 0.05)
+    assert.ok(darkText >= 7, 'dark text on the primary button reaches AA')
+    const goldOnPanel = (luminance('#F2C14E') + 0.05) / (luminance('#12151B') + 0.05)
+    assert.ok(goldOnPanel >= 4.5, 'gold accent reaches AA on cards')
   })
 })
 

@@ -34,7 +34,7 @@ describe('migration', () => {
   test('an empty file becomes the full default snapshot', () => {
     const result = schema.migrateSettings({})
     assert.equal(result.settings.theme, 'midnight')
-    assert.equal(result.settings.accent, '#4C7DFF')
+    assert.equal(result.settings.accent, '#F2C14E')
     assert.equal(result.settings.moonEnabled, true)
     assert.equal(result.settings.parallelDownloads, 4)
     assert.equal(result.migrated, true)
@@ -43,7 +43,7 @@ describe('migration', () => {
   test('a violet build is moved to the new palette', () => {
     const result = schema.migrateSettings({ theme: 'violeta', accent: '#8b5cf6' })
     assert.equal(result.settings.theme, 'midnight')
-    assert.equal(result.settings.accent, '#4C7DFF')
+    assert.equal(result.settings.accent, '#F2C14E')
     assert.ok(result.notes.some((note) => note.includes('violeta')))
     assert.equal(result.migrated, true)
   })
@@ -74,9 +74,9 @@ describe('migration', () => {
   })
 
   test('an invalid accent falls back instead of painting nothing', () => {
-    assert.equal(schema.sanitizeHex('rgb(1,2,3)', '#4C7DFF'), '#4C7DFF')
-    assert.equal(schema.sanitizeHex('#abc', '#4C7DFF'), '#ABC')
-    assert.equal(schema.migrateSettings({ theme: 'custom', accent: 'blue' }).settings.accent, '#4C7DFF')
+    assert.equal(schema.sanitizeHex('rgb(1,2,3)', '#F2C14E'), '#F2C14E')
+    assert.equal(schema.sanitizeHex('#abc', '#F2C14E'), '#ABC')
+    assert.equal(schema.migrateSettings({ theme: 'custom', accent: 'blue' }).settings.accent, '#F2C14E')
   })
 })
 

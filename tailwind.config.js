@@ -51,15 +51,8 @@ export default {
       },
       borderRadius: { xl2: '14px', '3xl': '22px' },
       fontFamily: {
-        sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
-        display: [
-          'Bahnschrift',
-          'Segoe UI Variable Display',
-          'Inter',
-          'Segoe UI',
-          'system-ui',
-          'sans-serif'
-        ]
+        sans: ['Inter Variable', 'Inter', 'system-ui', 'sans-serif'],
+        display: ['Inter Variable', 'Inter', 'system-ui', 'sans-serif']
       },
       keyframes: {
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },

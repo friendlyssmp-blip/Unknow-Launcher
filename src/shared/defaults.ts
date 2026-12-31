@@ -1,8 +1,8 @@
 import type { AppSettings } from './types'
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  // Midnight identity: the accent is only a highlight, never a flood.
-  accent: '#4C7DFF',
+  // Minimalist identity: gold accent, only for selection and active controls.
+  accent: '#F2C14E',
   backgroundColor: null,
   theme: 'midnight',
   compact: false,

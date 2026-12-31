@@ -46,15 +46,16 @@ export interface ThemePreset {
   surface: ThemeSurface
 }
 
+/** Default minimalist theme: near-black surfaces, hairline borders, gold accent. */
 const MIDNIGHT: ThemeSurface = {
-  950: '#04060D',
-  900: '#0A1020',
-  850: '#0D1527',
-  800: '#101A33',
-  750: '#16223F',
-  700: '#1D2C4E',
-  600: '#243860',
-  500: '#2E4573'
+  950: '#07080A',
+  900: '#0D0F13',
+  850: '#12151B',
+  800: '#12151B',
+  750: '#1A1E26',
+  700: '#1C1F26',
+  600: '#242832',
+  500: '#2B303B'
 }
 
 const DEEP_OCEAN: ThemeSurface = {
@@ -122,11 +123,11 @@ export const THEME_PRESETS: Record<Exclude<ThemeId, 'custom'>, ThemePreset> = {
   midnight: {
     id: 'midnight',
     label: 'Midnight',
-    accent: '#4C7DFF',
-    hover: '#7FA2FF',
-    active: '#3560E0',
-    secondary: '#6C7BFF',
-    fuchsia: '#A9C4FF',
+    accent: '#F2C14E',
+    hover: '#F6D27A',
+    active: '#D9A93B',
+    secondary: '#E0B24A',
+    fuchsia: '#F7DC9B',
     surface: MIDNIGHT
   },
   'deep-ocean': {
@@ -154,7 +155,7 @@ export const THEME_PRESETS: Record<Exclude<ThemeId, 'custom'>, ThemePreset> = {
 export const THEME_ORDER: ThemeId[] = ['midnight', 'deep-ocean', 'obsidian', 'custom']
 
 /** Default accent used by new installs and by the Appearance reset. */
-export const DEFAULT_ACCENT = THEME_PRESETS.midnight.accent
+export const DEFAULT_ACCENT = '#F2C14E'
 
 /**
  * Preset ids stored by older builds. They all resolve to a blue preset so a
@@ -327,29 +328,28 @@ export const tokens = {
     surface: MIDNIGHT,
     accent: THEME_PRESETS.midnight.accent,
     text: {
-      strong: '#EAF0FF',
-      base: '#9FB0D6',
-      // 5.6:1 on surface-900 and 5.1:1 on surface-800: AA for small text.
-      muted: '#7C8CB0'
+      strong: '#F4F5F7',
+      base: '#A7ACB8',
+      // AA on every surface of the default ramp.
+      muted: '#8B909C'
     },
     border: {
-      base: 'rgba(120, 160, 255, 0.12)',
-      strong: 'rgba(120, 160, 255, 0.24)'
+      base: '#242832',
+      strong: '#323845'
     },
     state: {
-      success: '#34D399',
-      warning: '#FBBF24',
+      success: '#4ADE80',
+      warning: '#F2C14E',
       danger: '#F87171',
-      info: '#7FA2FF'
+      info: '#8B909C'
     }
   },
-  // Compact scale: controls are 6 px, cards 8 px, panels 10 px. Nothing on
-  // screen needs a 22 px corner, and the tighter radius reads calmer.
+  // Cards 14 px, buttons 12 px, chips 18 px.
   radius: {
-    sm: '6px',
-    md: '8px',
-    lg: '10px',
-    xl: '12px',
+    sm: '8px',
+    md: '12px',
+    lg: '14px',
+    xl: '18px',
     pill: '999px'
   },
   spacing: {
@@ -359,14 +359,14 @@ export const tokens = {
     section: '28px'
   },
   shadow: {
-    raise: '0 6px 18px -14px rgba(2, 4, 10, 0.9)',
-    float: '0 16px 40px -26px rgba(2, 4, 10, 0.95)',
-    accent: '0 8px 20px -14px rgba(76, 125, 255, 0.4)'
+    raise: 'none',
+    float: 'none',
+    accent: 'none'
   },
   font: {
-    // Sora gives headlines and counters their own voice; Inter carries the UI.
-    display: "'Sora Variable', 'Sora', 'Segoe UI', system-ui, sans-serif",
-    body: "'Inter Variable', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif",
+    // One family for everything: Inter ships inside the app bundle.
+    display: "'Inter Variable', 'Inter', system-ui, sans-serif",
+    body: "'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif",
     mono: "'JetBrains Mono', 'Cascadia Mono', Consolas, monospace"
   },
   motion: {
@@ -473,16 +473,9 @@ export function applyTheme(
     }
     const glow = parseHex(legibleOnWhite(theme.accent))
     root.setProperty('--accent-alpha', theme.alpha.toFixed(2))
-    root.setProperty(
-      '--gradient-brand',
-      `linear-gradient(135deg, ${stop(legibleOnWhite(theme.active))} 0%, ${stop(legibleOnWhite(theme.accent))} 52%, ${stop(legibleOnWhite(theme.secondary))} 100%)`
-    )
-    root.setProperty(
-      '--shadow-accent',
-      glow
-        ? `0 8px 20px -14px rgba(${glow.r}, ${glow.g}, ${glow.b}, ${(0.4 * theme.alpha).toFixed(2)})`
-        : tokens.shadow.accent
-    )
+    // Flat accent: no gradients, no glow. `brand-*` classes keep working.
+    root.setProperty('--gradient-brand', stop(theme.accent))
+    root.setProperty('--shadow-accent', 'none')
 
     document.documentElement.dataset.theme = theme.id
     document.documentElement.dataset.accent = theme.accent.replace('#', '')
