@@ -1,3 +1,24 @@
+<!-- 0.9.24 -->
+Unknow Launcher 0.9.24 brings a new minimalist look to every screen, dialog and menu, with all functions kept.
+
+## New look
+
+- **Flat surfaces everywhere.** The window uses #0D0F13, cards and panels #12151B, borders #242832 and dividers #1C1F26, with a gold accent #F2C14E and the Inter font.
+- **All screens redesigned.** Home, My Instances, instance page, Discover, Browse, Servers, Skins, Downloads, Settings and Help now share the same style. Dialogs, menus, toasts, the task panel, the intro and the performance overlay match too.
+- **Quiet motion.** Decorative gradients, shadows and blur are gone from the interface. Hover and page animations use only opacity and transform in 120–180 ms, and the reduce motion setting still turns them off.
+- **Flat image fallback.** A project or server without a logo shows a #242832 square with its initial.
+
+## Notes
+
+- No function was removed. Custom themes, custom backgrounds, animations and the reduce motion option keep working.
+- Logic, saved data, settings keys and updates are unchanged.
+
+## Checks
+
+- `npm run typecheck` (web and main) and `npm test` (289 checks in 59 suites) pass.
+- The production build passes.
+- Not checked on screen from this environment: create instance, install or remove a mod, launch the game, change skin and cape, and save a setting.
+
 <!-- 0.9.23 -->
 Unknow Launcher 0.9.23 makes a new instance ready in seconds, fixes the broken jar hashing worker and makes the Create instance dialog respond at once.
 
