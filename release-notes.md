@@ -1,3 +1,26 @@
+<!-- 0.9.25 -->
+Unknow Launcher 0.9.25 rebuilds every screen to match the new minimalist design: an icon-only sidebar, a shared header with the account pill, a calm Home, and cards, chips and dialogs with the flat look.
+
+## New layout
+
+- **Icon-only sidebar.** 76 px wide with Home, Instances, Discover, Browse, Servers, Skins, Downloads, Settings and Help. A gold dot marks running downloads.
+- **Shared header.** "UNKNOW LAUNCHER" on the left and the account pill on the right. The account menu also holds the extra launcher actions.
+- **Home is only the greeting.** It shows Good morning / afternoon / evening, the latest instance with Play and New instance, or a first-instance prompt, plus a footer with Minecraft version, instance count, playtime and launcher version.
+- **My Instances, instance page and Create instance.** New headers, search row, loader filters, mod cards, tab chips, counters, two-column create form, five modloader cards and an aligned footer.
+- **Discover, Browse and Servers.** Featured pack card, 240 px modpack grid, 300 px mod cards with search and chips, and 440 px server cards with the saved-server prompt.
+- **Skins, Downloads and Settings.** Two-column skin preview with capes and saved skins, summary cards in Downloads, and Settings with top search, category chips and a 460 px card grid.
+- **Add content dialog.** Wider dialog with search, source chips, version and loader chips that can be removed, and a Done button.
+
+## Notes
+
+- All existing functions remain: menus, shortcuts, instances, mods, skins, capes, servers, downloads, settings, logs, updates, accounts and custom backgrounds.
+- Logic, saved data, settings keys and updates are unchanged.
+
+## Checks
+
+- `npm run typecheck` (web and main), `npm test` (289 checks in 59 suites) and `npm run build` pass.
+- Not checked on screen from this environment: create an instance, install and remove a mod, launch the game, change skin and cape, and save a setting.
+
 <!-- 0.9.24 -->
 Unknow Launcher 0.9.24 brings a new minimalist look to every screen, dialog and menu, with all functions kept.
 
