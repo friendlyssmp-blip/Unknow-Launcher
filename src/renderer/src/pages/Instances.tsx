@@ -234,7 +234,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
             className={cn(
               'rounded-md border px-2 py-1 text-[10.5px] transition-colors',
               groupFilter === 'all'
-                ? 'border-accent/30 bg-accent-soft text-accent'
+                ? 'border-accent/30 bg-accent/10 text-accent'
                 : 'border-[#242832] text-[#8B909C] hover:text-[#F4F5F7]'
             )}
           >
@@ -303,7 +303,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
           }}
         >
           {dragging && (
-            <p className="rounded-lg border border-accent/25 bg-accent-soft px-3 py-2 text-[11px] text-accent">
+            <p className="rounded-lg border border-accent/25 bg-accent/10 px-3 py-2 text-[11px] text-accent">
               Drop the instance on a group header to move it, or on Ungrouped to take it out of every group.
             </p>
           )}
@@ -326,7 +326,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
                 }}
                 onDrop={(event) => handleDrop(event, section)}
                 className={cn(
-                  'rounded-xl border border-transparent transition-colors duration-200',
+                  'rounded-xl border border-transparent transition-colors duration-150',
                   isDropTarget && 'border-accent/40 bg-accent/[0.04]'
                 )}
               >
@@ -353,7 +353,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
                     <h2 className="truncate text-[13px] font-semibold text-[#F4F5F7]" style={group ? { color: group.color } : undefined}>
                       {group?.name ?? 'Ungrouped'}
                     </h2>
-                    <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-[#8B909C]">{section.items.length}</span>
+                    <span className="rounded bg-[#1C1F26] px-1.5 py-0.5 text-[10px] text-[#8B909C]">{section.items.length}</span>
                     <span className="flex-1 border-t border-[#1C1F26]" />
                   </button>
                   {group && (

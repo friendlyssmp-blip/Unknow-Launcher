@@ -33,11 +33,11 @@ function stepLabel(task: TaskSnapshot): string | undefined {
 }
 
 function stateTone(state: TaskSnapshot['state']): string {
-  if (state === 'done') return 'border-emerald-400/20 bg-emerald-500/10 text-emerald-300'
-  if (state === 'error') return 'border-red-400/20 bg-red-500/10 text-red-300'
-  if (state === 'stalled') return 'border-amber-400/25 bg-amber-500/10 text-amber-300'
-  if (state === 'interrupted') return 'border-amber-400/20 bg-amber-500/[0.06] text-amber-200/80'
-  if (state === 'cancelled') return 'border-white/10 bg-white/[0.04] text-neutral-500'
+  if (state === 'done') return 'border-[#4ADE80]/20 bg-[#4ADE80]/10 text-[#4ADE80]'
+  if (state === 'error') return 'border-[#F87171]/20 bg-[#F87171]/10 text-[#F87171]'
+  if (state === 'stalled') return 'border-accent/25 bg-accent/10 text-accent'
+  if (state === 'interrupted') return 'border-accent/20 bg-accent/[0.06] text-accent/80'
+  if (state === 'cancelled') return 'border-[#242832] bg-[#1C1F26] text-[#8B909C]'
   return 'border-accent/20 bg-accent/10 text-accent'
 }
 
@@ -78,9 +78,9 @@ export function TaskBar(): React.JSX.Element | null {
   return (
     <>
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-end p-3">
-        <div className="task-panel-in pointer-events-auto w-[372px] max-w-[92vw] overflow-hidden rounded-xl border border-white/10 bg-ink-850 shadow-xl">
-          <div className="flex items-center gap-2 border-b border-white/5 px-3 py-2">
-            <p className="text-[11px] font-semibold text-white">Tasks</p>
+        <div className="task-panel-in pointer-events-auto w-[372px] max-w-[92vw] overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
+          <div className="flex items-center gap-2 border-b border-[#242832] px-3 py-2">
+            <p className="text-[11px] font-semibold text-[#F4F5F7]">Tasks</p>
             {active.length > 0 && <Badge color="accent">{active.length} running</Badge>}
             {failed.length > 0 && <Badge color="red">{failed.length} failed</Badge>}
             <div className="flex-1" />
@@ -100,9 +100,9 @@ export function TaskBar(): React.JSX.Element | null {
 
           <div className="max-h-[52vh] overflow-y-auto">
             {ordered.length === 0 ? (
-              <p className="px-3 py-6 text-center text-[11px] text-neutral-500">Nothing has run yet.</p>
+              <p className="px-3 py-6 text-center text-[11px] text-[#8B909C]">Nothing has run yet.</p>
             ) : (
-              <div className="divide-y divide-white/[0.04]">
+              <div className="divide-y divide-[#1C1F26]">
                 {ordered.map((task) => {
                   const instance = task.instanceId
                     ? instances.find((entry) => entry.id === task.instanceId)
@@ -136,19 +136,19 @@ export function TaskBar(): React.JSX.Element | null {
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <p className="truncate text-[11.5px] font-medium text-neutral-100">{task.title}</p>
-                          {steps && <span className="shrink-0 text-[9px] text-neutral-500">{steps}</span>}
+                          <p className="truncate text-[11.5px] font-medium text-[#F4F5F7]">{task.title}</p>
+                          {steps && <span className="shrink-0 text-[9px] text-[#8B909C]">{steps}</span>}
                         </div>
                         <p
                           className={cn(
                             'truncate text-[10px]',
                             task.state === 'error'
-                              ? 'text-red-300'
+                              ? 'text-[#F87171]'
                               : task.state === 'stalled' || task.state === 'interrupted'
-                                ? 'text-amber-300/90'
+                                ? 'text-accent/90'
                                 : task.state === 'done'
-                                  ? 'text-emerald-300/80'
-                                  : 'text-neutral-500'
+                                  ? 'text-[#4ADE80]/80'
+                                  : 'text-[#8B909C]'
                           )}
                         >
                           {task.state === 'error'
@@ -171,7 +171,7 @@ export function TaskBar(): React.JSX.Element | null {
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
                         {task.size ? (
-                          <span className="text-[9px] text-neutral-600">
+                          <span className="text-[9px] text-[#6B707C]">
                             {formatBytes(task.received ?? 0)} / {formatBytes(task.size)}
                           </span>
                         ) : null}
@@ -180,7 +180,7 @@ export function TaskBar(): React.JSX.Element | null {
                             variant="ghost"
                             size="xs"
                             onClick={() => void window.api.tasks.cancel(task.id)}
-                            className="text-red-300/80 hover:text-red-200"
+                            className="text-[#F87171]/80 hover:text-[#F87171]"
                           >
                             Cancel
                           </Button>
@@ -208,7 +208,7 @@ export function TaskBar(): React.JSX.Element | null {
       </div>
 
       <Modal open={Boolean(log)} onClose={() => setLog(null)} title={log?.title ?? 'Task log'} size="lg">
-        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-white/5 bg-ink-950 p-3 text-[10.5px] leading-relaxed text-neutral-400">
+        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-[#242832] bg-[#0D0F13] p-3 text-[10.5px] leading-relaxed text-[#A7ACB8]">
           {log?.text ?? ''}
         </pre>
       </Modal>

@@ -6,20 +6,13 @@ import { cn } from '../lib/utils'
  *
  * The rule the interface follows: an image is never a broken glyph and never a
  * checkerboard. While it loads there is a skeleton, and if it cannot load the
- * slot becomes a solid gradient in the project's own colour with its initial.
+ * slot becomes a flat #242832 box with its initial.
  * Provider images already arrive through `unknow://img`, which retries them,
  * so a failure here means the cache gave up, not that the CDN blinked.
  */
 
-/** Midnight blues and teals only: the identity has no purple or orange. */
-const TONES = [
-  'from-sky-500/35 to-blue-950/60',
-  'from-blue-500/30 to-slate-900/60',
-  'from-cyan-500/25 to-blue-950/60',
-  'from-indigo-500/30 to-slate-900/60',
-  'from-teal-500/25 to-blue-950/60',
-  'from-blue-700/35 to-ink-950/70'
-]
+/** Flat placeholder surface: no gradients, one neutral box for every project. */
+const TONES = ['bg-[#242832]']
 
 export function projectTone(seed: string): string {
   let hash = 0
@@ -49,7 +42,7 @@ export function RemoteImage({
   alt?: string
   className?: string
   imageClassName?: string
-  /** Show the project initial inside the gradient fallback. */
+  /** Show the project initial inside the flat fallback. */
   letter?: boolean
   /** Corner radius applied to both the image and the fallback. */
   rounded?: string
@@ -74,15 +67,10 @@ export function RemoteImage({
     return (
       <div
         aria-hidden
-        className={cn(
-          'flex items-center justify-center overflow-hidden bg-gradient-to-br',
-          projectTone(seed),
-          rounded,
-          className
-        )}
+        className={cn('flex items-center justify-center overflow-hidden bg-[#242832]', rounded, className)}
       >
         {letter ? (
-          <span className="font-display text-[45%] font-semibold leading-none text-white/80">
+          <span className="font-display text-[45%] font-semibold leading-none text-[#F4F5F7]">
             {projectInitial(seed)}
           </span>
         ) : null}
@@ -92,7 +80,7 @@ export function RemoteImage({
 
   return (
     <div className={cn('relative overflow-hidden', rounded, className)}>
-      {state === 'loading' && <div className="absolute inset-0 animate-pulse bg-white/[0.07]" />}
+      {state === 'loading' && <div className="absolute inset-0 animate-pulse bg-[#1C1F26]" />}
       <img
         ref={imageRef}
         src={src}
@@ -103,7 +91,7 @@ export function RemoteImage({
         onLoad={() => setState('ready')}
         onError={() => setState('error')}
         className={cn(
-          'h-full w-full object-cover transition-opacity duration-200 ease-out',
+          'h-full w-full object-cover transition-opacity duration-150 ease-out',
           state === 'ready' ? 'opacity-100' : 'opacity-0',
           imageClassName
         )}

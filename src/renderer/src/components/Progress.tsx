@@ -56,9 +56,9 @@ export function TaskProgress({
             compact ? 'text-[9.5px]' : 'text-[10.5px]'
           )}
         >
-          {label && <span className="truncate text-neutral-300">{label}</span>}
+          {label && <span className="truncate text-[#F4F5F7]">{label}</span>}
           {parts.length > 0 && (
-            <span className="tabular shrink-0 text-neutral-500">{parts.join(' · ')}</span>
+            <span className="tabular shrink-0 text-[#8B909C]">{parts.join(' · ')}</span>
           )}
         </div>
       )}
@@ -69,7 +69,7 @@ export function TaskProgress({
         color={color}
         indeterminate={value === undefined}
       />
-      {detail && !compact && <p className="mt-1 truncate text-[10px] text-neutral-600">{detail}</p>}
+      {detail && !compact && <p className="mt-1 truncate text-[10px] text-[#6B707C]">{detail}</p>}
     </div>
   )
 }

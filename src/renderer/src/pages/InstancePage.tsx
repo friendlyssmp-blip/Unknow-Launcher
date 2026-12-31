@@ -648,7 +648,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             </div>
           )}
           {instance.loader === 'vanilla' && (
-            <div className="mx-5 mt-3 flex items-start gap-2 rounded-xl border border-[#242832] bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-[#A7ACB8]">
+            <div className="mx-5 mt-3 flex items-start gap-2 rounded-xl border border-[#242832] bg-[#1C1F26] px-3 py-2 text-[11px] leading-relaxed text-[#A7ACB8]">
               <AlertTriangle size={13} className="mt-0.5 shrink-0 text-[#8B909C]" />
               Vanilla does not support mods or shaders. Resource packs, data packs and worlds work as usual; use Fabric,
               Forge, NeoForge or Quilt for anything else.
@@ -665,7 +665,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                 )}
               >
                 {entry.label}
-                <span className={cn('rounded px-1 text-[9.5px]', contentTab === entry.type ? 'bg-[#0D0F13]/40 text-[#A7ACB8]' : 'bg-white/5 text-[#6B707C]')}>
+                <span className={cn('rounded px-1 text-[9.5px]', contentTab === entry.type ? 'bg-[#0D0F13]/40 text-[#A7ACB8]' : 'bg-[#1C1F26] text-[#6B707C]')}>
                   {counts[entry.type] ?? 0}
                 </span>
               </button>
@@ -957,7 +957,7 @@ function MenuItem({
       onClick={onClick}
       className={cn(
         'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[11.5px] transition-colors',
-        danger ? 'text-[#F87171] hover:bg-[#F87171]/5' : 'text-[#A7ACB8] hover:bg-white/5'
+        danger ? 'text-[#F87171] hover:bg-[#F87171]/5' : 'text-[#A7ACB8] hover:bg-[#1C1F26]'
       )}
     >
       {icon} {label}

@@ -78,8 +78,8 @@ function ActionButton({
       className={cn(
         'shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-semibold transition-colors',
         tone === 'danger'
-          ? 'text-red-300/80 hover:bg-red-500/10 hover:text-red-200'
-          : 'text-neutral-400 hover:bg-white/[0.06] hover:text-white'
+          ? 'text-[#F87171]/80 hover:bg-[#F87171]/10 hover:text-[#F87171]'
+          : 'text-[#A7ACB8] hover:bg-[#1C1F26] hover:text-[#F4F5F7]'
       )}
     >
       {children}
@@ -115,12 +115,12 @@ function needsAttention(state: TaskSnapshot['state']): boolean {
 /** Thin line under a card: determinate when a total is known, pulsing when not. */
 function ThinBar({ percent, indetermined }: { percent?: number; indetermined: boolean }): React.JSX.Element {
   return (
-    <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-white/[0.04]">
+    <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-[#1C1F26]">
       {indetermined ? (
         <span className="block h-full w-1/3 animate-pulse rounded-full bg-accent/60" />
       ) : (
         <span
-          className="block h-full rounded-full bg-accent/60 transition-[width] duration-200"
+          className="block h-full rounded-full bg-accent/60"
           style={{ width: `${Math.max(0, Math.min(100, percent ?? 0))}%` }}
         />
       )}
@@ -157,14 +157,14 @@ function TaskNotice({
     <div
       role="status"
       className={cn(
-        'toast-card pointer-events-auto relative overflow-hidden rounded-xl border bg-ink-850/95 shadow-lg',
+        'toast-card pointer-events-auto relative overflow-hidden rounded-[14px] border bg-[#12151B]/95',
         failed
-          ? 'border-red-500/25'
+          ? 'border-[#F87171]/25'
           : attention
-            ? 'border-amber-500/25'
+            ? 'border-accent/25'
             : active
-              ? 'border-white/[0.09]'
-              : 'border-emerald-500/20'
+              ? 'border-[#242832]'
+              : 'border-[#4ADE80]/20'
       )}
     >
       <div className="flex items-center gap-2.5 px-2.5 py-2">
@@ -176,11 +176,11 @@ function TaskNotice({
           rounded="rounded-lg"
         />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[11.5px] font-medium text-neutral-100">{title}</p>
+          <p className="truncate text-[11.5px] font-medium text-[#F4F5F7]">{title}</p>
           <p
             className={cn(
               'truncate text-[10px]',
-              failed ? 'text-red-300/90' : attention ? 'text-amber-300/90' : 'text-neutral-500'
+              failed ? 'text-[#F87171]/90' : attention ? 'text-accent/90' : 'text-[#8B909C]'
             )}
           >
             {Detail({ task })}
@@ -199,7 +199,7 @@ function TaskNotice({
           <button
             onClick={onHide}
             aria-label="Dismiss notification"
-            className="shrink-0 rounded p-0.5 text-neutral-600 transition-colors hover:bg-white/5 hover:text-white"
+            className="shrink-0 rounded p-0.5 text-[#6B707C] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]"
           >
             <X size={11} />
           </button>
@@ -241,8 +241,8 @@ function TaskGroupRow({
   return (
     <div
       className={cn(
-        'toast-card pointer-events-auto overflow-hidden rounded-xl border bg-ink-850/95 shadow-lg',
-        failed ? 'border-red-500/25' : 'border-white/[0.09]'
+        'toast-card pointer-events-auto overflow-hidden rounded-[14px] border bg-[#12151B]/95',
+        failed ? 'border-[#F87171]/25' : 'border-[#242832]'
       )}
     >
       <button
@@ -258,18 +258,18 @@ function TaskGroupRow({
           rounded="rounded-lg"
         />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[11.5px] font-medium text-neutral-100">{label}</span>
-          <span className="block truncate text-[10px] text-neutral-500">{detail}</span>
+          <span className="block truncate text-[11.5px] font-medium text-[#F4F5F7]">{label}</span>
+          <span className="block truncate text-[10px] text-[#8B909C]">{detail}</span>
         </span>
-        {open ? <ChevronUp size={12} className="shrink-0 text-neutral-500" /> : <ChevronDown size={12} className="shrink-0 text-neutral-500" />}
+        {open ? <ChevronUp size={12} className="shrink-0 text-[#8B909C]" /> : <ChevronDown size={12} className="shrink-0 text-[#8B909C]" />}
       </button>
       {open && (
-        <div className="space-y-1.5 border-t border-white/[0.05] px-2.5 py-2">
+        <div className="space-y-1.5 border-t border-[#242832] px-2.5 py-2">
           {tasks.map((task) => (
             <div key={task.id} className="flex items-center gap-2">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[10.5px] text-neutral-300">{task.title}</span>
-                <span className="block truncate text-[9.5px] text-neutral-500">{Detail({ task })}</span>
+                <span className="block truncate text-[10.5px] text-[#F4F5F7]">{task.title}</span>
+                <span className="block truncate text-[9.5px] text-[#8B909C]">{Detail({ task })}</span>
               </span>
               {isActive(task.state) && task.cancelable && (
                 <ActionButton tone="danger" onClick={() => void window.api.tasks.cancel(task.id)}>
@@ -306,8 +306,8 @@ function ToastNotice({
       className={cn(
         // One line, 40 px tall, never wider than 320 px: a notice must not
         // cover the Play or Install button it is talking about.
-        'toast-card pointer-events-auto flex h-10 w-[320px] max-w-[86vw] items-center gap-2 rounded-lg border bg-ink-850/95 px-2 shadow-lg',
-        danger ? 'border-red-500/25' : toast.kind === 'success' ? 'border-emerald-500/20' : 'border-white/[0.09]'
+        'toast-card pointer-events-auto flex h-10 w-[320px] max-w-[86vw] items-center gap-2 rounded-lg border bg-[#12151B]/95 px-2',
+        danger ? 'border-[#F87171]/25' : toast.kind === 'success' ? 'border-[#4ADE80]/20' : 'border-[#242832]'
       )}
     >
       {toast.icon ? (
@@ -323,17 +323,17 @@ function ToastNotice({
           className={cn(
             'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border',
             danger
-              ? 'border-red-400/20 bg-red-500/10 text-red-300'
+              ? 'border-[#F87171]/20 bg-[#F87171]/10 text-[#F87171]'
               : toast.kind === 'success'
-                ? 'border-emerald-400/20 bg-emerald-500/10 text-emerald-300'
+                ? 'border-[#4ADE80]/20 bg-[#4ADE80]/10 text-[#4ADE80]'
                 : 'border-accent/20 bg-accent/10 text-accent'
           )}
         >
           {danger ? <AlertTriangle size={11} /> : toast.kind === 'success' ? <CheckCircle2 size={11} /> : <Info size={11} />}
         </span>
       )}
-      <p className="min-w-0 flex-1 truncate text-[10.5px] text-neutral-300" title={toast.message}>
-        {toast.title && <span className="font-semibold text-neutral-100">{toast.title} · </span>}
+      <p className="min-w-0 flex-1 truncate text-[10.5px] text-[#F4F5F7]" title={toast.message}>
+        {toast.title && <span className="font-semibold text-[#F4F5F7]">{toast.title} · </span>}
         {toast.message}
       </p>
       {toast.action && (
@@ -361,7 +361,7 @@ function ToastNotice({
       <button
         onClick={onDismiss}
         aria-label="Dismiss notification"
-        className="shrink-0 rounded p-0.5 text-neutral-600 transition-colors hover:bg-white/5 hover:text-white"
+        className="shrink-0 rounded p-0.5 text-[#6B707C] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]"
       >
         <X size={11} />
       </button>
@@ -559,7 +559,7 @@ export function Toasts(): React.JSX.Element | null {
           {overflow > 0 && (
             <button
               onClick={() => setExpanded(true)}
-              className="rounded-full bg-white/[0.04] px-2 py-0.5 text-[9.5px] font-medium text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white"
+              className="rounded-full bg-[#1C1F26] px-2 py-0.5 text-[9.5px] font-medium text-[#A7ACB8] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]"
             >
               +{overflow} more
             </button>
@@ -567,7 +567,7 @@ export function Toasts(): React.JSX.Element | null {
           {expanded && (
             <button
               onClick={() => setExpanded(false)}
-              className="rounded-full bg-white/[0.04] px-2 py-0.5 text-[9.5px] font-medium text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white"
+              className="rounded-full bg-[#1C1F26] px-2 py-0.5 text-[9.5px] font-medium text-[#A7ACB8] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]"
             >
               Show less
             </button>
@@ -575,7 +575,7 @@ export function Toasts(): React.JSX.Element | null {
           {toasts.length > 1 && (
             <button
               onClick={dismissAllToasts}
-              className="px-1 text-[9.5px] text-neutral-600 transition-colors hover:text-neutral-300"
+              className="px-1 text-[9.5px] text-[#6B707C] transition-colors hover:text-[#F4F5F7]"
             >
               Clear
             </button>
@@ -590,7 +590,7 @@ export function Toasts(): React.JSX.Element | null {
     <>
       {stack}
       <Modal open={Boolean(log)} onClose={() => setLog(null)} title={log?.title ?? 'Task log'} size="lg">
-        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-white/5 bg-ink-950 p-3 text-[10.5px] leading-relaxed text-neutral-400">
+        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-[#242832] bg-[#0D0F13] p-3 text-[10.5px] leading-relaxed text-[#A7ACB8]">
           {log?.text ?? ''}
         </pre>
       </Modal>

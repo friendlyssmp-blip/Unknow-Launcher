@@ -60,7 +60,7 @@ const SECTION_HINTS: Record<ExportPart, string> = {
 function ItemIcon({ item }: { item: ExportPlanItem }): React.JSX.Element {
   if (!item.iconUrl) {
     return (
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/5 text-neutral-500">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#1C1F26] text-[#8B909C]">
         <Package size={12} />
       </span>
     )
@@ -105,7 +105,7 @@ function Section({
   const pickedBytes = picked.reduce((total, item) => total + (item.sizeBytes ?? 0), 0)
 
   return (
-    <div className="overflow-hidden rounded-xl border border-white/5 bg-ink-800">
+    <div className="overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
       <div className="flex items-center gap-2 px-3 py-2.5">
         <Checkbox
           checked={all}
@@ -120,32 +120,32 @@ function Section({
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <span className="text-accent/80">{SECTION_ICONS[section.part]}</span>
-          <span className="truncate text-[12.5px] font-medium text-neutral-200">
+          <span className="truncate text-[12.5px] font-medium text-[#F4F5F7]">
             {section.title}
           </span>
-          <span className="rounded bg-white/5 px-1.5 text-[10px] text-neutral-400">
+          <span className="rounded bg-[#1C1F26] px-1.5 text-[10px] text-[#A7ACB8]">
             {selected.length}/{section.items.length}
           </span>
-          <span className="ml-auto shrink-0 text-[10.5px] text-neutral-500">
+          <span className="ml-auto shrink-0 text-[10.5px] text-[#8B909C]">
             {pickedBytes > 0 ? formatBytes(pickedBytes) : SECTION_HINTS[section.part]}
           </span>
           <ChevronDown
             size={13}
             className={cn(
-              'shrink-0 text-neutral-500 transition-transform duration-200 motion-reduce:transition-none',
+              'shrink-0 text-[#8B909C] transition-transform duration-150 motion-reduce:transition-none',
               !open && '-rotate-90'
             )}
           />
         </button>
       </div>
       {open && (
-        <ul className="max-h-56 overflow-y-auto border-t border-white/5">
+        <ul className="max-h-56 overflow-y-auto border-t border-[#242832]">
           {visible.map((item) => {
             const checked = chosen.has(item.key)
             return (
               <li
                 key={item.key}
-                className="flex items-center gap-2 border-b border-white/[0.03] px-3 py-2 last:border-b-0"
+                className="flex items-center gap-2 border-b border-[#242832] px-3 py-2 last:border-b-0"
               >
                 <Checkbox
                   checked={checked}
@@ -154,8 +154,8 @@ function Section({
                 />
                 <ItemIcon item={item} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[11.5px] text-neutral-200">{item.name}</p>
-                  <p className="truncate text-[10px] text-neutral-500">
+                  <p className="truncate text-[11.5px] text-[#F4F5F7]">{item.name}</p>
+                  <p className="truncate text-[10px] text-[#8B909C]">
                     {[item.version, item.provider].filter(Boolean).join(' · ') || 'Local file'}
                     {!item.shareable && format !== 'zip'
                       ? allowLocal
@@ -164,7 +164,7 @@ function Section({
                       : ''}
                   </p>
                 </div>
-                <span className="shrink-0 tabular text-[10px] text-neutral-500">
+                <span className="shrink-0 tabular text-[10px] text-[#8B909C]">
                   {item.sizeBytes !== undefined ? formatBytes(item.sizeBytes) : ''}
                 </span>
               </li>
@@ -230,10 +230,10 @@ export function ExportContentPicker({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-white/5 bg-ink-800 p-3">
+      <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-3">
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1 block text-[11px] font-medium text-neutral-400">
+            <span className="mb-1 block text-[11px] font-medium text-[#A7ACB8]">
               Package name
             </span>
             <TextInput
@@ -244,7 +244,7 @@ export function ExportContentPicker({
             />
           </label>
           <label className="block">
-            <span className="mb-1 block text-[11px] font-medium text-neutral-400">Version</span>
+            <span className="mb-1 block text-[11px] font-medium text-[#A7ACB8]">Version</span>
             <TextInput
               value={state.version}
               onChange={(event) => onChange({ ...state, version: event.target.value })}
@@ -254,19 +254,19 @@ export function ExportContentPicker({
           </label>
         </div>
         {format !== 'zip' && (
-          <div className="mt-2 flex items-start gap-2 border-t border-white/5 pt-2">
+          <div className="mt-2 flex items-start gap-2 border-t border-[#242832] pt-2">
             <Toggle checked={state.ram} onChange={(ram) => onChange({ ...state, ram })} />
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] text-neutral-300">
+              <p className="text-[11px] text-[#F4F5F7]">
                 Recommend RAM ({Math.round(plan.ramMb / 1024)} GB)
               </p>
-              <p className="text-[10px] leading-relaxed text-neutral-500">
+              <p className="text-[10px] leading-relaxed text-[#8B909C]">
                 Written into the {format === 'code' ? 'code' : '.mrpack'} for whoever imports it.
               </p>
             </div>
           </div>
         )}
-        <p className="mt-2 border-t border-white/5 pt-2 text-[10px] leading-relaxed text-neutral-500">
+        <p className="mt-2 border-t border-[#242832] pt-2 text-[10px] leading-relaxed text-[#8B909C]">
           Launcher data always travels: Minecraft {plan.mcVersion}, {plan.loader}, Java arguments
           and RAM.
         </p>
@@ -277,7 +277,7 @@ export function ExportContentPicker({
           value={preset}
           onChange={(event) => changeFormat(event.target.value)}
           aria-label="Preset"
-          className="h-8 rounded-lg border border-white/5 bg-ink-800 px-2 text-[11px] text-neutral-300"
+          className="h-8 rounded-lg border border-[#242832] bg-[#12151B] px-2 text-[11px] text-[#F4F5F7]"
         >
           <option value="everything">Everything</option>
           <option value="mods">Mods only</option>
@@ -287,7 +287,7 @@ export function ExportContentPicker({
         <div className="relative min-w-40 flex-1">
           <Search
             size={12}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500"
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B909C]"
           />
           <TextInput
             value={search}
@@ -327,8 +327,8 @@ export function ExportContentPicker({
           ))}
       </div>
 
-      <div className="rounded-xl border border-white/5 bg-ink-800 p-3">
-        <label className="flex items-start gap-2 text-[11px] text-neutral-300">
+      <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-3">
+        <label className="flex items-start gap-2 text-[11px] text-[#F4F5F7]">
           <Checkbox
             checked={state.configs}
             label="Include config files"
@@ -336,12 +336,12 @@ export function ExportContentPicker({
           />
           <span>
             Config files
-            <span className="block text-[10px] text-neutral-500">
+            <span className="block text-[10px] text-[#8B909C]">
               {plan.configs} small text files under config/.
             </span>
           </span>
         </label>
-        <label className="mt-2 flex items-start gap-2 border-t border-white/5 pt-2 text-[11px] text-neutral-300">
+        <label className="mt-2 flex items-start gap-2 border-t border-[#242832] pt-2 text-[11px] text-[#F4F5F7]">
           <Checkbox
             checked={state.options}
             disabled={!plan.options}
@@ -350,23 +350,23 @@ export function ExportContentPicker({
           />
           <span>
             Options
-            <span className="block text-[10px] text-neutral-500">
+            <span className="block text-[10px] text-[#8B909C]">
               options.txt and servers.dat, without passwords.
               {plan.options ? '' : ' This instance has none.'}
             </span>
           </span>
         </label>
-        <div className="mt-2 flex items-start gap-2 border-t border-white/5 pt-2">
+        <div className="mt-2 flex items-start gap-2 border-t border-[#242832] pt-2">
           <SlidersHorizontal size={12} className="mt-0.5 shrink-0 text-accent/70" />
-          <p className="text-[10px] leading-relaxed text-neutral-500">
+          <p className="text-[10px] leading-relaxed text-[#8B909C]">
             Always included and not switchable: Minecraft version, loader, Java arguments and RAM.
           </p>
         </div>
       </div>
 
       {format === 'mrpack' && localMods.length > 0 && (
-        <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-3">
-          <label className="flex items-start gap-2 text-[11px] text-amber-300">
+        <div className="rounded-[14px] border border-accent/20 bg-accent/[0.06] p-3">
+          <label className="flex items-start gap-2 text-[11px] text-accent">
             <Checkbox
               checked={state.localMods}
               label="Include local mods without a Modrinth or CurseForge id"
@@ -376,28 +376,28 @@ export function ExportContentPicker({
               Include local mods ({localMods.length}), with no Modrinth or CurseForge id
             </span>
           </label>
-          <p className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-amber-300/80">
+          <p className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-accent/80">
             <ShieldAlert size={12} className="mt-0.5 shrink-0" />
             A local jar may not be redistributable. Check its licence before you share the file.
             {localMods.length > 0 && !state.localMods
               ? ' Local jars stay out until this box is ticked.'
               : ''}
           </p>
-          <p className="mt-1 text-[10px] leading-relaxed text-neutral-500">
+          <p className="mt-1 text-[10px] leading-relaxed text-[#8B909C]">
             Modrinth has no download for them, so they travel inside overrides/.
           </p>
         </div>
       )}
 
       {format === 'zip' && (
-        <p className="text-[10px] leading-relaxed text-neutral-500">
+        <p className="text-[10px] leading-relaxed text-[#8B909C]">
           A .zip copies the files themselves, so it also opens without an internet connection. If a
           local jar must not be shared, clear it in the list.
         </p>
       )}
 
       {format === 'code' && (
-        <p className="text-[10px] leading-relaxed text-neutral-500">
+        <p className="text-[10px] leading-relaxed text-[#8B909C]">
           Only content with a Modrinth or CurseForge id travels by code; the importer downloads it
           again. Local files and worlds are left out.
         </p>

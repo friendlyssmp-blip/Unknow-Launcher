@@ -145,14 +145,14 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-start justify-center bg-black/65 px-4 pt-[12vh] animate-fade-in"
+      className="fixed inset-0 z-[80] flex items-start justify-center bg-[#07080A]/85 px-4 pt-[12vh] animate-fade-in"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) togglePalette(false)
       }}
     >
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-ink-850 shadow-2xl animate-slide-up">
-        <div className="flex items-center gap-2.5 border-b border-white/5 px-4">
-          <Search size={15} className="text-neutral-500" />
+      <div className="w-full max-w-xl overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B] animate-slide-up">
+        <div className="flex items-center gap-2.5 border-b border-[#242832] px-4">
+          <Search size={15} className="text-[#8B909C]" />
           <input
             ref={inputRef}
             value={query}
@@ -179,14 +179,14 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
               }
             }}
             placeholder="Search instances, pages and actions..."
-            className="h-12 flex-1 bg-transparent text-[13px] text-neutral-100 placeholder:text-neutral-600"
+            className="h-12 flex-1 bg-transparent text-[13px] text-[#F4F5F7] placeholder:text-[#6B707C]"
           />
           <Kbd>Esc</Kbd>
         </div>
         <div className="max-h-[45vh] overflow-y-auto p-2">
           {Object.entries(grouped).map(([group, groupItems]) => (
             <div key={group} className="mb-1">
-              <p className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-600">{group}</p>
+              <p className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6B707C]">{group}</p>
               {groupItems.map((item) => {
                 flatIndex++
                 const active = flatIndex === index
@@ -200,20 +200,20 @@ export function CommandPalette({ onCreate }: { onCreate: () => void }): React.JS
                     }}
                     className={cn(
                       'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors',
-                      active ? 'bg-accent/10 text-white' : 'text-neutral-400 hover:bg-white/5'
+                      active ? 'bg-accent/10 text-[#F4F5F7]' : 'text-[#A7ACB8] hover:bg-[#1C1F26]'
                     )}
                   >
-                    <span className={active ? 'text-accent' : 'text-neutral-500'}>{item.icon}</span>
+                    <span className={active ? 'text-accent' : 'text-[#8B909C]'}>{item.icon}</span>
                     <span className="flex-1 truncate text-[12.5px]">{item.label}</span>
-                    {item.hint && <span className="text-[10px] text-neutral-600">{item.hint}</span>}
+                    {item.hint && <span className="text-[10px] text-[#6B707C]">{item.hint}</span>}
                   </button>
                 )
               })}
             </div>
           ))}
-          {items.length === 0 && <p className="px-3 py-8 text-center text-xs text-neutral-500">No results found</p>}
+          {items.length === 0 && <p className="px-3 py-8 text-center text-xs text-[#8B909C]">No results found</p>}
         </div>
-        <div className="flex items-center gap-3 border-t border-white/5 px-4 py-2 text-[10px] text-neutral-600">
+        <div className="flex items-center gap-3 border-t border-[#242832] px-4 py-2 text-[10px] text-[#6B707C]">
           <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> navigate</span>
           <span className="flex items-center gap-1"><Kbd>Enter</Kbd> open</span>
           <span className="flex items-center gap-1"><Kbd>Esc</Kbd> close</span>

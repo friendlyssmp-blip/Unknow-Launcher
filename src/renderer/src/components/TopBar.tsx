@@ -125,16 +125,16 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   const updateReady = update.status === 'available' || update.status === 'downloaded'
 
   const menuItemClass =
-    'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-[#A7ACB8] transition-colors hover:bg-white/[0.04] hover:text-[#F4F5F7]'
+    'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-[#A7ACB8] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]'
 
   return (
     <>
-      <div className="z-30 shrink-0 border-b border-[#1C1F26] bg-ink-900/60">
+      <div className="z-30 shrink-0 border-b border-[#1C1F26] bg-[#0D0F13]/60">
         <div className="flex h-14 items-center gap-2 px-4">
           {/* Global search is a command palette: instances, settings and projects. */}
           <button
             onClick={() => togglePalette(true)}
-            className="group flex h-9 w-full max-w-[380px] items-center gap-2.5 rounded-xl border border-[#242832] bg-[#12151B] px-3 text-left text-[13px] text-[#8B909C] transition-colors hover:border-[#323845] hover:text-[#F4F5F7]"
+            className="group flex h-9 w-full max-w-[380px] items-center gap-2.5 rounded-[14px] border border-[#242832] bg-[#12151B] px-3 text-left text-[13px] text-[#8B909C] transition-colors hover:border-[#323845] hover:text-[#F4F5F7]"
             aria-label="Open search and commands"
           >
             <Search size={15} className="shrink-0 text-[#8B909C] group-hover:text-accent" />
@@ -153,7 +153,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
             <button
               onClick={() => toggleTasks()}
               title={`${activeTasks} task${activeTasks === 1 ? '' : 's'} running`}
-              className="relative flex h-9 items-center gap-1.5 overflow-hidden rounded-xl px-3 text-[12px] font-medium text-[#A7ACB8] transition-colors hover:bg-white/[0.04] hover:text-[#F4F5F7]"
+              className="relative flex h-9 items-center gap-1.5 overflow-hidden rounded-[14px] px-3 text-[12px] font-medium text-[#A7ACB8] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]"
             >
               <ListChecks size={14} />
               Tasks
@@ -163,7 +163,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                 </span>
               )}
               <span
-                className="absolute inset-x-0 bottom-0 h-0.5 bg-accent/70 transition-[width] duration-300 motion-reduce:transition-none"
+                className="absolute inset-x-0 bottom-0 h-0.5 bg-accent/70 motion-reduce:transition-none"
                 style={{ width: `${taskPercent}%` }}
               />
             </button>
@@ -172,7 +172,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
           {updateReady && (
             <button
               onClick={() => navigate({ page: 'settings', section: 'updates' })}
-              className="hidden h-9 items-center gap-2 rounded-xl border border-accent/30 px-3 text-[12px] font-medium text-accent transition-colors hover:bg-accent/10 md:flex"
+              className="hidden h-9 items-center gap-2 rounded-[14px] border border-accent/30 px-3 text-[12px] font-medium text-accent transition-colors hover:bg-accent/10 md:flex"
             >
               <Sparkles size={13} />
               {update.status === 'downloaded' ? 'Restart to install' : `v${update.version} available`}
@@ -182,7 +182,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
           <div className="relative">
             <button
               onClick={() => setAccountOpen((value) => !value)}
-              className="flex h-9 items-center gap-2 rounded-xl px-1.5 pr-2.5 transition-colors hover:bg-white/[0.04]"
+              className="flex h-9 items-center gap-2 rounded-[14px] px-1.5 pr-2.5 transition-colors hover:bg-[#1C1F26]"
             >
               <SkinFace
                 texture={activeAccount ? faces[activeAccount.id] : undefined}
@@ -215,7 +215,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                       <button
                         key={account.id}
                         onClick={() => void switchAccount(account.id)}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.04]"
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[#1C1F26]"
                       >
                         <SkinFace
                           texture={faces[account.id]}
@@ -278,7 +278,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
           </div>
 
           <div className="relative">
-            <IconButton onClick={() => setMenuOpen((value) => !value)} aria-label="More options" className="h-9 w-9 rounded-xl">
+            <IconButton onClick={() => setMenuOpen((value) => !value)} aria-label="More options" className="h-9 w-9 rounded-[14px]">
               <MoreVertical size={16} />
             </IconButton>
             {menuOpen && (
@@ -415,7 +415,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
 
       <Modal open={aboutOpen} onClose={() => setAboutOpen(false)} title="About Unknow Launcher" size="sm">
         <div className="space-y-3 text-[13px] text-[#A7ACB8]">
-          <div className="rounded-xl border border-[#242832] bg-[#12151B] p-4">
+          <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
             <p className="text-[16px] font-semibold text-[#F4F5F7]">Unknow Launcher</p>
             <p className="mt-1 text-[12px] text-[#8B909C]">Version {version} · Electron + React</p>
           </div>

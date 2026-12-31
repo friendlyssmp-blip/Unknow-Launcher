@@ -162,7 +162,7 @@ function ActionCell({
         title={row.detail}
         className={cn(
           'flex h-7 w-full items-center justify-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition-colors',
-          'border-[#323845] bg-white/[0.04] text-[#F4F5F7] hover:border-accent/60 hover:bg-accent/10',
+          'border-[#323845] bg-[#1C1F26] text-[#F4F5F7] hover:border-accent/60 hover:bg-accent/10',
           'disabled:cursor-default disabled:opacity-60'
         )}
       >
@@ -862,7 +862,7 @@ export function ContentListTable({
                 className={cn(
                   GRID,
                   'border-b border-[#1C1F26] px-4 transition-colors',
-                  isChecked ? 'bg-accent/[0.06]' : 'hover:bg-white/[0.02]'
+                  isChecked ? 'bg-accent/[0.06]' : 'hover:bg-[#1C1F26]'
                 )}
               >
                 <input

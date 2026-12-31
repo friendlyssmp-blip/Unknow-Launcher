@@ -133,9 +133,9 @@ export function PerfOverlay(): React.JSX.Element | null {
   }
 
   if (!perf) return null
-  const item = (label: string, value: string, tone = 'text-neutral-300'): React.JSX.Element => (
+  const item = (label: string, value: string, tone = 'text-[#F4F5F7]'): React.JSX.Element => (
     <span className="flex items-baseline gap-1">
-      <span className="text-[9px] uppercase tracking-wider text-neutral-600">{label}</span>
+      <span className="text-[9px] uppercase tracking-wider text-[#6B707C]">{label}</span>
       <span className={`tabular text-[10.5px] font-medium ${tone}`}>{value}</span>
     </span>
   )
@@ -148,18 +148,18 @@ export function PerfOverlay(): React.JSX.Element | null {
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
-      className={`fixed z-50 flex touch-none select-none items-center gap-2.5 rounded-lg border border-white/10 bg-ink-900/85 py-1.5 pl-1 pr-2.5 shadow-lg ${
+      className={`fixed z-50 flex touch-none select-none items-center gap-2.5 rounded-lg border border-[#242832] bg-[#0D0F13]/85 py-1.5 pl-1 pr-2.5 ${
         dragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
       style={{ left: position.left, top: position.top }}
       title="Drag to move · Settings > Advanced"
     >
-      <GripVertical size={11} className="shrink-0 text-neutral-600" aria-hidden />
-      {item('FPS', String(fps), fps >= 55 ? 'text-emerald-300' : fps >= 35 ? 'text-amber-300' : 'text-red-300')}
+      <GripVertical size={11} className="shrink-0 text-[#6B707C]" aria-hidden />
+      {item('FPS', String(fps), fps >= 55 ? 'text-[#4ADE80]' : fps >= 35 ? 'text-accent' : 'text-[#F87171]')}
       {item('CPU', `${perf.cpuPercent}%`)}
       {item('RAM', `${perf.rssMb} MB`)}
-      {item('Lag', `${perf.eventLoopLagMs} ms`, perf.eventLoopLagMs > 100 ? 'text-red-300' : 'text-neutral-300')}
-      {!perf.rendererResponsive && <span className="text-[10px] font-medium text-red-300">Frozen</span>}
+      {item('Lag', `${perf.eventLoopLagMs} ms`, perf.eventLoopLagMs > 100 ? 'text-[#F87171]' : 'text-[#F4F5F7]')}
+      {!perf.rendererResponsive && <span className="text-[10px] font-medium text-[#F87171]">Frozen</span>}
     </div>
   )
 }

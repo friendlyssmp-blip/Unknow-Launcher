@@ -92,8 +92,7 @@ export function Intro({ onDone }: { onDone: () => void }): React.JSX.Element {
         <div className={`intro-logo relative w-[min(680px,88vw)] ${leaving ? 'intro-logo--leaving' : ''}`}>
           <div
             aria-hidden
-            className="intro-glow pointer-events-none absolute -inset-10 -z-10 rounded-full"
-            style={{ background: 'radial-gradient(circle, rgb(var(--accent) / 0.32), transparent 66%)' }}
+            className="pointer-events-none absolute -inset-10 -z-10 rounded-full bg-accent/[0.06]"
           />
           <LetterLogo
             animate={animated}
@@ -103,19 +102,17 @@ export function Intro({ onDone }: { onDone: () => void }): React.JSX.Element {
         </div>
 
         <div
-          className="intro-line mt-6 h-[2px] rounded-full"
+          className="intro-line mt-6 h-[2px] rounded-full bg-accent"
           style={{
             width: 'min(560px, 70vw)',
-            background:
-              'linear-gradient(90deg, transparent, rgb(var(--accent-2) / 0.9), rgb(var(--accent) / 0.9), transparent)',
             animationDelay: `${short ? 620 : 1240}ms`
           }}
         />
 
-        <div className="mt-7 h-[3px] w-56 overflow-hidden rounded-full bg-white/[0.06]">
+        <div className="mt-7 h-[3px] w-56 overflow-hidden rounded-full bg-[#242832]">
           <div
-            className="h-full rounded-full transition-[width] duration-200"
-            style={{ width: `${Math.round(progress * 100)}%`, backgroundImage: 'var(--gradient-brand)' }}
+            className="h-full rounded-full bg-accent"
+            style={{ width: `${Math.round(progress * 100)}%` }}
           />
         </div>
         <p className="mt-3 text-[10.5px] tracking-wide text-[color:var(--text-muted)]">{status}</p>

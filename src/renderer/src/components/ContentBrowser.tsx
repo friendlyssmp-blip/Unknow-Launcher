@@ -588,7 +588,7 @@ export function ContentBrowser({
           </div>
         )}
         {vanilla && (
-          <div className="mb-3 flex items-start gap-2 rounded-lg border border-[#242832] bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-[#A7ACB8]">
+          <div className="mb-3 flex items-start gap-2 rounded-lg border border-[#242832] bg-[#1C1F26] px-3 py-2 text-[11px] leading-relaxed text-[#A7ACB8]">
             <AlertTriangle size={12} className="mt-0.5 shrink-0 text-[#8B909C]" />
             Vanilla does not support mods or shaders. Use Fabric, Forge, NeoForge or Quilt for
             those; resource packs, data packs and worlds install normally.
@@ -651,7 +651,7 @@ export function ContentBrowser({
               return (
                 <div
                   key={key}
-                  className="group flex flex-col rounded-xl border border-[#242832] bg-[#12151B] p-3 transition-colors hover:border-[#323845]"
+                  className="group flex flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-3 transition-colors hover:border-[#323845]"
                 >
                   <button
                     className="flex items-start gap-2.5 text-left"
@@ -730,7 +730,7 @@ export function ContentBrowser({
               return (
                 <div
                   key={key}
-                  className="group flex items-center gap-3 rounded-xl border border-transparent bg-[#12151B] px-3 py-2.5 transition-colors hover:border-[#242832] hover:bg-[#1C1F26]"
+                  className="group flex items-center gap-3 rounded-[14px] border border-transparent bg-[#12151B] px-3 py-2.5 transition-colors hover:border-[#242832] hover:bg-[#1C1F26]"
                 >
                   {hit.type !== 'modpack' && (
                     <input
@@ -779,7 +779,7 @@ export function ContentBrowser({
                       {hit.categories.slice(0, 3).map((category) => (
                         <span
                           key={category}
-                          className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-[#8B909C]"
+                          className="rounded bg-[#1C1F26] px-1.5 py-0.5 text-[9.5px] text-[#8B909C]"
                         >
                           {category}
                         </span>
@@ -787,7 +787,7 @@ export function ContentBrowser({
                       {hit.versions.slice(0, 3).map((version) => (
                         <span
                           key={version}
-                          className="rounded bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] text-[#6B707C]"
+                          className="rounded bg-[#1C1F26] px-1.5 py-0.5 text-[9.5px] text-[#6B707C]"
                         >
                           {version}
                         </span>
@@ -934,7 +934,7 @@ function FilterChip({
   onRemove: () => void
 }): React.JSX.Element {
   return (
-    <span className="flex items-center gap-1 rounded-md border border-accent/20 bg-accent-soft px-2 py-1 text-[10px] font-medium text-accent">
+    <span className="flex items-center gap-1 rounded-md border border-accent/20 bg-accent/10 px-2 py-1 text-[10px] font-medium text-accent">
       {label}
       <button onClick={onRemove} className="text-accent/70 hover:text-accent">
         <X size={10} />

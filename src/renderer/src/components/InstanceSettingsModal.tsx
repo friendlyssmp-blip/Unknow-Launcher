@@ -319,7 +319,7 @@ export function InstanceSettingsModal({
       size="lg"
       footer={
         <div className="flex items-center justify-between">
-          <p className="text-[10.5px] text-neutral-600">Changing the version reinstalls the loader on the next launch.</p>
+          <p className="text-[10.5px] text-[#6B707C]">Changing the version reinstalls the loader on the next launch.</p>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
             <Button variant="primary" onClick={() => void save()} disabled={saving}>
@@ -346,7 +346,7 @@ export function InstanceSettingsModal({
           <div className="flex items-start gap-3">
             <button
               onClick={() => void changeIcon()}
-              className="group relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-ink-800"
+              className="group relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]"
             >
               {instance.icon ? (
                 <AnimatedImage
@@ -354,9 +354,9 @@ export function InstanceSettingsModal({
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <Image size={20} className="text-neutral-600" />
+                <Image size={20} className="text-[#6B707C]" />
               )}
-              <span className="absolute inset-0 hidden items-center justify-center bg-black/60 text-[9px] text-white group-hover:flex">Change</span>
+              <span className="absolute inset-0 hidden items-center justify-center bg-[#07080A]/85 text-[9px] text-[#F4F5F7] group-hover:flex">Change</span>
             </button>
             <div className="flex-1 space-y-3">
               <Field label="Name">
@@ -370,7 +370,7 @@ export function InstanceSettingsModal({
 
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <p className="text-[11px] font-medium text-neutral-300">Card banner</p>
+              <p className="text-[11px] font-medium text-[#F4F5F7]">Card banner</p>
               <div className="flex gap-1.5">
                 <Button size="xs" variant="secondary" onClick={() => void changeBanner()}>
                   <Image size={10} /> {instance.banner ? 'Change banner' : 'Upload banner'}
@@ -382,11 +382,11 @@ export function InstanceSettingsModal({
                 )}
               </div>
             </div>
-            <div className="flex aspect-[16/6] w-full items-center justify-center overflow-hidden rounded-xl border border-white/5 bg-ink-800">
+            <div className="flex aspect-[16/6] w-full items-center justify-center overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
               {instance.banner ? (
                 <AnimatedImage src={mediaUrl(instance.banner)} className="h-full w-full object-cover" />
               ) : (
-                <p className="text-[10px] text-neutral-600">Optional wide image shown at the top of the instance card.</p>
+                <p className="text-[10px] text-[#6B707C]">Optional wide image shown at the top of the instance card.</p>
               )}
             </div>
           </div>
@@ -395,8 +395,8 @@ export function InstanceSettingsModal({
             <TextInput value={group} onChange={(event) => setGroup(event.target.value)} placeholder="Ungrouped" />
           </Field>
 
-          <div className="rounded-xl border border-white/5 bg-ink-800/60 p-4">
-            <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-neutral-200">
+          <div className="rounded-[14px] border border-[#242832] bg-[#12151B]/60 p-4">
+            <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7]">
               <RefreshCw size={12} /> Minecraft & loader
             </p>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -440,9 +440,9 @@ export function InstanceSettingsModal({
 
       {tab === 'java' && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-white/5 bg-ink-800/60 p-4">
+          <div className="rounded-[14px] border border-[#242832] bg-[#12151B]/60 p-4">
             <div className="mb-2 flex items-center justify-between">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-200"><Cpu size={12} /> Java runtime</p>
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7]"><Cpu size={12} /> Java runtime</p>
               <div className="flex gap-1.5">
                 <Button size="xs" variant="secondary" onClick={() => void detect()} disabled={detecting}>
                   {detecting ? <Spinner size={10} /> : <RefreshCw size={10} />} Detect Java
@@ -457,7 +457,7 @@ export function InstanceSettingsModal({
                 value={javaPath}
                 onChange={(event) => setJavaPath(event.target.value)}
                 placeholder="Automatic (recommended)"
-                className="h-9 flex-1 rounded-lg border border-ink-600 bg-ink-800 px-3 text-[12px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
+                className="h-9 flex-1 rounded-lg border border-[#242832] bg-[#12151B] px-3 text-[12px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
               />
               <Button variant="secondary" size="sm" onClick={() => void pickJava()}><FolderOpen size={13} /> Browse</Button>
             </div>
@@ -468,31 +468,31 @@ export function InstanceSettingsModal({
                     key={info.path}
                     onClick={() => setJavaPath(info.path)}
                     className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[10.5px] ${
-                      javaPath === info.path ? 'border-accent/40 bg-accent/5' : 'border-white/5 hover:bg-white/5'
+                      javaPath === info.path ? 'border-accent/40 bg-accent/5' : 'border-[#242832] hover:bg-[#1C1F26]'
                     }`}
                   >
-                    <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-300">Java {info.major}</span>
-                    <span className="min-w-0 flex-1 truncate text-neutral-400">{info.path}</span>
-                    <span className="text-[9px] uppercase text-neutral-600">{info.source}</span>
+                    <span className="rounded bg-[#1C1F26] px-1.5 py-0.5 text-[10px] font-semibold text-[#F4F5F7]">Java {info.major}</span>
+                    <span className="min-w-0 flex-1 truncate text-[#A7ACB8]">{info.path}</span>
+                    <span className="text-[9px] uppercase text-[#6B707C]">{info.source}</span>
                   </button>
                 ))}
               </div>
             )}
-            <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">
+            <p className="mt-2 text-[10px] leading-relaxed text-[#6B707C]">
               The launcher verifies the Java version required by this Minecraft version and downloads a matching Temurin JRE
               automatically when needed.
             </p>
           </div>
 
-          <div className="rounded-xl border border-white/5 bg-ink-800/60 p-4">
+          <div className="rounded-[14px] border border-[#242832] bg-[#12151B]/60 p-4">
             <div className="mb-3 flex items-center justify-between">
-              <p className="text-xs font-semibold text-neutral-200">Memory allocation</p>
+              <p className="text-xs font-semibold text-[#F4F5F7]">Memory allocation</p>
               <Button size="xs" variant="secondary" onClick={() => void suggestRam()}><Sparkles size={10} /> Suggest</Button>
             </div>
-            <div className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-white/5 bg-ink-900/40 px-3 py-2">
+            <div className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-[#242832] bg-[#0D0F13]/40 px-3 py-2">
               <div className="min-w-0">
-                <p className="text-[11.5px] font-medium text-neutral-200">Use RAM recommended by the launcher</p>
-                <p className="mt-0.5 text-[10px] leading-relaxed text-neutral-500">
+                <p className="text-[11.5px] font-medium text-[#F4F5F7]">Use RAM recommended by the launcher</p>
+                <p className="mt-0.5 text-[10px] leading-relaxed text-[#8B909C]">
                   Picks a safe heap for this instance and its mod count without starving Windows.
                   {autoRam && recommended ? ` Suggested: ${recommended} MB.` : ''}
                 </p>
@@ -501,9 +501,9 @@ export function InstanceSettingsModal({
             </div>
             <div className={autoRam ? 'pointer-events-none space-y-3 opacity-50' : 'space-y-3'}>
               <div>
-                <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                <div className="flex items-center justify-between text-[11px] text-[#A7ACB8]">
                   <span>Minimum RAM</span>
-                  <span className="font-medium text-neutral-200">{minRam} MB</span>
+                  <span className="font-medium text-[#F4F5F7]">{minRam} MB</span>
                 </div>
                 <input
                   type="range"
@@ -516,9 +516,9 @@ export function InstanceSettingsModal({
                 />
               </div>
               <div>
-                <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                <div className="flex items-center justify-between text-[11px] text-[#A7ACB8]">
                   <span>Maximum RAM</span>
-                  <span className="font-medium text-neutral-200">{maxRam} MB</span>
+                  <span className="font-medium text-[#F4F5F7]">{maxRam} MB</span>
                 </div>
                 <input
                   type="range"
@@ -548,9 +548,9 @@ export function InstanceSettingsModal({
               <TextInput type="number" value={height} onChange={(event) => setHeight(Number(event.target.value) || 480)} />
             </Field>
             <Field label="Fullscreen">
-              <div className="flex h-9 items-center gap-2 rounded-lg border border-white/5 bg-ink-800 px-3">
+              <div className="flex h-9 items-center gap-2 rounded-lg border border-[#242832] bg-[#12151B] px-3">
                 <Toggle checked={fullscreen} onChange={setFullscreen} />
-                <span className="text-[11px] text-neutral-400">{fullscreen ? 'On' : 'Off'}</span>
+                <span className="text-[11px] text-[#A7ACB8]">{fullscreen ? 'On' : 'Off'}</span>
               </div>
             </Field>
           </div>
@@ -572,9 +572,9 @@ export function InstanceSettingsModal({
             <TextArea value={envText} onChange={(event) => setEnvText(event.target.value)} placeholder="JAVA_TOOL_OPTIONS=-Dfile.encoding=UTF-8" />
           </Field>
 
-          <div className="rounded-xl border border-red-500/15 bg-red-500/[0.03] p-3">
-            <p className="flex items-center gap-1.5 text-[11px] font-medium text-red-300"><Trash2 size={11} /> Danger zone</p>
-            <p className="mt-1 text-[10px] leading-relaxed text-neutral-500">
+          <div className="rounded-[14px] border border-[#F87171]/15 bg-[#F87171]/[0.03] p-3">
+            <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#F87171]"><Trash2 size={11} /> Danger zone</p>
+            <p className="mt-1 text-[10px] leading-relaxed text-[#8B909C]">
               Deleting an instance removes its folder, mods, worlds, screenshots and settings from disk. You can keep its
               backups in the confirmation dialog.
             </p>
@@ -595,7 +595,7 @@ export function InstanceSettingsModal({
         size="sm"
         footer={
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] text-red-400/80">This action cannot be undone.</p>
+            <p className="text-[10px] text-[#F87171]/80">This action cannot be undone.</p>
             <div className="flex flex-wrap justify-end gap-2">
               {leftoverPath && (
                 <Button
@@ -642,60 +642,60 @@ export function InstanceSettingsModal({
       >
         <div className="space-y-4">
           {deleteLoading ? (
-            <div className="flex items-center gap-2 rounded-lg border border-white/5 bg-ink-800/60 px-3 py-4 text-[11px] text-neutral-400">
+            <div className="flex items-center gap-2 rounded-lg border border-[#242832] bg-[#12151B]/60 px-3 py-4 text-[11px] text-[#A7ACB8]">
               <Spinner size={14} /> Measuring the instance folder…
             </div>
           ) : deleteError ? (
-            <div className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/[0.04] px-3 py-3 text-[11px] text-red-300">
+            <div className="flex items-start gap-2 rounded-lg border border-[#F87171]/20 bg-[#F87171]/[0.04] px-3 py-3 text-[11px] text-[#F87171]">
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
               {deleteError}
             </div>
           ) : deleteInfo ? (
             <>
-              <div className="rounded-lg border border-white/5 bg-ink-800/60 p-3">
+              <div className="rounded-lg border border-[#242832] bg-[#12151B]/60 p-3">
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-neutral-500">Size on disk</dt>
-                    <dd className="font-medium text-neutral-200">{formatBytes(deleteInfo.sizeBytes)}</dd>
+                    <dt className="text-[#8B909C]">Size on disk</dt>
+                    <dd className="font-medium text-[#F4F5F7]">{formatBytes(deleteInfo.sizeBytes)}</dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-neutral-500">Mods</dt>
-                    <dd className="font-medium text-neutral-200">{deleteInfo.mods}</dd>
+                    <dt className="text-[#8B909C]">Mods</dt>
+                    <dd className="font-medium text-[#F4F5F7]">{deleteInfo.mods}</dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-neutral-500">Worlds</dt>
-                    <dd className="font-medium text-neutral-200">{deleteInfo.worlds}</dd>
+                    <dt className="text-[#8B909C]">Worlds</dt>
+                    <dd className="font-medium text-[#F4F5F7]">{deleteInfo.worlds}</dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-neutral-500">Backups</dt>
-                    <dd className="font-medium text-neutral-200">
+                    <dt className="text-[#8B909C]">Backups</dt>
+                    <dd className="font-medium text-[#F4F5F7]">
                       {deleteInfo.backups.count} · {formatBytes(deleteInfo.backups.sizeBytes)}
                     </dd>
                   </div>
                 </dl>
-                <p className="mt-2 break-all border-t border-white/5 pt-2 text-[10px] text-neutral-600">
+                <p className="mt-2 break-all border-t border-[#242832] pt-2 text-[10px] text-[#6B707C]">
                   {deleteInfo.path}
                 </p>
               </div>
 
               {deleteInfo.running && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/[0.04] px-3 py-2.5 text-[11px] text-amber-300">
+                <div className="flex items-start gap-2 rounded-lg border border-accent/20 bg-accent/[0.04] px-3 py-2.5 text-[11px] text-accent">
                   <AlertTriangle size={13} className="mt-0.5 shrink-0" />
                   Stop the game before deleting this instance.
                 </div>
               )}
 
-              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-white/5 bg-ink-800/60 p-3">
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[#242832] bg-[#12151B]/60 p-3">
                 <input
                   type="checkbox"
                   checked={deleteBackups}
                   disabled={deleting}
                   onChange={(event) => setDeleteBackups(event.target.checked)}
-                  className="mt-0.5 h-3.5 w-3.5 accent-red-500"
+                  className="mt-0.5 h-3.5 w-3.5 accent-[#F87171]"
                 />
                 <span>
-                  <span className="block text-[11px] font-medium text-neutral-200">Delete instance backups</span>
-                  <span className="mt-0.5 block text-[10px] leading-relaxed text-neutral-500">
+                  <span className="block text-[11px] font-medium text-[#F4F5F7]">Delete instance backups</span>
+                  <span className="mt-0.5 block text-[10px] leading-relaxed text-[#8B909C]">
                     {deleteInfo.backups.count > 0
                       ? `${deleteInfo.backups.count} backup${deleteInfo.backups.count === 1 ? '' : 's'} (${formatBytes(deleteInfo.backups.sizeBytes)}) will also be removed.`
                       : 'This instance has no backups.'}{' '}
@@ -705,10 +705,10 @@ export function InstanceSettingsModal({
               </label>
 
               {deleteWarnings.length > 0 && (
-                <div className="space-y-1 rounded-lg border border-red-500/20 bg-red-500/[0.04] p-3 text-[10.5px] text-red-300">
+                <div className="space-y-1 rounded-lg border border-[#F87171]/20 bg-[#F87171]/[0.04] p-3 text-[10.5px] text-[#F87171]">
                   <p className="font-medium">The instance was removed, but these files are still locked:</p>
                   {deleteWarnings.map((warning) => (
-                    <p key={warning} className="break-all text-red-300/80">
+                    <p key={warning} className="break-all text-[#F87171]/80">
                       {warning}
                     </p>
                   ))}

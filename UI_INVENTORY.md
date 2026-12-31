@@ -17,14 +17,14 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | Add offline account modal | `components/TopBar.tsx` | Username field, validation (3–16 chars), Cancel / Add account | hecho |
 | Microsoft login not configured modal | `components/TopBar.tsx` | Explanation, maintainer setup guide link, Close | hecho |
 | About modal | `components/TopBar.tsx` | Version info, description, GitHub, Open logs | hecho |
-| Command palette | `components/CommandPalette.tsx` | Ctrl+K, search pages, instances, settings, projects; keyboard navigation; create instance action | pendiente |
-| Toasts | `components/Toasts.tsx` | Stacked notifications, success / error / info, actions (Undo, Retry, Replace, Cancel, Delete…), icon or initial, timer bar, dismiss, only-errors / do-not-disturb settings, position setting | pendiente |
-| Downloads drawer | `components/DownloadsPanel.tsx` | Floating list of active transfers with progress, cancel, clear | pendiente |
-| Task bar | `components/TaskBar.tsx` | Global tasks (game launches, installs, scans, Java, imports) with progress, cancel/retry/clear | pendiente |
-| Update notice | `components/UpdateNotice.tsx` | In-app update available/downloading/downloaded actions | pendiente |
-| Startup intro | `components/Intro.tsx` | Animated logo, skip (click/key), `showIntro` / `shortIntro` settings | pendiente |
-| Background layers | `components/BackgroundFX.tsx` | Custom background image/GIF, stars, moon, palette tint, static/paused/saver modes | pendiente |
-| Performance overlay | `components/PerfOverlay.tsx` | Optional FPS/lag overlay (`showPerfOverlay`) | pendiente |
+| Command palette | `components/CommandPalette.tsx` | Ctrl+K, search pages, instances, settings, projects; keyboard navigation; create instance action | hecho |
+| Toasts | `components/Toasts.tsx` | Stacked notifications, success / error / info, actions (Undo, Retry, Replace, Cancel, Delete…), icon or initial, timer bar, dismiss, only-errors / do-not-disturb settings, position setting | hecho |
+| Downloads drawer | `components/DownloadsPanel.tsx` | Floating list of active transfers with progress, cancel, clear | hecho |
+| Task bar | `components/TaskBar.tsx` | Global tasks (game launches, installs, scans, Java, imports) with progress, cancel/retry/clear | hecho |
+| Update notice | `components/UpdateNotice.tsx` | In-app update available/downloading/downloaded actions | hecho |
+| Startup intro | `components/Intro.tsx` | Animated logo, skip (click/key), `showIntro` / `shortIntro` settings | hecho |
+| Background layers | `components/BackgroundFX.tsx` | Custom background image/GIF, stars, moon, palette tint, static/paused/saver modes | hecho |
+| Performance overlay | `components/PerfOverlay.tsx` | Optional FPS/lag overlay (`showPerfOverlay`) | hecho |
 | Error boundary | `App.tsx` | Something went wrong screen, Try again, Reload launcher, technical details | hecho |
 
 ## 2. Pages
@@ -48,37 +48,37 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 |---|---|---|---|
 | Create instance | `components/CreateProfileDialog.tsx` | Icon/banner upload, name, description, group select + inline create, Minecraft version select + Releases/Snapshots/All, loader matrix cards, loader version select, progress while creating, Cancel / Create | hecho |
 | Add content | `components/ContentBrowser.tsx` | Search, sort, filters (source, version, loader), install/installed/remove states, target instance, pagination | hecho |
-| Instance settings | `components/InstanceSettingsModal.tsx` | Depending on tab: name, group, description, Minecraft version, loader, RAM, Java, resolution, fullscreen, JVM args, env vars, pre-launch/post-exit, auto-join, logo editor, banner | pendiente |
+| Instance settings | `components/InstanceSettingsModal.tsx` | Depending on tab: name, group, description, Minecraft version, loader, RAM, Java, resolution, fullscreen, JVM args, env vars, pre-launch/post-exit, auto-join, logo editor, banner | hecho |
 | Instance card | `components/InstanceCard.tsx` | Grid and list card: banner or logo, MC/loader badges, running badge, playtime, last played, play/stop, context menu | hecho |
 | Content list table | `components/ContentListTable.tsx` | Installed content rows: search, sort, checkboxes, update/retry state, environment, enable toggle, delete, info modal, dependency prompt, duplicate review | hecho |
-| Instance logo editor | `components/LogoEditor.tsx` | Pick image, drag/zoom crop, save 256×256 PNG, remove logo | pendiente |
-| Delete instance | `components/DeleteInstanceDialog.tsx` | Info about files/backups, delete backups option, confirm/cancel | pendiente |
-| Groups panel | `components/GroupsPanel.tsx` | Create, rename, delete groups, color/icon picker, order, move instances, drag/drop | pendiente |
-| Import instance | `components/ImportInstanceModal.tsx` | Tabs By code / By file, paste code / pick file or folder, preview, import with progress, cancel, error messages | pendiente |
-| Export instance | `components/ExportInstanceModal.tsx` | Export with code / as .zip or .mrpack, content picker, package name/version, include local mods with licence, expiry, result with copy/save, progress, cancel | pendiente |
-| Export content picker | `components/ExportContentPicker.tsx` | Sections (mods, resource packs, shaders, data packs, configs, options, worlds), presets, search, select all/none, shift range, sizes | pendiente |
-| Project detail | `components/ProjectDetailModal.tsx` | Gallery, description, versions list, install specific file, install/installed/remove, open provider page | pendiente |
-| Play error | `components/PlayErrorDialog.tsx` | Stage, host, HTTP status, message, Retry, Copy diagnostics, open logs | pendiente |
-| Microsoft sign-in | `components/MicrosoftSignInModal.tsx` | Device code, copy code, open login page, cancel | pendiente |
-| Color picker | `components/ColorPicker.tsx` | HEX/HSL/RGB, opacity, eyedropper, presets, recent colours | pendiente |
-| Browse modal wrapper | `components/BrowseModal.tsx` | Opens content browser as a modal from instance page | pendiente |
-| Mod delete confirmation | `pages/InstancePage.tsx` / `ContentListTable.tsx` | Confirm remove, optional Undo toast | pendiente |
+| Instance logo editor | `components/LogoEditor.tsx` | Pick image, drag/zoom crop, save 256×256 PNG, remove logo | hecho |
+| Delete instance | `components/DeleteInstanceDialog.tsx` | Info about files/backups, delete backups option, confirm/cancel | hecho |
+| Groups panel | `components/GroupsPanel.tsx` | Create, rename, delete groups, color/icon picker, order, move instances, drag/drop | hecho |
+| Import instance | `components/ImportInstanceModal.tsx` | Tabs By code / By file, paste code / pick file or folder, preview, import with progress, cancel, error messages | hecho |
+| Export instance | `components/ExportInstanceModal.tsx` | Export with code / as .zip or .mrpack, content picker, package name/version, include local mods with licence, expiry, result with copy/save, progress, cancel | hecho |
+| Export content picker | `components/ExportContentPicker.tsx` | Sections (mods, resource packs, shaders, data packs, configs, options, worlds), presets, search, select all/none, shift range, sizes | hecho |
+| Project detail | `components/ProjectDetailModal.tsx` | Gallery, description, versions list, install specific file, install/installed/remove, open provider page | hecho |
+| Play error | `components/PlayErrorDialog.tsx` | Stage, host, HTTP status, message, Retry, Copy diagnostics, open logs | hecho |
+| Microsoft sign-in | `components/MicrosoftSignInModal.tsx` | Device code, copy code, open login page, cancel | hecho |
+| Color picker | `components/ColorPicker.tsx` | HEX/HSL/RGB, opacity, eyedropper, presets, recent colours | hecho |
+| Browse modal wrapper | `components/BrowseModal.tsx` | Opens content browser as a modal from instance page | hecho |
+| Mod delete confirmation | `pages/InstancePage.tsx` / `ContentListTable.tsx` | Confirm remove, optional Undo toast | hecho |
 
 ## 4. Menus, panels and notifications
 
 | Element | File | Functions | Status |
 |---|---|---|---|
-| Account dropdown | `components/TopBar.tsx` | Switch account, status badges, add Microsoft/offline, manage, sign out | pendiente |
-| Top bar three-dot menu | `components/TopBar.tsx` | Create instance, import, settings, check updates, open data folder, about | pendiente |
+| Account dropdown | `components/TopBar.tsx` | Switch account, status badges, add Microsoft/offline, manage, sign out | hecho |
+| Top bar three-dot menu | `components/TopBar.tsx` | Create instance, import, settings, check updates, open data folder, about | hecho |
 | Instance card menu | `components/InstanceCard.tsx` | Play/stop, edit, export, duplicate, open folder, delete | hecho |
-| Instance page Play menu | `pages/InstancePage.tsx` | Play, restart, kill, open folder, export modpack | pendiente |
-| Instance page context menu | `pages/InstancePage.tsx` | Edit, export, open folder, delete | pendiente |
+| Instance page Play menu | `pages/InstancePage.tsx` | Play, restart, kill, open folder, export modpack | hecho |
+| Instance page context menu | `pages/InstancePage.tsx` | Edit, export, open folder, delete | hecho |
 | Content row menu / actions | `components/ContentListTable.tsx` | Enable/disable, update, remove, info, open file, selection actions (update selected, disable, delete) | hecho |
 | Settings section nav | `pages/settings/index.tsx` | Section selection, search results, focus/highlight | hecho |
 | Server dialogs | `pages/Servers.tsx` | Add/edit/delete saved server, join with instance picker, ping refresh | hecho |
-| Toast actions | `components/Toasts.tsx` | Inline actions (Undo, Retry, Replace, Cancel, Delete), dismiss | pendiente |
-| Task panel/drawer | `components/TaskBar.tsx`, `DownloadsPanel.tsx` | Task list, progress, cancel/retry/clear | pendiente |
-| Command palette | `components/CommandPalette.tsx` | Search and actions | pendiente |
+| Toast actions | `components/Toasts.tsx` | Inline actions (Undo, Retry, Replace, Cancel, Delete), dismiss | hecho |
+| Task panel/drawer | `components/TaskBar.tsx`, `DownloadsPanel.tsx` | Task list, progress, cancel/retry/clear | hecho |
+| Command palette | `components/CommandPalette.tsx` | Search and actions | hecho |
 
 ## 5. Settings categories (all options must stay)
 
@@ -105,7 +105,7 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | 3 | My Instances, Instance page, Create instance, Add content | hecho |
 | 4 | Discover, Browse, Servers | hecho |
 | 5 | Skins, Downloads, Settings, Help | hecho |
-| 6 | Dialogs, menus, panels, toasts, intro, overlays and final review | pendiente |
+| 6 | Dialogs, menus, panels, toasts, intro, overlays and final review | hecho |
 
 ## 7. Known limits of this environment
 

@@ -213,7 +213,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           <>
             <div className="fixed inset-0 z-[60]" onMouseDown={closeMenu} onContextMenu={(event) => { event.preventDefault(); closeMenu() }} />
             <div
-              className="fixed z-[61] w-[232px] rounded-xl border border-[#242832] bg-[#12151B] p-1 animate-slide-up"
+              className="fixed z-[61] w-[232px] rounded-[14px] border border-[#242832] bg-[#12151B] p-1 animate-slide-up"
               style={{ left: menu.x, top: menu.y }}
               role="menu"
             >
@@ -284,7 +284,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
             disabled={moving}
             className="flex w-full items-center gap-2.5 rounded-lg border border-[#242832] bg-[#12151B] px-2.5 py-2 text-left text-[12px] text-[#A7ACB8] transition-colors hover:border-[#323845] disabled:opacity-50"
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/5 text-[#8B909C]">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#1C1F26] text-[#8B909C]">
               <Minus size={12} />
             </span>
             No group
@@ -314,7 +314,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           {...dragProps}
           onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
           onContextMenu={openMenu}
-          className="group flex w-full items-center gap-3.5 rounded-xl border border-[#242832] bg-[#12151B] px-3 py-2.5 text-left transition-colors hover:border-[#323845] hover:bg-[#1C1F26]"
+          className="group flex w-full items-center gap-3.5 rounded-[14px] border border-[#242832] bg-[#12151B] px-3 py-2.5 text-left transition-colors hover:border-[#323845] hover:bg-[#1C1F26]"
         >
           <InstanceLogo
             instance={instance}
@@ -381,9 +381,8 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
         onPointerLeave={tilt.onPointerLeave}
         onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
         onContextMenu={openMenu}
-        className="card-hover tilt-card content-card group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-[#242832] bg-[#12151B]"
+        className="card-hover tilt-card content-card group relative flex cursor-pointer flex-col overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]"
       >
-        <div className="tilt-glow" aria-hidden />
         <div className={cn('relative h-[104px] overflow-hidden ', LOADER_COLORS[instance.loader])}>
           {banner ? (
             // Banner: centre crop with a bottom gradient, so the chips and the
@@ -394,7 +393,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
             />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center bg-[#12151B]">
-              <InstanceLogo instance={instance} size="md" className="rounded-xl" />
+              <InstanceLogo instance={instance} size="md" className="rounded-[14px]" />
             </div>
           )}
           <div className="pointer-events-none absolute inset-0 bg-[#0D0F13]/45" />
@@ -418,7 +417,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
             <InstanceLogo
               instance={instance}
               size="md"
-              className="-mt-12 rounded-xl border-2 border-[#12151B] bg-[#1C1F26] "
+              className="-mt-12 rounded-[14px] border-2 border-[#12151B] bg-[#1C1F26] "
             />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-[#F4F5F7]">{instance.name}</p>
@@ -466,7 +465,7 @@ function MenuItem({
           ? 'cursor-not-allowed text-[#6B707C]'
           : danger
             ? 'text-[#F87171] hover:bg-[#F87171]/5'
-            : 'text-[#A7ACB8] hover:bg-white/5'
+            : 'text-[#A7ACB8] hover:bg-[#1C1F26]'
       )}
     >
       {icon} <span className="flex-1 truncate">{label}</span>

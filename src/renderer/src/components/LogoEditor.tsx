@@ -127,7 +127,7 @@ export function LogoEditor({
     <Modal open={open} onClose={onClose} title="Instance logo" size="sm">
       <div className="space-y-3">
         <div
-          className="checker relative mx-auto flex touch-none items-center justify-center overflow-hidden rounded-xl border border-white/10"
+          className="checker relative mx-auto flex touch-none items-center justify-center overflow-hidden rounded-[14px] border border-[#242832]"
           style={{ width: SIZE / 1.4, height: SIZE / 1.4 }}
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId)
@@ -152,7 +152,7 @@ export function LogoEditor({
             style={{ touchAction: 'none' }}
           />
           {!loaded && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-neutral-500">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[#8B909C]">
               <ImagePlus size={22} />
               <span className="text-[10px]">Choose an image</span>
             </div>
@@ -170,7 +170,7 @@ export function LogoEditor({
         </div>
 
         <div className="flex items-center gap-2">
-          <ZoomIn size={12} className="shrink-0 text-neutral-500" />
+          <ZoomIn size={12} className="shrink-0 text-[#8B909C]" />
           <input
             type="range"
             min={1}
@@ -181,12 +181,12 @@ export function LogoEditor({
             onChange={(event) => setZoom(Number(event.target.value))}
             className="h-1 w-full accent-[rgb(var(--accent))]"
           />
-          <span className="tabular w-8 shrink-0 text-right text-[10px] text-neutral-500">
+          <span className="tabular w-8 shrink-0 text-right text-[10px] text-[#8B909C]">
             {zoom.toFixed(1)}x
           </span>
         </div>
 
-        <p className="text-[10px] leading-relaxed text-neutral-600">
+        <p className="text-[10px] leading-relaxed text-[#6B707C]">
           256x256 PNG. Drag to move the square, zoom to make it smaller. Transparent pixels stay
           transparent, and the original file is not touched.
         </p>

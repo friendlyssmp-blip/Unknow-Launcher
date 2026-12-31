@@ -293,7 +293,7 @@ export function CreateProfileDialog({
       }
     >
       {creating && progress && (
-        <div className="mb-4 rounded-xl border border-accent/20 bg-accent/[0.05] px-4 py-3">
+        <div className="mb-4 rounded-[14px] border border-accent/20 bg-accent/[0.05] px-4 py-3">
           <div className="mb-1.5 flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-2 text-[#A7ACB8]">
               <Spinner size={12} className="text-accent" /> {progress.detail ?? 'Preparing files...'}
@@ -311,7 +311,7 @@ export function CreateProfileDialog({
           <button
             onClick={() => void pickIcon()}
             disabled={creating}
-            className="group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-[#242832] bg-[#12151B] transition-colors hover:border-accent/40 hover:bg-[#1C1F26]"
+            className="group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-[14px] border border-dashed border-[#242832] bg-[#12151B] transition-colors hover:border-accent/40 hover:bg-[#1C1F26]"
           >
             {iconPath ? (
               <>
@@ -343,7 +343,7 @@ export function CreateProfileDialog({
           <button
             onClick={() => void pickBanner()}
             disabled={creating}
-            className="group relative mt-3 flex aspect-[16/7] w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-[#242832] bg-[#12151B] transition-colors hover:border-accent/40 hover:bg-[#1C1F26]"
+            className="group relative mt-3 flex aspect-[16/7] w-full flex-col items-center justify-center overflow-hidden rounded-[14px] border border-dashed border-[#242832] bg-[#12151B] transition-colors hover:border-accent/40 hover:bg-[#1C1F26]"
             title="Optional wide banner for the instance card"
           >
             {bannerPath ? (
@@ -454,7 +454,7 @@ export function CreateProfileDialog({
             />
           </Field>
 
-          <div className="rounded-xl border border-[#242832] bg-[#12151B] p-4">
+          <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold text-[#F4F5F7]">Minecraft version</p>
@@ -510,9 +510,9 @@ export function CreateProfileDialog({
                   aria-disabled={!loaderAvailable(option.value)}
                   aria-label={`${option.label} modloader`}
                   className={cn(
-                    'relative flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition-colors',
+                    'relative flex flex-col items-start gap-1 rounded-[14px] border p-2.5 text-left transition-colors',
                     loader === option.value
-                      ? 'border-accent/60 bg-accent/[0.07] ring-1 ring-accent/30'
+                      ? 'border-accent/60 bg-accent/[0.07]'
                       : 'border-[#242832] bg-[#12151B] hover:border-[#323845] hover:bg-[#1C1F26]',
                     !loaderAvailable(option.value) && 'cursor-not-allowed opacity-35 hover:border-[#242832]'
                   )}
@@ -531,7 +531,7 @@ export function CreateProfileDialog({
           </div>
 
           {loaderMissing && (
-            <div className="rounded-xl border border-accent/25 bg-accent/[0.07] px-3.5 py-2.5 text-[11px] leading-relaxed text-accent">
+            <div className="rounded-[14px] border border-accent/25 bg-accent/[0.07] px-3.5 py-2.5 text-[11px] leading-relaxed text-accent">
               {selectedLoaderLabel} has no builds for Minecraft {mcVersion}.{' '}
               {suggestions.length > 1 ? `Try ${suggestionLabel(suggestions)}, or pick another Minecraft version.` : 'Only Vanilla works for this version. Pick another version for mods.'}
             </div>

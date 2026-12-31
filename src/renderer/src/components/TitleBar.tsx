@@ -88,14 +88,14 @@ export function TitleBar(): React.JSX.Element {
       <div className="titlebar-no-drag flex h-full">
         <button
           onClick={() => window.api.window.minimize()}
-          className="flex h-full w-10 items-center justify-center text-[#8B909C] transition-colors hover:bg-white/[0.05] hover:text-[#F4F5F7]"
+          className="flex h-full w-10 items-center justify-center text-[#8B909C] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]"
           aria-label="Minimize"
         >
           <Minus size={13} />
         </button>
         <button
           onClick={() => window.api.window.toggleMaximize()}
-          className="flex h-full w-10 items-center justify-center text-[#8B909C] transition-colors hover:bg-white/[0.05] hover:text-[#F4F5F7]"
+          className="flex h-full w-10 items-center justify-center text-[#8B909C] transition-colors hover:bg-[#1C1F26] hover:text-[#F4F5F7]"
           aria-label="Maximize"
         >
           {maximized ? <Square size={11} /> : <Maximize2 size={11} />}

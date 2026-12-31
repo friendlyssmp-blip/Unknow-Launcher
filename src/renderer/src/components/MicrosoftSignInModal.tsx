@@ -32,10 +32,10 @@ export function MicrosoftSignInModal({
     >
       {deviceCode ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-accent/20 bg-accent-soft p-4 text-center">
-            <p className="text-[10px] uppercase tracking-widest text-neutral-500">Your code</p>
-            <p className="mt-1 font-mono text-2xl font-bold tracking-[0.15em] text-white">{deviceCode.userCode}</p>
-            <p className="mt-1.5 text-[11px] text-neutral-500">
+          <div className="rounded-[14px] border border-accent/20 bg-accent/10 p-4 text-center">
+            <p className="text-[10px] uppercase tracking-widest text-[#8B909C]">Your code</p>
+            <p className="mt-1 font-mono text-2xl font-bold tracking-[0.15em] text-[#F4F5F7]">{deviceCode.userCode}</p>
+            <p className="mt-1.5 text-[11px] text-[#8B909C]">
               Expires in about {Math.round(deviceCode.expiresIn / 60)} minutes
             </p>
           </div>
@@ -45,7 +45,7 @@ export function MicrosoftSignInModal({
           <Button variant="secondary" className="w-full" onClick={onCopyCode}>
             Copy code
           </Button>
-          <p className="flex items-center gap-2 text-[11px] text-neutral-500">
+          <p className="flex items-center gap-2 text-[11px] text-[#8B909C]">
             <Spinner size={12} className="text-accent" /> Waiting for sign-in...
           </p>
           <Button variant="ghost" className="w-full" onClick={onCancel}>
@@ -55,7 +55,7 @@ export function MicrosoftSignInModal({
       ) : (
         <div className="flex flex-col items-center py-8">
           <Spinner size={24} className="text-accent" />
-          <p className="mt-3 text-xs text-neutral-400">Requesting a sign-in code from Microsoft...</p>
+          <p className="mt-3 text-xs text-[#A7ACB8]">Requesting a sign-in code from Microsoft...</p>
         </div>
       )}
     </Modal>

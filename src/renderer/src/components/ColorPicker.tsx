@@ -49,7 +49,7 @@ export function ColorPicker({
     <div className="flex items-center gap-2">
       <label
         title="Pick any colour"
-        className="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-dashed border-white/20 text-neutral-500 transition-colors hover:border-accent/60 hover:text-accent focus-within:border-accent/60"
+        className="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-dashed border-[#242832] text-[#8B909C] transition-colors hover:border-accent/60 hover:text-accent focus-within:border-accent/60"
       >
         <Plus size={12} />
         <input
@@ -61,7 +61,7 @@ export function ColorPicker({
         />
       </label>
       <span
-        className="h-5 w-5 shrink-0 rounded border border-white/15"
+        className="h-5 w-5 shrink-0 rounded border border-[#242832]"
         style={{ background: current }}
         aria-hidden
       />
@@ -86,11 +86,11 @@ export function ColorPicker({
           aria-invalid={error}
           title={error ? 'Use #RGB or #RRGGBB' : undefined}
           className={cn(
-            'tabular h-6 w-[86px] rounded-md border bg-ink-900/70 px-2 font-mono text-[10.5px] uppercase tracking-wide text-neutral-200 outline-none',
-            error ? 'border-red-400/60 text-red-300' : 'border-white/10 focus:border-accent/60'
+            'tabular h-6 w-[86px] rounded-md border bg-[#0D0F13]/70 px-2 font-mono text-[10.5px] uppercase tracking-wide text-[#F4F5F7] outline-none',
+            error ? 'border-[#F87171]/60 text-[#F87171]' : 'border-[#242832] focus:border-accent/60'
           )}
         />
-        <span className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-neutral-600">
+        <span className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#6B707C]">
           Hex
         </span>
       </div>

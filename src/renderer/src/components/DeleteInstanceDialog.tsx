@@ -107,7 +107,7 @@ export function DeleteInstanceDialog({
       size="sm"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[10px] text-red-400/80">This action cannot be undone.</p>
+          <p className="text-[10px] text-[#F87171]/80">This action cannot be undone.</p>
           <div className="flex flex-wrap justify-end gap-2">
             {leftoverPath && (
               <Button
@@ -151,58 +151,58 @@ export function DeleteInstanceDialog({
     >
       <div className="space-y-4">
         {loading ? (
-          <div className="flex items-center gap-2 rounded-lg border border-white/5 bg-ink-800/60 px-3 py-4 text-[11px] text-neutral-400">
+          <div className="flex items-center gap-2 rounded-lg border border-[#242832] bg-[#12151B]/60 px-3 py-4 text-[11px] text-[#A7ACB8]">
             <Spinner size={14} /> Measuring the instance folder…
           </div>
         ) : loadError ? (
-          <div className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/[0.04] px-3 py-3 text-[11px] text-red-300">
+          <div className="flex items-start gap-2 rounded-lg border border-[#F87171]/20 bg-[#F87171]/[0.04] px-3 py-3 text-[11px] text-[#F87171]">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
             {loadError}
           </div>
         ) : info ? (
           <>
-            <div className="rounded-lg border border-white/5 bg-ink-800/60 p-3">
+            <div className="rounded-lg border border-[#242832] bg-[#12151B]/60 p-3">
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-neutral-500">Size on disk</dt>
-                  <dd className="font-medium text-neutral-200">{formatBytes(info.sizeBytes)}</dd>
+                  <dt className="text-[#8B909C]">Size on disk</dt>
+                  <dd className="font-medium text-[#F4F5F7]">{formatBytes(info.sizeBytes)}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-neutral-500">Mods</dt>
-                  <dd className="font-medium text-neutral-200">{info.mods}</dd>
+                  <dt className="text-[#8B909C]">Mods</dt>
+                  <dd className="font-medium text-[#F4F5F7]">{info.mods}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-neutral-500">Worlds</dt>
-                  <dd className="font-medium text-neutral-200">{info.worlds}</dd>
+                  <dt className="text-[#8B909C]">Worlds</dt>
+                  <dd className="font-medium text-[#F4F5F7]">{info.worlds}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-neutral-500">Backups</dt>
-                  <dd className="font-medium text-neutral-200">
+                  <dt className="text-[#8B909C]">Backups</dt>
+                  <dd className="font-medium text-[#F4F5F7]">
                     {info.backups.count} · {formatBytes(info.backups.sizeBytes)}
                   </dd>
                 </div>
               </dl>
-              <p className="mt-2 break-all border-t border-white/5 pt-2 text-[10px] text-neutral-600">{info.path}</p>
+              <p className="mt-2 break-all border-t border-[#242832] pt-2 text-[10px] text-[#6B707C]">{info.path}</p>
             </div>
 
             {info.running && (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/[0.04] px-3 py-2.5 text-[11px] text-amber-300">
+              <div className="flex items-start gap-2 rounded-lg border border-accent/20 bg-accent/[0.04] px-3 py-2.5 text-[11px] text-accent">
                 <AlertTriangle size={13} className="mt-0.5 shrink-0" />
                 Stop the game before deleting this instance.
               </div>
             )}
 
-            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-white/5 bg-ink-800/60 p-3">
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[#242832] bg-[#12151B]/60 p-3">
               <input
                 type="checkbox"
                 checked={!keepBackups}
                 disabled={deleting}
                 onChange={(event) => setKeepBackups(!event.target.checked)}
-                className="mt-0.5 h-3.5 w-3.5 accent-red-500"
+                className="mt-0.5 h-3.5 w-3.5 accent-[#F87171]"
               />
               <span>
-                <span className="block text-[11px] font-medium text-neutral-200">Delete instance backups</span>
-                <span className="mt-0.5 block text-[10px] leading-relaxed text-neutral-500">
+                <span className="block text-[11px] font-medium text-[#F4F5F7]">Delete instance backups</span>
+                <span className="mt-0.5 block text-[10px] leading-relaxed text-[#8B909C]">
                   {info.backups.count > 0
                     ? `${info.backups.count} backup${info.backups.count === 1 ? '' : 's'} (${formatBytes(info.backups.sizeBytes)}) will also be removed.`
                     : 'This instance has no backups.'}{' '}
@@ -212,12 +212,12 @@ export function DeleteInstanceDialog({
             </label>
 
             {warnings.length > 0 && (
-              <div className="space-y-1 rounded-lg border border-red-500/20 bg-red-500/[0.04] p-3 text-[10.5px] text-red-300">
+              <div className="space-y-1 rounded-lg border border-[#F87171]/20 bg-[#F87171]/[0.04] p-3 text-[10.5px] text-[#F87171]">
                 <p className="flex items-center gap-1.5 font-medium">
                   <ArchiveRestore size={11} /> The instance was removed, but these files are still locked:
                 </p>
                 {warnings.map((warning) => (
-                  <p key={warning} className="break-all text-red-300/80">
+                  <p key={warning} className="break-all text-[#F87171]/80">
                     {warning}
                   </p>
                 ))}

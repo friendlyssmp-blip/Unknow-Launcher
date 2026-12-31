@@ -61,22 +61,22 @@ export function PlayErrorDialog({
       }
     >
       {failure && (
-        <div className="space-y-3 text-[11.5px] leading-relaxed text-neutral-300">
-          <p className="flex items-start gap-2 text-neutral-100">
-            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-400" />
+        <div className="space-y-3 text-[11.5px] leading-relaxed text-[#F4F5F7]">
+          <p className="flex items-start gap-2 text-[#F4F5F7]">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent" />
             <span>{failure.message}</span>
           </p>
           <div className="flex flex-wrap gap-1.5 text-[10px]">
-            <span className="rounded bg-ink-800 px-2 py-0.5 text-neutral-400">step: {failure.stage}</span>
+            <span className="rounded bg-[#12151B] px-2 py-0.5 text-[#A7ACB8]">step: {failure.stage}</span>
             {failure.host && (
-              <span className="rounded bg-ink-800 px-2 py-0.5 text-neutral-400">host: {failure.host}</span>
+              <span className="rounded bg-[#12151B] px-2 py-0.5 text-[#A7ACB8]">host: {failure.host}</span>
             )}
             {failure.httpStatus && (
-              <span className="rounded bg-ink-800 px-2 py-0.5 text-neutral-400">HTTP {failure.httpStatus}</span>
+              <span className="rounded bg-[#12151B] px-2 py-0.5 text-[#A7ACB8]">HTTP {failure.httpStatus}</span>
             )}
-            <span className="rounded bg-ink-800 px-2 py-0.5 text-neutral-400">code: {failure.code}</span>
+            <span className="rounded bg-[#12151B] px-2 py-0.5 text-[#A7ACB8]">code: {failure.code}</span>
           </div>
-          <p className="text-neutral-500">{failure.hint}</p>
+          <p className="text-[#8B909C]">{failure.hint}</p>
         </div>
       )}
     </Modal>

@@ -18,15 +18,15 @@ interface Bucket {
 
 /** Colour semantics: green fine, amber review, red problem, grey unknown. */
 const BUCKETS: Bucket[] = [
-  { key: 'incompatible', label: 'Incompatible', className: 'bg-red-500', dot: 'bg-red-500' },
-  { key: 'missing_deps', label: 'Missing deps', className: 'bg-red-400', dot: 'bg-red-400' },
-  { key: 'broken', label: 'Broken', className: 'bg-red-600', dot: 'bg-red-600' },
-  { key: 'duplicate', label: 'Duplicates', className: 'bg-rose-400', dot: 'bg-rose-400' },
-  { key: 'disabled', label: 'Disabled copies', className: 'bg-neutral-600', dot: 'bg-neutral-600' },
-  { key: 'outdated', label: 'Updates', className: 'bg-amber-400', dot: 'bg-amber-400' },
-  { key: 'unverified', label: 'Unverified', className: 'bg-neutral-500', dot: 'bg-neutral-500' },
-  { key: 'local', label: 'Local', className: 'bg-emerald-500/70', dot: 'bg-emerald-500/70' },
-  { key: 'healthy', label: 'Healthy', className: 'bg-emerald-500', dot: 'bg-emerald-500' }
+  { key: 'incompatible', label: 'Incompatible', className: 'bg-[#F87171]', dot: 'bg-[#F87171]' },
+  { key: 'missing_deps', label: 'Missing deps', className: 'bg-[#F87171]/75', dot: 'bg-[#F87171]/75' },
+  { key: 'broken', label: 'Broken', className: 'bg-[#F87171]/50', dot: 'bg-[#F87171]/50' },
+  { key: 'duplicate', label: 'Duplicates', className: 'bg-[#E45F5F]', dot: 'bg-[#E45F5F]' },
+  { key: 'disabled', label: 'Disabled copies', className: 'bg-[#323845]', dot: 'bg-[#323845]' },
+  { key: 'outdated', label: 'Updates', className: 'bg-accent', dot: 'bg-accent' },
+  { key: 'unverified', label: 'Unverified', className: 'bg-[#6B707C]', dot: 'bg-[#6B707C]' },
+  { key: 'local', label: 'Local', className: 'bg-[#4ADE80]/70', dot: 'bg-[#4ADE80]/70' },
+  { key: 'healthy', label: 'Healthy', className: 'bg-[#4ADE80]', dot: 'bg-[#4ADE80]' }
 ]
 
 export function HealthBar({
@@ -45,9 +45,9 @@ export function HealthBar({
   if (!summary || summary.total === 0) {
     return (
       <div className={cn('flex items-center gap-2', className)}>
-        <span className="text-[10px] text-neutral-500">Health —</span>
-        <div className="h-1.5 w-24 overflow-hidden rounded-full bg-white/5" />
-        <span className="text-[9.5px] text-neutral-600">No mods to check.</span>
+        <span className="text-[10px] text-[#8B909C]">Health —</span>
+        <div className="h-1.5 w-24 overflow-hidden rounded-full bg-[#1C1F26]" />
+        <span className="text-[9.5px] text-[#6B707C]">No mods to check.</span>
       </div>
     )
   }
@@ -63,7 +63,7 @@ export function HealthBar({
     <div className={cn('min-w-0', className)}>
       <div className="flex items-center gap-2">
         <span
-          className="text-[10px] font-medium text-neutral-400"
+          className="text-[10px] font-medium text-[#A7ACB8]"
           title={
             percent === undefined
               ? undefined
@@ -74,7 +74,7 @@ export function HealthBar({
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          className="flex items-center gap-1 rounded text-[9.5px] text-neutral-500 transition-colors hover:text-neutral-200"
+          className="flex items-center gap-1 rounded text-[9.5px] text-[#8B909C] transition-colors hover:text-[#F4F5F7]"
           title="What is lowering the score?"
           aria-expanded={open}
         >
@@ -83,7 +83,7 @@ export function HealthBar({
         </button>
         <div
           className={cn(
-            'flex h-1.5 overflow-hidden rounded-full bg-white/5',
+            'flex h-1.5 overflow-hidden rounded-full bg-[#1C1F26]',
             compact ? 'w-24' : 'min-w-24 flex-1'
           )}
           role="img"
@@ -94,7 +94,7 @@ export function HealthBar({
           {segments.map((bucket) => (
             <span
               key={bucket.key}
-              className={cn('health-segment h-full transition-[width] duration-500', bucket.className)}
+              className={cn('health-segment h-full', bucket.className)}
               style={{ width: `${(summary.categories[bucket.key] / Math.max(1, total)) * 100}%` }}
               title={`${summary.categories[bucket.key]} ${bucket.label}`}
             />
@@ -105,7 +105,7 @@ export function HealthBar({
       {showLegend && (
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {segments.map((bucket) => (
-            <span key={bucket.key} className="flex items-center gap-1 text-[9px] text-neutral-500">
+            <span key={bucket.key} className="flex items-center gap-1 text-[9px] text-[#8B909C]">
               <span className={cn('h-1.5 w-1.5 rounded-full', bucket.dot)} />
               {summary.categories[bucket.key]} {bucket.label}
             </span>
@@ -114,14 +114,14 @@ export function HealthBar({
       )}
 
       {open && (
-        <div className="mt-1.5 rounded-lg border border-white/5 bg-ink-900/80 p-2">
+        <div className="mt-1.5 rounded-lg border border-[#242832] bg-[#0D0F13]/80 p-2">
           {issues.length === 0 ? (
-            <p className="text-[10px] text-emerald-300/80">
+            <p className="text-[10px] text-[#4ADE80]/80">
               Nothing is lowering the score: every mod is healthy, local or a disabled copy.
             </p>
           ) : (
             <>
-              <p className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-neutral-500">
+              <p className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-[#8B909C]">
                 Lowering the score ({issues.length} of {total})
               </p>
               <ul className="max-h-40 space-y-0.5 overflow-y-auto pr-1">
@@ -130,12 +130,12 @@ export function HealthBar({
                     <span
                       className={cn(
                         'mt-1 h-1.5 w-1.5 shrink-0 rounded-full',
-                        BUCKETS.find((bucket) => bucket.key === issue.category)?.dot ?? 'bg-neutral-500'
+                        BUCKETS.find((bucket) => bucket.key === issue.category)?.dot ?? 'bg-[#6B707C]'
                       )}
                     />
                     <span className="min-w-0">
-                      <span className="font-medium text-neutral-300">{issue.name}</span>
-                      <span className="text-neutral-500"> — {issue.reason}</span>
+                      <span className="font-medium text-[#F4F5F7]">{issue.name}</span>
+                      <span className="text-[#8B909C]"> — {issue.reason}</span>
                     </span>
                   </li>
                 ))}

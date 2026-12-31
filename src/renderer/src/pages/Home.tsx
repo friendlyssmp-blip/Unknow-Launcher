@@ -344,7 +344,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                       key={instance.id}
                       onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
                       className={cn(
-                        'group flex cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors hover:bg-white/[0.02]',
+                        'group flex cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors hover:bg-[#1C1F26]',
                         index > 0 && 'border-t border-[#1C1F26]'
                       )}
                     >
@@ -427,7 +427,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                   <button
                     key={`${pack.provider}-${pack.id}`}
                     onClick={() => setDetail(pack)}
-                    className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-white/[0.03]"
+                    className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-[#1C1F26]"
                   >
                     <RemoteImage
                       src={pack.iconUrl}
@@ -569,7 +569,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                   <button
                     key={`${item.link}-${index}`}
                     onClick={() => void window.api.app.openExternal(item.link)}
-                    className="flex w-full items-start gap-2.5 rounded-lg px-1.5 py-2 text-left transition-colors hover:bg-white/[0.03]"
+                    className="flex w-full items-start gap-2.5 rounded-lg px-1.5 py-2 text-left transition-colors hover:bg-[#1C1F26]"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 text-[12px] leading-snug text-[#F4F5F7]">
@@ -595,7 +595,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
             <PanelLabel>Account</PanelLabel>
             <button
               onClick={() => navigate({ page: 'settings', section: 'accounts' })}
-              className="mt-2 flex w-full items-center gap-3 rounded-xl px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.03]"
+              className="mt-2 flex w-full items-center gap-3 rounded-xl px-1.5 py-1.5 text-left transition-colors hover:bg-[#1C1F26]"
             >
               <SkinFace
                 texture={activeAccount ? faces[activeAccount.id] : undefined}

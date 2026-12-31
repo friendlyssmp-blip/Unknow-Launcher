@@ -412,7 +412,7 @@ export function ImportInstanceModal({
       }}
       className={cn(
         'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px] transition-colors',
-        mode === value ? 'bg-white/10 text-white' : 'text-neutral-400 hover:text-neutral-200'
+        mode === value ? 'bg-[#1C1F26] text-[#F4F5F7]' : 'text-[#A7ACB8] hover:text-[#F4F5F7]'
       )}
       aria-pressed={mode === value}
     >
@@ -431,7 +431,7 @@ export function ImportInstanceModal({
       footer={
         phase === 'running' ? (
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10.5px] text-neutral-500">
+            <p className="text-[10.5px] text-[#8B909C]">
               Keeps running in Tasks if you close this dialog.
             </p>
             <div className="flex gap-2">
@@ -446,7 +446,7 @@ export function ImportInstanceModal({
           </div>
         ) : phase === 'error' ? (
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10.5px] text-neutral-500">Nothing was kept from the failed import.</p>
+            <p className="text-[10.5px] text-[#8B909C]">Nothing was kept from the failed import.</p>
             <div className="flex gap-2">
               <Button variant="ghost" size="sm" onClick={() => setPhase('form')}>
                 Back
@@ -458,7 +458,7 @@ export function ImportInstanceModal({
           </div>
         ) : phase === 'done' ? (
           <div className="flex items-center justify-between gap-2">
-            <p className="flex items-center gap-1.5 text-[10.5px] text-emerald-300">
+            <p className="flex items-center gap-1.5 text-[10.5px] text-[#4ADE80]">
               <Check size={12} /> Import complete
             </p>
             <Button variant="primary" size="sm" onClick={close}>
@@ -467,7 +467,7 @@ export function ImportInstanceModal({
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2">
-            <p className="flex items-center gap-1.5 text-[10.5px] text-neutral-500">
+            <p className="flex items-center gap-1.5 text-[10.5px] text-[#8B909C]">
               <ShieldCheck size={12} /> Files are read-only until you press Import.
             </p>
             <div className="flex gap-2">
@@ -490,20 +490,20 @@ export function ImportInstanceModal({
     >
       {phase !== 'form' && (
         <div className="space-y-3">
-          <div className="rounded-xl border border-white/[0.06] bg-ink-800/60 p-3.5">
+          <div className="rounded-[14px] border border-[#242832] bg-[#12151B]/60 p-3.5">
             <div className="flex items-center gap-2">
-              <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-white">
+              <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#F4F5F7]">
                 {progress?.title ?? preview?.name ?? 'Import'}
               </p>
               {phase === 'running' ? (
                 <Loader2 size={13} className="shrink-0 animate-spin text-accent" />
               ) : phase === 'done' ? (
-                <Check size={13} className="shrink-0 text-emerald-400" />
+                <Check size={13} className="shrink-0 text-[#4ADE80]" />
               ) : (
-                <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-red-400">Failed</span>
+                <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-[#F87171]">Failed</span>
               )}
             </div>
-            <p className={cn('mt-0.5 truncate text-[10.5px]', phase === 'error' ? 'text-red-300' : 'text-neutral-400')}>
+            <p className={cn('mt-0.5 truncate text-[10.5px]', phase === 'error' ? 'text-[#F87171]' : 'text-[#A7ACB8]')}>
               {progress?.detail ?? 'Starting…'}
             </p>
             <div className="mt-2.5">
@@ -513,7 +513,7 @@ export function ImportInstanceModal({
                 <ProgressBar value={0} max={100} indeterminate={phase === 'running'} />
               )}
             </div>
-            <div className="mt-1 flex items-center justify-between text-[9.5px] text-neutral-500">
+            <div className="mt-1 flex items-center justify-between text-[9.5px] text-[#8B909C]">
               <span>
                 {progress?.stage === 'downloading' && progress.total
                   ? `${progress.current ?? 0} of ${progress.total}`
@@ -536,17 +536,17 @@ export function ImportInstanceModal({
                     className={cn(
                       'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
                       complete
-                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                        ? 'border-[#4ADE80]/40 bg-[#4ADE80]/10 text-[#4ADE80]'
                         : active
                           ? 'border-accent/50 bg-accent/10 text-accent'
-                          : 'border-white/10 text-neutral-600'
+                          : 'border-[#242832] text-[#6B707C]'
                     )}
                   >
                     {complete ? <Check size={9} /> : active ? <Loader2 size={9} className="animate-spin" /> : <Circle size={6} />}
                   </span>
                   <span
                     className={cn(
-                      complete ? 'text-neutral-400' : active ? 'font-medium text-white' : 'text-neutral-600'
+                      complete ? 'text-[#A7ACB8]' : active ? 'font-medium text-[#F4F5F7]' : 'text-[#6B707C]'
                     )}
                   >
                     {step.label}
@@ -563,7 +563,7 @@ export function ImportInstanceModal({
           </ol>
 
           {phase === 'error' && (
-            <p className="rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-red-400" role="alert">
+            <p className="rounded-lg border border-[#F87171]/20 bg-[#F87171]/[0.06] px-3 py-2 text-[11px] leading-relaxed text-[#F87171]" role="alert">
               {error ?? progress?.detail ?? 'The import could not be completed.'}
             </p>
           )}
@@ -571,7 +571,7 @@ export function ImportInstanceModal({
       )}
 
       <div className={cn('space-y-4', phase !== 'form' && 'hidden')}>
-        <div className="flex items-center gap-1 rounded-lg border border-white/5 bg-ink-800 p-1">
+        <div className="flex items-center gap-1 rounded-lg border border-[#242832] bg-[#12151B] p-1">
           {tab('file', 'By file', <FileArchive size={12} />)}
           {tab('code', 'By code', <KeyRound size={12} />)}
         </div>
@@ -591,15 +591,15 @@ export function ImportInstanceModal({
                 <FolderOpen size={13} /> Choose instance folder
               </Button>
             </div>
-            <p className="truncate text-[10.5px] text-neutral-500">
+            <p className="truncate text-[10.5px] text-[#8B909C]">
               {sourcePath ?? 'Exported .zip, .mrpack, CurseForge pack or an instance folder.'}
             </p>
           </div>
         ) : (
           <div className="space-y-2">
-            <div className="rounded-xl border border-white/[0.06] bg-ink-800/40 p-3.5">
+            <div className="rounded-[14px] border border-[#242832] bg-[#12151B]/40 p-3.5">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.09em] text-neutral-500">
+                <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.09em] text-[#8B909C]">
                   <KeyRound size={11} className="text-accent/80" />
                   {longMode ? 'Long code' : 'Share code'}
                 </p>
@@ -641,7 +641,7 @@ export function ImportInstanceModal({
                     placeholder="UNK1-… (the long code, works offline)"
                     spellCheck={false}
                     rows={5}
-                    className="w-full resize-none rounded-lg border border-white/10 bg-ink-900 px-3 py-2 font-mono text-[11px] leading-relaxed text-neutral-200 placeholder:text-neutral-600 transition-colors focus:border-accent/50"
+                    className="w-full resize-none rounded-lg border border-[#242832] bg-[#0D0F13] px-3 py-2 font-mono text-[11px] leading-relaxed text-[#F4F5F7] placeholder:text-[#6B707C] transition-colors focus:border-accent/50"
                   />
                   <button
                     onClick={() => {
@@ -650,7 +650,7 @@ export function ImportInstanceModal({
                       setPreview(null)
                       setError(null)
                     }}
-                    className="text-[10px] text-neutral-500 transition-colors hover:text-neutral-300"
+                    className="text-[10px] text-[#8B909C] transition-colors hover:text-[#F4F5F7]"
                   >
                     Use a nine-character share code instead
                   </button>
@@ -678,19 +678,19 @@ export function ImportInstanceModal({
                         spellCheck={false}
                         maxLength={SHARE_CODE_LENGTH}
                         className={cn(
-                          'h-11 w-[30px] rounded-md border bg-ink-900 text-center font-mono text-[14px] uppercase caret-accent outline-none transition-colors duration-150 motion-reduce:transition-none',
+                          'h-11 w-[30px] rounded-md border bg-[#0D0F13] text-center font-mono text-[14px] uppercase caret-accent outline-none transition-colors duration-150 motion-reduce:transition-none',
                           index === SHARE_ID_LENGTH && 'ml-2',
                           char
-                            ? 'border-white/20 text-white'
-                            : 'border-white/[0.08] text-neutral-300',
-                          preview && 'border-emerald-500/45 text-emerald-100',
-                          error && complete && !preview && 'border-red-500/45',
-                          'focus:border-accent/70 focus:bg-ink-800 focus:ring-2 focus:ring-accent/15'
+                            ? 'border-[#242832] text-[#F4F5F7]'
+                            : 'border-[#242832] text-[#F4F5F7]',
+                          preview && 'border-[#4ADE80]/45 text-[#4ADE80]',
+                          error && complete && !preview && 'border-[#F87171]/45',
+                          'focus:border-accent/70 focus:bg-[#12151B]'
                         )}
                       />
                     ))}
                   </div>
-                  <div className="mt-3 flex items-center justify-between gap-2 text-[10px] text-neutral-600">
+                  <div className="mt-3 flex items-center justify-between gap-2 text-[10px] text-[#6B707C]">
                     <span>Nine characters, letters and numbers.</span>
                     <button
                       onClick={() => {
@@ -698,7 +698,7 @@ export function ImportInstanceModal({
                         setPreview(null)
                         setError(null)
                       }}
-                      className="text-neutral-500 transition-colors hover:text-neutral-300"
+                      className="text-[#8B909C] transition-colors hover:text-[#F4F5F7]"
                     >
                       Use a long code
                     </button>
@@ -718,7 +718,7 @@ export function ImportInstanceModal({
                 Check code
               </Button>
               {!longMode && filled > 0 && !complete && (
-                <p className="text-[10px] text-neutral-500">
+                <p className="text-[10px] text-[#8B909C]">
                   {filled === SHARE_ID_LENGTH
                     ? 'Six characters? That code came from an older launcher. Press Check code.'
                     : `${filled} of ${SHARE_CODE_LENGTH} characters`}
@@ -727,20 +727,20 @@ export function ImportInstanceModal({
             </div>
 
             {!longMode && complete && !busy && !preview && !error && (
-              <p className="text-[10px] text-neutral-500">Reading the code…</p>
+              <p className="text-[10px] text-[#8B909C]">Reading the code…</p>
             )}
           </div>
         )}
 
         {busy && (
-          <p className="flex items-center gap-2 text-[11px] text-neutral-400">
+          <p className="flex items-center gap-2 text-[11px] text-[#A7ACB8]">
             <Loader2 size={12} className="animate-spin" /> Reading the source…
           </p>
         )}
 
         {error && (
           <p
-            className="rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-red-400"
+            className="rounded-lg border border-[#F87171]/20 bg-[#F87171]/[0.06] px-3 py-2 text-[11px] leading-relaxed text-[#F87171]"
             role="alert"
           >
             {error}
@@ -748,9 +748,9 @@ export function ImportInstanceModal({
         )}
 
         {preview && (
-          <div className="rounded-xl border border-white/5 bg-ink-800 p-3">
+          <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-3">
             <div className="flex flex-wrap items-center gap-1.5">
-              <p className="mr-auto min-w-0 truncate text-[13px] font-semibold text-white">
+              <p className="mr-auto min-w-0 truncate text-[13px] font-semibold text-[#F4F5F7]">
                 {preview.name}
               </p>
               {preview.mcVersion && <Badge color="neutral">MC {preview.mcVersion}</Badge>}
@@ -759,11 +759,11 @@ export function ImportInstanceModal({
               </Badge>
               {preview.loaderVersion && <Badge color="neutral">{preview.loaderVersion}</Badge>}
             </div>
-            <p className="mt-1 truncate text-[10.5px] text-neutral-500">
-              by <span className="text-neutral-400">{preview.author?.trim() || 'Unknown'}</span>
+            <p className="mt-1 truncate text-[10.5px] text-[#8B909C]">
+              by <span className="text-[#A7ACB8]">{preview.author?.trim() || 'Unknown'}</span>
             </p>
             {preview.description && (
-              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-neutral-500">
+              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#8B909C]">
                 {preview.description}
               </p>
             )}
@@ -773,25 +773,25 @@ export function ImportInstanceModal({
                 ['Bundled mods', preview.localMods],
                 ['Config files', preview.configs]
               ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-lg bg-ink-850 px-2 py-1.5">
-                  <p className="text-[13px] font-semibold text-neutral-200">{value}</p>
-                  <p className="text-[9.5px] text-neutral-500">{label}</p>
+                <div key={String(label)} className="rounded-lg bg-[#12151B] px-2 py-1.5">
+                  <p className="text-[13px] font-semibold text-[#F4F5F7]">{value}</p>
+                  <p className="text-[9.5px] text-[#8B909C]">{label}</p>
                 </div>
               ))}
             </div>
             {preview.shortCode && (
-              <p className="mt-2 truncate font-mono text-[10.5px] text-neutral-500">
+              <p className="mt-2 truncate font-mono text-[10.5px] text-[#8B909C]">
                 {preview.shortCode}
               </p>
             )}
             {preview.warnings.length > 0 && (
-              <ul className="mt-2 space-y-1 border-t border-white/5 pt-2 text-[10.5px] leading-relaxed text-amber-300">
+              <ul className="mt-2 space-y-1 border-t border-[#242832] pt-2 text-[10.5px] leading-relaxed text-accent">
                 {preview.warnings.map((warning) => (
                   <li key={warning}>· {warning}</li>
                 ))}
               </ul>
             )}
-            <p className="mt-2 border-t border-white/5 pt-2 text-[10.5px] leading-relaxed text-neutral-500">
+            <p className="mt-2 border-t border-[#242832] pt-2 text-[10.5px] leading-relaxed text-[#8B909C]">
               Mods are downloaded again from Modrinth or CurseForge and checked by SHA-1. A file
               already on disk is never overwritten: this import creates its own folder.
             </p>

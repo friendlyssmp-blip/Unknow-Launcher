@@ -216,17 +216,17 @@ export function GroupsPanel({
       <div className="grid gap-4 md:grid-cols-[240px_1fr]">
         <div className="space-y-2">
           <div className="relative">
-            <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" />
+            <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B909C]" />
             <input
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
               placeholder="Search groups..."
-              className="h-8 w-full rounded-lg border border-white/5 bg-ink-800 pl-8 pr-2 text-[11.5px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
+              className="h-8 w-full rounded-lg border border-[#242832] bg-[#12151B] pl-8 pr-2 text-[11.5px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
             />
           </div>
           <div className="max-h-[52vh] space-y-1 overflow-y-auto pr-1">
             {filteredGroups.length === 0 && (
-              <p className="rounded-lg border border-dashed border-white/10 px-3 py-6 text-center text-[11px] text-neutral-500">
+              <p className="rounded-lg border border-dashed border-[#242832] px-3 py-6 text-center text-[11px] text-[#8B909C]">
                 No groups yet. Create one to start organizing.
               </p>
             )}
@@ -239,7 +239,7 @@ export function GroupsPanel({
                     'flex items-center gap-1 rounded-lg border px-1.5 py-1 transition-colors',
                     selectedId === group.id
                       ? 'border-accent/40 bg-accent/[0.06]'
-                      : 'border-white/5 bg-ink-800 hover:border-white/10'
+                      : 'border-[#242832] bg-[#12151B] hover:border-[#242832]'
                   )}
                 >
                   <button
@@ -257,8 +257,8 @@ export function GroupsPanel({
                       {group.icon || <Layers size={12} />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11.5px] text-neutral-200">{group.name}</span>
-                      <span className="block text-[9.5px] text-neutral-600">
+                      <span className="block truncate text-[11.5px] text-[#F4F5F7]">{group.name}</span>
+                      <span className="block text-[9.5px] text-[#6B707C]">
                         {count} instance{count === 1 ? '' : 's'}
                       </span>
                     </span>
@@ -287,10 +287,10 @@ export function GroupsPanel({
 
         <div className="min-w-0">
           {!selected && !creating ? (
-            <div className="flex h-full min-h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-6 text-center">
-              <Layers size={26} className="text-neutral-700" />
-              <p className="mt-2 text-[12px] font-medium text-neutral-300">Pick a group to edit</p>
-              <p className="mt-1 max-w-xs text-[10.5px] leading-relaxed text-neutral-500">
+            <div className="flex h-full min-h-[280px] flex-col items-center justify-center rounded-[14px] border border-dashed border-[#242832] px-6 text-center">
+              <Layers size={26} className="text-[#6B707C]" />
+              <p className="mt-2 text-[12px] font-medium text-[#F4F5F7]">Pick a group to edit</p>
+              <p className="mt-1 max-w-xs text-[10.5px] leading-relaxed text-[#8B909C]">
                 Or create a new one. Groups are collapsible on My Instances and keep their color and banner there.
               </p>
               <Button variant="secondary" size="sm" className="mt-3" onClick={startCreate}>
@@ -300,7 +300,7 @@ export function GroupsPanel({
           ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <p className="text-[12px] font-semibold text-neutral-200">
+                <p className="text-[12px] font-semibold text-[#F4F5F7]">
                   {creating ? 'New group' : `Editing “${selected?.name}”`}
                 </p>
                 {!creating && selected && (
@@ -309,7 +309,7 @@ export function GroupsPanel({
                       setCreating(false)
                       setSelectedId(null)
                     }}
-                    className="flex items-center gap-1 text-[10.5px] text-neutral-500 hover:text-white"
+                    className="flex items-center gap-1 text-[10.5px] text-[#8B909C] hover:text-[#F4F5F7]"
                   >
                     <ChevronLeft size={11} /> All groups
                   </button>
@@ -325,7 +325,7 @@ export function GroupsPanel({
                     <input
                       value={icon}
                       onChange={(event) => setIcon(event.target.value.slice(0, 4))}
-                      className="h-9 w-14 rounded-lg border border-ink-600 bg-ink-800 text-center text-[15px] text-neutral-200 focus:border-accent/60"
+                      className="h-9 w-14 rounded-lg border border-[#242832] bg-[#12151B] text-center text-[15px] text-[#F4F5F7] focus:border-accent/60"
                       aria-label="Group icon"
                     />
                     <div className="flex max-w-[190px] flex-wrap gap-1">
@@ -335,7 +335,7 @@ export function GroupsPanel({
                           onClick={() => setIcon(emoji)}
                           className={cn(
                             'h-6 w-6 rounded border text-[12px] leading-none',
-                            icon === emoji ? 'border-accent/60 bg-accent/10' : 'border-white/5 hover:bg-white/5'
+                            icon === emoji ? 'border-accent/60 bg-accent/10' : 'border-[#242832] hover:bg-[#1C1F26]'
                           )}
                           aria-label={`Use ${emoji}`}
                         >
@@ -348,7 +348,7 @@ export function GroupsPanel({
               </div>
 
               <div>
-                <p className="mb-1.5 text-xs font-medium text-neutral-300">Color</p>
+                <p className="mb-1.5 text-xs font-medium text-[#F4F5F7]">Color</p>
                 <div className="flex flex-wrap gap-1.5">
                   {COLORS.map((value) => (
                     <button
@@ -364,7 +364,7 @@ export function GroupsPanel({
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <p className="text-xs font-medium text-neutral-300">Banner</p>
+                  <p className="text-xs font-medium text-[#F4F5F7]">Banner</p>
                   <div className="flex gap-1.5">
                     <Button size="xs" variant="secondary" onClick={() => void pickBanner()} disabled={busy}>
                       <ImagePlus size={10} /> {selected?.banner ? 'Change' : 'Upload'}
@@ -376,11 +376,11 @@ export function GroupsPanel({
                     )}
                   </div>
                 </div>
-                <div className="flex h-[86px] items-center justify-center overflow-hidden rounded-xl border border-white/5 bg-ink-800">
+                <div className="flex h-[86px] items-center justify-center overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
                   {selected?.banner ? (
                     <AnimatedImage src={mediaUrl(selected.banner)} alt="" className="h-full w-full object-cover" />
                   ) : (
-                    <p className="text-[10px] text-neutral-600">Optional wide image. GIF and WebP animate.</p>
+                    <p className="text-[10px] text-[#6B707C]">Optional wide image. GIF and WebP animate.</p>
                   )}
                 </div>
               </div>
@@ -388,26 +388,26 @@ export function GroupsPanel({
               {selected && (
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
-                    <p className="text-xs font-medium text-neutral-300">Instances in this group</p>
+                    <p className="text-xs font-medium text-[#F4F5F7]">Instances in this group</p>
                     <Badge>{instances.filter(assigned).length}</Badge>
                   </div>
                   <div className="relative mb-1.5">
-                    <Search size={11} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" />
+                    <Search size={11} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B909C]" />
                     <input
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                       placeholder="Search instances..."
-                      className="h-7 w-full rounded-lg border border-white/5 bg-ink-800 pl-7 pr-2 text-[11px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
+                      className="h-7 w-full rounded-lg border border-[#242832] bg-[#12151B] pl-7 pr-2 text-[11px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
                     />
                   </div>
-                  <div className="max-h-52 space-y-0.5 overflow-y-auto rounded-lg border border-white/5 bg-ink-800 p-1">
+                  <div className="max-h-52 space-y-0.5 overflow-y-auto rounded-lg border border-[#242832] bg-[#12151B] p-1">
                     {visibleInstances.length === 0 && (
-                      <p className="p-2 text-[11px] text-neutral-600">No instances match.</p>
+                      <p className="p-2 text-[11px] text-[#6B707C]">No instances match.</p>
                     )}
                     {visibleInstances.map((instance) => (
                       <label
                         key={instance.id}
-                        className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-neutral-300 hover:bg-white/5"
+                        className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-[#F4F5F7] hover:bg-[#1C1F26]"
                       >
                         <input
                           type="checkbox"
@@ -417,14 +417,14 @@ export function GroupsPanel({
                           className="accent-[rgb(var(--accent))]"
                         />
                         <span className="min-w-0 flex-1 truncate">{instance.name}</span>
-                        <span className="text-[10px] text-neutral-600">MC {instance.mcVersion}</span>
+                        <span className="text-[10px] text-[#6B707C]">MC {instance.mcVersion}</span>
                       </label>
                     ))}
                   </div>
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#242832] pt-3">
                 <div className="flex gap-2">
                   <Button variant="primary" size="sm" onClick={() => void saveGroup()} disabled={busy || !name.trim()}>
                     {busy ? <Spinner size={12} /> : <Check size={12} />} {creating ? 'Create group' : 'Save changes'}
@@ -438,7 +438,7 @@ export function GroupsPanel({
                 {!creating && selected && (
                   confirmDelete ? (
                     <div className="flex items-center gap-2">
-                      <span className="text-[10.5px] text-neutral-500">Instances stay in your library.</span>
+                      <span className="text-[10.5px] text-[#8B909C]">Instances stay in your library.</span>
                       <Button variant="danger" size="sm" onClick={() => void removeGroup()} disabled={busy}>
                         <Trash2 size={12} /> Delete group
                       </Button>
@@ -447,7 +447,7 @@ export function GroupsPanel({
                       </Button>
                     </div>
                   ) : (
-                    <Button variant="ghost" size="sm" className="text-red-400" onClick={() => setConfirmDelete(true)}>
+                    <Button variant="ghost" size="sm" className="text-[#F87171]" onClick={() => setConfirmDelete(true)}>
                       <Trash2 size={12} /> Delete group
                     </Button>
                   )

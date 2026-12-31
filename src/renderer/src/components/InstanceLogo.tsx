@@ -48,12 +48,12 @@ export function InstanceLogo({
     <div
       className={cn(
         'instance-logo relative flex shrink-0 items-center justify-center overflow-hidden',
-        transparent ? 'bg-transparent' : 'bg-ink-750',
+        transparent ? 'bg-transparent' : 'bg-[#1C1F26]',
         SIZE_CLASS[size],
         className
       )}
     >
-      <Boxes className="h-[42%] w-[42%] text-neutral-500" aria-hidden />
+      <Boxes className="h-[42%] w-[42%] text-[#8B909C]" aria-hidden />
       {icon ? (
         <AnimatedImage
           src={icon}

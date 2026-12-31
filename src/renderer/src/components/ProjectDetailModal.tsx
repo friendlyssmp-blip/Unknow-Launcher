@@ -241,13 +241,13 @@ export function ProjectDetailModal({
         key={file.id}
         className={cn(
           'flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-2',
-          recommended ? 'border-accent/25 bg-accent/[0.05]' : 'border-white/5 bg-ink-800/60'
+          recommended ? 'border-accent/25 bg-accent/[0.05]' : 'border-[#242832] bg-[#12151B]/60'
         )}
       >
-        <FileArchive size={14} className="shrink-0 text-neutral-500" />
+        <FileArchive size={14} className="shrink-0 text-[#8B909C]" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <p className="truncate text-[11.5px] font-medium text-neutral-200" title={file.fileName}>
+            <p className="truncate text-[11.5px] font-medium text-[#F4F5F7]" title={file.fileName}>
               {file.name}
             </p>
             {recommended && <Badge color="green">Latest compatible</Badge>}
@@ -256,7 +256,7 @@ export function ProjectDetailModal({
             )}
             {requiredDeps > 0 && <Badge color="blue">{requiredDeps} deps</Badge>}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9.5px] text-neutral-500">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9.5px] text-[#8B909C]">
             <span className="truncate">{file.fileName}</span>
             <span>·</span>
             <span>{formatBytes(file.size)}</span>
@@ -265,7 +265,7 @@ export function ProjectDetailModal({
             <span className="flex flex-wrap items-center gap-1">
               {fileLoaders.length
                 ? fileLoaders.map((loader) => (
-                    <span key={loader} className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[9px] text-neutral-400">
+                    <span key={loader} className="rounded bg-[#1C1F26] px-1.5 py-0.5 text-[9px] text-[#A7ACB8]">
                       {loaderLabel(loader as never)}
                     </span>
                   ))
@@ -305,7 +305,7 @@ export function ProjectDetailModal({
       fullScreen
       footer={
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[10.5px] text-neutral-600">
+          <span className="text-[10.5px] text-[#6B707C]">
             {installedEntry?.liveApplied
               ? 'Applied live in the running game — no restart needed.'
               : installedEntry
@@ -347,30 +347,30 @@ export function ProjectDetailModal({
         </div>
       ) : error ? (
         <div className="flex flex-col items-center justify-center py-24 text-center">
-          <X size={26} className="text-red-400" />
-          <p className="mt-3 text-sm font-medium text-neutral-200">Could not load this project</p>
-          <p className="mt-1 max-w-md text-xs text-neutral-500">{error}</p>
+          <X size={26} className="text-[#F87171]" />
+          <p className="mt-3 text-sm font-medium text-[#F4F5F7]">Could not load this project</p>
+          <p className="mt-1 max-w-md text-xs text-[#8B909C]">{error}</p>
         </div>
       ) : project ? (
         <div className="flex min-h-[60vh] flex-col lg:flex-row">
-          <div className="min-w-0 flex-1 border-white/5 lg:border-r">
-            <div className="flex gap-4 border-b border-white/5 p-5">
+          <div className="min-w-0 flex-1 border-[#242832] lg:border-r">
+            <div className="flex gap-4 border-b border-[#242832] p-5">
               <RemoteImage
                 src={project.iconUrl}
                 seed={project.name}
                 letter
-                rounded="rounded-xl"
-                className="h-24 w-24 shrink-0 border border-white/10"
+                rounded="rounded-[14px]"
+                className="h-24 w-24 shrink-0 border border-[#242832]"
               />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-white">{project.name}</p>
-                <p className="mt-1 text-xs leading-relaxed text-neutral-400">{project.summary}</p>
+                <p className="text-sm font-semibold text-[#F4F5F7]">{project.name}</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#A7ACB8]">{project.summary}</p>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {project.categories.slice(0, 6).map((category) => (
                     <Badge key={category}>{category}</Badge>
                   ))}
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-3 text-[10.5px] text-neutral-500">
+                <div className="mt-2 flex flex-wrap items-center gap-3 text-[10.5px] text-[#8B909C]">
                   <span className="flex items-center gap-1"><Download size={11} /> {formatNumber(project.downloads)}</span>
                   <span className="flex items-center gap-1"><Calendar size={11} /> {formatDate(project.updated)}</span>
                   {project.license && <span className="flex items-center gap-1"><Star size={11} /> {project.license}</span>}
@@ -378,7 +378,7 @@ export function ProjectDetailModal({
               </div>
             </div>
 
-            <div className="flex items-center gap-1 border-b border-white/5 px-5 py-2">
+            <div className="flex items-center gap-1 border-b border-[#242832] px-5 py-2">
               <Segmented
                 size="sm"
                 value={tab}
@@ -391,7 +391,7 @@ export function ProjectDetailModal({
               <div className="flex-1" />
               <button
                 onClick={() => void window.api.app.openExternal(project.url ?? `https://modrinth.com/project/${project.slug}`)}
-                className="flex items-center gap-1 text-[10.5px] text-neutral-500 hover:text-accent"
+                className="flex items-center gap-1 text-[10.5px] text-[#8B909C] hover:text-accent"
               >
                 Open page <ExternalLink size={10} />
               </button>
@@ -406,7 +406,7 @@ export function ProjectDetailModal({
                         <button
                           key={image}
                           onClick={() => void window.api.app.openExternal(image)}
-                          className="h-24 w-40 shrink-0 overflow-hidden rounded-lg border border-white/5 bg-ink-800"
+                          className="h-24 w-40 shrink-0 overflow-hidden rounded-lg border border-[#242832] bg-[#12151B]"
                         >
                           <RemoteImage src={image} seed={project.name} className="h-full w-full" />
                         </button>
@@ -427,7 +427,7 @@ export function ProjectDetailModal({
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-end gap-2">
                     <label className="flex flex-col gap-1">
-                      <span className="text-[9.5px] uppercase tracking-wider text-neutral-600">Minecraft version</span>
+                      <span className="text-[9.5px] uppercase tracking-wider text-[#6B707C]">Minecraft version</span>
                       <Select
                         value={versionFilter}
                         onChange={(event) => setVersionFilter(event.target.value)}
@@ -443,7 +443,7 @@ export function ProjectDetailModal({
                       </Select>
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-[9.5px] uppercase tracking-wider text-neutral-600">Loader</span>
+                      <span className="text-[9.5px] uppercase tracking-wider text-[#6B707C]">Loader</span>
                       <Select
                         value={loaderFilter}
                         onChange={(event) => setLoaderFilter(event.target.value)}
@@ -460,14 +460,14 @@ export function ProjectDetailModal({
                     </label>
                     <div className="flex items-center gap-1.5 pb-1.5">
                       <Toggle checked={showPrerelease} onChange={setShowPrerelease} />
-                      <span className="text-[11px] text-neutral-400">Show beta / alpha</span>
+                      <span className="text-[11px] text-[#A7ACB8]">Show beta / alpha</span>
                     </div>
                     <div className="flex-1" />
-                    <span className="pb-2 text-[10px] text-neutral-600">{visibleFiles.length} files</span>
+                    <span className="pb-2 text-[10px] text-[#6B707C]">{visibleFiles.length} files</span>
                   </div>
 
                   {fileGroups.length === 0 && (
-                    <p className="py-10 text-center text-xs text-neutral-500">
+                    <p className="py-10 text-center text-xs text-[#8B909C]">
                       No files match these filters. Try “Show beta / alpha” or another version.
                     </p>
                   )}
@@ -480,7 +480,7 @@ export function ProjectDetailModal({
                       const rows = isExpanded ? files : [best]
                       const shownLoaders = [...new Set(files.flatMap((file) => file.loaders.map(normalizeLoader)))]
                       return (
-                        <div key={version} className="overflow-hidden rounded-xl border border-white/5 bg-ink-850/60">
+                        <div key={version} className="overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]/60">
                           <button
                             onClick={() =>
                               setOpenGroups((current) => {
@@ -494,22 +494,22 @@ export function ProjectDetailModal({
                           >
                             <ChevronDown
                               size={13}
-                              className={cn('text-neutral-500 transition-transform', !isOpen && '-rotate-90')}
+                              className={cn('text-[#8B909C] transition-transform', !isOpen && '-rotate-90')}
                             />
-                            <span className="text-[12px] font-semibold text-neutral-200">Minecraft {version}</span>
+                            <span className="text-[12px] font-semibold text-[#F4F5F7]">Minecraft {version}</span>
                             {target?.mcVersion === version && <Badge color="accent">Your instance</Badge>}
                             <span className="flex flex-wrap gap-1">
                               {shownLoaders.map((loader) => (
-                                <span key={loader} className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9px] text-neutral-500">
+                                <span key={loader} className="rounded bg-[#1C1F26] px-1.5 py-0.5 text-[9px] text-[#8B909C]">
                                   {loaderLabel(loader as never)}
                                 </span>
                               ))}
                             </span>
                             <span className="flex-1" />
-                            <span className="text-[10px] text-neutral-600">{files.length} build{files.length === 1 ? '' : 's'}</span>
+                            <span className="text-[10px] text-[#6B707C]">{files.length} build{files.length === 1 ? '' : 's'}</span>
                           </button>
                           {isOpen && (
-                            <div className="space-y-1.5 border-t border-white/[0.04] p-2">
+                            <div className="space-y-1.5 border-t border-[#242832] p-2">
                               {rows.map((file) => renderRow(file, file.id === best.id))}
                               {files.length > 1 && (
                                 <button
@@ -539,14 +539,14 @@ export function ProjectDetailModal({
 
           <aside className="w-full shrink-0 space-y-4 p-5 lg:w-[260px]">
             <div>
-              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Supported versions</p>
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#8B909C]">Supported versions</p>
               <div className="flex flex-wrap gap-1">
                 {project.versions.slice(0, 16).map((version) => <Badge key={version}>{version}</Badge>)}
               </div>
             </div>
             {project.loaders.length > 0 && (
               <div>
-                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Loaders</p>
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#8B909C]">Loaders</p>
                 <div className="flex flex-wrap gap-1">
                   {[...new Set(project.loaders.map(normalizeLoader))].map((loader) => (
                     <Badge key={loader} color="purple">{loaderLabel(loader as never)}</Badge>
@@ -556,13 +556,13 @@ export function ProjectDetailModal({
             )}
             {project.links.length > 0 && (
               <div>
-                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Links</p>
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#8B909C]">Links</p>
                 <div className="space-y-1">
                   {project.links.map((link) => (
                     <button
                       key={link.url}
                       onClick={() => void window.api.app.openExternal(link.url)}
-                      className="flex w-full items-center justify-between rounded-lg border border-white/5 bg-ink-800 px-2.5 py-1.5 text-[11px] text-neutral-400 hover:text-white"
+                      className="flex w-full items-center justify-between rounded-lg border border-[#242832] bg-[#12151B] px-2.5 py-1.5 text-[11px] text-[#A7ACB8] hover:text-[#F4F5F7]"
                     >
                       {link.label} <ExternalLink size={10} />
                     </button>
@@ -570,8 +570,8 @@ export function ProjectDetailModal({
                 </div>
               </div>
             )}
-            <div className="rounded-xl border border-white/5 bg-ink-800/60 p-3 text-[10.5px] leading-relaxed text-neutral-500">
-              <p className="mb-1 flex items-center gap-1.5 font-medium text-neutral-300"><RefreshCw size={11} /> Update checks</p>
+            <div className="rounded-[14px] border border-[#242832] bg-[#12151B]/60 p-3 text-[10.5px] leading-relaxed text-[#8B909C]">
+              <p className="mb-1 flex items-center gap-1.5 font-medium text-[#F4F5F7]"><RefreshCw size={11} /> Update checks</p>
               Installed files are tracked by project and version, so Update all can detect newer builds that match this
               instance's loader and Minecraft version.
             </div>

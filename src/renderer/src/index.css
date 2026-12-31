@@ -90,8 +90,8 @@ h2,
 
 /* Minimal glass: a flat surface with a hairline. No blur, no shadow. */
 .glass {
-  background: var(--surface-850, #0d1527);
-  border: 1px solid var(--border-base, rgba(120, 160, 255, 0.12));
+  background: var(--surface-850, #12151b);
+  border: 1px solid var(--border-base, #242832);
 }
 
 /* Keyboard users always see where they are, mouse users never get a ring. */
@@ -187,22 +187,17 @@ textarea:focus {
 }
 
 .skeleton {
-  background: linear-gradient(
-    90deg,
-    rgb(var(--accent) / 0.06) 25%,
-    rgb(var(--accent) / 0.14) 37%,
-    rgb(var(--accent) / 0.06) 63%
-  );
-  background-size: 400% 100%;
-  animation: skeleton 1.4s ease infinite;
+  background: #1c1f26;
+  animation: skeleton 1.4s ease-in-out infinite;
 }
 
 @keyframes skeleton {
-  0% {
-    background-position: 100% 50%;
-  }
+  0%,
   100% {
-    background-position: 0 50%;
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
   }
 }
 
@@ -218,29 +213,24 @@ textarea:focus {
 }
 .card-hover:hover {
   transform: translateY(-1px);
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
-.accent-glow {
-  box-shadow: 0 10px 30px -12px rgb(var(--accent) / calc(0.65 * var(--glow-strength, 0.6)));
+  border-color: #323845;
 }
 
 /* Shared surfaces from lib/theme.ts so new screens stay consistent. */
 .panel {
-  background: var(--surface-850, #0d1527);
-  border: 1px solid var(--border-base, rgba(120, 160, 255, 0.12));
+  background: var(--surface-850, #12151b);
+  border: 1px solid var(--border-base, #242832);
   border-radius: var(--radius-md, 14px);
 }
 
 .panel-raised {
-  background: var(--surface-800, #101a33);
-  border: 1px solid var(--border-base, rgba(120, 160, 255, 0.12));
+  background: var(--surface-800, #12151b);
+  border: 1px solid var(--border-base, #242832);
   border-radius: var(--radius-md, 14px);
-  box-shadow: var(--shadow-raise, 0 12px 32px -22px rgba(2, 4, 10, 0.95));
 }
 
 .brand-rule {
-  background: linear-gradient(90deg, rgb(var(--accent-2) / 0.9), rgb(var(--accent) / 0));
+  background: rgb(var(--accent) / 0.9);
 }
 
 
@@ -515,13 +505,11 @@ textarea:focus {
 @keyframes splash-rise {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.94);
-    filter: blur(6px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
+    transform: translateY(0);
   }
 }
 
@@ -541,20 +529,6 @@ textarea:focus {
   animation: none !important;
 }
 
-@keyframes update-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 0 1px rgb(var(--accent) / 0.25), 0 0 10px -4px rgb(var(--accent) / 0.5);
-  }
-  50% {
-    box-shadow: 0 0 0 3px rgb(var(--accent) / 0.16), 0 0 18px -2px rgb(var(--accent) / 0.85);
-  }
-}
-
-.update-glow {
-  animation: update-glow 2.2s ease-in-out infinite;
-}
-
 /* Task panel: cards slide in, leave softly when their 5 s are over. */
 @keyframes task-panel-in {
   from {
@@ -568,7 +542,7 @@ textarea:focus {
 }
 
 .task-panel-in {
-  animation: task-panel-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: task-panel-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes task-card-in {
@@ -602,7 +576,7 @@ textarea:focus {
 
 .task-card-out {
   overflow: hidden;
-  animation: task-card-out 220ms ease-in forwards;
+  animation: task-card-out 180ms ease-in forwards;
 }
 
 /* Health bar segments grow from the left so a change is visible, not abrupt. */
@@ -617,7 +591,7 @@ textarea:focus {
 
 .health-segment {
   transform-origin: left center;
-  animation: health-grow 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: health-grow 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-animations='false'] .task-panel-in,
@@ -627,21 +601,16 @@ textarea:focus {
   animation: none !important;
 }
 
-[data-animations='false'] .update-glow {
-  animation: none;
-  box-shadow: 0 0 0 1px rgb(var(--accent) / 0.4);
-}
-
 /* ------------------------------------------------------------------------- */
 /* Midnight identity: brand surfaces, press ripples, tilt, page and list motion. */
 /* ------------------------------------------------------------------------- */
 
 .brand-gradient {
-  background-image: var(--gradient-brand);
+  background: var(--gradient-brand);
 }
 
 .brand-text {
-  background-image: var(--gradient-brand);
+  background: var(--gradient-brand);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -660,29 +629,13 @@ textarea:focus {
 /* Cards react to the pointer without moving their content on touch. */
 .tilt-card {
   transform-style: preserve-3d;
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease;
 }
 
 /* A promoted layer per card is too many for a dense grid; only the card under
    the pointer gets one. */
 .tilt-card:hover {
   will-change: transform;
-}
-.tilt-card .tilt-glow {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  opacity: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    220px circle at var(--tilt-x, 50%) var(--tilt-y, 50%),
-    rgb(var(--accent) / 0.16),
-    transparent 65%
-  );
-  transition: opacity 220ms ease;
-}
-.tilt-card:hover .tilt-glow {
-  opacity: 1;
 }
 
 /* Screens cross-fade with a 3 px lift only: transform and opacity, nothing
@@ -714,11 +667,11 @@ textarea:focus {
   }
 }
 .list-in {
-  animation: list-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: list-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .toast-in {
-  animation: toast-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes toast-in {
   from {
@@ -757,42 +710,16 @@ textarea:focus {
 @keyframes intro-letter {
   0% {
     opacity: 0;
-    transform: translateY(34px) rotate(-5deg) scale(0.72);
-    filter: blur(9px) brightness(1.45);
-  }
-  64% {
-    opacity: 1;
-    transform: translateY(-3px) rotate(0.8deg) scale(1.03);
-    filter: blur(0) brightness(1.12);
+    transform: translateY(12px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) rotate(0) scale(1);
-    filter: blur(0) brightness(1);
+    transform: translateY(0);
   }
 }
 .intro-letter--animated {
-  animation: intro-letter 460ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
-  will-change: transform, opacity, filter;
-}
-
-/* The flash each letter leaves as it settles on the baseline. */
-@keyframes intro-spark {
-  0% {
-    opacity: 0;
-    transform: scale(0.35);
-  }
-  35% {
-    opacity: 0.85;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.4);
-  }
-}
-.intro-spark {
-  background: radial-gradient(circle, rgb(var(--accent) / 0.55), transparent 68%);
-  animation: intro-spark 520ms ease-out both;
+  animation: intro-letter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 @keyframes intro-line {
@@ -810,44 +737,12 @@ textarea:focus {
 }
 .intro-line {
   transform-origin: center;
-  animation: intro-line 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes intro-sweep {
-  0% {
-    transform: translateX(-160%) skewX(-12deg);
-    opacity: 0;
-  }
-  18% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(420%) skewX(-12deg);
-    opacity: 0;
-  }
-}
-.intro-sweep {
-  animation: intro-sweep 820ms ease-in-out both;
-}
-
-@keyframes intro-glow {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.96);
-  }
-  50% {
-    opacity: 0.8;
-    transform: scale(1.04);
-  }
-}
-.intro-glow {
-  animation: intro-glow 1.4s ease-in-out 2 both;
+  animation: intro-line 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* The logo leaves towards the sidebar header, then the whole intro fades. */
 .intro-logo {
-  transition: transform 320ms cubic-bezier(0.4, 0, 0.2, 1), opacity 300ms ease;
+  transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1), opacity 150ms ease;
 }
 .intro-logo--leaving {
   opacity: 0;
@@ -859,7 +754,7 @@ textarea:focus {
   }
 }
 .intro-exit {
-  transition: opacity 260ms ease;
+  transition: opacity 180ms ease;
   opacity: 0;
 }
 

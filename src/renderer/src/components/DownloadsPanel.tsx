@@ -22,12 +22,12 @@ import type { DownloadTask } from '@shared/types'
 type Kind = NonNullable<DownloadTask['kind']>
 
 const KINDS: Record<Kind, { label: string; icon: LucideIcon; tile: string }> = {
-  game: { label: 'Game', icon: Gamepad2, tile: 'border-emerald-400/20 bg-emerald-500/10 text-emerald-300' },
+  game: { label: 'Game', icon: Gamepad2, tile: 'border-[#4ADE80]/20 bg-[#4ADE80]/10 text-[#4ADE80]' },
   mod: { label: 'Mod', icon: Package, tile: 'border-accent/20 bg-accent/10 text-accent' },
-  java: { label: 'Java', icon: Cpu, tile: 'border-amber-400/20 bg-amber-500/10 text-amber-300' },
-  asset: { label: 'Assets', icon: Boxes, tile: 'border-sky-400/20 bg-sky-500/10 text-sky-300' },
-  library: { label: 'Library', icon: FileArchive, tile: 'border-white/10 bg-white/[0.06] text-neutral-300' },
-  other: { label: 'File', icon: FileArchive, tile: 'border-white/10 bg-white/[0.04] text-neutral-400' }
+  java: { label: 'Java', icon: Cpu, tile: 'border-accent/20 bg-accent/10 text-accent' },
+  asset: { label: 'Assets', icon: Boxes, tile: 'border-[#242832] bg-[#1C1F26] text-[#A7ACB8]' },
+  library: { label: 'Library', icon: FileArchive, tile: 'border-[#242832] bg-[#1C1F26] text-[#F4F5F7]' },
+  other: { label: 'File', icon: FileArchive, tile: 'border-[#242832] bg-[#1C1F26] text-[#A7ACB8]' }
 }
 
 const STATE_LABEL: Record<DownloadTask['state'], string> = {
@@ -59,12 +59,12 @@ function TaskTile({ task }: { task: DownloadTask }): React.JSX.Element {
           alt=""
           loading="lazy"
           onError={() => setFailed(true)}
-          className="h-full w-full bg-ink-900 object-cover"
+          className="h-full w-full bg-[#0D0F13] object-cover"
         />
       ) : task.state === 'done' ? (
         <CheckCircle2 size={16} />
       ) : task.state === 'error' ? (
-        <XCircle size={16} className="text-red-400" />
+        <XCircle size={16} className="text-[#F87171]" />
       ) : (
         <Icon size={16} />
       )}
@@ -119,19 +119,19 @@ export function DownloadsPanel(): React.JSX.Element | null {
   ]
 
   return (
-    <div className="fixed inset-0 z-[60] flex justify-end bg-black/60" onMouseDown={() => toggleDownloads(false)}>
+    <div className="fixed inset-0 z-[60] flex justify-end bg-[#07080A]/85" onMouseDown={() => toggleDownloads(false)}>
       <aside
-        className="flex h-full w-[440px] max-w-[92vw] flex-col border-l border-white/10 bg-ink-850 shadow-2xl animate-fade-in"
+        className="flex h-full w-[440px] max-w-[92vw] flex-col border-l border-[#242832] bg-[#12151B] animate-fade-in"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#242832] px-5 py-4">
           <div>
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-[#F4F5F7]">
               <Download size={16} className="text-accent" /> Downloads
               {downloading > 0 && <Badge color="accent">{downloading} active</Badge>}
               {queued > 0 && <Badge>{queued} queued</Badge>}
             </h2>
-            <p className="mt-0.5 text-[11px] text-neutral-500">Game files, mods and Java runtimes</p>
+            <p className="mt-0.5 text-[11px] text-[#8B909C]">Game files, mods and Java runtimes</p>
           </div>
           <IconButton onClick={() => toggleDownloads(false)} aria-label="Close downloads">
             <X size={16} />
@@ -139,12 +139,12 @@ export function DownloadsPanel(): React.JSX.Element | null {
         </div>
 
         {progress && (
-          <div className="border-b border-white/5 bg-accent/[0.04] px-5 py-3">
+          <div className="border-b border-[#242832] bg-accent/[0.04] px-5 py-3">
             <div className="mb-1.5 flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-2 text-neutral-300">
+              <span className="flex items-center gap-2 text-[#F4F5F7]">
                 <Spinner size={11} className="text-accent" /> {progress.detail ?? progress.stage}
               </span>
-              <span className="text-neutral-500">
+              <span className="text-[#8B909C]">
                 {Math.round((progress.current / Math.max(1, progress.total)) * 100)}%
               </span>
             </div>
@@ -152,18 +152,18 @@ export function DownloadsPanel(): React.JSX.Element | null {
           </div>
         )}
 
-        <div className="flex items-center gap-1 border-b border-white/5 px-5 py-2">
+        <div className="flex items-center gap-1 border-b border-[#242832] px-5 py-2">
           {filters.map((entry) => (
             <button
               key={entry.value}
               onClick={() => setFilter(entry.value)}
               className={cn(
                 'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
-                filter === entry.value ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-200'
+                filter === entry.value ? 'bg-[#1C1F26] text-[#F4F5F7]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
               )}
             >
               {entry.label}
-              {entry.count > 0 && <span className="text-[9.5px] text-neutral-500">{entry.count}</span>}
+              {entry.count > 0 && <span className="text-[9.5px] text-[#8B909C]">{entry.count}</span>}
             </button>
           ))}
           <div className="flex-1" />
@@ -181,18 +181,18 @@ export function DownloadsPanel(): React.JSX.Element | null {
         <div className="flex-1 overflow-y-auto">
           {visible.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-8 py-20 text-center">
-              <ArrowDownToLine size={28} className="mb-3 text-neutral-700" />
-              <p className="text-sm text-neutral-300">
+              <ArrowDownToLine size={28} className="mb-3 text-[#6B707C]" />
+              <p className="text-sm text-[#F4F5F7]">
                 {filter === 'active' ? 'Nothing downloading' : filter === 'done' ? 'No completed downloads' : 'No downloads yet'}
               </p>
-              <p className="mt-1 text-[11px] text-neutral-600">
+              <p className="mt-1 text-[11px] text-[#6B707C]">
                 {filter === 'done'
                   ? 'Finished files will be listed here.'
                   : 'Installs from Browse and Add Content appear here with live progress.'}
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.04]">
+            <div className="divide-y divide-[#1C1F26]">
               {visible.map((task) => {
                 const kind = KINDS[task.kind ?? 'other']
                 const activeTask = isActive(task)
@@ -200,13 +200,13 @@ export function DownloadsPanel(): React.JSX.Element | null {
                 const percent = task.total ? Math.min(100, (task.received / task.total) * 100) : 0
                 const detail = isNoise(task.detail) ? undefined : task.detail
                 return (
-                  <div key={task.id} className="px-5 py-3 transition-colors hover:bg-white/[0.02]">
+                  <div key={task.id} className="px-5 py-3 transition-colors hover:bg-[#1C1F26]">
                     <div className="flex items-start gap-3">
                       <TaskTile task={task} />
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <p className="truncate text-[12px] font-medium text-neutral-100" title={friendlyName(task)}>
+                          <p className="truncate text-[12px] font-medium text-[#F4F5F7]" title={friendlyName(task)}>
                             {friendlyName(task)}
                           </p>
                           <span className={cn('shrink-0 rounded border px-1 py-px text-[8.5px] font-semibold uppercase tracking-wide', kind.tile)}>
@@ -216,11 +216,11 @@ export function DownloadsPanel(): React.JSX.Element | null {
                             className={cn(
                               'ml-auto shrink-0 rounded px-1.5 py-px text-[8.5px] font-semibold uppercase tracking-wide',
                               task.state === 'done'
-                                ? 'bg-emerald-500/10 text-emerald-300'
+                                ? 'bg-[#4ADE80]/10 text-[#4ADE80]'
                                 : failed
-                                  ? 'bg-red-500/10 text-red-300'
+                                  ? 'bg-[#F87171]/10 text-[#F87171]'
                                   : task.state === 'cancelled'
-                                    ? 'bg-white/5 text-neutral-400'
+                                    ? 'bg-[#1C1F26] text-[#A7ACB8]'
                                     : 'bg-accent/10 text-accent'
                             )}
                           >
@@ -228,7 +228,7 @@ export function DownloadsPanel(): React.JSX.Element | null {
                           </span>
                         </div>
 
-                        <p className={cn('mt-0.5 truncate text-[10.5px]', failed ? 'text-red-300/90' : 'text-neutral-500')}>
+                        <p className={cn('mt-0.5 truncate text-[10.5px]', failed ? 'text-[#F87171]/90' : 'text-[#8B909C]')}>
                           {failed
                             ? task.error ?? 'Download failed'
                             : task.state === 'done'
@@ -243,7 +243,7 @@ export function DownloadsPanel(): React.JSX.Element | null {
                         {activeTask && (
                           <div className="mt-1.5 flex items-center gap-2">
                             <ProgressBar className="flex-1" value={percent} />
-                            <span className="w-8 shrink-0 text-right text-[9.5px] text-neutral-400">{Math.round(percent)}%</span>
+                            <span className="w-8 shrink-0 text-right text-[9.5px] text-[#A7ACB8]">{Math.round(percent)}%</span>
                           </div>
                         )}
                       </div>
@@ -267,7 +267,7 @@ export function DownloadsPanel(): React.JSX.Element | null {
             </div>
           )}
         </div>
-        <div className="flex items-center justify-between gap-2 border-t border-white/5 px-5 py-3 text-[10.5px] text-neutral-600">
+        <div className="flex items-center justify-between gap-2 border-t border-[#242832] px-5 py-3 text-[10.5px] text-[#6B707C]">
           <span>
             {downloading > 0 ? `${downloading} downloading · ${queued} queued` : queued > 0 ? `${queued} queued` : 'Idle'} ·{' '}
             {downloads.length} total

@@ -370,7 +370,7 @@ export function ProgressBar({
   return (
     <div className={cn('h-1.5 w-full overflow-hidden rounded-[3px] bg-[#242832]', className)}>
       <div
-        className={cn('h-full rounded-[3px] transition-[width] duration-200', colors[color])}
+        className={cn('h-full rounded-[3px]', colors[color])}
         style={{ width: `${percent}%` }}
       />
     </div>

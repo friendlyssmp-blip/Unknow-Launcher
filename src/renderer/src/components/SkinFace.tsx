@@ -20,7 +20,7 @@ export function SkinFace({
     return (
       <span
         className={cn(
-          'flex items-center justify-center rounded bg-ink-700 text-[10px] font-bold text-neutral-300',
+          'flex items-center justify-center rounded bg-[#1C1F26] text-[10px] font-bold text-[#F4F5F7]',
           className
         )}
         style={{ width: size, height: size }}

@@ -257,14 +257,14 @@ export function ExportInstanceModal({
 
   const percent = task?.percent
   const progress = busy ? (
-    <div className="rounded-xl border border-white/5 bg-ink-800 p-3">
+    <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-3">
       <div className="flex items-center gap-2">
-        <p className="text-[11.5px] text-neutral-300">
+        <p className="text-[11.5px] text-[#F4F5F7]">
           {way === 'code'
             ? 'Building the code'
             : `Writing the ${format === 'mrpack' ? '.mrpack' : '.zip'}`}
         </p>
-        <span className="ml-auto tabular text-[11px] text-neutral-400">
+        <span className="ml-auto tabular text-[11px] text-[#A7ACB8]">
           {percent !== undefined ? `${Math.round(percent)}%` : ''}
         </span>
         <Button variant="ghost" size="xs" onClick={cancelTask} disabled={!task}>
@@ -279,7 +279,7 @@ export function ExportInstanceModal({
           color={percent !== undefined && percent >= 100 ? 'green' : 'accent'}
         />
       </div>
-      <p className="mt-1.5 truncate text-[10.5px] text-neutral-500">
+      <p className="mt-1.5 truncate text-[10.5px] text-[#8B909C]">
         {task?.detail ?? (way === 'code' ? 'Reading the content…' : 'Packing the files…')}
       </p>
     </div>
@@ -287,9 +287,9 @@ export function ExportInstanceModal({
 
   const summary =
     step === 'content' && content ? (
-      <p className="text-[11px] text-neutral-400">
-        <span className="tabular text-neutral-200">{count}</span> items selected
-        <span className="mx-1.5 text-neutral-600">·</span>
+      <p className="text-[11px] text-[#A7ACB8]">
+        <span className="tabular text-[#F4F5F7]">{count}</span> items selected
+        <span className="mx-1.5 text-[#6B707C]">·</span>
         <span className="tabular">{formatBytes(size)}</span>
       </p>
     ) : null
@@ -307,7 +307,7 @@ export function ExportInstanceModal({
       return (
         <div className="flex items-center gap-2">
           {count === 0 && (
-            <span className="text-[10.5px] text-neutral-500">Select at least one item</span>
+            <span className="text-[10.5px] text-[#8B909C]">Select at least one item</span>
           )}
           <Button
             variant="primary"
@@ -373,7 +373,7 @@ export function ExportInstanceModal({
     >
       <div className="space-y-3">
         <ol
-          className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-neutral-500"
+          className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[#8B909C]"
           aria-label="Steps"
         >
           {labels.map((label, index) => (
@@ -382,10 +382,10 @@ export function ExportInstanceModal({
                 className={cn(
                   'rounded px-1.5 py-0.5',
                   index === activeIndex
-                    ? 'bg-accent-soft text-accent'
+                    ? 'bg-accent/10 text-accent'
                     : index < activeIndex
-                      ? 'text-neutral-400'
-                      : 'text-neutral-600'
+                      ? 'text-[#A7ACB8]'
+                      : 'text-[#6B707C]'
                 )}
                 aria-current={index === activeIndex ? 'step' : undefined}
               >
@@ -399,7 +399,7 @@ export function ExportInstanceModal({
         <div
           key={step}
           className={cn(
-            'transition-[transform,opacity] duration-200 motion-reduce:transition-none',
+            'transition-[transform,opacity] duration-150 motion-reduce:transition-none',
             shown ? 'translate-x-0 opacity-100' : 'translate-x-2 opacity-0'
           )}
         >
@@ -408,16 +408,16 @@ export function ExportInstanceModal({
               {WAYS.map((entry) => (
                 <div
                   key={entry.id}
-                  className="group flex flex-col rounded-xl border border-white/5 bg-ink-800 p-3.5 transition-colors hover:border-accent/25"
+                  className="group flex flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-3.5 transition-colors hover:border-accent/25"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="rounded-lg border border-accent/15 bg-accent/[0.08] p-2 text-accent shadow-[0_0_18px_-8px_rgb(var(--accent)/0.9)]">
+                    <span className="rounded-lg border border-accent/15 bg-accent/[0.08] p-2 text-accent">
                       {entry.icon}
                     </span>
-                    <p className="text-[13px] font-semibold text-white">{entry.title}</p>
+                    <p className="text-[13px] font-semibold text-[#F4F5F7]">{entry.title}</p>
                   </div>
-                  <p className="mt-2 text-[11.5px] text-neutral-300">{entry.line}</p>
-                  <p className="mt-1 text-[10px] leading-relaxed text-neutral-500">{entry.note}</p>
+                  <p className="mt-2 text-[11.5px] text-[#F4F5F7]">{entry.line}</p>
+                  <p className="mt-1 text-[10px] leading-relaxed text-[#8B909C]">{entry.note}</p>
                   <Button
                     variant="secondary"
                     size="sm"
@@ -451,7 +451,7 @@ export function ExportInstanceModal({
                 }}
               />
             ) : (
-              <p className="text-[11.5px] text-neutral-500">
+              <p className="text-[11.5px] text-[#8B909C]">
                 This instance could not be read. Close the dialog and try again.
               </p>
             ))}
@@ -469,41 +469,41 @@ export function ExportInstanceModal({
                     }}
                     aria-pressed={format === entry.id}
                     className={cn(
-                      'flex flex-col rounded-xl border p-3.5 text-left transition-colors',
+                      'flex flex-col rounded-[14px] border p-3.5 text-left transition-colors',
                       format === entry.id
                         ? 'border-accent/40 bg-accent/[0.07]'
-                        : 'border-white/5 bg-ink-800 hover:border-accent/25'
+                        : 'border-[#242832] bg-[#12151B] hover:border-accent/25'
                     )}
                   >
                     <div className="flex items-center gap-2">
                       <span className="rounded-lg border border-accent/15 bg-accent/[0.08] p-2 text-accent">
                         {entry.id === 'zip' ? <FileArchive size={18} /> : <Package size={18} />}
                       </span>
-                      <p className="text-[13px] font-semibold text-white">{entry.title}</p>
+                      <p className="text-[13px] font-semibold text-[#F4F5F7]">{entry.title}</p>
                       {format === entry.id && <Check size={13} className="ml-auto text-accent" />}
                     </div>
-                    <p className="mt-2 text-[11.5px] text-neutral-300">{entry.line}</p>
-                    <p className="mt-1 text-[10px] leading-relaxed text-neutral-500">
+                    <p className="mt-2 text-[11.5px] text-[#F4F5F7]">{entry.line}</p>
+                    <p className="mt-1 text-[10px] leading-relaxed text-[#8B909C]">
                       {entry.note}
                     </p>
                   </button>
                 ))}
               </div>
 
-              <div className="rounded-xl border border-white/5 bg-ink-800 p-3">
-                <p className="text-[11px] text-neutral-400">Save to</p>
-                <p className="mt-1 truncate text-[11.5px] text-neutral-200">
+              <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-3">
+                <p className="text-[11px] text-[#A7ACB8]">Save to</p>
+                <p className="mt-1 truncate text-[11.5px] text-[#F4F5F7]">
                   {savePath ?? 'Downloads folder'}
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <Button variant="secondary" size="xs" onClick={() => void pickLocation()}>
                     <FolderOpen size={11} /> Choose location
                   </Button>
-                  <span className="text-[10px] text-neutral-500">
+                  <span className="text-[10px] text-[#8B909C]">
                     {count} items · {formatBytes(size)}
                   </span>
                 </div>
-                <p className="mt-2 border-t border-white/5 pt-2 text-[10px] leading-relaxed text-neutral-500">
+                <p className="mt-2 border-t border-[#242832] pt-2 text-[10px] leading-relaxed text-[#8B909C]">
                   Written under a temporary name and renamed when it is complete, so a failed export
                   never leaves a half file behind.
                 </p>
@@ -516,9 +516,9 @@ export function ExportInstanceModal({
               {progress}
 
               {code && (
-                <div className="rounded-xl border border-accent/25 bg-accent/[0.06] p-3">
+                <div className="rounded-[14px] border border-accent/25 bg-accent/[0.06] p-3">
                   <div className="flex items-center gap-2">
-                    <p className="text-[11px] text-neutral-300">
+                    <p className="text-[11px] text-[#F4F5F7]">
                       {code.short ? 'Short code' : `${code.length} characters`}
                     </p>
                     <Button
@@ -532,25 +532,25 @@ export function ExportInstanceModal({
                     </Button>
                   </div>
                   {code.short ? (
-                    <p className="mt-2 select-all break-all font-mono text-lg leading-relaxed tracking-[0.08em] text-white">
+                    <p className="mt-2 select-all break-all font-mono text-lg leading-relaxed tracking-[0.08em] text-[#F4F5F7]">
                       {groupCode(code.code)}
                     </p>
                   ) : (
-                    <pre className="mt-2 max-h-40 select-all overflow-y-auto break-all rounded-lg border border-white/10 bg-ink-900 p-2.5 font-mono text-[10.5px] leading-relaxed text-neutral-300">
+                    <pre className="mt-2 max-h-40 select-all overflow-y-auto break-all rounded-lg border border-[#242832] bg-[#0D0F13] p-2.5 font-mono text-[10.5px] leading-relaxed text-[#F4F5F7]">
                       {code.code}
                     </pre>
                   )}
-                  <p className="mt-2 text-[10.5px] text-neutral-500">
+                  <p className="mt-2 text-[10.5px] text-[#8B909C]">
                     {code.mods} items · {code.configs} config files
                     {code.short ? ' · no account needed' : ' · works offline'}
                   </p>
                   {code.warning && (
-                    <p className="mt-1.5 text-[10.5px] leading-relaxed text-amber-300">
+                    <p className="mt-1.5 text-[10.5px] leading-relaxed text-accent">
                       {code.warning}
                     </p>
                   )}
                   {code.short && (
-                    <p className="mt-2 border-t border-white/5 pt-2 text-[10px] leading-relaxed text-neutral-500">
+                    <p className="mt-2 border-t border-[#242832] pt-2 text-[10px] leading-relaxed text-[#8B909C]">
                       Anyone with this code can read the pack list. No account, token, world or
                       local path travels inside it. Keep it to people you trust.
                     </p>
@@ -569,9 +569,9 @@ export function ExportInstanceModal({
               )}
 
               {file && (
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] p-3">
-                  <p className="truncate text-[11.5px] text-neutral-200">{file.path}</p>
-                  <p className="mt-1 text-[10.5px] text-neutral-500">
+                <div className="rounded-[14px] border border-[#4ADE80]/20 bg-[#4ADE80]/[0.06] p-3">
+                  <p className="truncate text-[11.5px] text-[#F4F5F7]">{file.path}</p>
+                  <p className="mt-1 text-[10.5px] text-[#8B909C]">
                     Exported {file.exported} items · {formatBytes(file.bytes)}
                     {file.skipped.length
                       ? ` · ${file.skipped.length} skipped: ${file.skipped.slice(0, 3).join(', ')}${file.skipped.length > 3 ? '…' : ''}`
@@ -601,7 +601,7 @@ export function ExportInstanceModal({
               )}
 
               {!busy && !code && !file && !error && (
-                <p className="text-[11.5px] text-neutral-500">
+                <p className="text-[11.5px] text-[#8B909C]">
                   Nothing was written yet. Go back and try again.
                 </p>
               )}
@@ -611,7 +611,7 @@ export function ExportInstanceModal({
 
         {error && (
           <p
-            className="rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-red-400"
+            className="rounded-lg border border-[#F87171]/20 bg-[#F87171]/[0.06] px-3 py-2 text-[11px] leading-relaxed text-[#F87171]"
             role="alert"
           >
             {error}

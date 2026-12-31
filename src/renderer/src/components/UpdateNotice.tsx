@@ -6,11 +6,11 @@ import { simpleMarkdown } from '../lib/utils'
 
 function ReleaseNotes({ notes }: { notes?: string }): React.JSX.Element {
   if (!notes?.trim()) {
-    return <p className="text-[11px] text-neutral-500">No release notes for this version.</p>
+    return <p className="text-[11px] text-[#8B909C]">No release notes for this version.</p>
   }
   return (
     <div
-      className="markdown-body max-h-[45vh] overflow-y-auto rounded-lg border border-white/5 bg-ink-900/70 p-4 text-[11.5px]"
+      className="markdown-body max-h-[45vh] overflow-y-auto rounded-lg border border-[#242832] bg-[#0D0F13]/70 p-4 text-[11.5px]"
       dangerouslySetInnerHTML={{ __html: simpleMarkdown(notes) }}
     />
   )

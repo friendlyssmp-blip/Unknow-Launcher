@@ -125,13 +125,6 @@ export function LetterLogo({
             className="block select-none object-contain"
           />
         )}
-        {animate && ready && (
-          <span
-            aria-hidden
-            className="intro-spark pointer-events-none absolute -inset-1 rounded-full"
-            style={{ animationDelay: `${delay + 290}ms` }}
-          />
-        )}
       </span>
     )
   }
@@ -169,16 +162,6 @@ export function LetterLogo({
       >
         {rows}
       </div>
-      {animate && ready && (
-        <span
-          aria-hidden
-          className="intro-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3"
-          style={{
-            background: 'linear-gradient(100deg, transparent, rgba(255,255,255,0.55), transparent)',
-            animationDelay: `${(totalLetters - 1) * stagger + 140}ms`
-          }}
-        />
-      )}
     </div>
   )
 }
