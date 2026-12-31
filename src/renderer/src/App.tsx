@@ -64,33 +64,35 @@ class ErrorBoundary extends Component<
   render(): ReactNode {
     if (this.state.error) {
       return (
-        <div className="flex h-screen flex-col items-center justify-center bg-ink-900 px-6 text-center">
-          <AlertTriangle size={32} className="text-red-400" />
-          <h1 className="mt-3 text-lg font-semibold text-white">Something went wrong</h1>
-          <p className="mt-1 max-w-md text-xs text-neutral-500">{this.state.error.message}</p>
+        <div className="flex h-screen flex-col items-center justify-center bg-[#0D0F13] px-6 text-center">
+          <div className="rounded-xl border border-[#242832] bg-[#12151B] p-3 text-[#F87171]">
+            <AlertTriangle size={24} />
+          </div>
+          <h1 className="mt-4 text-[20px] font-semibold text-[#F4F5F7]">Something went wrong</h1>
+          <p className="mt-2 max-w-md text-[13px] text-[#8B909C]">{this.state.error.message}</p>
           {this.componentName() && (
-            <p className="mt-2 rounded-md bg-ink-800 px-3 py-1.5 font-mono text-[11px] text-amber-300/90">
+            <p className="mt-3 rounded-lg border border-[#242832] bg-[#12151B] px-3 py-1.5 font-mono text-[12px] text-accent">
               in {this.componentName()}
             </p>
           )}
-          <details className="mt-3 w-full max-w-lg text-left">
-            <summary className="cursor-pointer text-[10.5px] text-neutral-500 hover:text-neutral-300">
+          <details className="mt-4 w-full max-w-lg text-left">
+            <summary className="cursor-pointer text-[12px] text-[#8B909C] hover:text-[#F4F5F7]">
               Technical details
             </summary>
-            <pre className="mt-1 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-md bg-ink-950/80 p-3 font-mono text-[10px] leading-relaxed text-neutral-500">
+            <pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[#242832] bg-[#07080A] p-3 font-mono text-[11px] leading-relaxed text-[#8B909C]">
               {this.state.componentStack || this.state.error.stack || 'No stack available'}
             </pre>
           </details>
-          <div className="mt-5 flex gap-2">
+          <div className="mt-6 flex gap-2">
             <button
               onClick={() => this.setState({ error: null })}
-              className="rounded-lg bg-ink-700 px-4 py-2 text-xs font-medium text-neutral-200 hover:bg-ink-600"
+              className="h-10 rounded-xl border border-[#242832] px-4 text-[13px] font-medium text-[#F4F5F7] transition-colors hover:border-[#323845] hover:bg-white/[0.03]"
             >
               Try again
             </button>
             <button
               onClick={() => window.location.reload()}
-              className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-ink-950"
+              className="h-10 rounded-xl bg-[#F4F5F7] px-4 text-[13px] font-semibold text-[#0D0F13] transition-colors hover:bg-white"
             >
               Reload launcher
             </button>
@@ -202,8 +204,8 @@ function Shell(): React.JSX.Element {
 
   if (!ready) {
     return (
-      <div className="flex h-screen items-center justify-center text-neutral-500">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/10 border-t-accent" />
+      <div className="flex h-screen items-center justify-center bg-[#0D0F13]">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#242832] border-t-accent" />
       </div>
     )
   }
@@ -218,7 +220,7 @@ function Shell(): React.JSX.Element {
         <Sidebar onCreate={() => setCreateOpen(true)} />
         {/* Translucent, so the image or GIF behind the shell is visible on
             every screen; the blur keeps text readable over a busy picture. */}
-        <div className="flex min-w-0 flex-1 flex-col bg-ink-900/55 backdrop-blur-[3px]">
+        <div className="flex min-w-0 flex-1 flex-col bg-ink-900/55">
           <TopBar onCreate={() => setCreateOpen(true)} />
           <main className="min-h-0 flex-1 overflow-y-auto">
             <div key={pageKey} className="page-in min-h-full">

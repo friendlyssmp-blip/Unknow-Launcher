@@ -124,19 +124,22 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
 
   const updateReady = update.status === 'available' || update.status === 'downloaded'
 
+  const menuItemClass =
+    'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-[#A7ACB8] transition-colors hover:bg-white/[0.04] hover:text-[#F4F5F7]'
+
   return (
     <>
-      <div className="z-30 shrink-0 border-b border-white/[0.06] bg-ink-900/70 backdrop-blur-md">
-        <div className="flex h-11 items-center gap-2 px-3">
+      <div className="z-30 shrink-0 border-b border-[#1C1F26] bg-ink-900/60">
+        <div className="flex h-14 items-center gap-2 px-4">
           {/* Global search is a command palette: instances, settings and projects. */}
           <button
             onClick={() => togglePalette(true)}
-            className="group flex h-7 w-full max-w-[360px] items-center gap-2 rounded-md border border-white/[0.07] bg-ink-850 px-2.5 text-left text-[11.5px] text-neutral-500 transition-colors hover:border-white/15 hover:text-neutral-300"
+            className="group flex h-9 w-full max-w-[380px] items-center gap-2.5 rounded-xl border border-[#242832] bg-[#12151B] px-3 text-left text-[13px] text-[#8B909C] transition-colors hover:border-[#323845] hover:text-[#F4F5F7]"
             aria-label="Open search and commands"
           >
-            <Search size={12} className="shrink-0 text-neutral-600 group-hover:text-accent" />
+            <Search size={15} className="shrink-0 text-[#8B909C] group-hover:text-accent" />
             <span className="min-w-0 flex-1 truncate">Search instances, settings and projects</span>
-            <span className="hidden shrink-0 items-center gap-0.5 sm:flex">
+            <span className="hidden shrink-0 items-center gap-1 sm:flex">
               <Kbd>Ctrl</Kbd>
               <Kbd>K</Kbd>
             </span>
@@ -150,17 +153,17 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
             <button
               onClick={() => toggleTasks()}
               title={`${activeTasks} task${activeTasks === 1 ? '' : 's'} running`}
-              className="relative flex h-7 items-center gap-1.5 overflow-hidden rounded-md px-2 text-[10.5px] font-medium text-neutral-400 transition-colors hover:bg-white/[0.05] hover:text-white"
+              className="relative flex h-9 items-center gap-1.5 overflow-hidden rounded-xl px-3 text-[12px] font-medium text-[#A7ACB8] transition-colors hover:bg-white/[0.04] hover:text-[#F4F5F7]"
             >
-              <ListChecks size={12} />
+              <ListChecks size={14} />
               Tasks
               {activeTasks > 0 && (
-                <span className="rounded bg-accent/20 px-1 text-[9.5px] font-semibold text-accent">
+                <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[11px] font-semibold text-accent">
                   {activeTasks}
                 </span>
               )}
               <span
-                className="absolute inset-x-0 bottom-0 h-0.5 bg-accent/70 transition-[width] duration-300"
+                className="absolute inset-x-0 bottom-0 h-0.5 bg-accent/70 transition-[width] duration-300 motion-reduce:transition-none"
                 style={{ width: `${taskPercent}%` }}
               />
             </button>
@@ -169,9 +172,9 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
           {updateReady && (
             <button
               onClick={() => navigate({ page: 'settings', section: 'updates' })}
-              className="hidden h-7 items-center gap-1.5 rounded-md px-2 text-[10.5px] font-medium text-accent transition-colors hover:bg-accent/10 md:flex"
+              className="hidden h-9 items-center gap-2 rounded-xl border border-accent/30 px-3 text-[12px] font-medium text-accent transition-colors hover:bg-accent/10 md:flex"
             >
-              <Sparkles size={11} />
+              <Sparkles size={13} />
               {update.status === 'downloaded' ? 'Restart to install' : `v${update.version} available`}
             </button>
           )}
@@ -179,54 +182,54 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
           <div className="relative">
             <button
               onClick={() => setAccountOpen((value) => !value)}
-              className="flex h-7 items-center gap-1.5 rounded-md px-1 pr-2 transition-colors hover:bg-white/[0.05]"
+              className="flex h-9 items-center gap-2 rounded-xl px-1.5 pr-2.5 transition-colors hover:bg-white/[0.04]"
             >
               <SkinFace
                 texture={activeAccount ? faces[activeAccount.id] : undefined}
-                size={22}
+                size={24}
                 label={activeAccount?.username}
-                className="rounded bg-ink-800"
+                className="rounded-lg border border-[#242832] bg-[#12151B]"
               />
               <span
-                className="max-w-[140px] truncate text-[11px] font-medium text-neutral-300"
+                className="max-w-[140px] truncate text-[13px] font-medium text-[#F4F5F7]"
                 title={activeAccount?.username ?? 'Add account'}
               >
                 {activeAccount?.username ?? 'Add account'}
               </span>
-              {activeAccount?.needsReauth && <span title="Sign in again" className="h-1 w-1 shrink-0 rounded-full bg-amber-400" />}
-              <ChevronDown size={11} className="text-neutral-600" />
+              {activeAccount?.needsReauth && <span title="Sign in again" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
+              <ChevronDown size={13} className="text-[#8B909C]" />
             </button>
 
             {accountOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setAccountOpen(false)} />
-                <div className="absolute right-0 top-9 z-50 w-[280px] overflow-hidden rounded-lg border border-white/10 bg-ink-850 shadow-2xl animate-slide-up">
-                  <div className="border-b border-white/[0.06] px-3 py-2">
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-neutral-600">Accounts</p>
+                <div className="absolute right-0 top-11 z-50 w-[300px] overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B] animate-slide-up">
+                  <div className="border-b border-[#1C1F26] px-4 py-2.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">Accounts</p>
                   </div>
-                  <div className="max-h-64 overflow-y-auto py-1">
+                  <div className="max-h-64 overflow-y-auto p-1.5">
                     {accounts.length === 0 && (
-                      <p className="px-3 py-4 text-center text-[10.5px] text-neutral-500">No accounts yet</p>
+                      <p className="px-2.5 py-4 text-center text-[12px] text-[#8B909C]">No accounts yet</p>
                     )}
                     {accounts.map((account) => (
                       <button
                         key={account.id}
                         onClick={() => void switchAccount(account.id)}
-                        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-white/[0.05]"
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.04]"
                       >
                         <SkinFace
                           texture={faces[account.id]}
-                          size={24}
+                          size={28}
                           label={account.username}
-                          className="rounded bg-ink-800"
+                          className="rounded-lg border border-[#242832] bg-[#12151B]"
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-200">
+                          <span className="flex items-center gap-1.5 text-[13px] font-medium text-[#F4F5F7]">
                             {account.username}
                             {account.type === 'offline' && <Badge color="yellow">Offline</Badge>}
                             {account.needsReauth && <Badge color="red">Sign in again</Badge>}
                           </span>
-                          <span className="text-[9.5px] text-neutral-600">
+                          <span className="text-[11px] text-[#8B909C]">
                             {account.type === 'microsoft'
                               ? account.needsReauth
                                 ? 'Session expired — sign in again'
@@ -234,41 +237,38 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                               : 'Offline account'}
                           </span>
                         </span>
-                        {activeAccount?.id === account.id && <Check size={12} className="text-accent" />}
+                        {activeAccount?.id === account.id && <Check size={14} className="text-accent" />}
                       </button>
                     ))}
                   </div>
-                  <div className="border-t border-white/[0.06] p-1">
-                    <button
-                      onClick={() => void startMicrosoft()}
-                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-neutral-300 hover:bg-white/[0.05]"
-                    >
-                      <UserPlus size={13} className="text-accent" /> Add Microsoft account
+                  <div className="border-t border-[#1C1F26] p-1.5">
+                    <button onClick={() => void startMicrosoft()} className={menuItemClass}>
+                      <UserPlus size={14} className="text-accent" /> Add Microsoft account
                     </button>
                     <button
                       onClick={() => {
                         setAccountOpen(false)
                         setOfflineOpen(true)
                       }}
-                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-neutral-300 hover:bg-white/[0.05]"
+                      className={menuItemClass}
                     >
-                      <Users size={13} /> Add offline account
+                      <Users size={14} /> Add offline account
                     </button>
                     <button
                       onClick={() => {
                         setAccountOpen(false)
                         navigate({ page: 'settings', section: 'accounts' })
                       }}
-                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-neutral-300 hover:bg-white/[0.05]"
+                      className={menuItemClass}
                     >
-                      <Settings size={13} /> Manage accounts
+                      <Settings size={14} /> Manage accounts
                     </button>
                     {activeAccount && (
                       <button
                         onClick={() => void signOut()}
-                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-red-400 hover:bg-red-500/5"
+                        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-[#F87171] transition-colors hover:bg-[#F87171]/10"
                       >
-                        <LogOut size={13} /> Sign out
+                        <LogOut size={14} /> Sign out
                       </button>
                     )}
                   </div>
@@ -278,21 +278,21 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
           </div>
 
           <div className="relative">
-            <IconButton onClick={() => setMenuOpen((value) => !value)} aria-label="More options" className="h-7 w-7">
-              <MoreVertical size={15} />
+            <IconButton onClick={() => setMenuOpen((value) => !value)} aria-label="More options" className="h-9 w-9 rounded-xl">
+              <MoreVertical size={16} />
             </IconButton>
             {menuOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 top-8 z-50 w-52 overflow-hidden rounded-lg border border-white/10 bg-ink-850 p-1 shadow-2xl animate-slide-up">
+                <div className="absolute right-0 top-11 z-50 w-56 overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B] p-1.5 animate-slide-up">
                   <button
                     onClick={() => {
                       setMenuOpen(false)
                       onCreate()
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-neutral-300 hover:bg-white/[0.05]"
+                    className={menuItemClass}
                   >
-                    <Plus size={13} /> Create instance
+                    <Plus size={14} /> Create instance
                   </button>
                   <button
                     onClick={() => {
@@ -304,18 +304,18 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                         }
                       })
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-neutral-300 hover:bg-white/[0.05]"
+                    className={menuItemClass}
                   >
-                    <ExternalLink size={13} /> Import instance
+                    <ExternalLink size={14} /> Import instance
                   </button>
                   <button
                     onClick={() => {
                       setMenuOpen(false)
                       navigate({ page: 'settings' })
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-neutral-300 hover:bg-white/[0.05]"
+                    className={menuItemClass}
                   >
-                    <Settings size={13} /> Settings
+                    <Settings size={14} /> Settings
                   </button>
                   <button
                     onClick={() => {
@@ -324,27 +324,27 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                         toast(state.status === 'available' ? 'success' : 'info', state.message ?? `Updates: ${state.status}`)
                       })
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-neutral-300 hover:bg-white/[0.05]"
+                    className={menuItemClass}
                   >
-                    <RefreshCw size={13} /> Check for updates
+                    <RefreshCw size={14} /> Check for updates
                   </button>
                   <button
                     onClick={() => {
                       setMenuOpen(false)
                       void window.api.app.openPath('data')
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-neutral-300 hover:bg-white/[0.05]"
+                    className={menuItemClass}
                   >
-                    <Boxes size={13} /> Open data folder
+                    <Boxes size={14} /> Open data folder
                   </button>
                   <button
                     onClick={() => {
                       setMenuOpen(false)
                       setAboutOpen(true)
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[11.5px] text-neutral-300 hover:bg-white/[0.05]"
+                    className={menuItemClass}
                   >
-                    <Info size={13} /> About
+                    <Info size={14} /> About
                   </button>
                 </div>
               </>
@@ -364,9 +364,9 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
 
       <Modal open={offlineOpen} onClose={() => setOfflineOpen(false)} title="Add offline account" size="sm">
         <div className="space-y-4">
-          <p className="text-[11.5px] leading-relaxed text-neutral-400">
+          <p className="text-[13px] leading-relaxed text-[#A7ACB8]">
             Offline mode launches the game without a Microsoft account. It only works on servers with
-            <code className="mx-1 rounded bg-white/[0.06] px-1 py-0.5">online-mode=false</code>.
+            <code className="mx-1 rounded-md border border-[#242832] bg-[#1C1F26] px-1.5 py-0.5 text-[12px] text-[#F4F5F7]">online-mode=false</code>.
           </p>
           <Field label="Username" hint="3-16 characters. Letters, numbers and underscores only.">
             <TextInput
@@ -389,11 +389,11 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
       </Modal>
 
       <Modal open={setupOpen} onClose={() => setSetupOpen(false)} title="Microsoft login is not configured" size="sm">
-        <div className="space-y-4 text-[11.5px] leading-relaxed text-neutral-400">
+        <div className="space-y-4 text-[13px] leading-relaxed text-[#A7ACB8]">
           <p>This build has no Azure application ID, so Microsoft sign-in is unavailable. Offline accounts still work.</p>
-          <p className="text-[10.5px] text-neutral-500">
+          <p className="text-[12px] text-[#8B909C]">
             Maintainers only: paste the public client ID into{' '}
-            <span className="font-mono text-neutral-300">src/shared/msClientId.ts</span> and rebuild.
+            <span className="font-mono text-[#F4F5F7]">src/shared/msClientId.ts</span> and rebuild.
           </p>
           <div className="flex flex-col gap-2">
             <Button
@@ -404,7 +404,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                 )
               }
             >
-              <ExternalLink size={12} /> Maintainer setup guide
+              <ExternalLink size={13} /> Maintainer setup guide
             </Button>
             <Button variant="ghost" onClick={() => setSetupOpen(false)}>
               Close
@@ -414,10 +414,10 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
       </Modal>
 
       <Modal open={aboutOpen} onClose={() => setAboutOpen(false)} title="About Unknow Launcher" size="sm">
-        <div className="space-y-3 text-[11.5px] text-neutral-400">
-          <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] p-3">
-            <p className="text-[14px] font-semibold text-white">Unknow Launcher</p>
-            <p className="mt-0.5 text-[10.5px] text-neutral-500">Version {version} · Electron + React</p>
+        <div className="space-y-3 text-[13px] text-[#A7ACB8]">
+          <div className="rounded-xl border border-[#242832] bg-[#12151B] p-4">
+            <p className="text-[16px] font-semibold text-[#F4F5F7]">Unknow Launcher</p>
+            <p className="mt-1 text-[12px] text-[#8B909C]">Version {version} · Electron + React</p>
           </div>
           <p className="leading-relaxed">
             A free, ad-free Minecraft Java Edition launcher with mod management for CurseForge and Modrinth, modpacks,
@@ -429,7 +429,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
               size="sm"
               onClick={() => void window.api.app.openExternal('https://github.com/friendlyssmp-blip/Unknow-Launcher')}
             >
-              GitHub <ExternalLink size={11} />
+              GitHub <ExternalLink size={12} />
             </Button>
             <Button variant="secondary" size="sm" onClick={() => void window.api.app.openPath('logs')}>
               Open logs

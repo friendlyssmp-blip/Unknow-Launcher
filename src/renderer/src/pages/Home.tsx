@@ -55,7 +55,7 @@ function Panel({
   className?: string
 }): React.JSX.Element {
   return (
-    <section className={cn('rounded-xl border border-white/[0.07] bg-ink-850', className)}>
+    <section className={cn('rounded-[14px] border border-[#242832] bg-[#12151B]', className)}>
       {children}
     </section>
   )
@@ -69,8 +69,8 @@ function PanelLabel({
   action?: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="flex h-7 items-center justify-between gap-2">
-      <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">
+    <div className="flex min-h-7 items-center justify-between gap-2">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">
         {children}
       </p>
       {action}
@@ -79,9 +79,9 @@ function PanelLabel({
 }
 
 /**
- * Home is a dense dashboard: what you played last, your instances, and one
- * short column of launcher and Minecraft facts. Flat fills, hairlines and a
- * 4 px rhythm; the only motion is a 150 ms page fade.
+ * Home is the dashboard: what you played last, the main action, your
+ * instances, and one short column of launcher and Minecraft facts. Flat
+ * surfaces, hairline borders, gold accent; the only motion is a 150 ms fade.
  */
 export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Element {
   const instances = useApp((state) => state.instances)
@@ -186,36 +186,36 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
   })
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] px-4 py-3.5">
+    <div className="mx-auto w-full max-w-[1120px] px-6 py-6">
       {offline && (
-        <div className="mb-3 flex items-center gap-2 rounded-lg border border-white/[0.07] bg-ink-850 px-2.5 py-1.5 text-[10.5px] text-neutral-500">
-          <WifiOff size={11} className="shrink-0 text-neutral-600" />
+        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#242832] bg-[#12151B] px-4 py-2.5 text-[12px] text-[#8B909C]">
+          <WifiOff size={14} className="shrink-0" />
           You are offline. Showing the last saved information.
         </div>
       )}
 
-      <header className="mb-3 flex flex-wrap items-end justify-between gap-3">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[9px] uppercase tracking-[0.16em] text-neutral-600">{today}</p>
-          <div className="mt-1 flex items-center gap-2">
-            <h1 className="truncate font-display text-[20px] font-semibold leading-tight tracking-tight text-white">
+          <p className="text-[11px] uppercase tracking-[0.12em] text-[#8B909C]">{today}</p>
+          <div className="mt-1.5 flex items-center gap-3">
+            <h1 className="truncate font-display text-[24px] font-semibold leading-tight tracking-tight text-[#F4F5F7]">
               {greeting}
               {activeAccount ? `, ${activeAccount.username}` : ''}
             </h1>
             {running.length > 0 && (
-              <span className="flex shrink-0 items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9.5px] font-medium text-emerald-400">
-                <span className="h-1 w-1 rounded-full bg-emerald-400" />
+              <span className="flex shrink-0 items-center gap-1.5 rounded-[18px] border border-[#4ADE80]/25 px-2.5 py-1 text-[11px] font-medium text-[#4ADE80]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#4ADE80]" />
                 {running.length} running
               </span>
             )}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-neutral-600">
-            <span className="flex items-center gap-1">
-              <Boxes size={9} />
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#8B909C]">
+            <span className="flex items-center gap-1.5">
+              <Boxes size={12} />
               {instances.length} {instances.length === 1 ? 'instance' : 'instances'}
             </span>
-            <span className="flex items-center gap-1">
-              <Clock size={9} />
+            <span className="flex items-center gap-1.5">
+              <Clock size={12} />
               {formatPlaytime(totalPlaytime(instances))}
             </span>
             {mostPlayed && (
@@ -223,100 +223,120 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
             )}
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => togglePalette(true)}>
-            <Search size={12} /> Search
+            <Search size={14} /> Search
           </Button>
           <Button variant="primary" onClick={onCreate}>
-            <Plus size={12} strokeWidth={2.5} /> New instance
+            <Plus size={14} strokeWidth={2.5} /> New instance
           </Button>
         </div>
       </header>
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_290px]">
-        <div className="min-w-0 space-y-3">
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Panel className="p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">Instances</p>
+          <p className="tabular mt-2 text-[22px] font-semibold leading-none text-[#F4F5F7]">{instances.length}</p>
+        </Panel>
+        <Panel className="p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">Playtime</p>
+          <p className="tabular mt-2 truncate text-[22px] font-semibold leading-none text-[#F4F5F7]">
+            {formatPlaytime(totalPlaytime(instances))}
+          </p>
+        </Panel>
+        <Panel className="col-span-2 p-4 sm:col-span-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">Most played</p>
+          <p className="mt-2 truncate text-[16px] font-semibold leading-tight text-[#F4F5F7]">
+            {mostPlayed?.name ?? '—'}
+          </p>
+        </Panel>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-4">
           {recent ? (
             <Panel>
-              <div className="flex items-center gap-2.5 p-3">
+              <div className="flex items-center gap-4 p-5">
                 <div className="relative shrink-0">
                   <InstanceLogo
                     instance={recent}
                     size="sm"
-                    className="rounded-lg border border-white/10"
+                    className="rounded-xl border border-[#242832]"
                   />
                   {recent.status === 'running' && (
-                    <span className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-ink-850" />
+                    <span className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-[#4ADE80] ring-2 ring-[#12151B]" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">
                     Continue
                   </p>
-                  <p className="mt-0.5 truncate text-[13.5px] font-semibold leading-tight text-white">
+                  <p className="mt-1 truncate text-[20px] font-semibold leading-tight text-[#F4F5F7]">
                     {recent.name}
                   </p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[10px] text-neutral-500">
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[12px] text-[#8B909C]">
                     <span>{loaderLabel(recent.loader)}</span>
-                    <span className="text-neutral-700">·</span>
+                    <span className="text-[#242832]">·</span>
                     <span>MC {recent.mcVersion}</span>
-                    <span className="text-neutral-700">·</span>
+                    <span className="text-[#242832]">·</span>
                     <span>{timeAgo(recent.lastPlayed)}</span>
                   </p>
                 </div>
                 <Button
                   variant={recent.status === 'running' ? 'danger' : 'primary'}
+                  size="lg"
                   onClick={() => toggle(recent.id, recent.status === 'running')}
                   disabled={playing === recent.id}
                   className="shrink-0"
                 >
                   {playing === recent.id ? (
-                    <Spinner size={11} />
+                    <Spinner size={13} />
                   ) : recent.status === 'running' ? (
-                    <Square size={10} fill="currentColor" />
+                    <Square size={12} fill="currentColor" />
                   ) : (
-                    <Play size={11} fill="currentColor" />
+                    <Play size={13} fill="currentColor" />
                   )}
                   {recent.status === 'running' ? 'Stop' : 'Play'}
                 </Button>
               </div>
-              <div className="flex items-center gap-2 border-t border-white/[0.05] px-3 py-1.5 text-[9.5px] text-neutral-600">
+              <div className="flex items-center gap-2.5 border-t border-[#1C1F26] px-5 py-2.5 text-[12px] text-[#8B909C]">
                 <span className="tabular">{formatPlaytime(recent.playtimeMs)} played</span>
-                <span className="text-neutral-700">·</span>
+                <span className="text-[#242832]">·</span>
                 <span>{recent.loader === 'vanilla' ? 'Vanilla' : 'Modded'}</span>
                 <div className="flex-1" />
                 <button
                   onClick={() => navigate({ page: 'instance', instanceId: recent.id })}
-                  className="flex items-center gap-1 text-neutral-500 transition-colors hover:text-neutral-200"
+                  className="flex items-center gap-1.5 text-[12px] font-medium text-[#A7ACB8] transition-colors hover:text-[#F4F5F7]"
                 >
-                  Details <ArrowRight size={9} />
+                  Details <ArrowRight size={12} />
                 </button>
               </div>
             </Panel>
           ) : (
-            <Panel className="border-dashed p-4">
-              <p className="text-[12px] font-medium text-neutral-200">No instances yet</p>
-              <p className="mt-0.5 max-w-md text-[10.5px] leading-relaxed text-neutral-500">
+            <Panel className="border-dashed p-6">
+              <p className="text-[16px] font-semibold text-[#F4F5F7]">No instances yet</p>
+              <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-[#8B909C]">
                 Create one and the launcher takes care of Java, the game files and every mod it
                 needs.
               </p>
-              <Button variant="primary" size="sm" className="mt-2.5" onClick={onCreate}>
-                <Plus size={11} strokeWidth={2.5} /> Create instance
+              <Button variant="primary" size="sm" className="mt-4" onClick={onCreate}>
+                <Plus size={13} strokeWidth={2.5} /> Create instance
               </Button>
             </Panel>
           )}
 
           {recentList.length > 0 && (
             <section>
-              <div className="mb-1.5 flex h-6 items-center justify-between">
-                <h2 className="text-[11px] font-semibold text-neutral-300">Instances</h2>
+              <div className="mb-2.5 flex items-center justify-between">
+                <h2 className="text-[15px] font-semibold text-[#F4F5F7]">Instances</h2>
                 <button
                   onClick={() => navigate({ page: 'instances' })}
-                  className="flex items-center gap-1 text-[10px] text-neutral-500 transition-colors hover:text-neutral-200"
+                  className="flex items-center gap-1.5 text-[12px] font-medium text-[#A7ACB8] transition-colors hover:text-[#F4F5F7]"
                 >
-                  All <ArrowRight size={9} />
+                  All <ArrowRight size={12} />
                 </button>
               </div>
-              <div className="overflow-hidden rounded-xl border border-white/[0.07] bg-ink-850">
+              <div className="overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B]">
                 {recentList.map((instance, index) => {
                   const isRunning = instance.status === 'running'
                   return (
@@ -324,24 +344,24 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                       key={instance.id}
                       onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
                       className={cn(
-                        'group flex cursor-pointer items-center gap-2.5 px-3 py-1.5 transition-colors hover:bg-white/[0.03]',
-                        index > 0 && 'border-t border-white/[0.04]'
+                        'group flex cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors hover:bg-white/[0.02]',
+                        index > 0 && 'border-t border-[#1C1F26]'
                       )}
                     >
                       <InstanceLogo
                         instance={instance}
                         size="xs"
-                        className="rounded border border-white/10"
+                        className="rounded-lg border border-[#242832]"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[11.5px] font-medium text-neutral-200">
+                        <p className="truncate text-[13px] font-medium text-[#F4F5F7]">
                           {instance.name}
                         </p>
-                        <p className="mt-0.5 flex items-center gap-1 text-[9px] text-neutral-600">
-                          <span className="rounded bg-white/[0.06] px-1 py-0.5 text-neutral-400">
+                        <p className="mt-1 flex items-center gap-1.5 text-[11px] text-[#8B909C]">
+                          <span className="rounded-md border border-[#242832] px-1.5 py-0.5 text-[#A7ACB8]">
                             MC {instance.mcVersion}
                           </span>
-                          <span className="rounded bg-white/[0.06] px-1 py-0.5 text-neutral-400">
+                          <span className="rounded-md border border-[#242832] px-1.5 py-0.5 text-[#A7ACB8]">
                             {loaderLabel(instance.loader)}
                           </span>
                           <span className="hidden truncate sm:inline">
@@ -358,18 +378,18 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                         title={isRunning ? 'Stop' : 'Play'}
                         aria-label={isRunning ? `Stop ${instance.name}` : `Play ${instance.name}`}
                         className={cn(
-                          'flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors',
+                          'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors',
                           isRunning
-                            ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-400 hover:bg-emerald-400/20'
-                            : 'border-white/10 text-neutral-500 hover:border-accent/40 hover:bg-accent/10 hover:text-accent'
+                            ? 'border-[#4ADE80]/30 text-[#4ADE80] hover:bg-[#4ADE80]/10'
+                            : 'border-[#242832] text-[#A7ACB8] hover:border-accent/50 hover:text-accent'
                         )}
                       >
                         {playing === instance.id ? (
-                          <Spinner size={10} />
+                          <Spinner size={12} />
                         ) : isRunning ? (
-                          <Square size={9} fill="currentColor" />
+                          <Square size={11} fill="currentColor" />
                         ) : (
-                          <Play size={10} fill="currentColor" />
+                          <Play size={12} fill="currentColor" />
                         )}
                       </button>
                     </div>
@@ -379,86 +399,52 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
             </section>
           )}
 
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-            {[
-              {
-                label: 'Browse content',
-                icon: <Download size={12} />,
-                onClick: () => navigate({ page: 'browse' })
-              },
-              {
-                label: 'Discover',
-                icon: <TrendingUp size={12} />,
-                onClick: () => navigate({ page: 'discover' })
-              },
-              {
-                label: 'Servers',
-                icon: <Server size={12} />,
-                onClick: () => navigate({ page: 'servers' })
-              },
-              {
-                label: 'Skins',
-                icon: <Shirt size={12} />,
-                onClick: () => navigate({ page: 'skins' })
-              }
-            ].map((action) => (
-              <button
-                key={action.label}
-                onClick={action.onClick}
-                className="press-scale flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-ink-850 px-2.5 py-2 text-[11px] text-neutral-400 transition-colors hover:border-white/15 hover:bg-ink-800 hover:text-neutral-200"
-              >
-                <span className="text-neutral-600">{action.icon}</span>
-                <span className="truncate">{action.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <Panel className="p-2">
-            <div className="flex items-center justify-between px-1">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">
+          <Panel className="p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">
                 Popular modpacks
               </p>
               <button
                 onClick={() => navigate({ page: 'discover' })}
-                className="flex items-center gap-1 text-[10px] text-neutral-500 transition-colors hover:text-neutral-200"
+                className="flex items-center gap-1.5 text-[12px] font-medium text-[#A7ACB8] transition-colors hover:text-[#F4F5F7]"
               >
-                See all <ArrowRight size={9} />
+                See all <ArrowRight size={12} />
               </button>
             </div>
             {packs.loading ? (
-              <div className="mt-1.5 space-y-1.5">
-                <Skeleton className="h-9" />
-                <Skeleton className="h-9" />
-                <Skeleton className="h-9" />
+              <div className="mt-3 space-y-2">
+                <Skeleton className="h-11" />
+                <Skeleton className="h-11" />
+                <Skeleton className="h-11" />
               </div>
             ) : (packs.data ?? []).length === 0 ? (
-              <p className="px-1 py-2 text-[10px] text-neutral-600">
+              <p className="mt-2 pb-1 text-[12px] text-[#8B909C]">
                 Modpacks are unavailable right now.
               </p>
             ) : (
-              <div className="mt-1">
+              <div className="mt-2 space-y-1">
                 {(packs.data ?? []).slice(0, 3).map((pack) => (
                   <button
                     key={`${pack.provider}-${pack.id}`}
                     onClick={() => setDetail(pack)}
-                    className="flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left transition-colors hover:bg-white/[0.03]"
+                    className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-white/[0.03]"
                   >
                     <RemoteImage
                       src={pack.iconUrl}
                       seed={pack.name}
                       letter
-                      rounded="rounded"
-                      className="h-7 w-7 shrink-0"
+                      rounded="rounded-lg"
+                      className="h-9 w-9 shrink-0"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11px] font-medium text-neutral-200">
+                      <span className="block truncate text-[13px] font-medium text-[#F4F5F7]">
                         {pack.name}
                       </span>
-                      <span className="block truncate text-[9.5px] text-neutral-600">
+                      <span className="block truncate text-[11px] text-[#8B909C]">
                         by {pack.author} · {formatNumber(pack.downloads)} downloads
                       </span>
                     </span>
-                    <ArrowRight size={10} className="shrink-0 text-neutral-700" />
+                    <ArrowRight size={13} className="shrink-0 text-[#8B909C]" />
                   </button>
                 ))}
               </div>
@@ -466,28 +452,28 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
           </Panel>
         </div>
 
-        <div className="min-w-0 space-y-3">
-          <Panel className="p-3">
-            <div className="flex items-center gap-1.5">
+        <div className="min-w-0 space-y-4">
+          <Panel className="p-4">
+            <div className="flex items-center gap-2">
               <span
                 className={cn(
                   'h-1.5 w-1.5 rounded-full',
-                  updateReady ? 'bg-accent' : 'bg-emerald-400'
+                  updateReady ? 'bg-accent' : 'bg-[#4ADE80]'
                 )}
               />
-              <p className="flex-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-neutral-600">
+              <p className="flex-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B909C]">
                 Launcher
               </p>
-              <span className="text-[9.5px] text-neutral-600">v{version}</span>
+              <span className="tabular text-[11px] text-[#8B909C]">v{version}</span>
             </div>
-            <p className="mt-1.5 text-[11.5px] font-medium text-white">
+            <p className="mt-2 text-[14px] font-medium text-[#F4F5F7]">
               {updateReady
                 ? update.status === 'downloaded'
                   ? 'Ready to install'
                   : `Update v${update.version} available`
                 : 'Up to date'}
             </p>
-            <p className="mt-0.5 text-[10px] text-neutral-500">
+            <p className="mt-1 text-[12px] text-[#8B909C]">
               {update.status === 'downloading'
                 ? `Downloading ${update.percent ?? 0}%`
                 : updateReady
@@ -498,7 +484,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
               <Button
                 variant="primary"
                 size="sm"
-                className="mt-2 w-full"
+                className="mt-3 w-full"
                 onClick={() => navigate({ page: 'settings', section: 'updates' })}
               >
                 {update.status === 'downloaded' ? 'Restart & install' : 'Install update'}
@@ -506,23 +492,23 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
             )}
           </Panel>
 
-          <Panel className="p-3">
+          <Panel className="p-4">
             <div className="flex items-center gap-1">
               <PanelLabel>Latest Minecraft</PanelLabel>
               <div className="flex-1" />
-              <Sparkles size={10} className="text-neutral-700" />
+              <Sparkles size={13} className="text-[#8B909C]" />
             </div>
             {versions.loading ? (
-              <Skeleton className="mt-1.5 h-6 w-16" />
+              <Skeleton className="mt-2 h-7 w-20" />
             ) : (
               <>
-                <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <span className="tabular font-display text-[17px] font-semibold leading-none text-white">
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="tabular font-display text-[22px] font-semibold leading-none text-[#F4F5F7]">
                     {versions.data?.release?.id ?? '—'}
                   </span>
-                  <span className="text-[9px] text-neutral-600">release</span>
+                  <span className="text-[11px] text-[#8B909C]">release</span>
                 </div>
-                <p className="mt-1 text-[10px] text-neutral-500">
+                <p className="mt-2 text-[12px] text-[#8B909C]">
                   {versions.data?.release
                     ? new Date(versions.data.release.releaseTime).toLocaleDateString('en-US', {
                         month: 'short',
@@ -530,66 +516,66 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                         year: 'numeric'
                       })
                     : 'Unavailable'}
-                  <span className="text-neutral-700"> · </span>Snapshot{' '}
+                  <span className="text-[#242832]"> · </span>Snapshot{' '}
                   {versions.data?.snapshot?.id ?? '—'}
                 </p>
                 {latestRelease && (
-                  <p className="mt-1.5 text-[10px] text-neutral-500">
+                  <p className="mt-2 text-[12px] text-[#8B909C]">
                     {releaseCount} of {instances.length} instances on it
                   </p>
                 )}
                 {outdatedInstance && latestRelease && (
                   <button
                     onClick={() => navigate({ page: 'instance', instanceId: outdatedInstance.id })}
-                    className="mt-1.5 flex items-center gap-1 text-[10px] text-accent hover:underline"
+                    className="mt-2 flex items-center gap-1.5 text-[12px] font-medium text-accent hover:underline"
                   >
                     <span className="truncate">
                       {outdatedInstance.name} runs {outdatedInstance.mcVersion}
                     </span>
-                    <ArrowRight size={9} className="shrink-0" />
+                    <ArrowRight size={12} className="shrink-0" />
                   </button>
                 )}
               </>
             )}
           </Panel>
 
-          <Panel className="p-3">
+          <Panel className="p-4">
             <PanelLabel
               action={
                 <button
                   onClick={() =>
                     void window.api.app.openExternal('https://www.minecraft.net/en-us/news')
                   }
-                  className="text-neutral-600 transition-colors hover:text-neutral-300"
+                  className="text-[#8B909C] transition-colors hover:text-[#F4F5F7]"
                   aria-label="Open Minecraft news"
                 >
-                  <ExternalLink size={10} />
+                  <ExternalLink size={13} />
                 </button>
               }
             >
               News
             </PanelLabel>
             {news.loading ? (
-              <div className="mt-1.5 space-y-1.5">
-                <Skeleton className="h-4" />
-                <Skeleton className="h-4" />
-                <Skeleton className="h-4" />
+              <div className="mt-2 space-y-2">
+                <Skeleton className="h-5" />
+                <Skeleton className="h-5" />
+                <Skeleton className="h-5" />
               </div>
             ) : (news.data ?? []).length === 0 ? (
-              <p className="py-1 text-[10px] text-neutral-600">No news right now.</p>
+              <p className="mt-1 text-[12px] text-[#8B909C]">No news right now.</p>
             ) : (
-              <div className="mt-1">
+              <div className="mt-1.5 space-y-0.5">
                 {(news.data ?? []).slice(0, 3).map((item, index) => (
                   <button
                     key={`${item.link}-${index}`}
                     onClick={() => void window.api.app.openExternal(item.link)}
-                    className="flex w-full items-start gap-2 rounded-md py-1.5 text-left transition-colors hover:bg-white/[0.03]"
+                    className="flex w-full items-start gap-2.5 rounded-lg px-1.5 py-2 text-left transition-colors hover:bg-white/[0.03]"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-[10.5px] leading-snug text-neutral-300">
+                      <span className="line-clamp-2 text-[12px] leading-snug text-[#F4F5F7]">
                         {item.title}
                       </span>
-                      <span className="mt-0.5 block text-[9px] text-neutral-600">
+                      <span className="mt-1 block text-[11px] text-[#8B909C]">
                         {item.date
                           ? new Date(item.date).toLocaleDateString('en-US', {
                               month: 'short',
@@ -598,30 +584,30 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                           : 'Minecraft'}
                       </span>
                     </span>
-                    <ExternalLink size={9} className="mt-0.5 shrink-0 text-neutral-700" />
+                    <ExternalLink size={12} className="mt-0.5 shrink-0 text-[#8B909C]" />
                   </button>
                 ))}
               </div>
             )}
           </Panel>
 
-          <Panel className="p-3">
+          <Panel className="p-4">
             <PanelLabel>Account</PanelLabel>
             <button
               onClick={() => navigate({ page: 'settings', section: 'accounts' })}
-              className="mt-1 flex w-full items-center gap-2 rounded-md py-1 text-left transition-colors hover:bg-white/[0.03]"
+              className="mt-2 flex w-full items-center gap-3 rounded-xl px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.03]"
             >
               <SkinFace
                 texture={activeAccount ? faces[activeAccount.id] : undefined}
-                size={26}
+                size={32}
                 label={activeAccount?.username}
-                className="rounded border border-white/10 bg-ink-800"
+                className="rounded-lg border border-[#242832] bg-[#1C1F26]"
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[11px] font-medium text-neutral-200">
+                <span className="block truncate text-[13px] font-medium text-[#F4F5F7]">
                   {activeAccount?.username ?? 'No account yet'}
                 </span>
-                <span className="block truncate text-[9.5px] text-neutral-600">
+                <span className="block truncate text-[11px] text-[#8B909C]">
                   {activeAccount
                     ? activeAccount.type === 'microsoft'
                       ? 'Microsoft account'
@@ -629,11 +615,47 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
                     : 'Add Microsoft or offline'}
                 </span>
               </span>
-              <ArrowRight size={10} className="shrink-0 text-neutral-700" />
+              <ArrowRight size={13} className="shrink-0 text-[#8B909C]" />
             </button>
           </Panel>
         </div>
       </div>
+
+      <footer className="mt-6 border-t border-[#1C1F26] pt-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            {
+              label: 'Browse content',
+              icon: <Download size={14} />,
+              onClick: () => navigate({ page: 'browse' })
+            },
+            {
+              label: 'Discover',
+              icon: <TrendingUp size={14} />,
+              onClick: () => navigate({ page: 'discover' })
+            },
+            {
+              label: 'Servers',
+              icon: <Server size={14} />,
+              onClick: () => navigate({ page: 'servers' })
+            },
+            {
+              label: 'Skins',
+              icon: <Shirt size={14} />,
+              onClick: () => navigate({ page: 'skins' })
+            }
+          ].map((action) => (
+            <button
+              key={action.label}
+              onClick={action.onClick}
+              className="press-scale flex items-center gap-2 rounded-xl border border-[#242832] bg-[#12151B] px-3 py-2.5 text-[13px] text-[#A7ACB8] transition-colors hover:border-[#323845] hover:text-[#F4F5F7]"
+            >
+              <span className="text-[#8B909C]">{action.icon}</span>
+              <span className="truncate">{action.label}</span>
+            </button>
+          ))}
+        </div>
+      </footer>
 
       <ProjectDetailModal
         open={Boolean(detail)}

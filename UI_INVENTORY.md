@@ -10,13 +10,13 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 
 | Screen / element | File | Functions (must keep) | Status |
 |---|---|---|---|
-| Title bar | `components/TitleBar.tsx` | App logo + back / forward history, update pill (available / downloading % / ready to install) opens Settings → Updates, version label, minimize, maximize/restore, close | pendiente |
-| Sidebar | `components/Sidebar.tsx` | Nav: Home, Instances (count badge), Discover, Browse, Servers, Skins; bottom: Downloads (active badge), Settings, Help; collapse pin (`sidebarPinned`), New instance button, update available link, account shortcut, GitHub link, Help modal | pendiente |
-| Top bar | `components/TopBar.tsx` | Command palette button (Ctrl+K), Tasks badge with progress opens task panel, update pill, account pill with menu (switch account, add Microsoft, add offline, manage accounts, sign out), three-dot menu (create instance, import instance, settings, check updates, open data folder, about) | pendiente |
-| Help modal | `components/Sidebar.tsx` | Shortcut list, instances path note, Open logs, Open data folder, GitHub & docs | pendiente |
-| Add offline account modal | `components/TopBar.tsx` | Username field, validation (3–16 chars), Cancel / Add account | pendiente |
-| Microsoft login not configured modal | `components/TopBar.tsx` | Explanation, maintainer setup guide link, Close | pendiente |
-| About modal | `components/TopBar.tsx` | Version info, description, GitHub, Open logs | pendiente |
+| Title bar | `components/TitleBar.tsx` | App logo + back / forward history, update pill (available / downloading % / ready to install) opens Settings → Updates, version label, minimize, maximize/restore, close | hecho |
+| Sidebar | `components/Sidebar.tsx` | Nav: Home, Instances (count badge), Discover, Browse, Servers, Skins; bottom: Downloads (active badge), Settings, Help; collapse pin (`sidebarPinned`), New instance button, update available link, account shortcut, GitHub link, Help modal | hecho |
+| Top bar | `components/TopBar.tsx` | Command palette button (Ctrl+K), Tasks badge with progress opens task panel, update pill, account pill with menu (switch account, add Microsoft, add offline, manage accounts, sign out), three-dot menu (create instance, import instance, settings, check updates, open data folder, about) | hecho |
+| Help modal | `components/Sidebar.tsx` | Shortcut list, instances path note, Open logs, Open data folder, GitHub & docs | hecho |
+| Add offline account modal | `components/TopBar.tsx` | Username field, validation (3–16 chars), Cancel / Add account | hecho |
+| Microsoft login not configured modal | `components/TopBar.tsx` | Explanation, maintainer setup guide link, Close | hecho |
+| About modal | `components/TopBar.tsx` | Version info, description, GitHub, Open logs | hecho |
 | Command palette | `components/CommandPalette.tsx` | Ctrl+K, search pages, instances, settings, projects; keyboard navigation; create instance action | pendiente |
 | Toasts | `components/Toasts.tsx` | Stacked notifications, success / error / info, actions (Undo, Retry, Replace, Cancel, Delete…), icon or initial, timer bar, dismiss, only-errors / do-not-disturb settings, position setting | pendiente |
 | Downloads drawer | `components/DownloadsPanel.tsx` | Floating list of active transfers with progress, cancel, clear | pendiente |
@@ -25,13 +25,13 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | Startup intro | `components/Intro.tsx` | Animated logo, skip (click/key), `showIntro` / `shortIntro` settings | pendiente |
 | Background layers | `components/BackgroundFX.tsx` | Custom background image/GIF, stars, moon, palette tint, static/paused/saver modes | pendiente |
 | Performance overlay | `components/PerfOverlay.tsx` | Optional FPS/lag overlay (`showPerfOverlay`) | pendiente |
-| Error boundary | `App.tsx` | Something went wrong screen, Try again, Reload launcher, technical details | pendiente |
+| Error boundary | `App.tsx` | Something went wrong screen, Try again, Reload launcher, technical details | hecho |
 
 ## 2. Pages
 
 | Screen | File | Functions | Status |
 |---|---|---|---|
-| Home | `pages/Home.tsx` | Greeting, latest instance/Continue, stats, popular modpacks, launcher update, news, account panel, shortcuts (to be removed per brief; greeting + main action + footer remain) | pendiente |
+| Home | `pages/Home.tsx` | Greeting, latest instance/Continue, stats, popular modpacks, launcher update, news, account panel, quick links footer | hecho |
 | My Instances | `pages/Instances.tsx` | Search, loader filter, sort (last played/name), grid/list toggle, groups view + drag and drop, instance card (play, stop, menu), create, import, groups panel | pendiente |
 | Instance page | `pages/InstancePage.tsx` | Header (logo, name, version/loader/RAM/time), Edit, Play with menu (restart, kill, folder, export…), tabs Content / Logs / Screenshots, content type chips with counters, search, duplicate review, update all, mod rows (enable/disable, update, remove, info), worlds, screenshots, logs viewer, add content | pendiente |
 | Discover | `pages/Discover.tsx` | Version/loader selects, refresh, featured pack, trending modpacks, new modpacks, open project detail, infinite/scroll loads, error/retry | pendiente |
@@ -99,7 +99,7 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Tokens, font and reusable components (`lib/theme.ts`, `index.css`, `ui.tsx`, Tailwind) | hecho |
-| 2 | Sidebar, TitleBar, TopBar, Home | pendiente |
+| 2 | Sidebar, TitleBar, TopBar, Home, shell/ErrorBoundary | hecho |
 | 3 | My Instances, Instance page, Create instance, Add content | pendiente |
 | 4 | Discover, Browse, Servers | pendiente |
 | 5 | Skins, Downloads, Settings, Help | pendiente |

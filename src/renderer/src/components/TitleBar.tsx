@@ -33,26 +33,26 @@ export function TitleBar(): React.JSX.Element {
   const checking = update.status === 'checking'
 
   return (
-    <header className="titlebar-drag relative z-40 flex h-8 shrink-0 items-center border-b border-white/[0.06] bg-ink-950/80 pl-2.5 backdrop-blur-md">
-      <div className="flex items-center gap-1.5">
+    <header className="titlebar-drag relative z-40 flex h-9 shrink-0 items-center border-b border-[#1C1F26] bg-ink-950/80 pl-3">
+      <div className="flex items-center gap-2">
         <BrandLogo size={16} alt="Unknow Launcher" />
-        <span className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-neutral-400">Unknow</span>
+        <span className="text-[11px] font-semibold tracking-[0.14em] text-[#F4F5F7]">UNKNOW</span>
       </div>
 
       <div className="titlebar-no-drag ml-4 flex items-center gap-0.5">
-        <IconButton disabled={!canBack} onClick={back} className="h-6 w-6" aria-label="Back">
-          <ArrowLeft size={12} />
+        <IconButton disabled={!canBack} onClick={back} className="h-7 w-7 rounded-lg" aria-label="Back" title="Back">
+          <ArrowLeft size={14} />
         </IconButton>
-        <IconButton disabled={!canForward} onClick={forward} className="h-6 w-6" aria-label="Forward">
-          <ArrowRight size={12} />
+        <IconButton disabled={!canForward} onClick={forward} className="h-7 w-7 rounded-lg" aria-label="Forward" title="Forward">
+          <ArrowRight size={14} />
         </IconButton>
       </div>
 
       <div className="flex-1" />
 
       {checking && (
-        <span className="mr-2 flex items-center gap-1.5 text-[9.5px] text-neutral-500">
-          <Spinner size={9} /> Checking for updates…
+        <span className="mr-3 flex items-center gap-1.5 text-[11px] text-[#8B909C]">
+          <Spinner size={11} /> Checking for updates…
         </span>
       )}
 
@@ -60,11 +60,19 @@ export function TitleBar(): React.JSX.Element {
         <button
           onClick={() => navigate({ page: 'settings', section: 'updates' })}
           className={cn(
-            'titlebar-no-drag mr-2 flex h-6 items-center gap-1 rounded border border-white/10 px-1.5 text-[9.5px] font-medium text-neutral-300 transition-colors hover:border-white/20 hover:text-white',
-            update.status === 'available' && 'border-accent/30 text-accent'
+            'titlebar-no-drag mr-3 flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors',
+            update.status === 'available'
+              ? 'border-accent/40 text-accent hover:bg-accent/10'
+              : 'border-[#242832] text-[#A7ACB8] hover:border-[#323845] hover:text-[#F4F5F7]'
           )}
         >
-          {update.status === 'downloading' ? <Download size={10} /> : update.status === 'downloaded' ? <RefreshCw size={10} /> : <Sparkles size={10} />}
+          {update.status === 'downloading' ? (
+            <Download size={12} />
+          ) : update.status === 'downloaded' ? (
+            <RefreshCw size={12} />
+          ) : (
+            <Sparkles size={12} />
+          )}
           {update.status === 'downloading'
             ? `${update.percent ?? 0}%`
             : update.status === 'downloaded'
@@ -75,29 +83,29 @@ export function TitleBar(): React.JSX.Element {
         </button>
       )}
 
-      <span className="mr-3 hidden text-[9.5px] text-neutral-600 sm:block">v{version}</span>
+      <span className="mr-3 hidden text-[11px] text-[#8B909C] sm:block">v{version}</span>
 
       <div className="titlebar-no-drag flex h-full">
         <button
           onClick={() => window.api.window.minimize()}
-          className="flex h-full w-10 items-center justify-center text-neutral-500 transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="flex h-full w-10 items-center justify-center text-[#8B909C] transition-colors hover:bg-white/[0.05] hover:text-[#F4F5F7]"
           aria-label="Minimize"
         >
-          <Minus size={12} />
+          <Minus size={13} />
         </button>
         <button
           onClick={() => window.api.window.toggleMaximize()}
-          className="flex h-full w-10 items-center justify-center text-neutral-500 transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="flex h-full w-10 items-center justify-center text-[#8B909C] transition-colors hover:bg-white/[0.05] hover:text-[#F4F5F7]"
           aria-label="Maximize"
         >
-          {maximized ? <Square size={10} /> : <Maximize2 size={10} />}
+          {maximized ? <Square size={11} /> : <Maximize2 size={11} />}
         </button>
         <button
           onClick={() => window.api.window.close()}
-          className="flex h-full w-10 items-center justify-center text-neutral-500 transition-colors hover:bg-red-600 hover:text-white"
+          className="flex h-full w-10 items-center justify-center text-[#8B909C] transition-colors hover:bg-[#F87171] hover:text-[#0D0F13]"
           aria-label="Close"
         >
-          <X size={13} />
+          <X size={14} />
         </button>
       </div>
     </header>
