@@ -80,7 +80,7 @@ export function Sidebar(): React.JSX.Element {
       {pinned && <span className="min-w-0 flex-1 truncate text-left text-[13px] font-medium">{item.label}</span>}
       {item.dot && (
         <span
-          className={cn('absolute h-1.5 w-1.5 rounded-full bg-[#F2C14E]', pinned ? 'right-3 top-1/2 -translate-y-1/2' : 'right-2 top-2')}
+          className={cn('absolute h-1.5 w-1.5 rounded-full bg-accent', pinned ? 'right-3 top-1/2 -translate-y-1/2' : 'right-2 top-2')}
           aria-hidden="true"
         />
       )}

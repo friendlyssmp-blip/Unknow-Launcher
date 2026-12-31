@@ -91,6 +91,9 @@ export function AboutSection(_props: SectionProps): React.JSX.Element {
           and Modrinth. Built with Electron, React, Vite, TailwindCSS and electron-updater.
         </p>
       </Panel>
+      <p className="mt-4 text-center text-[11px] leading-relaxed text-[#6B707C]">
+        Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+      </p>
     </>
   )
 }

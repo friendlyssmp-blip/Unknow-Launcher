@@ -66,7 +66,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'accounts',
     label: 'Accounts',
-    keywords: ['accounts', 'login', 'microsoft', 'offline', 'cuenta', 'cuentas', 'sesion', 'iniciar']
+    keywords: ['accounts', 'login', 'microsoft', 'cuenta', 'cuentas', 'sesion', 'iniciar']
   },
   {
     id: 'network',
@@ -433,13 +433,6 @@ const RAW_OPTIONS: SettingsOption[] = [
     title: 'Add Microsoft account',
     description: 'Sign in to play online and use skins.',
     keywords: ['microsoft', 'account', 'login', 'sign in', 'cuenta', 'iniciar sesion', 'entrar', 'online']
-  },
-  {
-    id: 'accounts-add-offline',
-    section: 'accounts',
-    title: 'Add offline account',
-    description: 'Play without a Microsoft account (online-mode=false).',
-    keywords: ['offline', 'account', 'local', 'cuenta', 'sin conexion', 'local']
   },
   {
     id: 'accounts-list',

@@ -31,6 +31,7 @@ import { DeleteInstanceDialog } from '../components/DeleteInstanceDialog'
 import { ExportInstanceModal } from '../components/ExportInstanceModal'
 import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, Select, Skeleton, Spinner, Toggle } from '../components/ui'
 import { ContentListTable } from '../components/ContentListTable'
+import { HoldButton } from '../components/HoldButton'
 import { BrowseModal } from '../components/BrowseModal'
 import { ContentTypeMenu } from '../components/ContentTypeMenu'
 import { AnimatedImage } from '../components/AnimatedImage'
@@ -548,7 +549,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                 <span className="flex items-center gap-1.5">
                   Content
                   {contentDirty && tab !== 'content' && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#F2C14E]" title="Files changed on disk — open to see the updated list" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent" title="Files changed on disk — open to see the updated list" />
                   )}
                 </span>
               )
@@ -666,9 +667,13 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             <Button variant="ghost" size="sm" onClick={() => setPendingWorld(null)}>
               Cancel
             </Button>
-            <Button variant="danger" size="sm" onClick={() => pendingWorld && void deleteWorld(pendingWorld, worldCopy)}>
-              <Trash2 size={12} /> Delete world
-            </Button>
+            <HoldButton
+              label="Hold to remove"
+              disabled={!pendingWorld}
+              onConfirm={() => {
+                if (pendingWorld) void deleteWorld(pendingWorld, worldCopy)
+              }}
+            />
           </div>
         }
       >

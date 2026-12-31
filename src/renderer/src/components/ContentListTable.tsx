@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../store'
 import { Button, EmptyState, IconButton, Modal, Skeleton, Toggle } from './ui'
+import { HoldButton } from './HoldButton'
 import { cn, formatBytes, formatDate } from '../lib/utils'
 import { ENV_HINTS, ENV_LABELS } from '@shared/contentEnv'
 import { isFabricApiIdentity, isFabricFamily } from '@shared/fabricApi'
@@ -694,7 +695,7 @@ export function ContentListTable({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={`Search installed ${TYPE_LABEL[type] ?? 'files'}`}
-            className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] pl-11 pr-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
+            className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] pl-11 pr-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent"
           />
         </div>
         <IconButton
@@ -891,7 +892,7 @@ export function ContentListTable({
                   GRID,
                   'mb-2 rounded-[14px] border px-[18px] transition-colors',
                   isChecked
-                    ? 'border-[#F2C14E]/60 bg-[#F2C14E]/[0.06]'
+                    ? 'border-accent/60 bg-accent/[0.06]'
                     : 'border-[#242832] bg-[#12151B] hover:border-[#323845]'
                 )}
               >
@@ -1041,9 +1042,11 @@ export function ContentListTable({
             <Button variant="ghost" size="sm" disabled={deleting} onClick={() => setPendingDelete(null)}>
               Cancel
             </Button>
-            <Button variant="danger" size="sm" disabled={deleting} onClick={() => void confirmDelete()}>
-              {deleting ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Move to trash
-            </Button>
+            <HoldButton
+              label="Hold to remove"
+              disabled={deleting}
+              onConfirm={() => confirmDelete()}
+            />
           </div>
         }
       >

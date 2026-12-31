@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, ArchiveRestore, FolderOpen, RefreshCw, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArchiveRestore, FolderOpen, RefreshCw } from 'lucide-react'
 import { useApp } from '../store'
 import { Button, Modal, Spinner } from './ui'
+import { HoldButton } from './HoldButton'
 import { formatBytes } from '../lib/utils'
 import type { Instance, InstanceDeleteInfo } from '@shared/types'
 
@@ -136,14 +137,11 @@ export function DeleteInstanceDialog({
               Cancel
             </Button>
             {!leftoverPath && (
-              <Button
-                variant="danger"
-                size="sm"
+              <HoldButton
+                label="Hold to remove"
                 disabled={deleting || loading || !info || info.running}
-                onClick={() => void removeInstance()}
-              >
-                {deleting ? <Spinner size={12} /> : <Trash2 size={12} />} {deleting ? 'Deleting…' : 'Delete'}
-              </Button>
+                onConfirm={() => removeInstance()}
+              />
             )}
           </div>
         </div>

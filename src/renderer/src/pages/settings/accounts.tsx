@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ExternalLink, RefreshCw, Shield, Trash2, User } from 'lucide-react'
+import { ExternalLink, RefreshCw, Shield, User } from 'lucide-react'
 import { useApp } from '../../store'
-import { Badge, Button, Field, Modal, TextInput } from '../../components/ui'
+import { Badge, Button, Modal, RemoveButton } from '../../components/ui'
+import { HoldButton } from '../../components/HoldButton'
 import { MicrosoftSignInModal } from '../../components/MicrosoftSignInModal'
 import { SkinFace } from '../../components/SkinFace'
 import { Panel, Row, SectionHeader, type SectionProps } from './parts'
@@ -9,28 +10,20 @@ import { cn, formatDate } from '../../lib/utils'
 import type { Account, DeviceCodeInfo } from '@shared/types'
 
 /**
- * Accounts as cards: a face, the provider, the UUID the server sees and the
- * session state, with one button per action. Removing an account is permanent,
- * so it always asks first.
+ * Microsoft accounts only: a face, the UUID the server sees and the session
+ * state. Removing an account is permanent, so it needs a 3 second hold.
  */
 export function AccountsSection(_props: SectionProps): React.JSX.Element {
   const accounts = useApp((state) => state.accounts)
-
   const activeAccount = useApp((state) => state.activeAccount)
-
   const faces = useApp((state) => state.faces)
-
   const refreshAccounts = useApp((state) => state.refreshAccounts)
-
   const toast = useApp((state) => state.toast)
   const [msConfigured, setMsConfigured] = useState<boolean | null>(null)
   const [signingIn, setSigningIn] = useState(false)
   const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null)
-  const [offlineOpen, setOfflineOpen] = useState(false)
-  const [offlineName, setOfflineName] = useState('')
   const [setupOpen, setSetupOpen] = useState(false)
   const [pendingRemove, setPendingRemove] = useState<Account | null>(null)
-  const [removing, setRemoving] = useState(false)
   const [refreshingId, setRefreshingId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -38,8 +31,7 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
       .hasMicrosoftConfig()
       .then(setMsConfigured)
       .catch(() => setMsConfigured(false))
-    const unsubscribe = window.api.accounts.onDeviceCode(setDeviceCode)
-    return unsubscribe
+    return window.api.accounts.onDeviceCode(setDeviceCode)
   }, [])
 
   const addMicrosoft = async (): Promise<void> => {
@@ -68,18 +60,6 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
     setDeviceCode(null)
   }
 
-  const addOffline = async (): Promise<void> => {
-    try {
-      await window.api.accounts.addOffline(offlineName)
-      await refreshAccounts()
-      setOfflineOpen(false)
-      setOfflineName('')
-      toast('success', 'Offline account added')
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'That account could not be added.')
-    }
-  }
-
   const activate = async (id: string): Promise<void> => {
     try {
       await window.api.accounts.setActive(id)
@@ -104,7 +84,6 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
 
   const confirmRemove = async (): Promise<void> => {
     if (!pendingRemove) return
-    setRemoving(true)
     try {
       await window.api.accounts.remove(pendingRemove.id)
       await refreshAccounts()
@@ -112,17 +91,12 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
       setPendingRemove(null)
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'That account could not be removed.')
-    } finally {
-      setRemoving(false)
     }
   }
 
   return (
     <>
-      <SectionHeader
-        title="Accounts"
-        subtitle="Microsoft accounts unlock online play and skins. Offline accounts work on LAN and offline servers."
-      />
+      <SectionHeader title="Accounts" subtitle="Sign in with Microsoft to play Minecraft, use online servers and change skins." />
 
       {msConfigured === false && (
         <div className="mb-4 rounded-[14px] border border-accent/25 bg-accent/[0.06] p-4">
@@ -130,8 +104,8 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
             <Shield size={13} /> Microsoft login is not set up
           </p>
           <p className="mt-1 text-[10.5px] leading-relaxed text-[#A7ACB8]">
-            This build has no embedded Azure client ID, so Microsoft sign-in is unavailable. Offline accounts keep
-            working. Maintainers can set <span className="font-mono text-[#F4F5F7]">DEFAULT_MS_CLIENT_ID</span> in{' '}
+            This build has no embedded Azure client ID, so Microsoft sign-in is unavailable. Maintainers can set{' '}
+            <span className="font-mono text-[#F4F5F7]">DEFAULT_MS_CLIENT_ID</span> in{' '}
             <span className="font-mono text-[#F4F5F7]">src/shared/msClientId.ts</span>.
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
@@ -147,7 +121,7 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
 
       <Panel id="accounts-list" title="Signed in" description={`${accounts.length} account${accounts.length === 1 ? '' : 's'} on this PC`}>
         {accounts.length === 0 ? (
-          <p className="py-3 text-[11px] text-[#6B707C]">No accounts yet. Add one below to play online.</p>
+          <p className="py-3 text-[11px] text-[#6B707C]">No accounts yet. Sign in with Microsoft below.</p>
         ) : (
           <div className="grid gap-2 py-2 sm:grid-cols-2">
             {accounts.map((account) => {
@@ -157,7 +131,7 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
                   key={account.id}
                   className={cn(
                     'flex flex-col gap-2.5 rounded-[14px] border p-3 transition-colors',
-                    active ? 'border-accent/40 bg-accent/[0.06]' : 'border-[#242832] bg-[#1C1F26] hover:border-[#242832]'
+                    active ? 'border-accent/40 bg-accent/[0.06]' : 'border-[#242832] bg-[#1C1F26]'
                   )}
                 >
                   <div className="flex items-center gap-3">
@@ -173,18 +147,12 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
                         {active && <Badge color="accent">Active</Badge>}
                         {account.needsReauth && <Badge color="red">Sign in again</Badge>}
                       </div>
-                      <p className="truncate text-[9.5px] uppercase tracking-wider text-[#6B707C]">
-                        {account.type === 'microsoft' ? 'Microsoft' : 'Offline'}
-                      </p>
+                      <p className="truncate text-[9.5px] uppercase tracking-wider text-[#6B707C]">Microsoft</p>
                       <p className="truncate font-mono text-[9.5px] text-[#6B707C]">{account.uuid || 'no UUID yet'}</p>
                     </div>
                   </div>
                   <p className="text-[10px] text-[#6B707C]">
-                    {account.type === 'microsoft'
-                      ? account.expiresAt
-                        ? `Session valid until ${formatDate(account.expiresAt)}`
-                        : 'Microsoft session'
-                      : 'Offline profile — no Microsoft services'}
+                    {account.expiresAt ? `Session valid until ${formatDate(account.expiresAt)}` : 'Microsoft session'}
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {!active && (
@@ -192,27 +160,20 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
                         Use
                       </Button>
                     )}
-                    {account.type === 'microsoft' && (
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        disabled={refreshingId === account.id}
-                        onClick={() => void refreshOne(account)}
-                        title="Renew this account's session"
-                      >
-                        <RefreshCw size={10} className={refreshingId === account.id ? 'animate-spin' : ''} /> Refresh
-                      </Button>
-                    )}
-                    <div className="flex-1" />
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="text-[#F87171]/80 hover:text-[#F87171]"
-                      onClick={() => setPendingRemove(account)}
-                      aria-label={`Remove ${account.username}`}
+                      disabled={refreshingId === account.id}
+                      onClick={() => void refreshOne(account)}
+                      title="Renew this account's session"
                     >
-                      <Trash2 size={10} /> Remove
+                      <RefreshCw size={10} className={refreshingId === account.id ? 'animate-spin' : ''} /> Refresh
                     </Button>
+                    <div className="flex-1" />
+                    <RemoveButton
+                      onRetract={() => setPendingRemove(account)}
+                      title={`Remove ${account.username}`}
+                    />
                   </div>
                 </div>
               )
@@ -230,9 +191,6 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
             <User size={12} /> Add Microsoft account
           </Button>
           {msConfigured === false && <Badge color="yellow">Not configured</Badge>}
-          <Button variant="secondary" size="sm" onClick={() => setOfflineOpen(true)} data-setting-id="accounts-add-offline">
-            Add offline account
-          </Button>
         </div>
       </Panel>
 
@@ -248,17 +206,15 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
 
       <Modal
         open={Boolean(pendingRemove)}
-        onClose={() => (removing ? undefined : setPendingRemove(null))}
+        onClose={() => setPendingRemove(null)}
         title="Remove account"
         size="sm"
         footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setPendingRemove(null)} disabled={removing}>
+          <div className="flex items-center justify-between gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setPendingRemove(null)}>
               Cancel
             </Button>
-            <Button variant="danger" size="sm" onClick={() => void confirmRemove()} disabled={removing}>
-              {removing ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />} Remove account
-            </Button>
+            <HoldButton label="Hold to remove" onConfirm={() => confirmRemove()} />
           </div>
         }
       >
@@ -277,10 +233,7 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
 
       <Modal open={setupOpen} onClose={() => setSetupOpen(false)} title="Microsoft login is not configured" size="sm">
         <div className="space-y-3 text-[11px] leading-relaxed text-[#A7ACB8]">
-          <p>
-            This build has no public Azure application (client) ID, so Microsoft sign-in is unavailable. Offline accounts
-            keep working.
-          </p>
+          <p>This build has no public Azure application (client) ID, so Microsoft sign-in is unavailable.</p>
           <p className="text-[#8B909C]">
             Maintainers only: paste the ID into <span className="font-mono text-[#F4F5F7]">src/shared/msClientId.ts</span>{' '}
             and rebuild. Development builds may use <span className="font-mono text-[#F4F5F7]">MS_CLIENT_ID</span> in{' '}
@@ -298,27 +251,6 @@ export function AccountsSection(_props: SectionProps): React.JSX.Element {
               }
             >
               Open README <ExternalLink size={11} />
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal open={offlineOpen} onClose={() => setOfflineOpen(false)} title="Add offline account" size="sm">
-        <div className="space-y-3">
-          <Field label="Username" hint="3–16 characters. Used only on servers with online-mode=false.">
-            <TextInput
-              value={offlineName}
-              onChange={(event) => setOfflineName(event.target.value)}
-              placeholder="Steve"
-              autoFocus
-            />
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setOfflineOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={() => void addOffline()} disabled={offlineName.trim().length < 3}>
-              Add
             </Button>
           </div>
         </div>

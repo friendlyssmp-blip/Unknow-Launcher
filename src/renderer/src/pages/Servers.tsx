@@ -336,7 +336,7 @@ export function ServersPage(): React.JSX.Element {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search servers"
-              className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] px-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
+              className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] px-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent"
             />
           </div>
           <Select

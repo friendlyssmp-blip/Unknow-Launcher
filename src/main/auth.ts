@@ -1,9 +1,7 @@
-import crypto from 'node:crypto'
 import { accountsStore, getActiveAccount } from './store'
-import { offlineUuid } from './minecraft'
 import { fetchJson, fetchWithRetry } from './net'
 import { mainLog } from './logger'
-import { assertSkinPng, decodeSkinPng, getOfflineSkinProfile, invalidateFaceCache } from './skins'
+import { assertSkinPng, decodeSkinPng, invalidateFaceCache } from './skins'
 import type { Account, DeviceCodeInfo, SkinProfile, SkinUploadResult } from '../shared/types'
 import { DEFAULT_MS_CLIENT_ID } from '../shared/msClientId'
 import { backoffDelay, classifyRefreshFailure, REFRESH_MARGIN_MS } from '../shared/sessionPolicy'
@@ -15,6 +13,7 @@ const XBL_URL = 'https://user.auth.xboxlive.com/user/authenticate'
 const XSTS_URL = 'https://xsts.auth.xboxlive.com/xsts/authorize'
 const MC_LOGIN_URL = 'https://api.minecraftservices.com/authentication/login_with_xbox'
 const MC_PROFILE_URL = 'https://api.minecraftservices.com/minecraft/profile'
+const MC_STORE_URL = 'https://api.minecraftservices.com/entitlements/mcstore'
 const SCOPE = 'XboxLive.signin XboxLive.offline_access'
 const REAUTH_MESSAGE = 'Session expired — sign in with Microsoft again.'
 
@@ -227,7 +226,71 @@ function toAccount(profile: McProfile, tokens: TokenResponse, previousId?: strin
     accessToken: tokens.access_token,
     expiresAt: Date.now() + tokens.expires_in * 1000 - 60_000,
     xuid: (tokens as unknown as { xuid?: string }).xuid,
+    ownsMinecraft: true,
     needsReauth: false
+  }
+}
+
+/** Minecraft Services lists owned products; game_minecraft is the game itself. */
+async function fetchOwnsMinecraft(token: string): Promise<boolean> {
+  const response = await fetchWithRetry(
+    MC_STORE_URL,
+    { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } },
+    1,
+    5_000
+  )
+  if (response.status === 401) throw new UnauthorizedError()
+  if (!response.ok) throw new TransientError('Could not check this account’s Minecraft ownership right now.')
+  const data = (await response.json().catch(() => ({}))) as { items?: { name?: string }[] }
+  return (data.items ?? []).some((item) => item.name === 'game_minecraft' || item.name === 'product_minecraft')
+}
+
+/** Sign-in and session refresh must prove the account owns Minecraft. */
+async function verifiedMcProfile(token: string): Promise<McProfile> {
+  const owns = await fetchOwnsMinecraft(token)
+  if (!owns) throw new Error('This account doesn’t own Minecraft.')
+  return fetchMcProfile(token)
+}
+
+/**
+ * Checks profile and entitlements before Play. A Microsoft account already
+ * verified on this PC can still launch when the network is down; an account
+ * that never signed in, or does not own the game, cannot.
+ */
+let offlineRemovalNotice = 0
+
+export function consumeOfflineRemovalNotice(): number {
+  const count = offlineRemovalNotice
+  offlineRemovalNotice = 0
+  return count
+}
+
+export async function verifyPlayAccount(account: Account): Promise<Account> {
+  if (account.type !== 'microsoft') throw new Error('Sign in with Microsoft before playing.')
+  if (account.needsReauth) throw new Error(REAUTH_MESSAGE)
+  if (!account.accessToken || !account.uuid || !account.username) throw new Error(REAUTH_MESSAGE)
+  try {
+    const owns = await withUnauthorizedRetry(account, (token) => fetchOwnsMinecraft(token))
+    if (!owns) {
+      updateAccount(account.id, { ownsMinecraft: false })
+      throw new Error('This account doesn’t own Minecraft.')
+    }
+    const profile = await withUnauthorizedRetry(account, (token) => fetchMcProfile(token))
+    const updated = updateAccount(account.id, {
+      ownsMinecraft: true,
+      username: profile.name,
+      uuid: profile.id,
+      needsReauth: false
+    })
+    return updated ?? account
+  } catch (error) {
+    if (error instanceof Error && error.message === 'This account doesn’t own Minecraft.') throw error
+    // A verified account can keep playing without internet on this PC.
+    if (account.ownsMinecraft && account.uuid && account.username && account.accessToken) {
+      mainLog.warn(`Ownership check skipped offline for ${account.username}`)
+      return account
+    }
+    throw error
   }
 }
 
@@ -277,7 +340,7 @@ export async function signInMicrosoft(onDeviceCode: (info: DeviceCodeInfo) => vo
   const xbl = await authenticateXboxLive(tokens.access_token)
   const xsts = await authorizeXsts(xbl.token)
   const mc = await loginMinecraft(xsts)
-  const profile = await fetchMcProfile(mc.access_token)
+  const profile = await verifiedMcProfile(mc.access_token)
   const account = toAccount(profile, mc, undefined, tokens.refresh_token)
 
   const file = accountsStore.get()
@@ -331,7 +394,7 @@ async function rebuildSession(account: Account, msAccessToken: string, msRefresh
   const xbl = await authenticateXboxLive(msAccessToken)
   const xsts = await authorizeXsts(xbl.token)
   const mc = await loginMinecraft(xsts)
-  const profile = await fetchMcProfile(mc.access_token)
+  const profile = await verifiedMcProfile(mc.access_token)
   const updated = toAccount(profile, mc, account.id, msRefreshToken ?? readRefreshToken(account.id))
   const file = accountsStore.get()
   accountsStore.set({
@@ -387,8 +450,8 @@ async function refreshMicrosoftSession(account: Account): Promise<Account> {
 export async function ensureValidMinecraftSession(accountId?: string): Promise<Account> {
   const file = accountsStore.get()
   const account = accountId ? file.accounts.find((entry) => entry.id === accountId) : getActiveAccount()
-  if (!account) throw new Error('No account selected. Add an account in the top bar first.')
-  if (account.type === 'offline') return account
+  if (!account) throw new Error('Sign in with Microsoft before playing.')
+  if (account.type !== 'microsoft') throw new Error('Sign in with Microsoft before playing.')
   if (tokenIsFresh(account)) return account
 
   const pending = refreshInFlight.get(account.id)
@@ -483,20 +546,28 @@ export function migrateAccountSecrets(): void {
   }
 }
 
-export function addOfflineAccount(username: string): Account {
-  const name = username.trim()
-  if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) {
-    throw new Error('Offline username must be 3-16 characters (letters, numbers and underscores).')
-  }
-  const account: Account = {
-    id: `offline-${crypto.randomUUID()}`,
-    type: 'offline',
-    username: name,
-    uuid: offlineUuid(name)
-  }
+/**
+ * Removes offline accounts written by older builds. Instances, worlds, mods
+ * and settings are not touched. Returns how many accounts were removed.
+ */
+export function purgeOfflineAccounts(): number {
   const file = accountsStore.get()
-  accountsStore.set({ accounts: [...file.accounts, account], activeId: account.id })
-  return account
+  const microsoft = file.accounts.filter((entry) => entry.type === 'microsoft')
+  const removed = file.accounts.length - microsoft.length
+  // Accounts saved by older builds are already verified with Microsoft.
+  const accounts = microsoft.map((entry) =>
+    entry.ownsMinecraft === undefined ? { ...entry, ownsMinecraft: Boolean(entry.uuid && entry.username) } : entry
+  )
+  if (removed === 0 && accounts.every((entry, index) => entry === microsoft[index])) return 0
+  const activeId = accounts.some((entry) => entry.id === file.activeId)
+    ? file.activeId
+    : (accounts[0]?.id ?? null)
+  accountsStore.set({ accounts, activeId })
+  if (removed > 0) {
+    offlineRemovalNotice += removed
+    mainLog.info(`Removed ${removed} saved offline account${removed === 1 ? '' : 's'}`)
+  }
+  return removed
 }
 
 export function setActiveAccount(id: string): Account | null {
@@ -518,7 +589,6 @@ const lastSkinProfile = new Map<string, SkinProfile>()
 
 export async function getSkinProfile(): Promise<SkinProfile> {
   const account = await ensureValidMinecraftSession()
-  if (account.type === 'offline') return getOfflineSkinProfile(account)
   try {
     const profile = await withUnauthorizedRetry(account, (token) => fetchMcProfile(token))
     const skin = profile.skins?.find((entry) => entry.state === 'ACTIVE')
@@ -700,13 +770,6 @@ export async function uploadSkin(dataUrl: string, model: 'classic' | 'slim'): Pr
   } catch (failure) {
     return skinFailure(failure)
   }
-  if (account.type === 'offline') {
-    return {
-      ok: false,
-      code: 'offline',
-      message: 'Offline accounts keep their skins locally; there is no Microsoft profile to upload to.'
-    }
-  }
   // Normalizing here means the API always receives a real 64x64 RGBA PNG and
   // an invalid file is refused before anything is sent.
   let buffer: Buffer
@@ -762,7 +825,6 @@ export async function uploadSkin(dataUrl: string, model: 'classic' | 'slim'): Pr
 /** A null cape removes the equipped one: the API answers DELETE, not PUT. */
 export async function setActiveCape(capeId: string | null): Promise<void> {
   const account = await ensureValidMinecraftSession()
-  if (account.type === 'offline') throw new Error('Capes require a Microsoft account.')
   const send = async (token: string): Promise<void> => {
     const response = capeId
       ? await fetchWithRetry(

@@ -447,6 +447,12 @@ export function applyTheme(
       root.setProperty('--surface-650-rgb', `${Math.round(middle.r)} ${Math.round(middle.g)} ${Math.round(middle.b)}`)
     }
 
+    // Text on an accent button: dark on bright colours, white on dark colours.
+    const accentRgb = parseHex(theme.accent)
+    const accentLuminance = accentRgb
+      ? (0.2126 * accentRgb.r + 0.7152 * accentRgb.g + 0.0722 * accentRgb.b) / 255
+      : 1
+    root.setProperty('--accent-ink', accentLuminance > 0.55 ? '13 15 19' : '255 255 255')
     root.setProperty('--text-strong', tokens.color.text.strong)
     root.setProperty('--text-base', tokens.color.text.base)
     root.setProperty('--text-muted', tokens.color.text.muted)

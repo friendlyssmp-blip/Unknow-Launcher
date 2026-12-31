@@ -239,12 +239,6 @@ export const serversStore = new JsonStore<ServerInfo[]>(path.join(DATA_DIR, 'ser
 
 export const skinsStore = new JsonStore<SkinLibraryEntry[]>(path.join(DATA_DIR, 'skins.json'), () => [])
 
-/** Offline account id → equipped local skin id. */
-export const offlineSkinsStore = new JsonStore<Record<string, string>>(
-  path.join(DATA_DIR, 'skins-equipped.json'),
-  () => ({})
-)
-
 export const contentStore = new JsonStore<Record<string, InstalledContent[]>>(
   path.join(DATA_DIR, 'content.json'),
   () => ({})
@@ -272,7 +266,6 @@ export function flushAll(): void {
   groupsStore.flush()
   serversStore.flush()
   skinsStore.flush()
-  offlineSkinsStore.flush()
   contentStore.flush()
   storageCacheStore.flush()
   newsCacheStore.flush()

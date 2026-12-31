@@ -10,6 +10,7 @@ import { DownloadsPanel } from './components/DownloadsPanel'
 import { TaskBar } from './components/TaskBar'
 import { CommandPalette } from './components/CommandPalette'
 import { UpdateNotice } from './components/UpdateNotice'
+import { Welcome } from './components/Welcome'
 import { CreateProfileDialog } from './components/CreateProfileDialog'
 import { BackgroundFX } from './components/BackgroundFX'
 import { PerfOverlay } from './components/PerfOverlay'
@@ -119,6 +120,7 @@ function Shell(): React.JSX.Element {
   const settings = useApp((state) => state.settings)
   const showPerfOverlay = useApp((state) => state.settings?.showPerfOverlay ?? false)
   const instances = useApp((state) => state.instances)
+  const activeAccount = useApp((state) => state.activeAccount)
   const navigate = useApp((state) => state.navigate)
   const refreshInstances = useApp((state) => state.refreshInstances)
   const togglePalette = useApp((state) => state.togglePalette)
@@ -227,6 +229,16 @@ function Shell(): React.JSX.Element {
       <div className="flex h-screen items-center justify-center bg-[#0D0F13]">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#242832] border-t-accent" />
       </div>
+    )
+  }
+
+  // No account: one welcome screen with a single Sign in with Microsoft action.
+  if (!activeAccount) {
+    return (
+      <>
+        <BackgroundFX />
+        <Welcome />
+      </>
     )
   }
 

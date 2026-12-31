@@ -211,13 +211,13 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
         </Select>
         <div className="flex items-center gap-1">
           <IconButton className="h-11 w-11 rounded-[12px] border border-[#242832]" onClick={() => setView('grid')} aria-label="Grid view" title="Grid view">
-            <Grid2x2 size={16} className={view === 'grid' ? 'text-[#F2C14E]' : 'text-[#8B909C]'} />
+            <Grid2x2 size={16} className={view === 'grid' ? 'text-accent' : 'text-[#8B909C]'} />
           </IconButton>
           <IconButton className="h-11 w-11 rounded-[12px] border border-[#242832]" onClick={() => setView('list')} aria-label="List view" title="List view">
-            <LayoutList size={16} className={view === 'list' ? 'text-[#F2C14E]' : 'text-[#8B909C]'} />
+            <LayoutList size={16} className={view === 'list' ? 'text-accent' : 'text-[#8B909C]'} />
           </IconButton>
           <IconButton className="h-11 w-11 rounded-[12px] border border-[#242832]" onClick={() => setView('gallery')} aria-label="Gallery view" title="Gallery view">
-            <LayoutGrid size={16} className={view === 'gallery' ? 'text-[#F2C14E]' : 'text-[#8B909C]'} />
+            <LayoutGrid size={16} className={view === 'gallery' ? 'text-accent' : 'text-[#8B909C]'} />
           </IconButton>
         </div>
       </div>

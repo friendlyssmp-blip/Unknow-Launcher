@@ -121,7 +121,8 @@ export interface AppApi {
     signInMicrosoft(): Promise<Account>
     hasMicrosoftConfig(): Promise<boolean>
     cancelSignIn(): Promise<void>
-    addOffline(username: string): Promise<Account>
+    /** How many saved offline accounts were removed by the last update. */
+    offlineRemoved(): Promise<number>
     setActive(id: string): Promise<Account | null>
     remove(id: string): Promise<void>
     /** Renews the active session silently before Play or any Minecraft call. */
@@ -336,7 +337,7 @@ export interface AppApi {
     save(entry: { name: string; model: 'classic' | 'slim'; dataUrl: string }): Promise<SkinLibraryEntry[]>
     remove(id: string): Promise<SkinLibraryEntry[]>
     rename(id: string, name: string): Promise<SkinLibraryEntry[]>
-    /** Equips a local skin on the active offline account. */
+    /** Kept for old callers; local skins are not available without Microsoft. */
     equip(id: string): Promise<SkinLibraryEntry[]>
     setModel(id: string, model: 'classic' | 'slim'): Promise<SkinLibraryEntry[]>
     /** PNG data URL for 3D previews; avoids canvas tainting. */
@@ -364,6 +365,8 @@ export interface AppApi {
     install(): Promise<void>
     /** Release notes for the running version, shown once after an upgrade. */
     changelog(): Promise<{ version: string; notes?: string }>
+    /** Recent published releases with their notes. */
+    history(): Promise<{ version: string; notes?: string; date?: string }[]>
     onState(cb: (state: UpdateState) => void): Unsubscribe
   }
   news: {

@@ -19,8 +19,8 @@ import {
   newsCacheStore
 } from './store'
 import {
-  addOfflineAccount,
   cancelMicrosoftSignIn,
+  consumeOfflineRemovalNotice,
   ensureValidMinecraftSession,
   refreshAllMicrosoftAccounts,
   getSkinProfile,
@@ -34,10 +34,7 @@ import {
 import {
   accountFaceData,
   accountSkinLibrary,
-  deleteOfflineSkin,
-  equipOfflineSkin,
   renameSkin,
-  saveOfflineSkin,
   saveSkinFile,
   setSkinModel,
   skinEntryFile,
@@ -153,6 +150,7 @@ import {
   downloadUpdate,
   getChangelogForCurrentVersion,
   getUpdateState,
+  getUpdateHistory,
   installUpdate
 } from './updater'
 import { discordRpc } from './rpc'
@@ -442,7 +440,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   })
   ipcMain.handle('accounts:has-microsoft-config', () => hasMicrosoftConfig())
   ipcMain.handle('accounts:cancel-signin', () => cancelMicrosoftSignIn())
-  ipcMain.handle('accounts:add-offline', (_event, username: string) => addOfflineAccount(username))
+  ipcMain.handle('accounts:offline-removed', () => consumeOfflineRemovalNotice())
   ipcMain.handle('accounts:set-active', (_event, id: string) => setActiveAccount(id))
   ipcMain.handle('accounts:remove', (_event, id: string) => removeAccount(id))
 
@@ -800,7 +798,6 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('skins:library', () => accountSkinLibrary(getActiveAccount()))
   ipcMain.handle('skins:save', (_event, entry: { name: string; model: 'classic' | 'slim'; dataUrl: string }) => {
     const account = getActiveAccount()
-    if (account?.type === 'offline') return saveOfflineSkin(account.id, entry)
     const item: SkinLibraryEntry = {
       id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
       name: entry.name,
@@ -812,16 +809,12 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     return accountSkinLibrary(account)
   })
   ipcMain.handle('skins:remove', (_event, id: string) => {
-    const entry = skinsStore.get().find((item) => item.id === id)
-    if (entry?.accountId) return deleteOfflineSkin(entry.accountId, id)
     skinsStore.set(skinsStore.get().filter((item) => item.id !== id))
     return accountSkinLibrary(getActiveAccount())
   })
   ipcMain.handle('skins:rename', (_event, id: string, name: string) => renameSkin(id, name))
-  ipcMain.handle('skins:equip', (_event, id: string) => {
-    const account = getActiveAccount()
-    if (!account || account.type !== 'offline') throw new Error('Local skins can only be equipped on offline accounts.')
-    return equipOfflineSkin(account.id, id)
+  ipcMain.handle('skins:equip', () => {
+    throw new Error('Local skins are not available. Sign in with Microsoft to change your skin.')
   })
   ipcMain.handle('skins:set-model', (_event, id: string, model: 'classic' | 'slim') => {
     setSkinModel(id, model)
@@ -866,6 +859,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('updater:download', () => downloadUpdate())
   ipcMain.handle('updater:install', () => installUpdate())
   ipcMain.handle('updater:changelog', () => getChangelogForCurrentVersion())
+  ipcMain.handle('updater:history', () => getUpdateHistory())
   ipcMain.handle('news:list', () => fetchNews())
 
   // The renderer only names the page it is showing; the main process decides

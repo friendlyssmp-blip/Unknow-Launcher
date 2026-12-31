@@ -1,3 +1,35 @@
+<!-- 0.9.28 -->
+Unknow Launcher 0.9.28 removes offline accounts, makes Microsoft sign-in the only way in, and improves the interface and updates.
+
+## Microsoft accounts only
+
+- **Offline accounts are gone.** The offline sign-in, its buttons, forms, texts, search entries and translations are removed. Saved offline accounts are deleted on update with a notice; instances, worlds, mods and settings stay.
+- **Sign-in is checked before every launch.** The launcher checks Microsoft OAuth, Xbox Live, XSTS, Minecraft entitlements and profile before Play. A Microsoft account already verified on this PC can still play offline; an account that never signed in cannot.
+- **No way back to offline.** No argument, edited setting or import can create an offline account.
+- **Welcome screen.** With no account, the launcher shows a welcome screen with one button: Sign in with Microsoft.
+- **Official downloads and notice.** Minecraft files come only from official servers. About and the welcome screen show: Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+
+## Interface
+
+- **Settings.** The page is centered, the category highlight slides, rows fade in one by one, Discord has a “What is shared?” section, search jumps and highlights, and Reset needs a 3-second hold.
+- **Buttons.** Shared Button styles with variants, and a quiet Remove button that turns red and shows Remove without moving the row.
+- **Hold to delete.** Deleting an instance, world, file, skin, account and Reset needs a 3-second hold. Letting go cancels; Space and Enter work. Fabric API stays protected.
+- **Own Vanilla icon.** Vanilla shows its own SVG logo instead of the grass block.
+- **Themes.** Every color follows the accent, with no fixed gold. The theme change shows a 400 ms circle from the click, text stays readable, and the choice is saved without a flash.
+- **Motion.** New fade and slide, rows in sequence, light on cards and a rim light on the skin. Motion uses only transform and opacity, pauses while the game runs, follows Animations and Reduce motion, and targets 60 FPS.
+
+## Updates
+
+- **One update window.** It checks, shows up to date, shows a new version, downloads with real progress, installs, or shows an error with Retry.
+- **Update page.** Shows the version, channel, automatic updates and the release history. The file is checked before install.
+- **Clean install flow.** Automatic install restarts by itself only when automatic updates are on; otherwise it waits for “Restart to finish”.
+
+## Notes
+
+- All existing functions remain, except offline accounts.
+- The UI was not opened from this environment. Checks: web and main typecheck, `npm test` (289 checks in 59 suites) and `npm run build` pass.
+- Manual checks still needed: Microsoft sign-in and offline fallback, welcome screen, theme circle, 3-second holds, Settings table and search, update window and history, frame rate, skin rim light and the deleted-account notice.
+
 <!-- 0.9.27 -->
 Unknow Launcher 0.9.27 fixes section screens, skins and project logos, and adds soft 3D cards.
 

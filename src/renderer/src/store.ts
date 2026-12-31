@@ -200,6 +200,7 @@ function coalesce<T>(apply: (value: T) => void): (value: T) => void {
 }
 
 let listenersBound = false
+let lastPointer = { x: window.innerWidth / 2, y: window.innerHeight / 2 }
 
 export const useApp = create<AppState>((set, get) => ({
   ready: false,
@@ -247,6 +248,15 @@ export const useApp = create<AppState>((set, get) => ({
       void syncPalette(settings)
       // Skin heads load in the background; initials show until they arrive.
       void get().refreshFaces()
+      const removedOffline = await window.api.accounts.offlineRemoved().catch(() => 0)
+      if (removedOffline > 0) {
+        get().toast(
+          'info',
+          `${removedOffline} saved offline account${removedOffline === 1 ? ' was' : 's were'} removed. Instances, worlds, mods and settings were kept.`,
+          undefined,
+          'Offline accounts removed'
+        )
+      }
     } catch (error) {
       get().toast('error', error instanceof Error ? error.message : 'Could not load launcher data')
     } finally {
@@ -258,6 +268,13 @@ export const useApp = create<AppState>((set, get) => ({
       // Animated banners stop while the launcher is in the background.
       window.addEventListener('focus', () => set({ focused: true }))
       window.addEventListener('blur', () => set({ focused: false }))
+      window.addEventListener(
+        'pointerdown',
+        (event) => {
+          lastPointer = { x: event.clientX, y: event.clientY }
+        },
+        { capture: true }
+      )
     }
 
     window.api.downloads.onUpdate(applyDownloads)
@@ -365,17 +382,33 @@ export const useApp = create<AppState>((set, get) => ({
 
   setSettings: async (patch) => {
     const settings = await window.api.settings.update(patch)
-    set({ settings, settingsSavedAt: Date.now() })
-    applyAppearance(settings, get().palette)
-    // A new image, palette mode or dim/blur change repaints the theme.
-    if (
-      'backgroundImage' in patch ||
-      'backgroundPaletteMode' in patch ||
-      'backgroundDim' in patch ||
-      'backgroundBlur' in patch ||
-      'backgroundPerformanceMode' in patch
-    ) {
-      void syncPalette(settings)
+    const themeChanged = 'accent' in patch || 'theme' in patch || 'backgroundColor' in patch
+    const apply = (): void => {
+      set({ settings, settingsSavedAt: Date.now() })
+      applyAppearance(settings, get().palette)
+      // A new image, palette mode or dim/blur change repaints the theme.
+      if (
+        'backgroundImage' in patch ||
+        'backgroundPaletteMode' in patch ||
+        'backgroundDim' in patch ||
+        'backgroundBlur' in patch ||
+        'backgroundPerformanceMode' in patch
+      ) {
+        void syncPalette(settings)
+      }
+    }
+    const root = document.documentElement
+    const canRipple =
+      themeChanged &&
+      root.dataset.animations !== 'false' &&
+      window.matchMedia('(prefers-reduced-motion: no-preference)').matches &&
+      typeof document.startViewTransition === 'function'
+    if (canRipple) {
+      root.style.setProperty('--theme-x', `${lastPointer.x}px`)
+      root.style.setProperty('--theme-y', `${lastPointer.y}px`)
+      document.startViewTransition(apply)
+    } else {
+      apply()
     }
   },
 

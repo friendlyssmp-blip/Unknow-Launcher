@@ -148,7 +148,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
             <button
               type="button"
               onClick={() => navigate({ page: 'settings', section: 'updates' })}
-              className="text-[#F2C14E] hover:underline"
+              className="text-accent hover:underline"
             >
               Update available
             </button>

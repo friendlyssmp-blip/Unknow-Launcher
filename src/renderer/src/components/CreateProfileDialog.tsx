@@ -651,7 +651,7 @@ export function CreateProfileDialog({
                 placeholder="New group name"
                 maxLength={40}
                 autoFocus
-                className="h-9 min-w-0 flex-1 rounded-[10px] border border-[#242832] bg-[#0D0F13] px-3 text-[13px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
+                className="h-9 min-w-0 flex-1 rounded-[10px] border border-[#242832] bg-[#0D0F13] px-3 text-[13px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent"
               />
               <Button variant="primary" size="sm" onClick={() => void createGroupInline()} disabled={creatingGroup || !newGroupName.trim()}>
                 {creatingGroup ? <Spinner size={12} /> : <Plus size={12} />} Create
@@ -728,7 +728,7 @@ export function CreateProfileDialog({
                   className={cn(
                     'flex h-20 min-w-[110px] flex-col items-center justify-center gap-1.5 rounded-[12px] border transition-colors',
                     loader === option.value
-                      ? 'border-[#F2C14E] bg-transparent'
+                      ? 'border-accent bg-transparent'
                       : 'border-[#242832] bg-transparent hover:border-[#323845]',
                     !loaderAvailable(option.value) && 'cursor-not-allowed opacity-35 hover:border-[#242832]'
                   )}

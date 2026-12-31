@@ -41,8 +41,7 @@ import {
 import { ensureJava } from './java'
 import { PlayFailureError } from '../shared/playFailure'
 import { recordPlayFailure } from './diagnostics'
-import { ensureValidMinecraftSession } from './auth'
-import { applyOfflineSkin } from './skins'
+import { ensureValidMinecraftSession, verifyPlayAccount } from './auth'
 import { identifyInstalledContent as identifyImportedContent } from './contentIdentity'
 import { satisfiesRange } from './modtools/versions'
 import { removeRetiredCapesMod } from './retiredMods'
@@ -1653,9 +1652,16 @@ export async function playInstance(id: string): Promise<void> {
   try {
     // Always renew silently before Play so an expired token never blocks the game.
     profile = await ensureValidMinecraftSession(account.id)
+    profile = await verifyPlayAccount(profile)
   } catch (error) {
-    setStatus(id, 'idle')
-    throw error
+    // A Microsoft account already verified on this PC can play without internet.
+    const transient = !(error instanceof Error && /sign in|own Minecraft/i.test(error.message))
+    if (transient && account.ownsMinecraft && account.uuid && account.username && account.accessToken) {
+      profile = account
+    } else {
+      setStatus(id, 'idle')
+      throw error
+    }
   }
 
   stoppingInstances.delete(id)
@@ -1737,8 +1743,6 @@ export async function playInstance(id: string): Promise<void> {
       fullInstance.settings.maxRamMb = recommended
       fullInstance.settings.minRamMb = Math.min(1024, recommended)
     }
-    if (profile.type === 'offline') applyOfflineSkin(fullInstance, profile)
-
     const onLog = (line: LogLine): void => {
       const buffer = logBuffers.get(id) ?? []
       buffer.push(line)

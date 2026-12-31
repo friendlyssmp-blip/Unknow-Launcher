@@ -430,7 +430,7 @@ export function ContentBrowser({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={`Search ${(TYPES.find((entry) => entry.value === type)?.label ?? 'content').toLowerCase()}`}
-              className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] pl-11 pr-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
+              className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] pl-11 pr-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent"
             />
           </div>
           <Select
@@ -475,7 +475,7 @@ export function ContentBrowser({
               onClick={() => setView('grid')}
               className={cn(
                 'flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#242832]',
-                view === 'grid' ? 'text-[#F2C14E]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
+                view === 'grid' ? 'text-accent' : 'text-[#8B909C] hover:text-[#F4F5F7]'
               )}
               title="Grid view"
               aria-label="Grid view"
@@ -487,7 +487,7 @@ export function ContentBrowser({
               onClick={() => setView('list')}
               className={cn(
                 'flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#242832]',
-                view === 'list' ? 'text-[#F2C14E]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
+                view === 'list' ? 'text-accent' : 'text-[#8B909C] hover:text-[#F4F5F7]'
               )}
               title="List view"
               aria-label="List view"

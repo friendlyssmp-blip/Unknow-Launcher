@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, EmptyState, Field, Modal, Segmented, Skeleton, Spinner, TextInput, Toggle } from '../components/ui'
+import { HoldButton } from '../components/HoldButton'
 import { cn, mediaUrl, skinHead } from '../lib/utils'
 import type { SkinLibraryEntry, SkinProfile } from '@shared/types'
 
@@ -68,6 +69,15 @@ function SkinPreview({
           viewer.controls.enablePan = false
           viewer.controls.minDistance = 40
           viewer.controls.maxDistance = 120
+          // Main light from the front, softer fill and a rim light behind.
+          viewer.globalLight.intensity = 0.7
+          viewer.cameraLight.intensity = 0.85
+          // Back light for the rim: clone the viewer's own light so it shares its type.
+          const rim = viewer.cameraLight.clone()
+          rim.intensity = 0.55
+          rim.color.set('#B9D4FF')
+          rim.position.set(-3, 2.5, -4)
+          viewer.scene.add(rim)
           viewerRef.current = viewer as unknown as typeof viewerRef.current
           setMounted(true)
         } catch {
@@ -291,6 +301,7 @@ export function SkinsPage(): React.JSX.Element {
   const [rotating, setRotating] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedTexture, setSelectedTexture] = useState<string | undefined>(undefined)
+  const [pendingDelete, setPendingDelete] = useState<SkinLibraryEntry | null>(null)
   const [renameEntry, setRenameEntry] = useState<SkinLibraryEntry | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [saveOpen, setSaveOpen] = useState(false)
@@ -298,8 +309,6 @@ export function SkinsPage(): React.JSX.Element {
   const [downloading, setDownloading] = useState(false)
   const [validating, setValidating] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-
-  const isOffline = activeAccount?.type === 'offline'
 
   const load = async (silent = false): Promise<void> => {
     if (!silent) setLoading(true)
@@ -380,35 +389,11 @@ export function SkinsPage(): React.JSX.Element {
     )
   }
 
-  const saveAndEquip = async (dataUrl: string, skinModel: SkinModel, name: string): Promise<void> => {
-    const previous = library.find((entry) => entry.equipped) ?? null
-    const saved = await window.api.skins.save({ name, model: skinModel, dataUrl })
-    setLibrary(saved)
-    const newest = saved[0]
-    if (newest) setLibrary(await window.api.skins.equip(newest.id))
-    setPending(null)
-    setSelectedId(null)
-    await load(true)
-    toast(
-      'success',
-      'Skin equipped — applied next time you play',
-      previous
-        ? {
-            label: 'Undo',
-            run: () => {
-              void window.api.skins.equip(previous.id).then(() => load(true)).catch(() => undefined)
-            }
-          }
-        : undefined
-    )
-  }
-
   /** Choosing a skin applies it right away: no extra confirmation step. */
   const autoApply = async (dataUrl: string, skinModel: SkinModel, name: string): Promise<void> => {
     setBusy(true)
     try {
-      if (isOffline) await saveAndEquip(dataUrl, skinModel, name)
-      else await applyToMinecraftData(dataUrl, skinModel)
+      await applyToMinecraftData(dataUrl, skinModel)
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Could not apply this skin')
       void refreshAccounts()
@@ -470,16 +455,8 @@ export function SkinsPage(): React.JSX.Element {
       setPending(null)
       setSaveOpen(false)
       await load(true)
-      if (isOffline) {
-        // The saved entry is what gets equipped, so nothing is uploaded.
-        const newest = saved[0]
-        if (newest) setLibrary(await window.api.skins.equip(newest.id))
-        await load(true)
-        toast('success', `Saved “${name}” and equipped`)
-      } else {
-        // Saving also applies, exactly like choosing a file does.
-        await applyToMinecraftData(dataUrl, model)
-      }
+      // Saving also applies, exactly like choosing a file does.
+      await applyToMinecraftData(dataUrl, model)
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Could not save this skin')
     } finally {
@@ -506,21 +483,6 @@ export function SkinsPage(): React.JSX.Element {
     }
   }
 
-  const equip = async (entry: SkinLibraryEntry): Promise<void> => {
-    setBusy(true)
-    try {
-      const updated = await window.api.skins.equip(entry.id)
-      setLibrary(updated)
-      setSelectedId(entry.id)
-      await load(true)
-      toast('success', `“${entry.name}” equipped — applied next time you play`)
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Could not equip that skin')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const applyToMinecraft = async (entry: SkinLibraryEntry): Promise<void> => {
     if (!entry.dataUrl) {
       toast('error', 'This local skin has no image data to upload.')
@@ -542,9 +504,9 @@ export function SkinsPage(): React.JSX.Element {
     // The preview always follows the toggle, even before a skin is saved.
     setModel(value)
     if (pending) return
-    const target = selectedEntry ?? (isOffline ? (library.find((entry) => entry.equipped) ?? null) : null)
+    const target = selectedEntry ?? null
     if (!target) {
-      if (!isOffline) toast('info', 'Model set for the preview — press Apply to Minecraft to upload it.')
+      toast('info', 'Model set for the preview — press Apply to Minecraft to upload it.')
       return
     }
     if (target.model === value) return
@@ -553,9 +515,9 @@ export function SkinsPage(): React.JSX.Element {
       setLibrary(updated)
       await load(true)
       // Microsoft skins carry the model with the upload, so re-apply it now.
-      const texture = isOffline ? undefined : await window.api.skins.texture(target.id).catch(() => undefined)
+      const texture = await window.api.skins.texture(target.id).catch(() => undefined)
       if (texture) await applyToMinecraftData(texture, value)
-      else toast('success', isOffline ? 'Model updated for this skin' : 'Model saved')
+      else toast('success', 'Model saved')
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Could not update the model')
     }
@@ -564,6 +526,7 @@ export function SkinsPage(): React.JSX.Element {
   const removeEntry = async (entry: SkinLibraryEntry): Promise<void> => {
     try {
       setLibrary(await window.api.skins.remove(entry.id))
+      setPendingDelete(null)
       if (selectedId === entry.id) setSelectedId(null)
       await load(true)
       toast('info', `Removed “${entry.name}”`)
@@ -615,9 +578,7 @@ export function SkinsPage(): React.JSX.Element {
     }
   }
 
-  const modelHint = isOffline
-    ? 'Saved with the skin. Local skins follow the model you pick here.'
-    : 'Changing the model applies it right away on Microsoft accounts.'
+  const modelHint = 'Changing the model applies it right away on Microsoft accounts.'
 
   return (
     <div className="px-10 pb-8">
@@ -630,7 +591,7 @@ export function SkinsPage(): React.JSX.Element {
         <EmptyState
           icon={<Shirt size={26} />}
           title="No account selected"
-          description="Add a Microsoft or offline account in the top bar to manage skins."
+          description="Sign in with Microsoft to manage skins."
         />
       ) : (
         <>
@@ -680,7 +641,7 @@ export function SkinsPage(): React.JSX.Element {
                 {activeAccount.username}
               </p>
               <p className="mt-0.5 text-[13px] text-[#8B909C]">
-                {isOffline ? 'Offline' : 'Microsoft'} · {previewModel === 'slim' ? 'Slim' : 'Classic'}
+                Microsoft · {previewModel === 'slim' ? 'Slim' : 'Classic'}
               </p>
 
               <div className="mt-4">
@@ -800,11 +761,7 @@ export function SkinsPage(): React.JSX.Element {
                         )
                       })}
                     </div>
-                    {isOffline ? (
-                      <p className="mt-2 text-[10px] leading-relaxed text-[#6B707C]">
-                        Offline accounts cannot own Microsoft capes.
-                      </p>
-                    ) : !profile?.capes.length ? (
+                    {!profile?.capes.length ? (
                       <p className="mt-2 text-[10px] leading-relaxed text-[#6B707C]">
                         No capes on this Microsoft account yet.
                       </p>
@@ -858,7 +815,7 @@ export function SkinsPage(): React.JSX.Element {
                             setPending(null)
                             setSelectedId(active ? null : entry.id)
                           }}
-                          onDoubleClick={() => void (isOffline ? equip(entry) : applyToMinecraft(entry))}
+                          onDoubleClick={() => void applyToMinecraft(entry)}
                           className="checker flex h-[104px] w-full items-center justify-center overflow-hidden"
                           title={entry.name}
                         >
@@ -887,8 +844,8 @@ export function SkinsPage(): React.JSX.Element {
                         )}
                         <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center gap-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100">
                           <button
-                            onClick={() => void (isOffline ? equip(entry) : applyToMinecraft(entry))}
-                            title={isOffline ? 'Equip' : 'Apply to Minecraft'}
+                            onClick={() => void applyToMinecraft(entry)}
+                            title="Apply to Minecraft"
                             className="rounded-md bg-[#0D0F13]/70 p-1.5 text-[#F4F5F7] hover:text-accent"
                           >
                             <Check size={12} />
@@ -913,7 +870,7 @@ export function SkinsPage(): React.JSX.Element {
                             </button>
                           )}
                           <button
-                            onClick={() => void removeEntry(entry)}
+                            onClick={() => setPendingDelete(entry)}
                             title="Delete"
                             className="rounded-md bg-[#0D0F13]/70 p-1.5 text-[#F4F5F7] hover:text-[#F87171]"
                           >
@@ -936,6 +893,31 @@ export function SkinsPage(): React.JSX.Element {
           </div>
         </>
       )}
+
+      <Modal
+        open={Boolean(pendingDelete)}
+        onClose={() => setPendingDelete(null)}
+        title="Remove skin"
+        size="sm"
+        footer={
+          <div className="flex items-center justify-between gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <HoldButton
+              label="Hold to remove"
+              onConfirm={() => {
+                if (pendingDelete) void removeEntry(pendingDelete)
+              }}
+            />
+          </div>
+        }
+      >
+        <p className="text-[12px] leading-relaxed text-[#A7ACB8]">
+          Remove <span className="font-medium text-[#F4F5F7]">{pendingDelete?.name}</span> from My Skins? The skin on
+          your Microsoft account stays unchanged.
+        </p>
+      </Modal>
 
       <Modal open={saveOpen} onClose={() => setSaveOpen(false)} title="Save skin" size="sm">
         <div className="space-y-4">

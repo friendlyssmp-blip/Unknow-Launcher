@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   Boxes,
@@ -84,6 +84,9 @@ export function SettingsPage(): React.JSX.Element {
   const [focusId, setFocusId] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  const navRef = useRef<HTMLDivElement>(null)
+  const navButtons = useRef<Array<HTMLButtonElement | null>>([])
+  const [navThumb, setNavThumb] = useState<{ top: number; height: number } | null>(null)
 
   const matches = useMemo(() => searchSettings(search), [search])
   const resultGroups = useMemo(() => groupSettingsMatches(matches), [matches])
@@ -136,6 +139,19 @@ export function SettingsPage(): React.JSX.Element {
     setFocusId(focus ?? null)
   }
 
+  // The category highlight slides from the old item to the new one.
+  useLayoutEffect(() => {
+    const measure = (): void => {
+      const index = SETTINGS_SECTIONS.findIndex((entry) => entry.id === section)
+      const el = navButtons.current[index]
+      if (!el) return setNavThumb(null)
+      setNavThumb({ top: el.offsetTop, height: el.offsetHeight })
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [section])
+
   if (!settings) {
     return <div className="p-6 text-xs text-[#6B707C]">Loading settings...</div>
   }
@@ -154,7 +170,7 @@ export function SettingsPage(): React.JSX.Element {
   const activeSection = SETTINGS_SECTIONS.find((entry) => entry.id === section) ?? SETTINGS_SECTIONS[0]
 
   return (
-    <div className="flex flex-col px-10 pb-10">
+    <div className="mx-auto flex w-full max-w-[1080px] flex-col px-10 pb-10">
       <div className="mb-5 mt-7 flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-baseline gap-3">
@@ -195,7 +211,7 @@ export function SettingsPage(): React.JSX.Element {
             }}
             placeholder="Search settings"
             aria-label="Search settings"
-            className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] pl-10 pr-12 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
+            className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] pl-10 pr-12 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent"
           />
           {searching ? (
             <button
@@ -241,7 +257,7 @@ export function SettingsPage(): React.JSX.Element {
                   <button
                     key={suggestion.label}
                     onClick={() => goTo(suggestion.section)}
-                    className="h-9 rounded-[18px] border border-[#242832] px-3.5 text-[13px] text-[#A7ACB8] transition-colors hover:border-[#F2C14E] hover:text-[#F2C14E]"
+                    className="h-9 rounded-[18px] border border-[#242832] px-3.5 text-[13px] text-[#A7ACB8] transition-colors hover:border-accent hover:text-accent"
                   >
                     {suggestion.label}
                   </button>
@@ -284,10 +300,20 @@ export function SettingsPage(): React.JSX.Element {
       ) : (
         <div className="flex min-h-0 items-start gap-6">
           <nav className="sticky top-0 w-[200px] shrink-0" aria-label="Settings categories">
-            <div className="flex flex-col gap-0.5 rounded-[14px] border border-[#242832] bg-[#12151B] p-1.5">
-              {SETTINGS_SECTIONS.map((entry) => (
+            <div ref={navRef} className="relative flex flex-col gap-0.5 rounded-[14px] border border-[#242832] bg-[#12151B] p-1.5">
+              {navThumb && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-1.5 right-1.5 z-0 rounded-[10px] bg-[#1C1F26] transition-transform duration-200 ease-out"
+                  style={{ height: navThumb.height, transform: `translateY(${navThumb.top}px)` }}
+                />
+              )}
+              {SETTINGS_SECTIONS.map((entry, index) => (
                 <button
                   key={entry.id}
+                  ref={(el) => {
+                    navButtons.current[index] = el
+                  }}
                   type="button"
                   onClick={() => {
                     setSearch('')
@@ -295,23 +321,21 @@ export function SettingsPage(): React.JSX.Element {
                   }}
                   aria-current={section === entry.id ? 'page' : undefined}
                   className={cn(
-                    'relative flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13px] font-medium transition-colors',
-                    section === entry.id
-                      ? 'bg-[#1C1F26] text-[#F2C14E]'
-                      : 'text-[#8B909C] hover:bg-[#1C1F26]/60 hover:text-[#F4F5F7]'
+                    'relative z-10 flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13px] font-medium transition-colors',
+                    section === entry.id ? 'text-accent' : 'text-[#8B909C] hover:text-[#F4F5F7]'
                   )}
                 >
                   <span className="shrink-0">{SECTION_ICONS[entry.id]}</span>
                   <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                   {entry.id === 'updates' && (update.status === 'available' || update.status === 'downloaded') && (
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F2C14E]" />
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                   )}
                 </button>
               ))}
             </div>
           </nav>
 
-          <div className="min-w-0 w-full max-w-[760px]">
+          <div key={section} className="settings-stagger min-w-0 w-full max-w-[760px]">
             <div className="mb-3 hidden" aria-hidden="true" data-section-title={activeSection.label} />
             {section === 'general' && <GeneralSection {...sectionProps} />}
             {section === 'appearance' && <AppearanceSection {...sectionProps} />}

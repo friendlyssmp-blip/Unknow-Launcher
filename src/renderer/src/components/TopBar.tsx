@@ -9,11 +9,10 @@ import {
   Plus,
   RefreshCw,
   Settings,
-  UserPlus,
-  Users
+  UserPlus
 } from 'lucide-react'
 import { useApp } from '../store'
-import { Badge, Button, Field, Modal, TextInput } from './ui'
+import { Badge, Button, Modal } from './ui'
 import { MicrosoftSignInModal } from './MicrosoftSignInModal'
 import { AccountSwitchOverlay } from './AccountSwitchOverlay'
 import { SkinFace } from './SkinFace'
@@ -35,8 +34,6 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   const toggleTasks = useApp((state) => state.toggleTasks)
   const [accountOpen, setAccountOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
-  const [offlineOpen, setOfflineOpen] = useState(false)
-  const [offlineName, setOfflineName] = useState('')
   const [signingIn, setSigningIn] = useState(false)
   const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null)
   const [setupOpen, setSetupOpen] = useState(false)
@@ -79,18 +76,6 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
     await window.api.accounts.cancelSignIn().catch(() => undefined)
     setSigningIn(false)
     setDeviceCode(null)
-  }
-
-  const addOffline = async (): Promise<void> => {
-    try {
-      await window.api.accounts.addOffline(offlineName)
-      await refreshAccounts()
-      setOfflineOpen(false)
-      setOfflineName('')
-      toast('success', 'Offline account added')
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Could not add offline account')
-    }
   }
 
   const switchAccount = async (id: string): Promise<void> => {
@@ -138,7 +123,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
             >
               {activeAccount?.username ?? 'Add account'}
             </span>
-            {activeAccount?.needsReauth && <span title="Sign in again" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F2C14E]" />}
+            {activeAccount?.needsReauth && <span title="Sign in again" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
           </button>
 
           {accountOpen && (
@@ -167,33 +152,19 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-[13px] font-medium text-[#F4F5F7]">
                           {account.username}
-                          {account.type === 'offline' && <Badge color="yellow">Offline</Badge>}
                           {account.needsReauth && <Badge color="red">Sign in again</Badge>}
                         </span>
                         <span className="text-[11px] text-[#8B909C]">
-                          {account.type === 'microsoft'
-                            ? account.needsReauth
-                              ? 'Session expired — sign in again'
-                              : 'Microsoft account'
-                            : 'Offline account'}
+                          {account.needsReauth ? 'Session expired — sign in again' : 'Microsoft account'}
                         </span>
                       </span>
-                      {activeAccount?.id === account.id && <Check size={14} className="text-[#F2C14E]" />}
+                      {activeAccount?.id === account.id && <Check size={14} className="text-accent" />}
                     </button>
                   ))}
                 </div>
                 <div className="border-t border-[#1C1F26] p-1.5">
                   <button onClick={() => void startMicrosoft()} className={menuItemClass}>
-                    <UserPlus size={14} className="text-[#F2C14E]" /> Add Microsoft account
-                  </button>
-                  <button
-                    onClick={() => {
-                      setAccountOpen(false)
-                      setOfflineOpen(true)
-                    }}
-                    className={menuItemClass}
-                  >
-                    <Users size={14} /> Add offline account
+                    <UserPlus size={14} className="text-accent" /> Add Microsoft account
                   </button>
                   <button
                     onClick={() => {
@@ -308,35 +279,9 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
         }
       />
 
-      <Modal open={offlineOpen} onClose={() => setOfflineOpen(false)} title="Add offline account" size="sm">
-        <div className="space-y-4">
-          <p className="text-[13px] leading-relaxed text-[#A7ACB8]">
-            Offline mode launches the game without a Microsoft account. It only works on servers with
-            <code className="mx-1 rounded-md border border-[#242832] bg-[#1C1F26] px-1.5 py-0.5 text-[12px] text-[#F4F5F7]">online-mode=false</code>.
-          </p>
-          <Field label="Username" hint="3-16 characters. Letters, numbers and underscores only.">
-            <TextInput
-              value={offlineName}
-              onChange={(event) => setOfflineName(event.target.value)}
-              placeholder="Steve"
-              maxLength={16}
-              autoFocus
-            />
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setOfflineOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={() => void addOffline()} disabled={offlineName.trim().length < 3}>
-              Add account
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
       <Modal open={setupOpen} onClose={() => setSetupOpen(false)} title="Microsoft login is not configured" size="sm">
         <div className="space-y-4 text-[13px] leading-relaxed text-[#A7ACB8]">
-          <p>This build has no Azure application ID, so Microsoft sign-in is unavailable. Offline accounts still work.</p>
+          <p>This build has no Azure application ID, so Microsoft sign-in is unavailable.</p>
           <p className="text-[12px] text-[#8B909C]">
             Maintainers only: paste the public client ID into{' '}
             <span className="font-mono text-[#F4F5F7]">src/shared/msClientId.ts</span> and rebuild.

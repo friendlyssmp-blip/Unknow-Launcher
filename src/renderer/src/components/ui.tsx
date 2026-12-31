@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react'
+import { Check, ChevronDown, Loader2, Search, Trash2, X } from 'lucide-react'
 import { cn } from '../lib/utils'
 
 /**
@@ -18,18 +18,27 @@ export function Button({
   size = 'md',
   className,
   onClick,
+  loading = false,
+  success = false,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }): React.JSX.Element {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant
+  size?: ButtonSize
+  loading?: boolean
+  success?: boolean
+}): React.JSX.Element {
   const variants: Record<ButtonVariant, string> = {
-    primary: 'btn-primary-glow border border-transparent bg-[#F4F5F7] text-[#0D0F13] hover:bg-white',
-    secondary: 'border border-[#242832] bg-transparent text-[#F4F5F7] hover:border-[#323845] hover:bg-white/[0.03]',
-    ghost: 'border border-transparent text-[#8B909C] hover:bg-white/[0.04] hover:text-[#F4F5F7]',
-    outline: 'border border-[#242832] bg-transparent text-[#F4F5F7] hover:border-[#323845]',
-    danger: 'border border-[#F87171]/25 bg-transparent text-[#F87171] hover:bg-[#F87171]/10',
+    primary:
+      'btn-primary-glow border border-transparent bg-accent text-[rgb(var(--accent-ink,13_15_19))] hover:bg-accent-hover active:bg-accent-active',
+    secondary:
+      'border border-[#242832] bg-transparent text-[#F4F5F7] hover:border-accent/50 hover:bg-accent/[0.06] active:bg-accent/10',
+    ghost: 'border border-transparent text-[#8B909C] hover:bg-white/[0.04] hover:text-[#F4F5F7] active:bg-white/[0.07]',
+    outline: 'border border-[#242832] bg-transparent text-[#F4F5F7] hover:border-accent/60',
+    danger: 'border border-[#F87171]/25 bg-transparent text-[#F87171] hover:bg-[#F87171]/10 active:bg-[#F87171]/15',
     success: 'border border-[#4ADE80]/25 bg-transparent text-[#4ADE80] hover:bg-[#4ADE80]/10'
   }
   const sizes: Record<ButtonSize, string> = {
-    xs: 'h-7 px-2.5 text-[11px] gap-1 rounded-lg',
+    xs: 'h-7 px-2.5 text-[11px] gap-1 rounded-[10px]',
     // Small action inside cards and rows (Add, Join): 34 px high, 14 px sides.
     sm: 'h-[34px] px-[14px] text-[13px] gap-1.5 rounded-[12px]',
     // Normal button: 40 px high, 18 px sides.
@@ -43,15 +52,47 @@ export function Button({
       // `onClick` is pulled out of the props above so it must be attached again;
       // without this line every Button in the app loses its handler (0.9.4).
       onClick={onClick}
+      data-state={loading ? 'loading' : success ? 'success' : props.disabled ? 'disabled' : undefined}
       className={cn(
-        'press-scale inline-flex items-center justify-center font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45',
+        'press-scale inline-flex items-center justify-center rounded-[12px] font-medium transition-[background-color,border-color,color,opacity,transform] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45',
         variants[variant],
         sizes[size],
+        success && 'border-[#4ADE80]/40 text-[#4ADE80]',
         className
       )}
     >
-      {children}
+      {success ? <Check size={16} className="hold-check" /> : loading ? <Loader2 size={16} className="animate-spin" /> : children}
     </button>
+  )
+}
+
+/** Quiet trash action that grows into red "Remove" on hover without moving the row. */
+export function RemoveButton({
+  onRetract,
+  label = 'Remove',
+  className,
+  title
+}: {
+  onRetract: () => void
+  label?: string
+  className?: string
+  title?: string
+}): React.JSX.Element {
+  return (
+    <span className={cn('inline-flex w-[96px] shrink-0 justify-end', className)}>
+      <button
+        type="button"
+        onClick={onRetract}
+        title={title ?? label}
+        aria-label={title ?? label}
+        className="group/remove inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden rounded-[10px] px-2 text-[12px] text-[#6B707C] transition-colors hover:bg-[#F87171]/10 hover:text-[#F87171] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <Trash2 size={13} className="shrink-0 transition-colors group-hover/remove:text-[#F87171]" />
+        <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover/remove:max-w-[64px] group-hover/remove:opacity-100 group-focus-visible/remove:max-w-[64px] group-focus-visible/remove:opacity-100">
+          {label}
+        </span>
+      </button>
+    </span>
   )
 }
 
@@ -64,7 +105,7 @@ export function IconButton({
     <button
       {...props}
       className={cn(
-        'inline-flex h-11 w-11 items-center justify-center rounded-xl text-[#8B909C] transition-colors hover:bg-white/[0.04] hover:text-[#F4F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45',
+        'press-scale inline-flex h-10 w-10 items-center justify-center rounded-[12px] text-[#8B909C] transition-colors hover:bg-white/[0.04] hover:text-[#F4F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45',
         className
       )}
     >

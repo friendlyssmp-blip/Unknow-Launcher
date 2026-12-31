@@ -46,7 +46,7 @@ export function DownloadsPage(): React.JSX.Element {
     const done = task.state === 'done'
     const failed = task.state === 'error' || task.state === 'cancelled'
     const percent = task.total > 0 ? Math.round((task.received / task.total) * 100) : 0
-    const color = failed ? '#F87171' : done ? '#4ADE80' : '#F2C14E'
+    const color = failed ? '#F87171' : done ? '#4ADE80' : 'rgb(var(--accent))'
     return (
       <div key={task.id} className="flex items-center gap-4 rounded-[14px] border border-[#242832] bg-[#12151B] px-[18px] py-3.5">
         <RemoteImage
@@ -113,12 +113,12 @@ export function DownloadsPage(): React.JSX.Element {
     const active = isActiveTask(task)
     const failed = task.state === 'error'
     const done = task.state === 'done'
-    const color = failed ? '#F87171' : done ? '#4ADE80' : '#F2C14E'
+    const color = failed ? '#F87171' : done ? '#4ADE80' : 'rgb(var(--accent))'
     return (
       <div key={task.id} className="flex items-center gap-4 rounded-[14px] border border-[#242832] bg-[#12151B] px-[18px] py-3.5">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-[#1C1F26]">
           {active ? (
-            <RefreshCw size={18} className="text-[#F2C14E]" />
+            <RefreshCw size={18} className="text-accent" />
           ) : (
             <ScrollText size={18} className={failed ? 'text-[#F87171]' : 'text-[#4ADE80]'} />
           )}
@@ -216,7 +216,7 @@ export function DownloadsPage(): React.JSX.Element {
           <div className="stagger-grid mb-6 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
             <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-[18px]">
               <p className="text-[13px] text-[#8B909C]">Downloading</p>
-              <p className="mt-2 text-[30px] font-semibold leading-none" style={{ color: '#F2C14E' }}>
+              <p className="mt-2 text-[30px] font-semibold leading-none" style={{ color: 'rgb(var(--accent))' }}>
                 {downloadingCount}
               </p>
             </div>

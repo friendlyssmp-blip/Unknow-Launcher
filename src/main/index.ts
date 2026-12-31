@@ -24,7 +24,7 @@ import {
 } from './instances'
 import { setScreenshotWatchSink, stopAllContentWatches } from './contentWatch'
 import { closeAgentSession } from './agent'
-import { migrateAccountSecrets, refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
+import { migrateAccountSecrets, purgeOfflineAccounts, refreshAllMicrosoftAccounts, setSessionExpiredSink, startSessionMaintenance } from './auth'
 import { migrateGroups } from './groups'
 import { createTray, destroyTray } from './tray'
 import { initUpdater, setBeforeQuitHook, setRunningGamesProbe, setUpdaterSink, verifyPendingUpdate } from './updater'
@@ -534,6 +534,8 @@ async function bootstrap(): Promise<void> {
   migrateInstanceFolders()
   // Groups saved as plain names by older builds become real, editable groups.
   migrateGroups()
+  // Offline accounts are removed on update; games, mods and settings stay.
+  purgeOfflineAccounts()
   // A capes mod from an older build must not survive the update. Windows can
   // hold the jar while a game started by 0.9.14 is alive, so a retry keeps
   // trying in the background until the file is really gone.

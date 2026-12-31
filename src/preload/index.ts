@@ -53,7 +53,7 @@ const api: AppApi = {
     signInMicrosoft: () => ipcRenderer.invoke('accounts:signin-microsoft'),
     hasMicrosoftConfig: () => ipcRenderer.invoke('accounts:has-microsoft-config'),
     cancelSignIn: () => ipcRenderer.invoke('accounts:cancel-signin'),
-    addOffline: (username) => ipcRenderer.invoke('accounts:add-offline', username),
+    offlineRemoved: () => ipcRenderer.invoke('accounts:offline-removed'),
     setActive: (id) => ipcRenderer.invoke('accounts:set-active', id),
     remove: (id) => ipcRenderer.invoke('accounts:remove', id),
     ensureSession: () => ipcRenderer.invoke('accounts:ensure-session'),
@@ -234,6 +234,7 @@ const api: AppApi = {
     download: () => ipcRenderer.invoke('updater:download'),
     install: () => ipcRenderer.invoke('updater:install'),
     changelog: () => ipcRenderer.invoke('updater:changelog'),
+    history: () => ipcRenderer.invoke('updater:history'),
     onState: (cb) => on('updater:state', cb)
   },
   news: {

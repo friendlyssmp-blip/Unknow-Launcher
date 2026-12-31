@@ -95,9 +95,14 @@ export function GeneralSection({ settings, patch, reset }: SectionProps): React.
         >
           <Toggle checked={settings.discordRpc} onChange={(value) => patch({ discordRpc: value })} />
         </Row>
-        <p className="px-4 pb-3 text-[10.5px] leading-relaxed text-[#6B707C]">
-          The section you are on, the game you are playing with its loader, and installs in progress. Turning it off removes the presence immediately, even while playing. Only the section, the instance name, the Minecraft version and the loader are sent. Never paths, accounts, Microsoft usernames, server addresses or the mods you have installed.
-        </p>
+        <details className="group px-4 pb-3 text-[10.5px] leading-relaxed text-[#6B707C]">
+          <summary className="cursor-pointer list-none text-[11px] font-medium text-[#8B909C] transition-colors hover:text-accent">
+            What is shared?
+          </summary>
+          <p className="mt-1.5">
+            The section you are on, the game you are playing with its loader, and installs in progress. Turning it off removes the presence immediately, even while playing. Only the section, the instance name, the Minecraft version and the loader are sent. Never paths, accounts, Microsoft usernames, server addresses or the mods you have installed.
+          </p>
+        </details>
       </Panel>
 
       <Panel title="Backup" description="A JSON file with every option on these pages.">

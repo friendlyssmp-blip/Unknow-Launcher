@@ -33,6 +33,7 @@ interface GithubRelease {
   published_at?: string
   draft?: boolean
   prerelease?: boolean
+  assets?: { name: string; size: number }[]
 }
 
 /** Highest non-draft release by semver, so drafts and stale tags never win. */
@@ -422,6 +423,20 @@ async function fetchReleases(): Promise<GithubRelease[]> {
  * Release notes for the running build, used by the one-time “What's new”
  * panel after an upgrade. Notes live on the GitHub release body.
  */
+export async function getUpdateHistory(): Promise<{ version: string; notes?: string; date?: string }[]> {
+  try {
+    const releases = await fetchReleases()
+    return releases.slice(0, 8).map((release) => ({
+      version: release.tag_name.replace(/^v/i, '').trim(),
+      notes: release.body?.trim() || undefined,
+      date: release.published_at
+    }))
+  } catch (error) {
+    logger.warn('Could not load the update history', error)
+    return []
+  }
+}
+
 export async function getChangelogForCurrentVersion(): Promise<{ version: string; notes?: string }> {
   const version = app.getVersion()
   if (noteCache.has(version)) return { version, notes: noteCache.get(version) }
@@ -507,6 +522,7 @@ async function checkGithubRelease(): Promise<UpdateState> {
       version: latestVersion,
       notes: release.body?.trim() || undefined,
       releaseDate: release.published_at,
+      total: release.assets?.find((asset) => asset.name.toLowerCase().endsWith('-setup.exe'))?.size,
       url: release.html_url,
       message: app.isPackaged
         ? undefined
@@ -592,10 +608,11 @@ export function initUpdater(): void {
       logger.warn('Could not finish the update task', error)
     }
     if (open.length) logger.info(`Update downloaded with a game open; installing without closing ${open.join(', ')}`)
-    // Install and reopen right away: the cleanup hook runs first so no file is
-    // locked while the setup replaces the install folder. Minecraft is a
-    // detached process, so the restart never waits for the game to close.
-    setTimeout(() => void quitAndInstallSafely(), 1500)
+    // Automatic updates restart on their own; manual updates wait for
+    // "Restart to finish" so the downloaded installer can be verified first.
+    if (settingsStore.get().autoInstallUpdates) {
+      setTimeout(() => void quitAndInstallSafely(), 1500)
+    }
   })
   autoUpdater.on('error', (error) => {
     logger.warn('Updater error', error)

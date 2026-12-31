@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { HoldButton } from '../../components/HoldButton'
 import type { AppSettings } from '@shared/types'
 import type { SettingsSectionId } from '../../lib/settingsIndex'
 
@@ -12,11 +12,7 @@ export interface SectionProps {
   goTo: (section: SettingsSectionId, focus?: string) => void
 }
 
-/**
- * Reset asks twice, always. The first click arms a red confirm button that
- * stays disabled for two seconds, so a slider or a toggle never loses its
- * value to a stray click next to it.
- */
+/** Reset needs a real 3 second hold instead of a confirmation window. */
 function ResetAction({
   label,
   onReset,
@@ -26,67 +22,17 @@ function ResetAction({
   onReset: () => void
   variant: 'icon' | 'text'
 }): React.JSX.Element {
-  const [armed, setArmed] = useState(false)
-  const [left, setLeft] = useState(2)
-
-  useEffect(() => {
-    if (!armed) return
-    setLeft(2)
-    const started = Date.now()
-    const timer = setInterval(() => {
-      setLeft(Math.max(0, 2 - Math.floor((Date.now() - started) / 1000)))
-    }, 150)
-    return () => clearInterval(timer)
-  }, [armed])
-
-  if (!armed) {
-    return variant === 'icon' ? (
-      <button
-        type="button"
-        onClick={() => setArmed(true)}
-        title="Reset to default"
-        aria-label={`Reset ${label} to default`}
-        className="rounded-md p-1 text-[#6B707C] opacity-0 transition-opacity hover:text-accent focus-visible:opacity-100 group-hover:opacity-100"
-      >
-        <RotateCcw size={12} />
-      </button>
-    ) : (
-      <button
-        type="button"
-        onClick={() => setArmed(true)}
-        className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] text-[#6B707C] transition-colors hover:text-accent"
-      >
-        <RotateCcw size={10} /> Reset
-      </button>
-    )
-  }
-
   return (
-    <span className="flex items-center gap-1.5">
-      <button
-        type="button"
-        disabled={left > 0}
-        onClick={() => {
-          setArmed(false)
-          onReset()
-        }}
-        className={cn(
-          'rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors',
-          left > 0
-            ? 'cursor-not-allowed bg-[#F87171]/10 text-[#F87171]/40'
-            : 'bg-[#F87171]/20 text-[#F87171] hover:bg-[#F87171]/30'
-        )}
-      >
-        {left > 0 ? `Reset in ${left}s` : 'Confirm reset'}
-      </button>
-      <button
-        type="button"
-        onClick={() => setArmed(false)}
-        className="text-[10px] text-[#8B909C] hover:text-[#F4F5F7]"
-      >
-        Cancel
-      </button>
-    </span>
+    <HoldButton
+      label="Hold to reset"
+      icon={false}
+      tone="accent"
+      onConfirm={onReset}
+      className={cn(
+        '!h-7 !rounded-md !border-transparent !bg-transparent !px-1.5 !text-[10.5px]',
+        variant === 'icon' && 'opacity-0 focus-visible:opacity-100 group-hover:opacity-100'
+      )}
+    />
   )
 }
 

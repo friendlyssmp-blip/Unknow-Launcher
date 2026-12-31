@@ -28,7 +28,7 @@ export interface JavaInfo {
 
 export interface Account {
   id: string
-  type: 'microsoft' | 'offline'
+  type: 'microsoft'
   username: string
   uuid: string
   skinUrl?: string
@@ -36,6 +36,8 @@ export interface Account {
   refreshToken?: string
   expiresAt?: number
   xuid?: string
+  /** The account proved it owns Minecraft with entitlements and profile. */
+  ownsMinecraft?: boolean
   /** Set when the refresh token is revoked and a fresh sign-in is required. */
   needsReauth?: boolean
 }
@@ -606,11 +608,11 @@ export interface SkinLibraryEntry {
   model: 'classic' | 'slim'
   /** Inline PNG for the shared library used by Microsoft uploads. */
   dataUrl?: string
-  /** Absolute PNG path for offline skins stored under userData/skins. */
+  /** Optional local PNG path for a saved skin. */
   file?: string
-  /** Offline entries belong to a single local account. */
+  /** Legacy owner id from older builds; unused for Microsoft accounts. */
   accountId?: string
-  /** Marked by the library IPC for the account's equipped offline skin. */
+  /** Legacy equipped flag from older builds. */
   equipped?: boolean
   createdAt: number
 }
