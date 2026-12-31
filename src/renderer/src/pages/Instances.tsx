@@ -174,13 +174,13 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setImportOpen(true)}>
+          <Button variant="secondary" onClick={() => setImportOpen(true)}>
             Import
           </Button>
-          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setGroupsOpen(true)}>
+          <Button variant="secondary" onClick={() => setGroupsOpen(true)}>
             Groups
           </Button>
-          <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={onCreate}>
+          <Button variant="primary" onClick={onCreate}>
             <Plus size={15} /> Create instance
           </Button>
         </div>
@@ -272,10 +272,10 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
           description="Create your first instance, or import a CurseForge, Modrinth or Prism modpack."
           action={
             <div className="flex gap-3">
-              <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={onCreate}>
+              <Button variant="primary" onClick={onCreate}>
                 <Plus size={14} /> Create instance
               </Button>
-              <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setImportOpen(true)}>
+              <Button variant="secondary" onClick={() => setImportOpen(true)}>
                 Import modpack
               </Button>
             </div>
@@ -364,7 +364,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
                 </div>
                 {!isCollapsed &&
                   (view === 'grid' ? (
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
+                    <div className="stagger-grid grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
                       {section.items.map((instance) => (
                         <InstanceCard key={instance.id} instance={instance} view="grid" />
                       ))}

@@ -1,3 +1,45 @@
+<!-- 0.9.26 -->
+Unknow Launcher 0.9.26 fixes layout and controls, adds real progress screens and brings subtle motion back.
+
+## Fixes
+
+- **Home is centered.** The greeting and buttons sit in the middle of the full height, and the footer stays at the bottom.
+- **Own dark dropdowns everywhere.** One custom select handles keyboard input and replaces every native select.
+- **Minecraft versions sorted newest first.** 1.21, 1.20, 1.16, 1.12, 1.8.
+- **Server player counts.** When the maximum is lower than the online count, the card shows only "1212 online".
+- **One version source.** The title bar and Home both read the same app version.
+
+## Sizes and motion
+
+- Primary buttons are 52 px high and at least 180 px wide. Normal buttons are 40 px, small buttons 34 px, chips 34 px.
+- Page fade with an 8 px rise (220 ms), staggered cards, soft gold hover, button glow and press scale.
+- Sliding gold sidebar indicator and sliding tab highlight.
+- Modals fade and scale between 0.96 and 1.
+- Slow gold glow behind the Home greeting.
+- Motion pauses when the window is minimized and while Minecraft runs.
+- New **Animations** switch in Settings > Appearance; the system Reduce motion setting is respected.
+
+## Real progress
+
+- Progress bars move with transform only. Unknown totals show an indeterminate bar with no number.
+- Downloads show size, total, speed and time left; failures show the reason and Retry.
+- **Create instance** turns into a progress screen with the instance name and icon, a large bar, real steps with check marks, Cancel that cleans partial files, and a ready screen with Play and Open instance.
+- **Account switch** shows a full-screen transition with three real steps, a minimum of 600 ms, a welcome message and rollback on failure.
+
+## Content and Fabric API
+
+- Minecraft version and modloader filters are fixed in Add content and cannot be removed.
+- **Fabric API is required on Fabric instances.** It installs automatically, shows a line lock icon and "Required", has no checkbox, toggle or remove button, and the main process blocks removing or disabling it from single delete, bulk delete, duplicate review and the enabled switch. Updating it still works.
+- Installed items show "Installed" in every list, even across CurseForge and Modrinth.
+- The content type is one "Mods" dropdown with icons and installed counts: Mods, Resource Packs, Shaders, Data Packs, Worlds and Modpacks in Browse. Choosing one changes the button, search text and Add content target.
+- **Add content** is now 90% of the window (up to 1280 px) with fixed header and filters and one scroll area.
+
+## Notes
+
+- All existing functions remain.
+- The UI was not opened from this environment. Checks: web and main typecheck, `npm test` (289 checks in 59 suites) and `npm run build` pass.
+- Manual checks still needed: Home centering, every dropdown, create and cancel an instance, try to remove Fabric API, switch account and toggle Animations.
+
 <!-- 0.9.25 -->
 Unknow Launcher 0.9.25 rebuilds every screen to match the new minimalist design: an icon-only sidebar, a shared header with the account pill, a calm Home, and cards, chips and dialogs with the flat look.
 

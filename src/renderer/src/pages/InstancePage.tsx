@@ -32,6 +32,7 @@ import { ExportInstanceModal } from '../components/ExportInstanceModal'
 import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, Select, Skeleton, Spinner, Toggle } from '../components/ui'
 import { ContentListTable } from '../components/ContentListTable'
 import { BrowseModal } from '../components/BrowseModal'
+import { ContentTypeMenu } from '../components/ContentTypeMenu'
 import { AnimatedImage } from '../components/AnimatedImage'
 import { InstanceLogo } from '../components/InstanceLogo'
 import { LogoEditor } from '../components/LogoEditor'
@@ -437,7 +438,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
         <div className="flex items-center gap-3">
           <Button
             variant="secondary"
-            className="h-11 rounded-[12px] px-[18px] text-[14px]"
+           
             onClick={() => setSettingsOpen(true)}
             title="Instance settings"
           >
@@ -447,7 +448,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             <button
               type="button"
               className={cn(
-                'flex h-11 items-center gap-2 rounded-l-[12px] px-5 text-[14px] font-medium transition-colors disabled:cursor-not-allowed',
+                'btn-primary-glow press-scale flex h-[52px] min-w-[180px] items-center justify-center gap-2.5 rounded-l-[14px] px-6 text-[16px] font-semibold transition-colors disabled:cursor-not-allowed',
                 running
                   ? 'bg-[#F87171] text-[#0D0F13] hover:bg-[#E45F5F]'
                   : starting
@@ -471,7 +472,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               type="button"
               onClick={openMenu}
               className={cn(
-                'flex h-11 w-9 items-center justify-center rounded-r-[12px] border-l transition-colors',
+                'press-scale flex h-[52px] w-11 items-center justify-center rounded-r-[14px] border-l transition-colors',
                 running
                   ? 'border-[#0D0F13]/15 bg-[#F87171] text-[#0D0F13] hover:bg-[#E45F5F]'
                   : starting
@@ -537,32 +538,27 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       ) : null}
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          {[
-            { value: 'content' as const, label: 'Content' },
+        <Segmented
+          value={tab}
+          onChange={(value) => setTab(value)}
+          options={[
+            {
+              value: 'content' as const,
+              label: (
+                <span className="flex items-center gap-1.5">
+                  Content
+                  {contentDirty && tab !== 'content' && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#F2C14E]" title="Files changed on disk — open to see the updated list" />
+                  )}
+                </span>
+              )
+            },
             { value: 'logs' as const, label: 'Logs' },
             { value: 'screenshots' as const, label: 'Screenshots' }
-          ].map((entry) => (
-            <button
-              key={entry.value}
-              type="button"
-              onClick={() => setTab(entry.value)}
-              className={cn(
-                'flex h-9 items-center gap-1.5 rounded-[18px] border px-3.5 text-[13px] font-medium transition-colors',
-                tab === entry.value
-                  ? 'border-[#F2C14E] text-[#F2C14E]'
-                  : 'border-[#242832] text-[#8B909C] hover:border-[#323845] hover:text-[#F4F5F7]'
-              )}
-            >
-              {entry.label}
-              {entry.value === 'content' && contentDirty && tab !== 'content' && (
-                <span className="h-1.5 w-1.5 rounded-full bg-[#F2C14E]" title="Files changed on disk — open to see the updated list" />
-              )}
-            </button>
-          ))}
-        </div>
+          ]}
+        />
         {tab === 'content' && (
-          <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setBrowseOpen(true)}>
+          <Button variant="primary" onClick={() => setBrowseOpen(true)}>
             <Plus size={15} /> Add content
           </Button>
         )}
@@ -605,24 +601,16 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             </div>
           )}
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            {contentTabs.map((entry) => (
-              <button
-                key={entry.type}
-                onClick={() => setContentTab(entry.type)}
-                className={cn(
-                  'flex h-9 items-center gap-1.5 rounded-[18px] border px-3.5 text-[13px] font-medium transition-colors',
-                  contentTab === entry.type
-                    ? 'border-[#F2C14E] text-[#F2C14E]'
-                    : 'border-[#242832] text-[#8B909C] hover:border-[#323845] hover:text-[#F4F5F7]'
-                )}
-              >
-                {entry.label}
-                <span className={cn('rounded px-1 text-[9.5px]', contentTab === entry.type ? 'bg-[#0D0F13]/40 text-[#A7ACB8]' : 'bg-[#1C1F26] text-[#6B707C]')}>
-                  {counts[entry.type] ?? 0}
-                </span>
-              </button>
-            ))}
-            {contentTab === 'mod' && instance.loader !== 'vanilla' && <div className="flex-1" />}
+            <ContentTypeMenu
+              value={contentTab}
+              onChange={(next) => setContentTab(next)}
+              options={contentTabs.map((entry) => ({
+                value: entry.type,
+                label: entry.label,
+                count: counts[entry.type] ?? 0
+              }))}
+            />
+            <div className="flex-1" />
           </div>
 
           {contentTab === 'worlds' ? (
@@ -809,7 +797,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
         open={browseOpen}
         onClose={() => setBrowseOpen(false)}
         instance={instance}
-        initialType={contentTab === 'worlds' ? 'mod' : contentTab}
+        initialType={contentTab === 'worlds' ? 'world' : contentTab}
         onInstalled={() => {
           setRefreshKey((value) => value + 1)
           void loadCounts()

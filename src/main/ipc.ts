@@ -52,6 +52,7 @@ import {
   backupWorld,
   clearLogs,
   createBackup,
+  cancelInstanceCreate,
   createInstance,
   deleteContentEntry,
   deleteContentEntries,
@@ -460,6 +461,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
   ipcMain.handle('instances:list', () => listInstances())
   ipcMain.handle('instances:reconcile', () => reconcileRunningGames())
   ipcMain.handle('instances:get', (_event, id: string) => getInstance(id))
+  ipcMain.handle('instances:cancel-create', () => cancelInstanceCreate())
   ipcMain.handle('instances:create', async (_event, input: InstanceCreateInput) => {
     let instance = await createInstance(input)
     if (input.icon && fs.existsSync(input.icon)) {

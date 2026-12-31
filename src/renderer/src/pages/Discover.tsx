@@ -189,7 +189,7 @@ function Row({
     <section className="mb-8">
       <SectionHeading title={title} subtitle={subtitle} />
       {loading ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
+        <div className="stagger-grid grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
           {Array.from({ length: 4 }).map((_, index) => (
             <Skeleton key={index} className="h-[190px]" />
           ))}
@@ -362,7 +362,7 @@ export function DiscoverPage(): React.JSX.Element {
             <option value="neoforge">NeoForge</option>
             <option value="quilt">Quilt</option>
           </Select>
-          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={refreshAll}>
+          <Button variant="secondary" onClick={refreshAll}>
             <RefreshCw size={15} className={anyLoading ? 'animate-spin' : ''} /> Refresh
           </Button>
         </div>
@@ -409,11 +409,11 @@ export function DiscoverPage(): React.JSX.Element {
           </div>
           <div className="flex shrink-0 items-center gap-3">
             {hero && (
-              <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setDetail(hero)}>
+              <Button variant="primary" onClick={() => setDetail(hero)}>
                 View pack
               </Button>
             )}
-            <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => goBrowse({ page: 'browse' })}>
+            <Button variant="secondary" onClick={() => goBrowse({ page: 'browse' })}>
               Browse everything
             </Button>
           </div>
@@ -456,7 +456,7 @@ export function DiscoverPage(): React.JSX.Element {
           }
         />
         {servers.loading ? (
-          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+          <div className="stagger-grid grid gap-2 md:grid-cols-2 xl:grid-cols-4">
             {Array.from({ length: 4 }).map((_, index) => (
               <Skeleton key={index} className="h-[86px]" />
             ))}
@@ -511,7 +511,7 @@ export function DiscoverPage(): React.JSX.Element {
         onOpen={setDetail}
       />
 
-      <section className="mb-4 grid gap-2.5 md:grid-cols-2 xl:grid-cols-4">
+      <section className="stagger-grid mb-4 grid gap-2.5 md:grid-cols-2 xl:grid-cols-4">
         {COLLECTIONS.map((collection) => (
           <button
             key={collection.slug}

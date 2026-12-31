@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   Sparkles
 } from 'lucide-react'
-import { Button, Checkbox, TextInput, Toggle } from './ui'
+import { Button, Checkbox, Select, TextInput, Toggle } from './ui'
 import { RemoteImage } from './RemoteImage'
 import { cn, formatBytes, mediaUrl } from '../lib/utils'
 import {
@@ -273,17 +273,17 @@ export function ExportContentPicker({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <select
+        <Select
           value={preset}
           onChange={(event) => changeFormat(event.target.value)}
           aria-label="Preset"
-          className="h-8 rounded-lg border border-[#242832] bg-[#12151B] px-2 text-[11px] text-[#F4F5F7]"
+          className="h-8 w-[160px]"
         >
           <option value="everything">Everything</option>
           <option value="mods">Mods only</option>
           <option value="mods-configs">Mods + configs</option>
           <option value="custom">Custom</option>
-        </select>
+        </Select>
         <div className="relative min-w-40 flex-1">
           <Search
             size={12}

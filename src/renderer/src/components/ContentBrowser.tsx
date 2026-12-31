@@ -7,21 +7,23 @@ import {
   List,
   Package,
   RefreshCw,
+  Lock,
   Search,
   SlidersHorizontal,
   Sparkles,
-  Trash2,
-  X
+  Trash2
 } from 'lucide-react'
 import { useApp } from '../store'
 import { Badge, Button, Chip, Modal, Select, Skeleton, Spinner } from './ui'
 import { TaskProgress } from './Progress'
+import { ContentTypeMenu } from './ContentTypeMenu'
 import { ProjectDetailModal } from './ProjectDetailModal'
 import { RemoteImage } from './RemoteImage'
 import { CurseForgeIcon, ModrinthIcon, ProviderBadge } from './ProviderIcon'
 import { cn, formatBytes, formatDate, formatNumber, loaderLabel, mediaUrl } from '../lib/utils'
 import { installToast } from '../lib/live'
 import { reloadHint } from '@shared/contentTypes'
+import { isFabricApiIdentity, isFabricFamily } from '@shared/fabricApi'
 import type {
   ContentType,
   Instance,
@@ -91,8 +93,8 @@ export function ContentBrowser({
   const [sort, setSort] = useState('popularity')
   const [category, setCategory] = useState('')
   const [categories, setCategories] = useState<{ name: string; slug: string }[]>([])
-  const [useMc, setUseMc] = useState(Boolean(instance))
-  const [useLoader, setUseLoader] = useState(Boolean(instance))
+  const [useMc] = useState(Boolean(instance))
+  const [useLoader] = useState(Boolean(instance))
   const [results, setResults] = useState<SearchHit[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -114,6 +116,7 @@ export function ContentBrowser({
       return next
     })
   const [installed, setInstalled] = useState<InstalledContent[]>([])
+  const [typeCounts, setTypeCounts] = useState<Record<string, number>>({})
   const [detail, setDetail] = useState<{ provider: Provider; id: string } | null>(null)
   // Shown instead of failing when no instance is selected yet.
   const [picker, setPicker] = useState<{ hit: SearchHit; fileId?: string } | null>(null)
@@ -137,6 +140,29 @@ export function ContentBrowser({
       .then(setInstalled)
       .catch(() => undefined)
   }, [target?.id, type, instance, onInstalled])
+
+  // Installed counts per content type, shown inside the "Mods ▾" menu.
+  useEffect(() => {
+    if (!target) {
+      setTypeCounts({})
+      return
+    }
+    let active = true
+    const kinds: ContentType[] = ['mod', 'modpack', 'resourcepack', 'shader', 'datapack', 'world']
+    Promise.all(
+      kinds.map((kind) =>
+        window.api.instances
+          .content(target.id, kind)
+          .then((items) => [kind, items.length] as const)
+          .catch(() => [kind, 0] as const)
+      )
+    ).then((entries) => {
+      if (active) setTypeCounts(Object.fromEntries(entries))
+    })
+    return () => {
+      active = false
+    }
+  }, [target?.id, onInstalled, installed.length])
 
   const normalizeName = (value: string): string =>
     value
@@ -240,8 +266,8 @@ export function ContentBrowser({
         provider,
         type,
         query: debounced,
-        mcVersion: useMc ? target?.mcVersion : undefined,
-        loader: useLoader ? target?.loader : undefined,
+        mcVersion: target && instance ? target.mcVersion : useMc ? target?.mcVersion : undefined,
+        loader: target && instance ? target.loader : useLoader ? target?.loader : undefined,
         category: category || undefined,
         sort,
         offset,
@@ -402,7 +428,7 @@ export function ContentBrowser({
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search mods"
+              placeholder={`Search ${(TYPES.find((entry) => entry.value === type)?.label ?? 'content').toLowerCase()}`}
               className="h-11 w-full rounded-[14px] border border-[#242832] bg-[#12151B] pl-11 pr-4 text-[14px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-[#F2C14E]"
             />
           </div>
@@ -481,13 +507,20 @@ export function ContentBrowser({
             <ModrinthIcon size={14} className="text-[#1BD96A]" /> Modrinth
           </Chip>
           <span className="mx-1 h-6 w-px bg-[#242832]" aria-hidden="true" />
-          {allowedTypes
-            .filter((entry) => !instance || entry.value !== 'modpack')
-            .map((entry) => (
-              <Chip key={entry.value} active={type === entry.value} onClick={() => setType(entry.value)}>
-                {entry.label}
-              </Chip>
-            ))}
+          <ContentTypeMenu
+            value={type}
+            onChange={(next) => {
+              if (next === 'worlds') setType('world')
+              else setType(next)
+            }}
+            options={allowedTypes
+              .filter((entry) => !instance || entry.value !== 'modpack')
+              .map((entry) => ({
+                value: entry.value,
+                label: entry.label,
+                count: typeCounts[entry.value] ?? 0
+              }))}
+          />
           {provider !== 'both' && categories.length > 0 && (
             <Select
               value={category}
@@ -505,27 +538,15 @@ export function ContentBrowser({
           )}
           {instance && (
             <>
-              {useMc && <FilterChip label={'Minecraft ' + instance.mcVersion} onRemove={() => setUseMc(false)} />}
-              {useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
-                <FilterChip label={loaderLabel(instance.loader)} onRemove={() => setUseLoader(false)} />
-              )}
-              {!useMc && (
-                <button
-                  type="button"
-                  onClick={() => setUseMc(true)}
-                  className="h-9 rounded-[18px] border border-dashed border-[#242832] px-3.5 text-[13px] text-[#8B909C] hover:text-[#F4F5F7]"
-                >
-                  + Minecraft {instance.mcVersion}
-                </button>
-              )}
-              {!useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
-                <button
-                  type="button"
-                  onClick={() => setUseLoader(true)}
-                  className="h-9 rounded-[18px] border border-dashed border-[#242832] px-3.5 text-[13px] text-[#8B909C] hover:text-[#F4F5F7]"
-                >
-                  + {loaderLabel(instance.loader)}
-                </button>
+              {/* The Minecraft version and the modloader are fixed for this
+                  instance: shown as locked chips with no remove button. */}
+              <span className="inline-flex h-[34px] items-center gap-1.5 rounded-[18px] border border-accent/25 bg-accent/[0.07] px-3.5 text-[13px] font-medium text-accent">
+                <Lock size={12} /> Minecraft {instance.mcVersion}
+              </span>
+              {typeSupportsLoader && instance.loader !== 'vanilla' && (
+                <span className="inline-flex h-[34px] items-center gap-1.5 rounded-[18px] border border-accent/25 bg-accent/[0.07] px-3.5 text-[13px] font-medium text-accent">
+                  <Lock size={12} /> {loaderLabel(instance.loader)}
+                </span>
               )}
             </>
           )}
@@ -618,15 +639,18 @@ export function ContentBrowser({
             </p>
           </div>
         ) : view === 'grid' ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
+          <div className="stagger-grid grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
             {results.map((hit) => {
               const key = hit.provider + ':' + hit.id
               const entry = installedFor(hit)
               const isInstalled = Boolean(entry) && hit.type !== 'modpack'
+              const required = Boolean(
+                entry && isFabricFamily((instance ?? target)?.loader) && isFabricApiIdentity(entry)
+              )
               return (
                 <div
                   key={key}
-                  className="group flex flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-[14px] transition-colors hover:border-[#323845]"
+                  className="card-hover group flex flex-col rounded-[14px] border border-[#242832] bg-[#12151B] p-[14px]"
                 >
                   <button
                     type="button"
@@ -661,11 +685,17 @@ export function ContentBrowser({
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <span className="text-[12px] text-[#8B909C]">{formatNumber(hit.downloads)} downloads</span>
                     <div className="flex items-center gap-2">
-                      {isInstalled && !entry?.updateFileId && (
+                      {isInstalled && (
                         <span className="flex items-center gap-1 text-[12px] font-medium text-[#4ADE80]">
                           <Check size={13} /> Installed
                         </span>
                       )}
+                      {required && (
+                        <span title="Fabric API is required for Fabric and cannot be removed" className="flex items-center gap-1 rounded-md border border-accent/25 bg-accent/10 px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                          <Lock size={11} /> Required
+                        </span>
+                      )}
+                      {!(isInstalled && !entry?.updateFileId && required) && (
                       <Button
                         variant={isInstalled ? (entry?.updateFileId ? 'secondary' : 'danger') : 'primary'}
                         className="h-10 rounded-[12px] px-4 text-[14px]"
@@ -699,6 +729,7 @@ export function ContentBrowser({
                                 ? 'Create instance'
                                 : 'Install'}
                       </Button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -711,12 +742,15 @@ export function ContentBrowser({
               const key = `${hit.provider}:${hit.id}`
               const entry = installedFor(hit)
               const isInstalled = Boolean(entry) && hit.type !== 'modpack'
+              const required = Boolean(
+                entry && isFabricFamily((instance ?? target)?.loader) && isFabricApiIdentity(entry)
+              )
               return (
                 <div
                   key={key}
-                  className="group flex items-center gap-3 rounded-[14px] border border-transparent bg-[#12151B] px-3 py-2.5 transition-colors hover:border-[#242832] hover:bg-[#1C1F26]"
+                  className="card-hover group flex items-center gap-3 rounded-[14px] border border-[#242832] bg-[#12151B] px-3 py-2.5"
                 >
-                  {hit.type !== 'modpack' && (
+                  {hit.type !== 'modpack' && !required && (
                     <input
                       type="checkbox"
                       checked={selection.has(key)}
@@ -788,6 +822,17 @@ export function ContentBrowser({
                     <p className="text-[10.5px] text-[#A7ACB8]">{formatDate(hit.updated)}</p>
                     <p className="text-[9.5px] text-[#6B707C]">updated</p>
                   </div>
+                  {isInstalled && (
+                    <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#4ADE80]">
+                      <Check size={12} /> Installed
+                    </span>
+                  )}
+                  {required && (
+                    <span title="Fabric API is required for Fabric and cannot be removed" className="flex shrink-0 items-center gap-1 rounded-md border border-accent/25 bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                      <Lock size={10} /> Required
+                    </span>
+                  )}
+                  {!(isInstalled && !entry?.updateFileId && required) && (
                   <Button
                     variant={
                       isInstalled ? (entry?.updateFileId ? 'secondary' : 'danger') : 'primary'
@@ -824,6 +869,7 @@ export function ContentBrowser({
                             ? 'Get'
                             : 'Install'}
                   </Button>
+                  )}
                 </div>
               )
             })}
@@ -910,19 +956,4 @@ export function ContentBrowser({
   )
 }
 
-function FilterChip({
-  label,
-  onRemove
-}: {
-  label: string
-  onRemove: () => void
-}): React.JSX.Element {
-  return (
-    <span className="flex items-center gap-1 rounded-md border border-accent/20 bg-accent/10 px-2 py-1 text-[10px] font-medium text-accent">
-      {label}
-      <button onClick={onRemove} className="text-accent/70 hover:text-accent">
-        <X size={10} />
-      </button>
-    </span>
-  )
-}
+

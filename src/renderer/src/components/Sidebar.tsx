@@ -70,7 +70,7 @@ export function Sidebar(): React.JSX.Element {
       aria-label={item.label}
       aria-current={item.active ? 'page' : undefined}
       className={cn(
-        'relative flex h-11 w-11 items-center justify-center rounded-[12px] transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+        'relative z-10 flex h-11 w-11 items-center justify-center rounded-[12px] transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         item.active ? 'bg-[#1C1F26] text-[#F4F5F7]' : 'text-[#8B909C] hover:bg-[#1C1F26] hover:text-[#F4F5F7]'
       )}
     >
@@ -93,13 +93,29 @@ export function Sidebar(): React.JSX.Element {
         <BrandLogo size={36} alt="" />
       </button>
 
-      <nav className="flex flex-col items-center gap-2" aria-label="Main">
+      <nav className="relative flex flex-col items-center gap-2" aria-label="Main">
+        <span
+          aria-hidden="true"
+          className="sidebar-indicator absolute left-0 top-2.5 h-6 w-[3px] rounded-r bg-accent"
+          style={{
+            transform: `translateY(${Math.max(0, top.findIndex((item) => item.active)) * 52}px)`,
+            opacity: top.some((item) => item.active) ? 1 : 0
+          }}
+        />
         {top.map(renderButton)}
       </nav>
 
       <div className="flex-1" />
 
-      <div className="flex flex-col items-center gap-2">
+      <div className="relative flex flex-col items-center gap-2">
+        <span
+          aria-hidden="true"
+          className="sidebar-indicator absolute left-0 top-2.5 h-6 w-[3px] rounded-r bg-accent"
+          style={{
+            transform: `translateY(${Math.max(0, bottom.findIndex((item) => item.active)) * 52}px)`,
+            opacity: bottom.some((item) => item.active) ? 1 : 0
+          }}
+        />
         {bottom.map(renderButton)}
       </div>
 

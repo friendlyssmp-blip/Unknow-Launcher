@@ -782,3 +782,237 @@ textarea:focus {
     animation: none !important;
   }
 }
+
+/* ------------------------------------------------------------------------- */
+/* V2 motion: page fade + 8 px rise, staggered cards, gold glow, modal scale. */
+/* Only transform and opacity are animated; glows are pre-drawn layers whose  */
+/* opacity changes. No animated box-shadow and no large blur.                 */
+/* ------------------------------------------------------------------------- */
+
+@keyframes page-in-v2 {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-in {
+  animation: page-in-v2 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.stagger-grid > * {
+  animation: card-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stagger-grid > *:nth-child(1) { animation-delay: 0ms; }
+.stagger-grid > *:nth-child(2) { animation-delay: 30ms; }
+.stagger-grid > *:nth-child(3) { animation-delay: 60ms; }
+.stagger-grid > *:nth-child(4) { animation-delay: 90ms; }
+.stagger-grid > *:nth-child(5) { animation-delay: 120ms; }
+.stagger-grid > *:nth-child(6) { animation-delay: 150ms; }
+.stagger-grid > *:nth-child(7) { animation-delay: 180ms; }
+.stagger-grid > *:nth-child(8) { animation-delay: 210ms; }
+.stagger-grid > *:nth-child(9) { animation-delay: 240ms; }
+.stagger-grid > *:nth-child(n + 11) { animation-delay: 300ms; }
+
+/* Soft gold card hover: 2 px lift and a quiet gold border. */
+.card-hover {
+  transition:
+    transform 150ms ease-out,
+    border-color 150ms ease-out,
+    background-color 150ms ease-out;
+}
+.card-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgb(242 193 78 / 0.42);
+}
+
+/* Primary button glow: a static radial layer whose opacity fades in. */
+.btn-primary-glow {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.btn-primary-glow::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(120% 140% at 50% 0%, rgb(242 193 78 / 0.55), transparent 70%);
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.btn-primary-glow:hover:not(:disabled)::after {
+  opacity: 1;
+}
+
+.press-scale {
+  transition:
+    transform 120ms ease-out,
+    background-color 120ms ease-out,
+    color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.press-scale:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Modal: fade + scale 0.96 -> 1 in, and the same on the way out. */
+@keyframes modal-panel-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes modal-panel-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.modal-panel-in {
+  animation: modal-panel-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.modal-panel-out {
+  animation: modal-panel-out 160ms ease-in both;
+}
+.modal-backdrop-in {
+  animation: modal-backdrop-fade-in 160ms ease-out both;
+}
+.modal-backdrop-out {
+  animation: modal-backdrop-fade-out 160ms ease-in both;
+}
+@keyframes modal-backdrop-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modal-backdrop-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Custom dropdown panel: quick fade and 4 px rise. */
+@keyframes dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.dropdown-panel {
+  animation: dropdown-in 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top center;
+}
+
+/* Home: a very slow, very soft gold glow behind the greeting. */
+.home-glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 720px;
+  height: 420px;
+  margin-left: -360px;
+  margin-top: -210px;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgb(242 193 78 / 0.16), rgb(242 193 78 / 0.05) 55%, transparent 75%);
+  opacity: 0.65;
+  animation: home-glow-breathe 7s ease-in-out infinite;
+  will-change: opacity;
+}
+@keyframes home-glow-breathe {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* Success check pop in the create-instance screen. */
+@keyframes check-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  60% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.check-pop {
+  animation: check-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Sliding highlight for chips and tabs. */
+.sliding-thumb {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms linear;
+  will-change: transform;
+}
+
+/* Sidebar gold indicator: slides between sections. */
+.sidebar-indicator {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms linear;
+  will-change: transform;
+}
+
+/* Pause every animation while minimised or while the game runs. */
+[data-motion-paused='true'] *,
+[data-motion-paused='true'] *::before,
+[data-motion-paused='true'] *::after {
+  animation-play-state: paused !important;
+}
+
+[data-animations='false'] .stagger-grid > *,
+[data-animations='false'] .modal-panel-in,
+[data-animations='false'] .modal-panel-out,
+[data-animations='false'] .modal-backdrop-in,
+[data-animations='false'] .modal-backdrop-out,
+[data-animations='false'] .dropdown-panel,
+[data-animations='false'] .home-glow,
+[data-animations='false'] .check-pop {
+  animation: none !important;
+}
+[data-animations='false'] .btn-primary-glow::after,
+[data-animations='false'] .sliding-thumb,
+[data-animations='false'] .sidebar-indicator {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger-grid > *,
+  .modal-panel-in,
+  .modal-panel-out,
+  .modal-backdrop-in,
+  .modal-backdrop-out,
+  .dropdown-panel,
+  .home-glow,
+  .check-pop {
+    animation: none !important;
+  }
+  .btn-primary-glow::after {
+    display: none;
+  }
+  .card-hover:hover {
+    transform: none;
+  }
+  .press-scale:active:not(:disabled) {
+    transform: none;
+  }
+}

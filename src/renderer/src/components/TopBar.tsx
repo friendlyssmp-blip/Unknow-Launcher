@@ -15,6 +15,7 @@ import {
 import { useApp } from '../store'
 import { Badge, Button, Field, Modal, TextInput } from './ui'
 import { MicrosoftSignInModal } from './MicrosoftSignInModal'
+import { AccountSwitchOverlay } from './AccountSwitchOverlay'
 import { SkinFace } from './SkinFace'
 import type { DeviceCodeInfo } from '@shared/types'
 
@@ -40,6 +41,7 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null)
   const [setupOpen, setSetupOpen] = useState(false)
   const [version, setVersion] = useState('0.1.0')
+  const [switching, setSwitching] = useState<{ account: typeof activeAccount; previousId: string | null } | null>(null)
   const activeTasks = tasks.filter(
     (task) => task.state !== 'done' && task.state !== 'error' && task.state !== 'cancelled'
   ).length
@@ -92,10 +94,12 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   }
 
   const switchAccount = async (id: string): Promise<void> => {
-    await window.api.accounts.setActive(id)
-    await refreshAccounts()
     setAccountOpen(false)
-    toast('info', 'Account switched')
+    if (!id || id === activeAccount?.id) return
+    const target = accounts.find((account) => account.id === id)
+    if (!target) return
+    // The overlay runs the real switch and rolls back on failure.
+    setSwitching({ account: target, previousId: activeAccount?.id ?? null })
   }
 
   const signOut = async (): Promise<void> => {
@@ -286,6 +290,14 @@ export function TopBar({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
           )}
         </div>
       </header>
+
+      {switching?.account && (
+        <AccountSwitchOverlay
+          account={switching.account}
+          previousId={switching.previousId}
+          onDone={() => setSwitching(null)}
+        />
+      )}
 
       <MicrosoftSignInModal
         open={signingIn}

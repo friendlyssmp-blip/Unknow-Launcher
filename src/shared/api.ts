@@ -150,6 +150,8 @@ export interface AppApi {
     list(): Promise<Instance[]>
     get(id: string): Promise<Instance | null>
     create(input: InstanceCreateInput): Promise<Instance>
+    /** Stops a running create and removes what it left behind. */
+    cancelCreate(): Promise<void>
     update(id: string, patch: InstancePatch): Promise<Instance>
     /** Saves the square the user picked as the logo; null removes it. */
     setLogo(id: string, dataUrl: string | null): Promise<Instance>

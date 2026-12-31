@@ -20,6 +20,7 @@ import type {
   ModMetadata,
   Provider
 } from '../../shared/types'
+import { FABRIC_API_LOCKED_MESSAGE, isFabricApiIdentity, isFabricFamily } from '../../shared/fabricApi'
 import { mainLog } from '../logger'
 import { downloadToFile, fetchWithRetry, pool, sha1File } from '../net'
 import { ensureDir } from '../paths'
@@ -1164,6 +1165,9 @@ export function setContentEnabled(
   const root = instanceRoot(instanceId)
   const folder = folderOf(kind)
   const base = relPath.replace(/\\/g, '/').replace(/\.disabled$/i, '')
+  if (!enabled && isFabricFamily(instance.loader) && isFabricApiIdentity({ relPath: base })) {
+    throw new Error(FABRIC_API_LOCKED_MESSAGE)
+  }
   const active = path.join(root, base)
   const disabled = `${active}.disabled`
   const from = enabled ? disabled : active

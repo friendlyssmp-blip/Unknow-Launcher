@@ -118,6 +118,7 @@ function Shell(): React.JSX.Element {
   const route = useApp((state) => state.route)
   const settings = useApp((state) => state.settings)
   const showPerfOverlay = useApp((state) => state.settings?.showPerfOverlay ?? false)
+  const instances = useApp((state) => state.instances)
   const navigate = useApp((state) => state.navigate)
   const refreshInstances = useApp((state) => state.refreshInstances)
   const togglePalette = useApp((state) => state.togglePalette)
@@ -139,6 +140,25 @@ function Shell(): React.JSX.Element {
   useEffect(() => {
     void init()
   }, [])
+
+  // Decorative motion stops while the window is minimised and while a game is
+  // running, so the launcher never competes with Minecraft for the GPU.
+  const anyRunning = instances.some((instance) => instance.status === 'running')
+  useEffect(() => {
+    const apply = (): void => {
+      document.documentElement.dataset.motionPaused =
+        document.hidden || anyRunning ? 'true' : 'false'
+    }
+    apply()
+    document.addEventListener('visibilitychange', apply)
+    window.addEventListener('focus', apply)
+    window.addEventListener('blur', apply)
+    return () => {
+      document.removeEventListener('visibilitychange', apply)
+      window.removeEventListener('focus', apply)
+      window.removeEventListener('blur', apply)
+    }
+  }, [anyRunning])
 
   useEffect(() => {
     // Coming back from an update restart: adopt live games and clear stale badges.
@@ -223,7 +243,7 @@ function Shell(): React.JSX.Element {
         <div className="flex min-w-0 flex-1 flex-col bg-[#0D0F13]/85">
           <TopBar onCreate={() => setCreateOpen(true)} />
           <main className="min-h-0 flex-1 overflow-y-auto">
-            <div key={pageKey} className="page-in min-h-full">
+            <div key={pageKey} className="page-in flex h-full min-h-0 flex-1 flex-col">
               <Suspense fallback={<PageFallback />}>
                 {route.page === 'home' && <HomePage onCreate={() => setCreateOpen(true)} />}
                 {route.page === 'instances' && <InstancesPage onCreate={() => setCreateOpen(true)} />}

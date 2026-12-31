@@ -102,12 +102,12 @@ export function GeneralSection({ settings, patch, reset }: SectionProps): React.
 
       <Panel title="Backup" description="A JSON file with every option on these pages.">
         <Row id="general-export" title="Export settings" description="Save a copy">
-          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => void exportSettings()}>
+          <Button variant="secondary" onClick={() => void exportSettings()}>
             Export
           </Button>
         </Row>
         <Row id="general-import" title="Import settings" description="Restore a copy">
-          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => void importSettings()}>
+          <Button variant="secondary" onClick={() => void importSettings()}>
             Import
           </Button>
         </Row>

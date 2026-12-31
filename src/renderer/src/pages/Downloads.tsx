@@ -4,6 +4,7 @@ import { useApp } from '../store'
 import { Button, EmptyState, IconButton, Modal, ProgressBar } from '../components/ui'
 import { cn, formatBytes, formatDate } from '../lib/utils'
 import { RemoteImage } from '../components/RemoteImage'
+import { formatSpeed } from '@shared/progress'
 import type { DownloadTask, TaskSnapshot } from '@shared/types'
 
 function isActiveTask(task: TaskSnapshot): boolean {
@@ -59,14 +60,23 @@ export function DownloadsPage(): React.JSX.Element {
           <p className="truncate text-[15px] font-semibold text-[#F4F5F7]" title={task.label}>
             {task.label}
           </p>
+          <p className="mt-0.5 truncate text-[12px] text-[#8B909C]">
+            {task.detail ? `${task.detail} · ` : ''}
+            {formatBytes(task.received)}
+            {task.total > 0 ? ` / ${formatBytes(task.total)}` : ''}
+            {isActiveDownload(task) && task.speed > 0 ? ` · ${formatSpeed(task.speed)}` : ''}
+          </p>
           <div className="mt-2">
             {isActiveDownload(task) && task.total <= 0 ? (
               <ProgressBar value={0} max={100} indeterminate />
             ) : (
               <div className="h-1.5 w-full overflow-hidden rounded-[3px] bg-[#242832]">
                 <div
-                  className="h-full rounded-[3px]"
-                  style={{ width: `${failed ? Math.max(8, percent) : done ? 100 : percent}%`, backgroundColor: color }}
+                  className="h-full w-full origin-left rounded-[3px] transition-transform duration-200 ease-out"
+                  style={{
+                    transform: `scaleX(${(failed ? Math.max(8, percent) : done ? 100 : percent) / 100})`,
+                    backgroundColor: color
+                  }}
                 />
               </div>
             )}
@@ -75,14 +85,16 @@ export function DownloadsPage(): React.JSX.Element {
         <div className="flex shrink-0 items-center gap-3">
           <span className="hidden text-right text-[13px] font-medium sm:block" style={{ color }}>
             {isActiveDownload(task)
-              ? `Downloading · ${percent}%`
+              ? task.total > 0
+                ? `Downloading · ${percent}%`
+                : 'Downloading…'
               : done
                 ? '✓ Completed'
                 : `✕ Failed${task.error ? ` · ${task.error}` : ''}`}
           </span>
           <Button
             variant="secondary"
-            className="h-11 rounded-[12px] px-[18px] text-[14px]"
+           
             onClick={() => {
               if (isActiveDownload(task)) void window.api.downloads.cancel(task.id)
               else if (done) void window.api.app.openPath('data')
@@ -116,6 +128,14 @@ export function DownloadsPage(): React.JSX.Element {
             {task.error ?? task.detail ?? (task.state === 'running' ? 'Working...' : task.state)}
             {task.steps && task.step ? ` · Step ${task.step} of ${task.steps}` : ''}
           </p>
+          {active && (task.received !== undefined || task.size !== undefined) && (
+            <p className="mt-0.5 truncate text-[11px] text-[#6B707C]">
+              {formatBytes(task.received ?? 0)}
+              {task.size && task.size > 0 ? ` / ${formatBytes(task.size)}` : ''}
+              {task.speed && task.speed > 0 ? ` · ${formatSpeed(task.speed)}` : ''}
+              {task.etaSeconds && task.etaSeconds > 0 ? ` · ${Math.round(task.etaSeconds)}s left` : ''}
+            </p>
+          )}
           {active && (
             <div className="mt-2">
               {task.percent === undefined ? (
@@ -145,7 +165,7 @@ export function DownloadsPage(): React.JSX.Element {
           {active && task.cancelable ? (
             <Button
               variant="secondary"
-              className="h-11 rounded-[12px] px-[18px] text-[14px]"
+             
               onClick={() => void window.api.tasks.cancel(task.id)}
             >
               Cancel
@@ -153,7 +173,7 @@ export function DownloadsPage(): React.JSX.Element {
           ) : task.canRetry ? (
             <Button
               variant="secondary"
-              className="h-11 rounded-[12px] px-[18px] text-[14px]"
+             
               onClick={() => void window.api.tasks.retry(task.id)}
             >
               Retry
@@ -161,7 +181,7 @@ export function DownloadsPage(): React.JSX.Element {
           ) : done ? (
             <Button
               variant="secondary"
-              className="h-11 rounded-[12px] px-[18px] text-[14px]"
+             
               onClick={() => void window.api.app.openPath('data')}
             >
               Open folder
@@ -181,7 +201,7 @@ export function DownloadsPage(): React.JSX.Element {
         </div>
         <Button
           variant="secondary"
-          className="h-11 rounded-[12px] px-[18px] text-[14px]"
+         
           onClick={() => void window.api.downloads.clearFinished()}
         >
           Clear finished
@@ -192,7 +212,7 @@ export function DownloadsPage(): React.JSX.Element {
         <EmptyState title="No downloads yet" description="Installs, game launches, Java runtimes and mod scans appear here." />
       ) : (
         <>
-          <div className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+          <div className="stagger-grid mb-6 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
             <div className="rounded-[14px] border border-[#242832] bg-[#12151B] p-[18px]">
               <p className="text-[13px] text-[#8B909C]">Downloading</p>
               <p className="mt-2 text-[30px] font-semibold leading-none" style={{ color: '#F2C14E' }}>

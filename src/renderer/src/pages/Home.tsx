@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Play, Plus } from 'lucide-react'
 import { useApp } from '../store'
 import { Button, Skeleton } from '../components/ui'
@@ -14,6 +14,8 @@ const HOUR = 60 * 60 * 1000
 
 /**
  * Home: the greeting, the main action and a small footer. Nothing else.
+ * The page fills the whole height, the centre block owns the free space and
+ * the footer stays pinned to the bottom in any window size.
  */
 export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Element {
   const instances = useApp((state) => state.instances)
@@ -23,6 +25,22 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
   const toast = useApp((state) => state.toast)
   const navigate = useApp((state) => state.navigate)
   const [playing, setPlaying] = useState(false)
+  const [appVersion, setAppVersion] = useState('')
+
+  // One version source for the whole app: the same app.info() the title bar
+  // reads, never a stale changelog value.
+  useEffect(() => {
+    let active = true
+    window.api.app
+      .info()
+      .then((info) => {
+        if (active) setAppVersion(info.version)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [])
 
   const versions = useCachedResource<LatestVersions>(
     'home.versions',
@@ -32,11 +50,6 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
     },
     { ttlMs: 6 * HOUR }
   )
-  const changelog = useCachedResource<{ version: string }>(
-    'home.changelog',
-    () => window.api.updater.changelog(),
-    { ttlMs: 6 * HOUR }
-  )
 
   const ordered = useMemo(
     () => [...instances].sort((a, b) => (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created)),
@@ -44,7 +57,7 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
   )
   const last = ordered[0]
   const latestRelease = versions.data?.release?.id
-  const version = changelog.data?.version ?? update.currentVersion ?? '0.0.0'
+  const version = appVersion || update.currentVersion || '0.0.0'
 
   const greeting = (() => {
     const hour = new Date().getHours()
@@ -75,62 +88,57 @@ export function HomePage({ onCreate }: { onCreate: () => void }): React.JSX.Elem
   const loading = !versions.data && !versions.error
 
   return (
-    <div className="flex min-h-full flex-col px-10 pb-6">
-      <div className="flex flex-1 flex-col items-center justify-center text-center">
-        <h1 className="font-display text-[48px] font-semibold leading-tight tracking-tight text-[#F4F5F7]">
-          {greeting}
-          {activeAccount ? `, ${activeAccount.username}` : ''}
-        </h1>
+    <div className="flex h-full min-h-0 flex-1 flex-col px-10 pb-6">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+        <div className="home-glow" aria-hidden="true" />
+        <div className="relative z-10 flex flex-col items-center text-center">
+          <h1 className="font-display text-[48px] font-semibold leading-tight tracking-tight text-[#F4F5F7]">
+            {greeting}
+            {activeAccount ? `, ${activeAccount.username}` : ''}
+          </h1>
 
-        {loading ? (
-          <div className="mt-5 flex flex-col items-center gap-4">
-            <Skeleton className="h-5 w-64" />
-            <Skeleton className="h-14 w-56 rounded-[14px]" />
-          </div>
-        ) : last ? (
-          <>
-            <p className="mt-4 text-[17px] text-[#8B909C]">
-              {last.name} · {last.mcVersion}
-              {last.loader !== 'vanilla' ? ` · ${last.loader}` : ''}
-            </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => void play()}
-                disabled={playing}
-                className="press-scale inline-flex h-14 items-center gap-2.5 rounded-[14px] bg-[#F4F5F7] px-7 text-[16px] font-semibold text-[#0D0F13] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <Play size={18} fill="currentColor" />
-                {last.status === 'running' ? `Stop ${last.name}` : `Play ${last.name}`}
-              </button>
-              <button
-                type="button"
-                onClick={onCreate}
-                className="press-scale inline-flex h-14 items-center gap-2.5 rounded-[14px] border border-[#242832] px-7 text-[16px] font-semibold text-[#F4F5F7] transition-colors hover:border-[#323845] hover:bg-white/[0.03]"
-              >
-                <Plus size={18} />
-                New instance
-              </button>
+          {loading ? (
+            <div className="mt-5 flex flex-col items-center gap-4">
+              <Skeleton className="h-5 w-64" />
+              <Skeleton className="h-[52px] w-[180px] rounded-[14px]" />
             </div>
-          </>
-        ) : (
-          <>
-            <p className="mt-4 text-[17px] text-[#8B909C]">Create your first instance to start playing.</p>
-            <div className="mt-6">
-              <button
-                type="button"
-                onClick={onCreate}
-                className="press-scale inline-flex h-14 items-center gap-2.5 rounded-[14px] bg-[#F4F5F7] px-7 text-[16px] font-semibold text-[#0D0F13] transition-colors hover:bg-white"
-              >
-                <Plus size={18} />
-                New instance
-              </button>
-            </div>
-          </>
-        )}
+          ) : last ? (
+            <>
+              <p className="mt-4 text-[17px] text-[#8B909C]">
+                {last.name} · {last.mcVersion}
+                {last.loader !== 'vanilla' ? ` · ${last.loader}` : ''}
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={() => void play()}
+                  disabled={playing}
+                >
+                  <Play size={18} fill="currentColor" />
+                  {last.status === 'running' ? `Stop ${last.name}` : `Play ${last.name}`}
+                </Button>
+                <Button variant="secondary" size="lg" onClick={onCreate}>
+                  <Plus size={18} />
+                  New instance
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mt-4 text-[17px] text-[#8B909C]">Create your first instance to start playing.</p>
+              <div className="mt-6">
+                <Button variant="primary" size="lg" onClick={onCreate}>
+                  <Plus size={18} />
+                  New instance
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1C1F26] pt-4 text-[13px] text-[#8B909C]">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#1C1F26] pt-4 text-[13px] text-[#8B909C]">
         <span>Minecraft {latestRelease ?? '—'}</span>
         <span>
           {instances.length} {instances.length === 1 ? 'instance' : 'instances'} · {formatPlaytime(totalPlaytime(instances))} played

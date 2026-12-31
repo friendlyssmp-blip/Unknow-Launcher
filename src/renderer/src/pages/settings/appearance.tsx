@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Download, Gauge, ImagePlus, Save, Upload, X } from 'lucide-react'
 import { useApp } from '../../store'
-import { Button, Segmented, Toggle } from '../../components/ui'
+import { Button, Segmented, Select, Toggle } from '../../components/ui'
 import { ColorPicker } from '../../components/ColorPicker'
 import { THEME_ORDER, THEME_PRESETS } from '../../lib/theme'
 import { cn, mediaUrl } from '../../lib/utils'
@@ -531,11 +531,11 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
       >
         <Row
           id="appearance-animations"
-          title="Reduce animations"
-          description="Turns off the intro motion, card tilt and background movement. Follows the system setting too."
+          title="Animations"
+          description="Page fades, staggered cards, the sliding highlights, the soft gold glow and hover motion. Turn it off to reduce motion; the system Reduce motion setting is always respected."
           onReset={() => reset('animations')}
         >
-          <Toggle checked={!settings.animations} onChange={(value) => patch({ animations: !value })} />
+          <Toggle checked={settings.animations} onChange={(value) => patch({ animations: value })} />
         </Row>
         <Row id="appearance-intro" title="Show intro" description="The wordmark builds letter by letter on start." onReset={() => reset('showIntro')}>
           <Toggle checked={settings.showIntro} onChange={(value) => patch({ showIntro: value })} />
@@ -586,18 +586,19 @@ export function AppearanceSection({ settings, patch, reset }: SectionProps): Rea
           description="Where notices appear. They stay small and never cover Play or Install."
           onReset={() => reset('toastPosition')}
         >
-          <select
+          <Select
             value={settings.toastPosition}
             onChange={(event) =>
               patch({ toastPosition: event.target.value as AppSettings['toastPosition'] })
             }
-            className="h-7 rounded-md border border-[#242832] bg-[#0D0F13] px-2 text-[11px] text-[#F4F5F7] outline-none focus:border-accent/60"
+            aria-label="Notice position"
+            className="w-[150px]"
           >
             <option value="bottom-right">Bottom right</option>
             <option value="bottom-left">Bottom left</option>
             <option value="top-right">Top right</option>
             <option value="top-left">Top left</option>
-          </select>
+          </Select>
         </Row>
         <Row
           id="appearance-toast-errors"

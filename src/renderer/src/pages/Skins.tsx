@@ -700,7 +700,7 @@ export function SkinsPage(): React.JSX.Element {
                 <Button
                   variant="primary"
                   size="sm"
-                  className="h-11 rounded-[12px] px-[18px] text-[14px]"
+                 
                   onClick={() => fileRef.current?.click()}
                   disabled={busy || validating}
                 >
@@ -709,7 +709,7 @@ export function SkinsPage(): React.JSX.Element {
                 </Button>
                 <Button
                   variant="secondary"
-                  className="h-11 rounded-[12px] px-[18px] text-[14px]"
+                 
                   onClick={openSave}
                   disabled={busy || !pending}
                 >
@@ -720,7 +720,7 @@ export function SkinsPage(): React.JSX.Element {
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="h-11 rounded-[12px] px-[18px] text-[14px]"
+                 
                   onClick={() => void downloadSkin()}
                   disabled={downloading || !texture}
                   title="Save the previewed skin as a 64x64 PNG file"
@@ -854,14 +854,14 @@ export function SkinsPage(): React.JSX.Element {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button
                     variant="secondary"
-                    className="h-11 rounded-[12px] px-[18px] text-[14px]"
+                   
                     onClick={() => fileRef.current?.click()}
                   >
                     Choose file
                   </Button>
                   <Button
                     variant="secondary"
-                    className="h-11 rounded-[12px] px-[18px] text-[14px]"
+                   
                     onClick={openSave}
                   >
                     Save current

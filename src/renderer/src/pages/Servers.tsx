@@ -256,11 +256,16 @@ export function ServersPage(): React.JSX.Element {
         </div>
         <div className="hidden items-center gap-3 text-[10px] text-[#8B909C] sm:flex">
           {ping?.players && (
-            <span className="flex items-center gap-1"><Users size={10} /> {ping.players.online}/{ping.players.max}</span>
+            <span className="flex items-center gap-1">
+              <Users size={10} />{' '}
+              {ping.players.max < ping.players.online
+                ? `${ping.players.online} online`
+                : `${ping.players.online} / ${ping.players.max}`}
+            </span>
           )}
           {ping?.version && <span className="max-w-[100px] truncate">{ping.version}</span>}
         </div>
-        <Button size="xs" variant="primary" onClick={() => setJoinTarget(server)}><Wifi size={11} /> Join</Button>
+        <Button size="sm" variant="primary" onClick={() => setJoinTarget(server)}><Wifi size={11} /> Join</Button>
         {saved && (
           <IconButton onClick={() => void remove(server.id)} className="hover:text-[#F87171]" title="Remove server">
             <Trash2 size={13} />
@@ -278,10 +283,10 @@ export function ServersPage(): React.JSX.Element {
           <p className="mt-1 text-[13px] text-[#8B909C]">Save servers per instance and launch straight into them</p>
         </div>
         <div className="flex gap-3">
-          <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => void pingAll()} disabled={Boolean(pingProgress)}>
+          <Button variant="secondary" onClick={() => void pingAll()} disabled={Boolean(pingProgress)}>
             <RefreshCw size={15} className={pingProgress ? 'animate-spin' : ''} /> Refresh status
           </Button>
-          <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setAddOpen(true)}><Plus size={15} /> Add server</Button>
+          <Button variant="primary" onClick={() => setAddOpen(true)}><Plus size={15} /> Add server</Button>
         </div>
       </div>
 
@@ -301,7 +306,7 @@ export function ServersPage(): React.JSX.Element {
               <p className="text-[15px] font-semibold text-[#F4F5F7]">No saved servers</p>
               <p className="mt-1 text-[13px] text-[#8B909C]">Add the servers you play on to join with one click.</p>
             </div>
-            <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setAddOpen(true)}>
+            <Button variant="secondary" onClick={() => setAddOpen(true)}>
               Add your first server
             </Button>
           </div>
@@ -368,7 +373,7 @@ export function ServersPage(): React.JSX.Element {
         )}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(440px,1fr))] gap-3">
           {visibleFeatured.map((server) => (
-            <div key={server.id} className="rounded-[14px] border border-[#242832] bg-[#12151B] p-[18px]">
+            <div key={server.id} className="card-hover rounded-[14px] border border-[#242832] bg-[#12151B] p-[18px]">
               <div className="flex items-center gap-3">
                 <ServerIcon address={server.address} icon={pings[server.address]?.icon} className="h-11 w-11" />
                 <div className="min-w-0 flex-1">
@@ -379,7 +384,9 @@ export function ServersPage(): React.JSX.Element {
                       ? 'Checking...'
                       : pings[server.address]?.online
                         ? pings[server.address]?.players
-                          ? `${pings[server.address]!.players!.online} / ${pings[server.address]!.players!.max}`
+                          ? pings[server.address]!.players!.max < pings[server.address]!.players!.online
+                            ? `${pings[server.address]!.players!.online} online`
+                            : `${pings[server.address]!.players!.online} / ${pings[server.address]!.players!.max}`
                           : 'Online'
                         : 'Offline'}
                   </p>
@@ -387,13 +394,14 @@ export function ServersPage(): React.JSX.Element {
                 <div className="flex shrink-0 items-center gap-2">
                   <Button
                     variant="secondary"
-                    className="h-11 rounded-[12px] px-[18px] text-[14px]"
+                   
+                    size="sm"
                     onClick={() => void addFeatured(server)}
                     disabled={savingId === server.id}
                   >
                     {savingId === server.id ? <RefreshCw size={12} className="animate-spin" /> : <Plus size={14} />} Add
                   </Button>
-                  <Button variant="secondary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={() => setJoinTarget(server)}>
+                  <Button variant="secondary" size="sm" onClick={() => setJoinTarget(server)}>
                     Join
                   </Button>
                 </div>

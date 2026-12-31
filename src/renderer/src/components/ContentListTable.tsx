@@ -10,6 +10,7 @@ import {
   FileText,
   FolderOpen,
   Loader2,
+  Lock,
   Monitor,
   Package,
   RefreshCw,
@@ -22,6 +23,7 @@ import { useApp } from '../store'
 import { Button, EmptyState, IconButton, Modal, Skeleton, Toggle } from './ui'
 import { cn, formatBytes, formatDate } from '../lib/utils'
 import { ENV_HINTS, ENV_LABELS } from '@shared/contentEnv'
+import { isFabricApiIdentity, isFabricFamily } from '@shared/fabricApi'
 import type {
   ContentApplyResult,
   ContentDependents,
@@ -373,7 +375,21 @@ export function ContentListTable({
       })
   }, [rows, query, sortDir, working])
 
+  /** Fabric API in a Fabric instance: never removable, never disableable. */
+  const isRequiredRow = (row: ContentUpdateRow): boolean =>
+    type === 'mod' &&
+    isFabricFamily(instance.loader) &&
+    isFabricApiIdentity({
+      name: row.name,
+      fileName: row.fileName,
+      relPath: row.relPath,
+      projectId: row.projectId,
+      key: row.key
+    })
+
   const toggleChecked = (relPath: string, value: boolean): void => {
+    const row = rows.find((entry) => entry.relPath === relPath)
+    if (row && isRequiredRow(row)) return
     setChecked((current) => {
       const next = new Set(current)
       if (value) next.add(relPath)
@@ -383,7 +399,11 @@ export function ContentListTable({
   }
 
   const toggleAll = (value: boolean): void => {
-    setChecked(value ? new Set(visible.map((row) => row.relPath)) : new Set())
+    setChecked(
+      value
+        ? new Set(visible.filter((row) => !isRequiredRow(row)).map((row) => row.relPath))
+        : new Set()
+    )
   }
 
   /** Applies one result without reloading the table or losing the scroll. */
@@ -522,12 +542,16 @@ export function ContentListTable({
   }
 
   const toggleMany = async (enabled: boolean): Promise<void> => {
-    const targets = checkedRows.filter((row) => row.enabled !== enabled)
+    const targets = checkedRows.filter((row) => row.enabled !== enabled && !isRequiredRow(row))
     for (const row of targets) await toggleRow(row, enabled)
   }
 
-  const askDelete = (targets: ContentUpdateRow[]): void => {
-    if (!targets.length) return
+  const askDelete = (allTargets: ContentUpdateRow[]): void => {
+    const targets = allTargets.filter((row) => !isRequiredRow(row))
+    if (!targets.length) {
+      if (allTargets.length) toast('info', 'Fabric API is required for Fabric and cannot be removed.')
+      return
+    }
     setPendingDelete(targets)
     setDependents(null)
     if (type === 'mod' && targets.length === 1) {
@@ -685,7 +709,7 @@ export function ContentListTable({
         {type === 'mod' && (
           <Button
             variant="secondary"
-            className="h-11 rounded-[12px] px-[18px] text-[14px]"
+           
             disabled={duplicateBusy}
             onClick={() => void reviewDuplicates()}
             title="Find the same mod installed twice. Only an exact mod id counts."
@@ -695,7 +719,7 @@ export function ContentListTable({
         )}
         <Button
           variant="secondary"
-          className="h-11 rounded-[12px] px-[18px] text-[14px]"
+         
           disabled={!updateRows.length || updatingAll}
           onClick={() => void runUpdates(updateRows)}
           title={
@@ -827,7 +851,10 @@ export function ContentListTable({
           >
             <input
               type="checkbox"
-              checked={visible.length > 0 && checked.size === visible.length}
+              checked={
+                visible.filter((row) => !isRequiredRow(row)).length > 0 &&
+                visible.filter((row) => !isRequiredRow(row)).every((row) => checked.has(row.relPath))
+              }
               onChange={(event) => toggleAll(event.target.checked)}
               className="accent-[rgb(var(--accent))]"
               aria-label="Select every file shown"
@@ -855,6 +882,7 @@ export function ContentListTable({
           {visible.map((row) => {
             const isChecked = checked.has(row.relPath)
             const isWorking = working.has(row.relPath)
+            const required = isRequiredRow(row)
             return (
               <div
                 key={row.relPath}
@@ -867,13 +895,23 @@ export function ContentListTable({
                     : 'border-[#242832] bg-[#12151B] hover:border-[#323845]'
                 )}
               >
-                <input
-                  type="checkbox"
-                  checked={isChecked}
-                  onChange={(event) => toggleChecked(row.relPath, event.target.checked)}
-                  className="accent-[rgb(var(--accent))]"
-                  aria-label={`Select ${row.name}`}
-                />
+                {required ? (
+                  <span
+                    title="Fabric API is required for Fabric and cannot be removed or disabled"
+                    aria-label="Required by Fabric"
+                    className="flex h-6 w-6 items-center justify-center text-accent"
+                  >
+                    <Lock size={13} />
+                  </span>
+                ) : (
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={(event) => toggleChecked(row.relPath, event.target.checked)}
+                    className="accent-[rgb(var(--accent))]"
+                    aria-label={`Select ${row.name}`}
+                  />
+                )}
                 <div className="flex min-w-0 items-center gap-2.5">
                   <RowIcon row={row} />
                   <div className="min-w-0">
@@ -887,8 +925,13 @@ export function ContentListTable({
                     >
                       {row.name}
                     </button>
-                    <p className="truncate text-[10px] text-[#6B707C]" title={row.fileName}>
+                    <p className="flex items-center gap-1.5 truncate text-[10px] text-[#6B707C]" title={row.fileName}>
                       {row.fileName}
+                      {required && (
+                        <span className="flex shrink-0 items-center gap-1 rounded border border-accent/25 bg-accent/10 px-1 py-px text-[9px] font-medium uppercase tracking-wide text-accent">
+                          <Lock size={9} /> Required
+                        </span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -903,17 +946,32 @@ export function ContentListTable({
                 </span>
                 <EnvLabel row={row} />
                 <div className="flex justify-center">
-                  <Toggle checked={row.enabled} onChange={(value) => void toggleRow(row, value)} />
+                  {required ? (
+                    <span
+                      className="flex items-center gap-1 text-[10px] font-medium text-accent"
+                      title="Fabric API is required for Fabric and cannot be disabled"
+                    >
+                      <Lock size={11} /> On
+                    </span>
+                  ) : (
+                    <Toggle checked={row.enabled} onChange={(value) => void toggleRow(row, value)} />
+                  )}
                 </div>
                 <div className="flex justify-center">
-                  <button
-                    onClick={() => askDelete([row])}
-                    className="rounded p-1 text-[#6B707C] transition-colors hover:bg-[#F87171]/10 hover:text-[#F87171]"
-                    title={`Delete ${row.name}`}
-                    aria-label={`Delete ${row.name}`}
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                  {required ? (
+                    <span className="p-1 text-[#6B707C]" title="Fabric API cannot be removed" aria-hidden="true">
+                      <Lock size={13} />
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => askDelete([row])}
+                      className="rounded p-1 text-[#6B707C] transition-colors hover:bg-[#F87171]/10 hover:text-[#F87171]"
+                      title={`Delete ${row.name}`}
+                      aria-label={`Delete ${row.name}`}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
                 </div>
               </div>
             )

@@ -14,6 +14,7 @@ import {
   safeJoin
 } from './paths'
 import { contentStore, getActiveAccount, instancesStore, settingsStore } from './store'
+import { FABRIC_API_LOCKED_MESSAGE, isFabricApiIdentity, isFabricFamily } from '../shared/fabricApi'
 import { downloadToFile, pool, sha1File } from './net'
 import {
   fabricFlavorFor,
@@ -1119,10 +1120,21 @@ export function effectiveLoader(
   return loader
 }
 
+/** Set by the Cancel button on the create-instance screen. */
+let createCancelled = false
+
+export function cancelInstanceCreate(): void {
+  createCancelled = true
+}
+
 export async function createInstance(
   input: InstanceCreateInput,
   hooks: { onLoader?: (detail: string) => void } = {}
 ): Promise<Instance> {
+  if (createCancelled) {
+    createCancelled = false
+    throw new Error('Creation cancelled')
+  }
   const id = crypto.randomUUID()
   const name = input.name.trim() || 'New Instance'
   // Fabric is one loader for the user; the branch is a fact of the metadata,
@@ -1201,6 +1213,20 @@ export async function createInstance(
   persist(instance)
   if (staging) activeImport?.staged.push({ id, folder })
 
+  /** Stops at the next safe point and removes everything this call created. */
+  const checkCancelled = async (): Promise<void> => {
+    if (!createCancelled) return
+    createCancelled = false
+    try {
+      await deleteInstance(id)
+    } catch (error) {
+      mainLog.warn('Could not remove a cancelled instance folder', error)
+    }
+    throw new Error('Creation cancelled')
+  }
+
+  await checkCancelled()
+
   let loaderReady = loader === 'vanilla'
   let loaderFailure: string | undefined
   if (loader !== 'vanilla') {
@@ -1235,6 +1261,8 @@ export async function createInstance(
     throw new Error(`The loader could not be installed: ${loaderFailure}`)
   }
 
+  await checkCancelled()
+
   // Fabric-family loaders get the starter set their era actually supports.
   // A staged import brings its own mods, so it never adds any.
   if (loaderReady && !input.skipStarterMods && !staging) {
@@ -1243,6 +1271,7 @@ export async function createInstance(
     if (skipped.length)
       finishProgress(id, `${loaderDisplayName(loader)} ready — ${skipped.join('; ')}`)
   }
+  await checkCancelled()
   return instance
 }
 
@@ -2002,6 +2031,18 @@ export async function reviewContentDuplicates(
     if (known?.mcRange) identityRanges.set(item.relPath, known.mcRange)
   }
   const plan = planDuplicateRemoval(items.map((item) => modIdentityEntry(instance, item)))
+  if (isFabricFamily(instance.loader)) {
+    // Fabric API is never part of a removal plan, even when two copies exist.
+    const keepProtected = (entry: { relPath: string }): boolean =>
+      !items.some(
+        (item) =>
+          normalizeRel(item.relPath) === normalizeRel(entry.relPath) && isFabricApiIdentity(item)
+      )
+    plan.remove = plan.remove.filter(keepProtected)
+    plan.groups = plan.groups
+      .map((group) => ({ ...group, remove: group.remove.filter(keepProtected) }))
+      .filter((group) => group.remove.length > 0)
+  }
   return { scanned: items.length, plan }
 }
 
@@ -2036,7 +2077,10 @@ export async function removeContentDuplicates(
 ): Promise<{ moved: string[]; backup: string }> {
   const review = await reviewContentDuplicates(instanceId)
   const allowed = new Set(review.plan.remove.map((entry) => entry.relPath))
-  const targets = relPaths.filter((relPath) => allowed.has(relPath))
+  const targets = relPaths.filter(
+    (relPath) =>
+      allowed.has(relPath) && !isProtectedFabricApi(instanceId, null, relPath)
+  )
   const instance = getInstance(instanceId)
   if (!instance) throw new Error('Instance not found')
   const root = backupRoot(instanceId)
@@ -2770,6 +2814,9 @@ export function toggleContent(instanceId: string, key: string, enabled: boolean)
   const items = [...contentFor(instanceId)]
   const entry = items.find((item) => item.key === key)
   if (!entry) return
+  if (!enabled && isProtectedFabricApi(instanceId, entry, entry.relPath)) {
+    throw new Error(FABRIC_API_LOCKED_MESSAGE)
+  }
   const currentPath = path.join(instanceRoot(instanceId), entry.relPath)
   const disabledPath = `${currentPath}.disabled`
   try {
@@ -2882,6 +2929,27 @@ function normalizeRel(value: string): string {
  * a deletion has to resolve either of them (and a bare file name) to one row.
  * Matching only by key was why deleting from the mods table did nothing.
  */
+/**
+ * Fabric API is a required part of a Fabric instance. No removal path (single
+ * delete, bulk delete, duplicate review or the enabled switch) may take it
+ * out or disable it, whatever the caller sends.
+ */
+function isProtectedFabricApi(
+  instanceId: string,
+  entry: InstalledContent | null | undefined,
+  identifier?: string
+): boolean {
+  const instance = getInstance(instanceId)
+  if (!instance || !isFabricFamily(instance.loader)) return false
+  if (entry && isFabricApiIdentity(entry)) return true
+  return identifier
+    ? isFabricApiIdentity({
+        relPath: identifier,
+        fileName: path.posix.basename(identifier.replace(/\\/g, '/'))
+      })
+    : false
+}
+
 function findContentEntry(
   items: InstalledContent[],
   identifier: string
@@ -2910,6 +2978,9 @@ export async function deleteContentEntry(
   const looksLikePath = /[\\/]/.test(identifier)
   const relPath = entry?.relPath ?? (looksLikePath ? identifier.replace(/\\/g, '/') : null)
   if (!entry && !relPath) return null
+  if (isProtectedFabricApi(instanceId, entry, identifier)) {
+    throw new Error(FABRIC_API_LOCKED_MESSAGE)
+  }
 
   const root = instanceRoot(instanceId)
   const source = path.join(root, relPath ?? '')

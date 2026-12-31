@@ -77,6 +77,7 @@ const api: AppApi = {
     list: () => ipcRenderer.invoke('instances:list'),
     get: (id) => ipcRenderer.invoke('instances:get', id),
     create: (input: InstanceCreateInput) => ipcRenderer.invoke('instances:create', input),
+    cancelCreate: () => ipcRenderer.invoke('instances:cancel-create'),
     update: (id, patch: InstancePatch) => ipcRenderer.invoke('instances:update', id, patch),
     setLogo: (id, dataUrl) => ipcRenderer.invoke('instances:set-logo', id, dataUrl),
     deleteInfo: (id) => ipcRenderer.invoke('instances:delete-info', id),

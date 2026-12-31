@@ -21,16 +21,16 @@ export function BrowseModal({
       onClose={onClose}
       title={`Add content to ${instance.name}`}
       subtitle={`Minecraft ${instance.mcVersion} · ${instance.loader}${instance.loaderVersion ? ` ${instance.loaderVersion}` : ''}`}
-      size="xl"
+      size="add"
       footer={
         <div className="flex justify-end">
-          <Button variant="primary" className="h-11 rounded-[12px] px-[18px] text-[14px]" onClick={onClose}>
+          <Button variant="primary" onClick={onClose}>
             Done
           </Button>
         </div>
       }
     >
-      <div className="h-[62vh] min-h-0">
+      <div className="flex h-full min-h-0 flex-1 flex-col">
         <ContentBrowser instance={instance} initialType={initialType} onInstalled={onInstalled} compact />
       </div>
     </Modal>
