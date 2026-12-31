@@ -34,9 +34,9 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | Home | `pages/Home.tsx` | Greeting, latest instance/Continue, stats, popular modpacks, launcher update, news, account panel, quick links footer | hecho |
 | My Instances | `pages/Instances.tsx` | Search, loader filter, sort (last played/name), grid/list toggle, groups view + drag and drop, instance card (play, stop, menu), create, import, groups panel | hecho |
 | Instance page | `pages/InstancePage.tsx` | Header (logo, name, version/loader/RAM/time), Edit, Play with menu (restart, kill, folder, export…), tabs Content / Logs / Screenshots, content type chips with counters, search, duplicate review, update all, mod rows (enable/disable, update, remove, info), worlds, screenshots, logs viewer, add content | hecho |
-| Discover | `pages/Discover.tsx` | Version/loader selects, refresh, featured pack, trending modpacks, new modpacks, open project detail, infinite/scroll loads, error/retry | pendiente |
-| Browse | `pages/Browse.tsx` | Install target instance select, search, sort, source chips (both/CurseForge/Modrinth), type chips, cards with install/installed state, remove, pagination | pendiente |
-| Servers | `pages/Servers.tsx` | Saved servers (add, edit, delete, join with instance, ping status), Explore servers (search, category/version filters, add, join) | pendiente |
+| Discover | `pages/Discover.tsx` | Version/loader selects, refresh, featured pack, trending modpacks, new modpacks, open project detail, infinite/scroll loads, error/retry | hecho |
+| Browse | `pages/Browse.tsx` | Install target instance select, search, sort, source chips (both/CurseForge/Modrinth), type chips, cards with install/installed state, remove, pagination | hecho |
+| Servers | `pages/Servers.tsx` | Saved servers (add, edit, delete, join with instance, ping status), Explore servers (search, category/version filters, add, join) | hecho |
 | Skins | `pages/Skins.tsx` | 3D skin preview, Elytra toggle, Rotate, account/model info, Choose skin, Save, Download, Classic/Slim, capes grid (equip/remove), saved skins library (rename, apply, delete), offline skin support | pendiente |
 | Downloads | `pages/Downloads.tsx` | Summary counts, in-progress and finished tasks, cancel, retry, open folder, clear finished, also launches / Java / mod scans | pendiente |
 | Settings | `pages/settings/index.tsx` | Search (Ctrl+F), 11 category chips: General, Appearance, Java & memory, Game, Content & downloads, Storage, Accounts, Network, Advanced, Updates, About; jump to setting + highlight; reset-to-default with confirm; saved indicator | pendiente |
@@ -75,7 +75,7 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | Instance page context menu | `pages/InstancePage.tsx` | Edit, export, open folder, delete | pendiente |
 | Content row menu / actions | `components/ContentListTable.tsx` | Enable/disable, update, remove, info, open file, selection actions (update selected, disable, delete) | hecho |
 | Settings section nav | `pages/settings/index.tsx` | Section selection, search results, focus/highlight | pendiente |
-| Server dialogs | `pages/Servers.tsx` | Add/edit/delete saved server, join with instance picker, ping refresh | pendiente |
+| Server dialogs | `pages/Servers.tsx` | Add/edit/delete saved server, join with instance picker, ping refresh | hecho |
 | Toast actions | `components/Toasts.tsx` | Inline actions (Undo, Retry, Replace, Cancel, Delete), dismiss | pendiente |
 | Task panel/drawer | `components/TaskBar.tsx`, `DownloadsPanel.tsx` | Task list, progress, cancel/retry/clear | pendiente |
 | Command palette | `components/CommandPalette.tsx` | Search and actions | pendiente |
@@ -103,7 +103,7 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | 1 | Tokens, font and reusable components (`lib/theme.ts`, `index.css`, `ui.tsx`, Tailwind) | hecho |
 | 2 | Sidebar, TitleBar, TopBar, Home, shell/ErrorBoundary | hecho |
 | 3 | My Instances, Instance page, Create instance, Add content | hecho |
-| 4 | Discover, Browse, Servers | pendiente |
+| 4 | Discover, Browse, Servers | hecho |
 | 5 | Skins, Downloads, Settings, Help | pendiente |
 | 6 | Dialogs, menus, panels, toasts, intro, overlays and final review | pendiente |
 

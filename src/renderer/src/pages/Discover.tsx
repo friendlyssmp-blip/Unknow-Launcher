@@ -13,7 +13,7 @@ import {
 import { useApp } from '../store'
 import { Badge, Button, SectionHeading, Select, Skeleton } from '../components/ui'
 import { ProjectDetailModal } from '../components/ProjectDetailModal'
-import { RemoteImage, projectTone } from '../components/RemoteImage'
+import { RemoteImage } from '../components/RemoteImage'
 import { ProviderBadge } from '../components/ProviderIcon'
 import { useCachedResource } from '../lib/cache'
 import { formatDate, formatNumber, loaderLabel } from '../lib/utils'
@@ -145,34 +145,33 @@ function PackCard({ hit, onClick }: { hit: SearchHit; onClick: () => void }): Re
     <button
       onClick={onClick}
       title={hit.name}
-      className="card-hover group flex h-full flex-col overflow-hidden rounded-2xl border border-white/5 bg-ink-800 text-left"
+      className="card-hover group flex h-full flex-col overflow-hidden rounded-[14px] border border-[#242832] bg-[#12151B] text-left"
     >
       {/* A gallery shot fills the header; without one the pack's own logo is
           shown large over its colour, never stretched into a banner. */}
-      <div ref={ref} className="relative h-[124px] w-full shrink-0 overflow-hidden bg-ink-750">
+      <div ref={ref} className="relative h-[124px] w-full shrink-0 overflow-hidden bg-[#1C1F26]">
         {banner ? (
           <RemoteImage
             src={banner}
             seed={hit.name}
             className="h-full w-full"
-            imageClassName="transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+            imageClassName="transition-opacity duration-150 ease-out group-hover:opacity-90"
           />
         ) : (
           <>
-            <div aria-hidden className={`absolute inset-0 bg-gradient-to-br ${projectTone(hit.name)}`} />
+            <div aria-hidden className="absolute inset-0 bg-[#1C1F26]" />
             <div className="absolute inset-0 flex items-center justify-center">
               <RemoteImage
                 src={hit.iconUrl}
                 seed={hit.name}
                 letter
                 rounded="rounded-xl"
-                className="h-14 w-14 border border-white/15 shadow-lg"
+                className="h-14 w-14 border border-[#242832]"
               />
             </div>
           </>
         )}
         {loading && !banner && <div aria-hidden className="skeleton absolute inset-0" />}
-        <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/10 to-transparent" />
         <div className="absolute right-2 top-2">
           <ProviderBadge provider={hit.provider} compact />
         </div>
@@ -183,37 +182,37 @@ function PackCard({ hit, onClick }: { hit: SearchHit; onClick: () => void }): Re
               seed={hit.name}
               letter
               rounded="rounded-lg"
-              className="h-8 w-8 border border-white/20"
+              className="h-8 w-8 border border-[#242832]"
             />
           </span>
         )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col p-3">
-        <p className="truncate text-[12.5px] font-semibold text-neutral-100" title={hit.name}>
+        <p className="truncate text-[12.5px] font-semibold text-[#F4F5F7]" title={hit.name}>
           {hit.name}
         </p>
-        <p className="truncate text-[10px] text-neutral-500" title={`by ${hit.author}`}>
+        <p className="truncate text-[10px] text-[#8B909C]" title={`by ${hit.author}`}>
           by {hit.author}
         </p>
-        <p className="mt-1.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-relaxed text-neutral-500">
+        <p className="mt-1.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-relaxed text-[#8B909C]">
           {hit.summary}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-1">
           {loader && (
-            <span className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[9px] text-neutral-400">
+            <span className="rounded bg-[#1C1F26] px-1.5 py-0.5 text-[9px] text-[#A7ACB8]">
               {loaderLabel(loader as Loader)}
             </span>
           )}
           {hit.versions.slice(0, 2).map((version) => (
             <span
               key={version}
-              className="rounded bg-white/[0.03] px-1.5 py-0.5 text-[9px] text-neutral-500"
+              className="rounded bg-[#1C1F26] px-1.5 py-0.5 text-[9px] text-[#8B909C]"
             >
               MC {version}
             </span>
           ))}
         </div>
-        <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-[9.5px] text-neutral-600">
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-[9.5px] text-[#6B707C]">
           <span className="tabular flex shrink-0 items-center gap-1">
             <Download size={9} /> {formatNumber(hit.downloads)}
           </span>
@@ -386,10 +385,10 @@ export function DiscoverPage(): React.JSX.Element {
     <div className="px-6 py-5">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-white">
+          <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">
             <Compass size={19} className="text-accent" /> Discover
           </h1>
-          <p className="mt-0.5 text-xs text-neutral-500">
+          <p className="mt-0.5 text-xs text-[#8B909C]">
             Modpacks to start and servers to join. Individual mods live in Browse.
           </p>
         </div>
@@ -426,9 +425,9 @@ export function DiscoverPage(): React.JSX.Element {
       </div>
 
       {failure && (
-        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-red-400/20 bg-red-500/[0.06] px-4 py-3">
-          <AlertTriangle size={15} className="shrink-0 text-red-300" />
-          <p className="min-w-0 flex-1 text-[11.5px] leading-relaxed text-red-200/90">{failure}</p>
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-[#F87171]/20 bg-[#F87171]/[0.06] px-4 py-3">
+          <AlertTriangle size={15} className="shrink-0 text-[#F87171]" />
+          <p className="min-w-0 flex-1 text-[11.5px] leading-relaxed text-[#F87171]">{failure}</p>
           <Button variant="secondary" size="sm" onClick={refreshAll}>
             <RefreshCw size={12} /> Retry
           </Button>
@@ -437,21 +436,7 @@ export function DiscoverPage(): React.JSX.Element {
 
       {/* Featured pack: deterministic by date, so it changes every day without
           depending on the order the provider happened to answer. */}
-      <section className="relative mb-8 overflow-hidden rounded-3xl border border-white/5 bg-ink-850">
-        {hero && (
-          <div
-            aria-hidden
-            className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${projectTone(hero.name)} opacity-25`}
-          />
-        )}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(110deg, rgba(10,7,18,0.96) 20%, rgba(10,7,18,0.7) 60%, rgba(10,7,18,0.94) 100%), radial-gradient(circle at 85% 10%, rgb(var(--accent) / 0.2), transparent 50%)'
-          }}
-        />
+      <section className="relative mb-8 overflow-hidden rounded-[16px] border border-[#242832] bg-[#12151B]">
         <div className="relative flex flex-wrap items-end justify-between gap-6 p-6">
           <div className="min-w-0 max-w-xl">
             <span className="flex items-center gap-1.5 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-accent">
@@ -464,19 +449,19 @@ export function DiscoverPage(): React.JSX.Element {
               </>
             ) : hero ? (
               <>
-                <h2 className="mt-2 font-display text-[28px] font-semibold leading-tight text-white">
+                <h2 className="mt-2 font-display text-[28px] font-semibold leading-tight text-[#F4F5F7]">
                   {hero.name}
                 </h2>
-                <p className="mt-1 text-[11px] text-neutral-500">
+                <p className="mt-1 text-[11px] text-[#8B909C]">
                   by {hero.author} · {formatNumber(hero.downloads)} downloads
                   {hero.versions[0] ? ` · MC ${hero.versions[0]}` : ''}
                 </p>
-                <p className="mt-2 line-clamp-2 max-w-lg text-[12px] leading-relaxed text-neutral-400">
+                <p className="mt-2 line-clamp-2 max-w-lg text-[12px] leading-relaxed text-[#A7ACB8]">
                   {hero.summary}
                 </p>
               </>
             ) : (
-              <p className="mt-2 text-[12px] text-neutral-400">
+              <p className="mt-2 text-[12px] text-[#A7ACB8]">
                 No modpacks available right now. Try again in a moment.
               </p>
             )}
@@ -523,7 +508,7 @@ export function DiscoverPage(): React.JSX.Element {
           action={
             <button
               onClick={() => navigate({ page: 'servers' })}
-              className="flex items-center gap-1 text-[11px] text-neutral-500 hover:text-accent"
+              className="flex items-center gap-1 text-[11px] text-[#8B909C] hover:text-accent"
             >
               All servers <ArrowRight size={11} />
             </button>
@@ -536,7 +521,7 @@ export function DiscoverPage(): React.JSX.Element {
             ))}
           </div>
         ) : serverList.length === 0 ? (
-          <p className="rounded-xl border border-white/5 bg-ink-800 p-4 text-center text-[11px] text-neutral-500">
+          <p className="rounded-xl border border-[#242832] bg-[#12151B] p-4 text-center text-[11px] text-[#8B909C]">
             The featured server list is unavailable right now.
           </p>
         ) : (
@@ -545,18 +530,18 @@ export function DiscoverPage(): React.JSX.Element {
               <button
                 key={server.id}
                 onClick={() => navigate({ page: 'servers' })}
-                className="card-hover flex flex-col rounded-xl border border-white/5 bg-ink-800 p-3 text-left"
+                className="card-hover flex flex-col rounded-xl border border-[#242832] bg-[#12151B] p-3 text-left"
               >
                 <span className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent/10 text-accent">
                     <Server size={13} />
                   </span>
-                  <span className="min-w-0 truncate text-[12px] font-medium text-neutral-100">
+                  <span className="min-w-0 truncate text-[12px] font-medium text-[#F4F5F7]">
                     {server.name}
                   </span>
                 </span>
-                <span className="mt-1 truncate text-[10px] text-neutral-600">{server.address}</span>
-                <span className="mt-1 flex items-center gap-2 text-[9.5px] text-neutral-500">
+                <span className="mt-1 truncate text-[10px] text-[#6B707C]">{server.address}</span>
+                <span className="mt-1 flex items-center gap-2 text-[9.5px] text-[#8B909C]">
                   {typeof server.players === 'number' && (
                     <span className="tabular flex items-center gap-1">
                       <Users size={9} /> {formatNumber(server.players)}
@@ -590,10 +575,10 @@ export function DiscoverPage(): React.JSX.Element {
           <button
             key={collection.slug}
             onClick={() => goBrowse({ page: 'browse', query: collection.query })}
-            className="rounded-2xl border border-white/5 bg-ink-800 p-3.5 text-left transition-colors hover:border-accent/25"
+            className="rounded-[14px] border border-[#242832] bg-[#12151B] p-3.5 text-left transition-colors hover:border-[#323845]"
           >
-            <p className="text-[12px] font-semibold text-neutral-100">{collection.title}</p>
-            <p className="mt-0.5 text-[10.5px] leading-relaxed text-neutral-500">
+            <p className="text-[12px] font-semibold text-[#F4F5F7]">{collection.title}</p>
+            <p className="mt-0.5 text-[10.5px] leading-relaxed text-[#8B909C]">
               {collection.blurb}
             </p>
           </button>

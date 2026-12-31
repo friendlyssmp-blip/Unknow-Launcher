@@ -14,10 +14,10 @@ export function BrowsePage(): React.JSX.Element {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="px-6 pb-3 pt-5">
-        <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-white">
+        <h1 className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">
           <Search size={19} className="text-accent" /> Browse
         </h1>
-        <p className="mt-0.5 text-xs text-neutral-500">
+        <p className="mt-0.5 text-xs text-[#8B909C]">
           Search CurseForge and Modrinth together. Compatible versions and loaders are preselected
           per instance.
         </p>
