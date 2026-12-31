@@ -1,3 +1,15 @@
+<!-- 0.9.22 -->
+Unknow Launcher 0.9.22 is a small update with no code changes. It checks that the in-app update reaches every launcher.
+
+## Notes
+
+- Nothing changed in the code: only the version number moved from 0.9.21 to 0.9.22, so the update card and the automatic update can be verified.
+- Instances, accounts, settings and files are kept as they are.
+
+## Checks
+
+- The release is built and published by the same workflow as 0.9.21.
+
 <!-- 0.9.21 -->
 Unknow Launcher 0.9.21 does the same work with a fraction of the CPU: the window no longer redraws itself on every download tick, provider logos are fetched once and served at the size a row draws them, and no CurseForge or Modrinth logo can come out broken.
 
