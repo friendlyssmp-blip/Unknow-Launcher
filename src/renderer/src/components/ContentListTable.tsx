@@ -50,11 +50,11 @@ const GRID =
   'grid grid-cols-[24px_minmax(0,1fr)_124px_96px_118px_50px_34px] items-center gap-3'
 
 const ICON_TONES = [
-  'from-sky-500/40 to-indigo-600/30',
-  'from-emerald-500/40 to-teal-600/30',
-  'from-amber-500/40 to-orange-600/30',
-  'from-fuchsia-500/40 to-purple-600/30',
-  'from-rose-500/40 to-red-600/30'
+  'bg-accent/10',
+  'bg-[#4ADE80]/10',
+  'bg-[#F87171]/10',
+  'bg-[#A7ACB8]/10',
+  'bg-accent/10'
 ]
 
 const TYPE_LABEL: Partial<Record<ContentType, string>> = {
@@ -75,7 +75,7 @@ function RowIcon({ row, size = 34 }: { row: ContentUpdateRow; size?: number }): 
   const tone = ICON_TONES[(row.name.length + (row.projectId?.length ?? 0)) % ICON_TONES.length]
   return (
     <div
-      className="shrink-0 overflow-hidden rounded-lg border border-white/10 bg-ink-750"
+      className="shrink-0 overflow-hidden rounded-lg border border-[#242832] bg-[#1C1F26]"
       style={{ width: size, height: size }}
     >
       {row.iconUrl && !failed ? (
@@ -89,7 +89,7 @@ function RowIcon({ row, size = 34 }: { row: ContentUpdateRow; size?: number }): 
       ) : (
         <div
           className={cn(
-            'flex h-full w-full items-center justify-center bg-gradient-to-br font-semibold text-white/75',
+            'flex h-full w-full items-center justify-center font-semibold text-[#F4F5F7]/75',
             tone
           )}
           style={{ fontSize: Math.round(size * 0.4) }}
@@ -110,12 +110,12 @@ function EnvLabel({ row }: { row: ContentUpdateRow }): React.JSX.Element {
   const env = row.environment ?? 'unknown'
   const tone =
     env === 'client'
-      ? 'text-sky-300/85'
+      ? 'text-[#A7ACB8]'
       : env === 'server'
-        ? 'text-emerald-300/85'
+        ? 'text-[#4ADE80]/85'
         : env === 'both'
-          ? 'text-neutral-300'
-          : 'text-neutral-500'
+          ? 'text-[#A7ACB8]'
+          : 'text-[#8B909C]'
   const origin =
     row.environmentSource === 'jar'
       ? 'from the mod file'
@@ -162,7 +162,7 @@ function ActionCell({
         title={row.detail}
         className={cn(
           'flex h-7 w-full items-center justify-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition-colors',
-          'border-white/15 bg-white/[0.04] text-neutral-100 hover:border-accent/60 hover:bg-accent/10',
+          'border-[#323845] bg-white/[0.04] text-[#F4F5F7] hover:border-accent/60 hover:bg-accent/10',
           'disabled:cursor-default disabled:opacity-60'
         )}
       >
@@ -177,7 +177,7 @@ function ActionCell({
   }
   if (row.status === 'checking') {
     return (
-      <span className="flex items-center gap-1.5 text-[10.5px] text-neutral-500" title={row.detail}>
+      <span className="flex items-center gap-1.5 text-[10.5px] text-[#8B909C]" title={row.detail}>
         <Loader2 size={11} className="animate-spin" /> Checking…
       </span>
     )
@@ -189,7 +189,7 @@ function ActionCell({
         onClick={onUpdate}
         disabled={disabled}
         title={row.detail}
-        className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-red-400/30 bg-red-500/[0.06] px-2 text-[11px] font-medium text-red-300 hover:bg-red-500/10 disabled:opacity-50"
+        className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-[#F87171]/30 bg-[#F87171]/[0.06] px-2 text-[11px] font-medium text-[#F87171] hover:bg-[#F87171]/10 disabled:opacity-50"
       >
         <RefreshCw size={11} /> Retry
       </button>
@@ -199,21 +199,21 @@ function ActionCell({
     return (
       <span
         title={row.detail}
-        className="flex h-7 w-full cursor-default items-center justify-center gap-1.5 rounded-md border border-white/[0.06] px-2 text-[10.5px] text-neutral-500"
+        className="flex h-7 w-full cursor-default items-center justify-center gap-1.5 rounded-md border border-[#1C1F26] px-2 text-[10.5px] text-[#8B909C]"
       >
-        <CheckCircle2 size={11} className="text-emerald-500" /> Up to date
+        <CheckCircle2 size={11} className="text-[#4ADE80]" /> Up to date
       </span>
     )
   }
   if (row.status === 'local') {
     return (
-      <span title={row.detail} className="flex h-7 items-center justify-center text-[10px] text-neutral-500">
+      <span title={row.detail} className="flex h-7 items-center justify-center text-[10px] text-[#8B909C]">
         Local
       </span>
     )
   }
   return (
-    <span title={row.detail} className="flex h-7 items-center justify-center text-[10px] text-neutral-600">
+    <span title={row.detail} className="flex h-7 items-center justify-center text-[10px] text-[#6B707C]">
       Unknown
     </span>
   )
@@ -626,7 +626,7 @@ export function ContentListTable({
   if (!rows.length) {
     return (
       <div>
-        <div className="flex flex-wrap items-center gap-2 border-b border-white/5 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#242832] px-4 py-2.5">
           <div className="flex-1" />
           <IconButton
             onClick={() => void load(true)}
@@ -660,17 +660,17 @@ export function ContentListTable({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/5 px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#242832] px-4 py-2.5">
         <div className="relative min-w-[170px] flex-1">
           <Search
             size={12}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500"
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B909C]"
           />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={`Search installed ${TYPE_LABEL[type] ?? 'files'}...`}
-            className="h-8 w-full rounded-lg border border-white/5 bg-ink-800 pl-8 pr-3 text-[11.5px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
+            className="h-8 w-full rounded-lg border border-[#242832] bg-[#12151B] pl-8 pr-3 text-[11.5px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
           />
         </div>
         <IconButton
@@ -707,7 +707,7 @@ export function ContentListTable({
           <UploadCloud size={12} className={updatingAll ? 'animate-pulse' : ''} />
           Update all
           {updateRows.length > 0 && (
-            <span className="rounded bg-amber-400/20 px-1.5 text-[10px] font-semibold text-amber-200">
+            <span className="rounded bg-accent/20 px-1.5 text-[10px] font-semibold text-accent">
               {updateRows.length}
             </span>
           )}
@@ -722,7 +722,7 @@ export function ContentListTable({
           subtitle="Only files that declare the same exact mod id or project id are listed."
           footer={
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[10.5px] text-neutral-500">
+              <span className="text-[10.5px] text-[#8B909C]">
                 {duplicateReview.plan.remove.length} file(s) will move to a backup folder.
               </span>
               <div className="flex gap-2">
@@ -740,8 +740,8 @@ export function ContentListTable({
             </div>
           }
         >
-          <div className="space-y-2 text-[11.5px] text-neutral-300">
-            <p className="text-neutral-500">
+          <div className="space-y-2 text-[11.5px] text-[#A7ACB8]">
+            <p className="text-[#8B909C]">
               {duplicateReview.scanned} mods scanned.
               {duplicateError ? ` ${duplicateError}` : ''}
             </p>
@@ -749,14 +749,14 @@ export function ContentListTable({
               <p>No duplicates found.</p>
             ) : (
               duplicateReview.plan.groups.map((group) => (
-                <div key={`${group.reason}:${group.modId ?? group.projectId}`} className="rounded-lg border border-white/10 bg-ink-800/60 p-2.5">
-                  <p className="text-[11px] font-semibold text-neutral-100">
+                <div key={`${group.reason}:${group.modId ?? group.projectId}`} className="rounded-lg border border-[#242832] bg-[#12151B] p-2.5">
+                  <p className="text-[11px] font-semibold text-[#F4F5F7]">
                     {group.keep.name ?? group.modId ?? group.projectId}
                     {group.keep.version ? ` ${group.keep.version}` : ''}
                   </p>
-                  <p className="text-[10px] text-emerald-300/90">Keep {group.keep.relPath}</p>
+                  <p className="text-[10px] text-[#4ADE80]/90">Keep {group.keep.relPath}</p>
                   {group.remove.map((entry) => (
-                    <p key={entry.relPath} className="text-[10px] text-amber-300/90">
+                    <p key={entry.relPath} className="text-[10px] text-accent/90">
                       Move {entry.relPath}
                       {entry.version ? ` (${entry.version})` : ''}
                     </p>
@@ -768,7 +768,7 @@ export function ContentListTable({
         </Modal>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 px-4 pb-1.5 text-[10px] text-neutral-600">
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-1.5 text-[10px] text-[#6B707C]">
         <span>
           {rows.length} installed · {updateRows.length} update{updateRows.length === 1 ? '' : 's'} · last check{' '}
           {checkedAt ? formatDate(checkedAt) : '—'}
@@ -780,7 +780,7 @@ export function ContentListTable({
         )}
         <div className="flex-1" />
         {error && (
-          <span className="flex items-center gap-1 text-amber-300" title={error}>
+          <span className="flex items-center gap-1 text-accent" title={error}>
             <AlertTriangle size={10} /> {error}
           </span>
         )}
@@ -788,7 +788,7 @@ export function ContentListTable({
 
       {checked.size > 0 && (
         <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-accent/30 bg-accent/[0.06] px-3 py-1.5">
-          <span className="text-[11px] font-medium text-neutral-100">{checked.size} selected</span>
+          <span className="text-[11px] font-medium text-[#F4F5F7]">{checked.size} selected</span>
           {checkedUpdates.length > 0 && (
             <Button
               size="xs"
@@ -810,7 +810,7 @@ export function ContentListTable({
           </Button>
           <button
             onClick={() => setChecked(new Set())}
-            className="text-[10px] text-neutral-500 hover:text-white"
+            className="text-[10px] text-[#8B909C] hover:text-[#F4F5F7]"
           >
             Clear
           </button>
@@ -822,7 +822,7 @@ export function ContentListTable({
           <div
             className={cn(
               GRID,
-              'border-b border-white/5 px-4 py-2 text-[10px] uppercase tracking-wider text-neutral-600'
+              'border-b border-[#242832] px-4 py-2 text-[10px] uppercase tracking-wider text-[#6B707C]'
             )}
           >
             <input
@@ -834,7 +834,7 @@ export function ContentListTable({
             />
             <button
               onClick={() => setSortDir((current) => (current === 1 ? -1 : 1))}
-              className="flex items-center gap-1 text-left font-medium hover:text-neutral-300"
+              className="flex items-center gap-1 text-left font-medium hover:text-[#F4F5F7]"
               title={`Sorted by name ${sortDir === 1 ? 'A→Z' : 'Z→A'}`}
             >
               Name
@@ -861,7 +861,7 @@ export function ContentListTable({
                 style={{ height: ROW_HEIGHT }}
                 className={cn(
                   GRID,
-                  'border-b border-white/[0.03] px-4 transition-colors',
+                  'border-b border-[#1C1F26] px-4 transition-colors',
                   isChecked ? 'bg-accent/[0.06]' : 'hover:bg-white/[0.02]'
                 )}
               >
@@ -880,12 +880,12 @@ export function ContentListTable({
                       title="View file details"
                       className={cn(
                         'block max-w-full truncate text-left text-[12px] font-semibold hover:text-accent hover:underline',
-                        row.enabled ? 'text-neutral-100' : 'text-neutral-500 line-through'
+                        row.enabled ? 'text-[#F4F5F7]' : 'text-[#8B909C] line-through'
                       )}
                     >
                       {row.name}
                     </button>
-                    <p className="truncate text-[10px] text-neutral-600" title={row.fileName}>
+                    <p className="truncate text-[10px] text-[#6B707C]" title={row.fileName}>
                       {row.fileName}
                     </p>
                   </div>
@@ -896,7 +896,7 @@ export function ContentListTable({
                   disabled={updatingAll || isWorking}
                   onUpdate={() => (row.status === 'error' ? void load(true) : void runUpdates([row]))}
                 />
-                <span className="truncate text-[11px] text-neutral-400" title={row.author}>
+                <span className="truncate text-[11px] text-[#A7ACB8]" title={row.author}>
                   {row.author ?? '—'}
                 </span>
                 <EnvLabel row={row} />
@@ -906,7 +906,7 @@ export function ContentListTable({
                 <div className="flex justify-center">
                   <button
                     onClick={() => askDelete([row])}
-                    className="rounded p-1 text-neutral-600 transition-colors hover:bg-red-500/10 hover:text-red-400"
+                    className="rounded p-1 text-[#6B707C] transition-colors hover:bg-[#F87171]/10 hover:text-[#F87171]"
                     title={`Delete ${row.name}`}
                     aria-label={`Delete ${row.name}`}
                   >
@@ -918,7 +918,7 @@ export function ContentListTable({
           })}
 
           {visible.length === 0 && (
-            <p className="py-10 text-center text-xs text-neutral-500">
+            <p className="py-10 text-center text-xs text-[#8B909C]">
               No files match this search.
             </p>
           )}
@@ -944,7 +944,7 @@ export function ContentListTable({
         }
       >
         {pendingDeps && (
-          <div className="space-y-3 text-[11.5px] leading-relaxed text-neutral-400">
+          <div className="space-y-3 text-[11.5px] leading-relaxed text-[#A7ACB8]">
             <p>
               These required mods are not installed. Install the newest compatible build now? Nothing is
               installed unless you confirm.
@@ -953,17 +953,17 @@ export function ContentListTable({
               {pendingDeps.map((entry) => (
                 <li
                   key={entry.modId}
-                  className="flex items-center gap-2 rounded-lg border border-white/5 bg-ink-800 px-3 py-2"
+                  className="flex items-center gap-2 rounded-lg border border-[#242832] bg-[#12151B] px-3 py-2"
                 >
-                  <Boxes size={12} className="shrink-0 text-neutral-500" />
-                  <span className="min-w-0 flex-1 truncate font-medium text-neutral-200">{entry.modId}</span>
-                  <span className="shrink-0 text-[10px] text-neutral-600">
+                  <Boxes size={12} className="shrink-0 text-[#8B909C]" />
+                  <span className="min-w-0 flex-1 truncate font-medium text-[#F4F5F7]">{entry.modId}</span>
+                  <span className="shrink-0 text-[10px] text-[#6B707C]">
                     required by {entry.requiredBy.join(', ')}
                   </span>
                 </li>
               ))}
             </ul>
-            <p className="flex items-start gap-1.5 text-[10.5px] text-amber-200/70">
+            <p className="flex items-start gap-1.5 text-[10.5px] text-accent/70">
               <AlertTriangle size={11} className="mt-0.5 shrink-0" />
               A dependency is installed for this Minecraft version and loader; anything else is reported.
             </p>
@@ -988,18 +988,18 @@ export function ContentListTable({
         }
       >
         {pendingDelete && (
-          <div className="space-y-3 text-[11.5px] leading-relaxed text-neutral-400">
+          <div className="space-y-3 text-[11.5px] leading-relaxed text-[#A7ACB8]">
             <p>
               Delete{' '}
-              <span className="font-medium text-neutral-100">
+              <span className="font-medium text-[#F4F5F7]">
                 {pendingDelete.length === 1 ? pendingDelete[0].name : `${pendingDelete.length} files`}
               </span>
               ? Nothing is lost: the file moves to this instance's trash and Undo brings it back.
             </p>
-            {dependentsLoading && <p className="text-neutral-500">Checking which mods need it…</p>}
+            {dependentsLoading && <p className="text-[#8B909C]">Checking which mods need it…</p>}
             {dependents && (
-              <div className="rounded-lg border border-amber-400/25 bg-amber-500/[0.06] px-3 py-2 text-amber-100/80">
-                <p className="flex items-center gap-1.5 font-medium text-amber-200">
+              <div className="rounded-lg border border-accent/25 bg-accent/[0.06] px-3 py-2 text-[#F4F5F7]/80">
+                <p className="flex items-center gap-1.5 font-medium text-accent">
                   <AlertTriangle size={12} />
                   {dependents.modName} is required by {dependents.dependents.length} mod
                   {dependents.dependents.length === 1 ? '' : 's'}
@@ -1007,7 +1007,7 @@ export function ContentListTable({
                 <p className="mt-1">{dependents.dependents.join(', ')}</p>
               </div>
             )}
-            <p className="text-neutral-500">
+            <p className="text-[#8B909C]">
               {instance.status === 'running'
                 ? 'Minecraft is running: the change applies on the next restart.'
                 : 'The file leaves the folder now and can be restored from the trash.'}
@@ -1055,37 +1055,37 @@ export function ContentListTable({
         }
       >
         {info && (
-          <dl className="space-y-1.5 text-[11px] text-neutral-400">
+          <dl className="space-y-1.5 text-[11px] text-[#A7ACB8]">
             <div className="flex gap-2">
-              <dt className="w-24 shrink-0 text-neutral-600">File</dt>
+              <dt className="w-24 shrink-0 text-[#6B707C]">File</dt>
               <dd className="min-w-0 break-all">{info.fileName}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="w-24 shrink-0 text-neutral-600">Version</dt>
+              <dt className="w-24 shrink-0 text-[#6B707C]">Version</dt>
               <dd>{info.version ?? info.latestVersion ?? 'Unknown'}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="w-24 shrink-0 text-neutral-600">Status</dt>
+              <dt className="w-24 shrink-0 text-[#6B707C]">Status</dt>
               <dd className="flex items-center gap-1.5">
-                {info.status === 'update' ? <RefreshCw size={10} className="text-amber-300" /> : <CheckCircle2 size={10} className="text-emerald-500" />}
+                {info.status === 'update' ? <RefreshCw size={10} className="text-accent" /> : <CheckCircle2 size={10} className="text-[#4ADE80]" />}
                 {info.status === 'update' ? `Update to ${info.latestVersion}` : 'Up to date'}
               </dd>
             </div>
             {info.author && (
               <div className="flex gap-2">
-                <dt className="w-24 shrink-0 text-neutral-600">Author</dt>
+                <dt className="w-24 shrink-0 text-[#6B707C]">Author</dt>
                 <dd>{info.author}</dd>
               </div>
             )}
             <div className="flex gap-2">
-              <dt className="w-24 shrink-0 text-neutral-600">Active</dt>
+              <dt className="w-24 shrink-0 text-[#6B707C]">Active</dt>
               <dd>{info.enabled ? 'Yes' : `No (${info.fileName})`}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="w-24 shrink-0 text-neutral-600">Environment</dt>
+              <dt className="w-24 shrink-0 text-[#6B707C]">Environment</dt>
               <dd>
                 {ENV_LABELS[info.environment ?? 'unknown']}
-                <span className="text-neutral-600">
+                <span className="text-[#6B707C]">
                   {info.environmentSource === 'jar'
                     ? ' — from the mod file'
                     : info.environmentSource === 'provider'
@@ -1096,24 +1096,24 @@ export function ContentListTable({
             </div>
             {info.size !== undefined && (
               <div className="flex gap-2">
-                <dt className="w-24 shrink-0 text-neutral-600">Download size</dt>
+                <dt className="w-24 shrink-0 text-[#6B707C]">Download size</dt>
                 <dd>{formatBytes(info.size)}</dd>
               </div>
             )}
             {info.provider && (
               <div className="flex gap-2">
-                <dt className="w-24 shrink-0 text-neutral-600">Provider</dt>
+                <dt className="w-24 shrink-0 text-[#6B707C]">Provider</dt>
                 <dd className="capitalize">{info.provider}</dd>
               </div>
             )}
             {info.detail && (
               <div className="flex gap-2">
-                <dt className="w-24 shrink-0 text-neutral-600">Detail</dt>
+                <dt className="w-24 shrink-0 text-[#6B707C]">Detail</dt>
                 <dd className="min-w-0 break-words">{info.detail}</dd>
               </div>
             )}
             {!info.provider && (
-              <p className="flex items-center gap-1.5 pt-1 text-[10px] text-neutral-600">
+              <p className="flex items-center gap-1.5 pt-1 text-[10px] text-[#6B707C]">
                 <FileText size={10} /> Local file: installed outside CurseForge or Modrinth, so there is no update source.
               </p>
             )}

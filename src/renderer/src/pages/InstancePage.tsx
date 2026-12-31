@@ -406,8 +406,8 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
   if (!instance) {
     return (
       <div className="flex h-full flex-col items-center justify-center">
-        <Boxes size={30} className="text-neutral-700" />
-        <p className="mt-3 text-sm text-neutral-400">Instance not found</p>
+        <Boxes size={30} className="text-[#6B707C]" />
+        <p className="mt-3 text-sm text-[#A7ACB8]">Instance not found</p>
         <Button variant="secondary" className="mt-4" onClick={() => navigate({ page: 'instances' })}>
           <ArrowLeft size={13} /> Back to instances
         </Button>
@@ -424,24 +424,17 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
     <div className="pb-8">
       {/* Banner header: the instance image stays visible instead of being blurred
           into the background, with the same actions on the right. */}
-      <div className="relative overflow-hidden border-b border-white/5 bg-ink-850">
+      <div className="relative overflow-hidden border-b border-[#242832] bg-[#12151B]">
         {(instance.banner || icon) && (
           <AnimatedImage
             src={mediaUrl(instance.banner) ?? icon}
             className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-45"
           />
         )}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(13,12,10,0.35) 0%, rgba(13,12,10,0.75) 55%, rgba(13,12,10,0.96) 100%)'
-          }}
-        />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[#0D0F13]/65" />
         <div className="relative px-6 py-5">
-          <button onClick={() => navigate({ page: 'instances' })} className="mb-3 flex items-center gap-1 text-[10.5px] text-neutral-500 hover:text-white">
-            <ArrowLeft size={11} /> My Instances <span className="text-neutral-700">/</span> <span className="text-neutral-400">{instance.name}</span>
+          <button onClick={() => navigate({ page: 'instances' })} className="mb-3 flex items-center gap-1 text-[10.5px] text-[#8B909C] hover:text-[#F4F5F7]">
+            <ArrowLeft size={11} /> My Instances <span className="text-[#6B707C]">/</span> <span className="text-[#A7ACB8]">{instance.name}</span>
           </button>
 
           <div className="flex flex-wrap items-start gap-4">
@@ -454,15 +447,15 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               <InstanceLogo
                 instance={instance}
                 size="lg"
-                className="rounded-xl border border-white/10 bg-gradient-to-br from-accent/25 to-ink-700 shadow-xl"
+                className="rounded-xl border border-[#242832] bg-[#1C1F26]"
               />
-              <span className="pointer-events-none absolute inset-0 hidden items-center justify-center rounded-xl bg-black/55 text-[10px] font-medium text-white group-hover:flex">
+              <span className="pointer-events-none absolute inset-0 hidden items-center justify-center rounded-xl bg-[#0D0F13]/70 text-[10px] font-medium text-[#F4F5F7] group-hover:flex">
                 Change logo
               </span>
             </button>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-xl font-semibold tracking-tight text-white">{instance.name}</h1>
+                <h1 className="font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">{instance.name}</h1>
                 <Badge color="neutral">Minecraft {instance.mcVersion}</Badge>
                 <span title={instance.loader === 'legacyfabric' ? 'This version uses Legacy Fabric under the hood.' : undefined}>
                   <Badge color={instance.loader === 'fabric' || instance.loader === 'legacyfabric' ? 'yellow' : instance.loader === 'forge' ? 'red' : instance.loader === 'neoforge' ? 'accent' : 'purple'}>
@@ -472,13 +465,13 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                 {instance.group && <Badge color="blue">{instance.group}</Badge>}
                 {instance.modpack && <Badge color="green">Modpack</Badge>}
               </div>
-              <p className="mt-1 text-[10.5px] text-neutral-500">
-                by <span className="text-neutral-400">{instance.author?.trim() || 'Unknown'}</span>
+              <p className="mt-1 text-[10.5px] text-[#8B909C]">
+                by <span className="text-[#A7ACB8]">{instance.author?.trim() || 'Unknown'}</span>
               </p>
-              <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-neutral-500">
+              <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-[#8B909C]">
                 {instance.description || 'No description yet. Edit this instance to add one.'}
               </p>
-              <div className="mt-2 flex flex-wrap items-center gap-4 text-[10.5px] text-neutral-500">
+              <div className="mt-2 flex flex-wrap items-center gap-4 text-[10.5px] text-[#8B909C]">
                 <span className="flex items-center gap-1"><Clock size={10} /> Last played {timeAgo(instance.lastPlayed)}</span>
                 <span className="flex items-center gap-1"><RefreshCw size={10} /> {formatPlaytime(instance.playtimeMs)} played</span>
                 <span className="flex items-center gap-1"><Boxes size={10} /> {instance.settings.maxRamMb} MB RAM</span>
@@ -493,12 +486,12 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               <div className="flex items-stretch overflow-hidden rounded-lg">
                 <button
                   className={cn(
-                    'flex h-11 items-center gap-2 rounded-l-lg px-5 text-[13px] font-semibold text-white transition-colors disabled:cursor-not-allowed',
+                    'flex h-11 items-center gap-2 rounded-l-lg px-5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed',
                     running
-                      ? 'bg-red-500 hover:bg-red-600'
+                      ? 'bg-[#F87171] text-[#0D0F13] hover:bg-[#E45F5F]'
                       : starting
-                        ? 'bg-ink-700 text-neutral-400'
-                        : 'bg-accent text-ink-950 hover:brightness-105'
+                        ? 'bg-[#1C1F26] text-[#A7ACB8]'
+                        : 'bg-[#F2C14E] text-[#0D0F13] hover:bg-[#F6D27A]'
                   )}
                   onClick={() => void (running ? kill() : play())}
                   disabled={playing || starting}
@@ -518,16 +511,16 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                   className={cn(
                     'flex h-11 w-9 items-center justify-center rounded-r-lg transition-colors',
                     running
-                      ? 'bg-red-500 text-white hover:bg-red-600'
+                      ? 'bg-[#F87171] text-[#0D0F13] hover:bg-[#E45F5F]'
                       : starting
-                        ? 'bg-ink-700 text-neutral-400'
-                        : 'bg-accent text-ink-950 hover:brightness-105'
+                        ? 'bg-[#1C1F26] text-[#A7ACB8]'
+                        : 'bg-[#F2C14E] text-[#0D0F13] hover:bg-[#F6D27A]'
                   )}
                   aria-label="Instance actions"
                   aria-haspopup="menu"
                   aria-expanded={Boolean(menuPos)}
                 >
-                  <ChevronDown size={15} className={cn('transition-transform', menuPos && 'rotate-180')} />
+                  <ChevronDown size={15} className={cn('', menuPos && 'rotate-180')} />
                 </button>
               </div>
             </div>
@@ -538,7 +531,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               <>
                 <div className="fixed inset-0 z-[60]" onMouseDown={() => setMenuPos(null)} onContextMenu={(event) => { event.preventDefault(); setMenuPos(null) }} />
                 <div
-                  className="fixed z-[61] w-60 rounded-xl border border-white/10 bg-ink-800 p-1 shadow-2xl animate-slide-up"
+                  className="fixed z-[61] w-60 rounded-xl border border-[#242832] bg-[#12151B] p-1 animate-slide-up"
                   style={{ top: menuPos.top, left: menuPos.left }}
                   role="menu"
                 >
@@ -552,11 +545,11 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                   <MenuItem icon={<ImageIcon size={13} />} label="Change logo…" onClick={() => { setMenuPos(null); setLogoOpen(true) }} />
                   <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
                   <MenuItem icon={<Download size={13} />} label="Export…" onClick={() => { setMenuPos(null); setExportOpen(true) }} />
-                  <div className="my-1 border-t border-white/5" />
+                  <div className="my-1 border-t border-[#242832]" />
                   <MenuItem icon={<RefreshCw size={13} />} label={repairing ? 'Repairing...' : 'Repair files'} onClick={() => void repair()} />
                   <MenuItem icon={<ArchiveRestore size={13} />} label="Backup now" onClick={() => void backupNow()} />
                   <MenuItem icon={<RotateCcw size={13} />} label="Backups" onClick={() => void openBackups()} />
-                  <div className="my-1 border-t border-white/5" />
+                  <div className="my-1 border-t border-[#242832]" />
                   <MenuItem icon={<Trash2 size={13} />} label="Delete instance" danger onClick={() => { setMenuPos(null); setDeleteOpen(true) }} />
                 </div>
               </>,
@@ -566,14 +559,14 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
           {instanceTask ? (
             <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-accent/15 bg-accent/[0.04] px-3 py-2">
               <Spinner size={12} className="text-accent" />
-              <span className="min-w-0 truncate text-[10.5px] text-neutral-300">
+              <span className="min-w-0 truncate text-[10.5px] text-[#A7ACB8]">
                 {instanceTask.detail ?? instanceTask.title}
               </span>
               {instanceTask.percent !== undefined && (
-                <span className="text-[9.5px] text-neutral-500">{Math.round(instanceTask.percent)}%</span>
+                <span className="text-[9.5px] text-[#8B909C]">{Math.round(instanceTask.percent)}%</span>
               )}
               {instanceTask.etaSeconds ? (
-                <span className="text-[9.5px] text-neutral-600">{instanceTask.etaSeconds}s left</span>
+                <span className="text-[9.5px] text-[#6B707C]">{instanceTask.etaSeconds}s left</span>
               ) : null}
               <ProgressBar
                 className="max-w-xs"
@@ -585,14 +578,14 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
           ) : progress && progress.instanceId === instanceId ? (
             <div className="mt-3 flex items-center gap-3 rounded-lg border border-accent/15 bg-accent/[0.04] px-3 py-2">
               <Spinner size={12} className="text-accent" />
-              <span className="text-[10.5px] text-neutral-300">{progress.detail ?? progress.stage}</span>
+              <span className="text-[10.5px] text-[#A7ACB8]">{progress.detail ?? progress.stage}</span>
               <ProgressBar className="max-w-xs" value={progress.current} max={progress.total} />
             </div>
           ) : null}
         </div>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-white/5 px-5">
+      <div className="flex items-center gap-1 border-b border-[#242832] px-5">
         {[
           { value: 'content' as const, label: 'Content', icon: <Boxes size={13} /> },
           { value: 'logs' as const, label: 'Logs', icon: <ArchiveRestore size={13} /> },
@@ -603,7 +596,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             onClick={() => setTab(entry.value)}
             className={cn(
               'relative flex items-center gap-1.5 px-3 py-3 text-[12px] font-medium transition-colors',
-              tab === entry.value ? 'text-white' : 'text-neutral-500 hover:text-neutral-300'
+              tab === entry.value ? 'text-[#F4F5F7]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
             )}
           >
             {entry.icon}
@@ -626,7 +619,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       </div>
 
       {notice && (
-        <div className="mx-5 mt-3 flex items-center gap-2 rounded-lg border border-white/10 bg-ink-800 px-3 py-2 text-[11px] text-neutral-300">
+        <div className="mx-5 mt-3 flex items-center gap-2 rounded-lg border border-[#242832] bg-[#12151B] px-3 py-2 text-[11px] text-[#A7ACB8]">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
           <span className="truncate">{notice}</span>
         </div>
@@ -635,13 +628,13 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       {tab === 'content' && (
         <div>
           {running && pending > 0 && !bannerHidden && (
-            <div className="mx-5 mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/20 bg-amber-500/[0.06] px-3 py-2.5">
-              <AlertTriangle size={15} className="shrink-0 text-amber-300" />
+            <div className="mx-5 mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-accent/20 bg-accent/[0.06] px-3 py-2.5">
+              <AlertTriangle size={15} className="shrink-0 text-accent" />
               <div className="min-w-0 flex-1">
-                <p className="text-[12px] font-medium text-amber-100">
+                <p className="text-[12px] font-medium text-[#F4F5F7]">
                   Minecraft is running. New files are saved and will load after a restart.
                 </p>
-                <p className="mt-0.5 text-[10.5px] leading-relaxed text-amber-200/70">
+                <p className="mt-0.5 text-[10.5px] leading-relaxed text-accent/70">
                   {pending} change{pending === 1 ? '' : 's'} waiting — Fabric, Forge and NeoForge read mods when the game starts.
                 </p>
               </div>
@@ -655,24 +648,24 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             </div>
           )}
           {instance.loader === 'vanilla' && (
-            <div className="mx-5 mt-3 flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-neutral-400">
-              <AlertTriangle size={13} className="mt-0.5 shrink-0 text-neutral-500" />
+            <div className="mx-5 mt-3 flex items-start gap-2 rounded-xl border border-[#242832] bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-[#A7ACB8]">
+              <AlertTriangle size={13} className="mt-0.5 shrink-0 text-[#8B909C]" />
               Vanilla does not support mods or shaders. Resource packs, data packs and worlds work as usual; use Fabric,
               Forge, NeoForge or Quilt for anything else.
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-1 border-b border-white/5 px-5 py-2">
+          <div className="flex flex-wrap items-center gap-1 border-b border-[#242832] px-5 py-2">
             {contentTabs.map((entry) => (
               <button
                 key={entry.type}
                 onClick={() => setContentTab(entry.type)}
                 className={cn(
                   'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium transition-colors',
-                  contentTab === entry.type ? 'bg-white/[0.07] text-white' : 'text-neutral-500 hover:text-neutral-200'
+                  contentTab === entry.type ? 'bg-accent/10 text-accent' : 'text-[#8B909C] hover:text-[#F4F5F7]'
                 )}
               >
                 {entry.label}
-                <span className={cn('rounded px-1 text-[9.5px]', contentTab === entry.type ? 'bg-black/30 text-neutral-300' : 'bg-white/5 text-neutral-600')}>
+                <span className={cn('rounded px-1 text-[9.5px]', contentTab === entry.type ? 'bg-[#0D0F13]/40 text-[#A7ACB8]' : 'bg-white/5 text-[#6B707C]')}>
                   {counts[entry.type] ?? 0}
                 </span>
               </button>
@@ -689,19 +682,19 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                   description="Worlds appear here after you create or download one. You can back them up before risky updates."
                 />
               ) : (
-                <div className="divide-y divide-white/[0.03]">
+                <div className="divide-y divide-[#1C1F26]">
                   {worlds.map((world) => (
                     <div key={world.folder} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-white/[0.02]">
-                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-white/10 bg-ink-800">
-                        {world.iconUrl ? <img src={mediaUrl(world.iconUrl)} alt="" className="h-full w-full object-cover" /> : <Globe2 size={16} className="m-auto mt-2.5 text-neutral-600" />}
+                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-[#242832] bg-[#12151B]">
+                        {world.iconUrl ? <img src={mediaUrl(world.iconUrl)} alt="" className="h-full w-full object-cover" /> : <Globe2 size={16} className="m-auto mt-2.5 text-[#6B707C]" />}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12px] font-medium text-neutral-200">{world.name}</p>
-                        <p className="text-[10px] text-neutral-600">{formatBytes(world.size)} · {timeAgo(world.lastPlayed)}</p>
+                        <p className="truncate text-[12px] font-medium text-[#F4F5F7]">{world.name}</p>
+                        <p className="text-[10px] text-[#6B707C]">{formatBytes(world.size)} · {timeAgo(world.lastPlayed)}</p>
                       </div>
                       <IconButton onClick={() => void backupWorld(world)} title="Backup world"><ArchiveRestore size={14} /></IconButton>
                       <IconButton onClick={() => void window.api.app.openPath('folder', world.path)} title="Open folder"><FolderOpen size={14} /></IconButton>
-                      <IconButton onClick={() => setPendingWorld(world)} title="Delete world" className="hover:text-red-400"><Trash2 size={14} /></IconButton>
+                      <IconButton onClick={() => setPendingWorld(world)} title="Delete world" className="hover:text-[#F87171]"><Trash2 size={14} /></IconButton>
                     </div>
                   ))}
                 </div>
@@ -739,12 +732,12 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
           </div>
         }
       >
-        <div className="space-y-3 text-xs leading-relaxed text-neutral-400">
+        <div className="space-y-3 text-xs leading-relaxed text-[#A7ACB8]">
           <p>
-            Delete <span className="font-medium text-neutral-100">{pendingWorld?.name}</span>? The folder moves to this
+            Delete <span className="font-medium text-[#F4F5F7]">{pendingWorld?.name}</span>? The folder moves to this
             instance's trash, so it can still be restored if you change your mind.
           </p>
-          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-white/5 bg-ink-800 px-3 py-2">
+          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[#242832] bg-[#12151B] px-3 py-2">
             <input
               type="checkbox"
               checked={worldCopy}
@@ -752,14 +745,14 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
               className="mt-0.5 accent-[rgb(var(--accent))]"
             />
             <span>
-              <span className="block text-[11.5px] font-medium text-neutral-200">Keep a full copy in backups</span>
-              <span className="block text-[10.5px] text-neutral-500">
+              <span className="block text-[11.5px] font-medium text-[#F4F5F7]">Keep a full copy in backups</span>
+              <span className="block text-[10.5px] text-[#8B909C]">
                 A zip is written before anything moves, so the world survives even if the trash is emptied.
               </span>
             </span>
           </label>
           {instance.status === 'running' && (
-            <p className="text-amber-200/80">Minecraft is running. Close it first if the folder is locked.</p>
+            <p className="text-accent/80">Minecraft is running. Close it first if the folder is locked.</p>
           )}
         </div>
       </Modal>
@@ -767,20 +760,20 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       {tab === 'logs' && (
         <div>
           {instance.status === 'crashed' && (
-            <div className="mx-5 mt-3 rounded-xl border border-red-500/20 bg-red-500/[0.04] p-3">
-              <p className="flex items-center gap-2 text-[12px] font-medium text-red-300"><Wrench size={13} /> Minecraft exited unexpectedly</p>
-              <p className="mt-1 text-[10.5px] leading-relaxed text-neutral-400">
+            <div className="mx-5 mt-3 rounded-xl border border-[#F87171]/20 bg-[#F87171]/[0.04] p-3">
+              <p className="flex items-center gap-2 text-[12px] font-medium text-[#F87171]"><Wrench size={13} /> Minecraft exited unexpectedly</p>
+              <p className="mt-1 text-[10.5px] leading-relaxed text-[#A7ACB8]">
                 Common fixes: allocate more RAM, remove the mod named in the last stack trace, verify your Java version,
                 or run Repair files. The newest crash report is in the instance folder under crash-reports.
               </p>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2 border-b border-white/5 px-5 py-2">
+          <div className="flex flex-wrap items-center gap-2 border-b border-[#242832] px-5 py-2">
             <Select value={logFilter} onChange={(event) => setLogFilter(event.target.value as typeof logFilter)} className="h-8 w-[130px] text-[11px]">
               <option value="all">All output</option>
               <option value="errors">Errors only</option>
             </Select>
-            <span className="text-[10px] text-neutral-600">{logs.length} lines</span>
+            <span className="text-[10px] text-[#6B707C]">{logs.length} lines</span>
             <div className="flex-1" />
             <Button size="sm" variant="secondary" onClick={() => void copyLogs()}><Copy size={12} /> Copy</Button>
             <Button size="sm" variant="secondary" onClick={() => { void refreshInstances(); setRefreshKey((value) => value + 1) }}><RefreshCw size={12} /> Refresh</Button>
@@ -800,11 +793,11 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
             </Button>
             {running && <Button size="sm" variant="danger" onClick={() => void kill()}><Square size={11} fill="currentColor" /> Stop</Button>}
           </div>
-          <div ref={logRef} className="h-[calc(100vh-340px)] min-h-[280px] overflow-y-auto bg-ink-950 px-4 py-3">
+          <div ref={logRef} className="h-[calc(100vh-340px)] min-h-[280px] overflow-y-auto bg-[#0D0F13] px-4 py-3">
             {filteredLogs.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center text-center">
-                <ArchiveRestore size={24} className="text-neutral-700" />
-                <p className="mt-2 text-[11.5px] text-neutral-500">Launch the game to see live logs here.</p>
+                <ArchiveRestore size={24} className="text-[#6B707C]" />
+                <p className="mt-2 text-[11.5px] text-[#8B909C]">Launch the game to see live logs here.</p>
               </div>
             ) : (
               filteredLogs.map((line, index) => (
@@ -812,7 +805,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
                   key={`${line.time}-${index}`}
                   className={cn(
                     'log-line',
-                    line.stream === 'stderr' ? 'text-red-400' : /WARN/i.test(line.line) ? 'text-amber-400' : /INFO/i.test(line.line) ? 'text-neutral-400' : 'text-neutral-500'
+                    line.stream === 'stderr' ? 'text-[#F87171]' : /WARN/i.test(line.line) ? 'text-accent' : /INFO/i.test(line.line) ? 'text-[#A7ACB8]' : 'text-[#8B909C]'
                   )}
                 >
                   {line.line}
@@ -826,7 +819,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
       {tab === 'screenshots' && (
         <div className="p-5">
           <div className="mb-3 flex items-center justify-between">
-            <p className="text-xs text-neutral-500">{screenshots.length} screenshots</p>
+            <p className="text-xs text-[#8B909C]">{screenshots.length} screenshots</p>
             <Button size="sm" variant="secondary" onClick={() => void window.api.instances.openFolder(instanceId)}>
               <FolderOpen size={12} /> Open folder
             </Button>
@@ -836,16 +829,16 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
           ) : (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
               {screenshots.map((shot) => (
-                <div key={shot.path} className="group relative overflow-hidden rounded-xl border border-white/5 bg-ink-800">
+                <div key={shot.path} className="group relative overflow-hidden rounded-xl border border-[#242832] bg-[#12151B]">
                   <button onClick={() => setPreview(shot)} className="block aspect-video w-full">
                     <img src={shot.url} alt={shot.name} className="h-full w-full object-cover" loading="lazy" />
                   </button>
                   <div className="flex items-center justify-between gap-1 px-2 py-1.5">
-                    <span className="truncate text-[10px] text-neutral-500">{formatDate(shot.modified)}</span>
+                    <span className="truncate text-[10px] text-[#8B909C]">{formatDate(shot.modified)}</span>
                     <span className="flex items-center">
                       <IconButton className="h-6 w-6" onClick={() => void window.api.app.showItemInFolder(shot.path)} title="Show in folder"><ExternalLink size={11} /></IconButton>
                       <IconButton
-                        className="h-6 w-6 hover:text-red-400"
+                        className="h-6 w-6 hover:text-[#F87171]"
                         onClick={() => void window.api.instances.deleteScreenshot(instanceId, shot.path).then(() => setScreenshots((current) => current.filter((entry) => entry.path !== shot.path)))}
                         title="Delete"
                       >
@@ -912,11 +905,11 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
         ) : (
           <div className="space-y-2">
             {backups.map((backup) => (
-              <div key={backup.path} className="flex items-center gap-3 rounded-lg border border-white/5 bg-ink-800 p-3">
-                <ArchiveRestore size={16} className="text-neutral-500" />
+              <div key={backup.path} className="flex items-center gap-3 rounded-lg border border-[#242832] bg-[#12151B] p-3">
+                <ArchiveRestore size={16} className="text-[#8B909C]" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[11.5px] text-neutral-200">{backup.name}</p>
-                  <p className="text-[10px] text-neutral-600">{formatBytes(backup.size)} · {formatDate(backup.createdAt)}</p>
+                  <p className="truncate text-[11.5px] text-[#F4F5F7]">{backup.name}</p>
+                  <p className="text-[10px] text-[#6B707C]">{formatBytes(backup.size)} · {formatDate(backup.createdAt)}</p>
                 </div>
                 <Button
                   size="xs"
@@ -939,7 +932,7 @@ export function InstancePage({ instanceId }: { instanceId: string }): React.JSX.
 
       <Modal open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name ?? 'Screenshot'} fullScreen>
         {preview && (
-          <div className="flex h-full items-center justify-center bg-black/40 p-4">
+          <div className="flex h-full items-center justify-center bg-[#0D0F13]/80 p-4">
             <img src={preview.url} alt={preview.name} className="max-h-full max-w-full rounded-lg object-contain" />
           </div>
         )}
@@ -964,7 +957,7 @@ function MenuItem({
       onClick={onClick}
       className={cn(
         'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[11.5px] transition-colors',
-        danger ? 'text-red-400 hover:bg-red-500/5' : 'text-neutral-300 hover:bg-white/5'
+        danger ? 'text-[#F87171] hover:bg-[#F87171]/5' : 'text-[#A7ACB8] hover:bg-white/5'
       )}
     >
       {icon} {label}

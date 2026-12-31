@@ -395,10 +395,10 @@ export function ContentBrowser({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div
-        className={cn('border-b border-white/5 bg-ink-850/60', compact ? 'px-5 py-3' : 'px-1 pb-3')}
+        className={cn('border-b border-[#242832] bg-[#12151B]/80', compact ? 'px-5 py-3' : 'px-1 pb-3')}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-lg border border-white/5 bg-ink-800 p-0.5">
+          <div className="flex items-center rounded-lg border border-[#242832] bg-[#12151B] p-0.5">
             {(['curseforge', 'modrinth', 'both'] as ProviderFilter[]).map((value) => (
               <button
                 key={value}
@@ -407,8 +407,8 @@ export function ContentBrowser({
                 className={cn(
                   'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors',
                   provider === value
-                    ? 'bg-ink-600 text-white shadow-sm'
-                    : 'text-neutral-500 hover:text-neutral-200'
+                    ? 'bg-[#242832] text-[#F4F5F7] '
+                    : 'text-[#8B909C] hover:text-[#F4F5F7]'
                 )}
               >
                 {value === 'curseforge' && <CurseForgeIcon size={12} className="text-[#f16436]" />}
@@ -435,13 +435,13 @@ export function ContentBrowser({
           <div className="relative min-w-[180px] flex-1">
             <Search
               size={13}
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500"
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B909C]"
             />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={`Search ${TYPES.find((entry) => entry.value === type)?.label.toLowerCase() ?? 'content'}...`}
-              className="h-8 w-full rounded-lg border border-ink-600 bg-ink-800 pl-8 pr-3 text-[12px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
+              className="h-8 w-full rounded-lg border border-[#242832] bg-[#12151B] pl-8 pr-3 text-[12px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
             />
           </div>
 
@@ -472,12 +472,12 @@ export function ContentBrowser({
             </Select>
           )}
 
-          <div className="flex items-center rounded-lg border border-white/5 bg-ink-800 p-0.5">
+          <div className="flex items-center rounded-lg border border-[#242832] bg-[#12151B] p-0.5">
             <button
               onClick={() => setView('list')}
               className={cn(
                 'rounded p-1.5',
-                view === 'list' ? 'bg-ink-600 text-white' : 'text-neutral-500 hover:text-white'
+                view === 'list' ? 'bg-[#242832] text-[#F4F5F7]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
               )}
               title="List view"
             >
@@ -487,7 +487,7 @@ export function ContentBrowser({
               onClick={() => setView('grid')}
               className={cn(
                 'rounded p-1.5',
-                view === 'grid' ? 'bg-ink-600 text-white' : 'text-neutral-500 hover:text-white'
+                view === 'grid' ? 'bg-[#242832] text-[#F4F5F7]' : 'text-[#8B909C] hover:text-[#F4F5F7]'
               )}
               title="Grid view"
             >
@@ -497,7 +497,7 @@ export function ContentBrowser({
 
           <button
             onClick={() => void search(0, true)}
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-white/5 bg-ink-800 px-2.5 text-[11px] text-neutral-400 hover:text-white"
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-[#242832] bg-[#12151B] px-2.5 text-[11px] text-[#A7ACB8] hover:text-[#F4F5F7]"
           >
             <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
           </button>
@@ -506,7 +506,7 @@ export function ContentBrowser({
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {/* The destination is always visible: every action below depends on
               it, and switching instances is one click away. */}
-          <span className="text-[10px] uppercase tracking-wider text-neutral-600">Install to</span>
+          <span className="text-[10px] uppercase tracking-wider text-[#6B707C]">Install to</span>
           <Select
             value={target?.id ?? ''}
             onChange={(event) => setTargetId(event.target.value)}
@@ -537,7 +537,7 @@ export function ContentBrowser({
               {!useMc && (
                 <button
                   onClick={() => setUseMc(true)}
-                  className="rounded-md border border-dashed border-white/10 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-200"
+                  className="rounded-md border border-dashed border-[#242832] px-2 py-1 text-[10px] text-[#8B909C] hover:text-[#F4F5F7]"
                 >
                   + Minecraft {instance.mcVersion}
                 </button>
@@ -545,7 +545,7 @@ export function ContentBrowser({
               {!useLoader && typeSupportsLoader && instance.loader !== 'vanilla' && (
                 <button
                   onClick={() => setUseLoader(true)}
-                  className="rounded-md border border-dashed border-white/10 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-200"
+                  className="rounded-md border border-dashed border-[#242832] px-2 py-1 text-[10px] text-[#8B909C] hover:text-[#F4F5F7]"
                 >
                   + {loaderLabel(instance.loader)}
                 </button>
@@ -553,7 +553,7 @@ export function ContentBrowser({
             </>
           )}
           <div className="flex-1" />
-          <span className="flex items-center gap-1 text-[10px] text-neutral-500">
+          <span className="flex items-center gap-1 text-[10px] text-[#8B909C]">
             <SlidersHorizontal size={10} /> {activeFilters} filters · {formatNumber(total)} results
           </span>
         </div>
@@ -562,10 +562,10 @@ export function ContentBrowser({
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {selection.size > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-accent/25 bg-accent/[0.06] px-3 py-2">
-            <span className="text-[11px] font-medium text-neutral-200">
+            <span className="text-[11px] font-medium text-[#F4F5F7]">
               {selection.size} selected
             </span>
-            <span className="text-[10px] text-neutral-500">
+            <span className="text-[10px] text-[#8B909C]">
               They download in parallel, up to your limit.
             </span>
             <div className="flex-1" />
@@ -583,13 +583,13 @@ export function ContentBrowser({
           </div>
         )}
         {warning && !error && (
-          <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-500/[0.06] px-3 py-2 text-[11px] text-amber-200/90">
+          <div className="mb-3 flex items-center gap-2 rounded-lg border border-accent/20 bg-accent/[0.06] px-3 py-2 text-[11px] text-accent/90">
             <AlertTriangle size={12} /> {warning}
           </div>
         )}
         {vanilla && (
-          <div className="mb-3 flex items-start gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-neutral-400">
-            <AlertTriangle size={12} className="mt-0.5 shrink-0 text-neutral-500" />
+          <div className="mb-3 flex items-start gap-2 rounded-lg border border-[#242832] bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-[#A7ACB8]">
+            <AlertTriangle size={12} className="mt-0.5 shrink-0 text-[#8B909C]" />
             Vanilla does not support mods or shaders. Use Fabric, Forge, NeoForge or Quilt for
             those; resource packs, data packs and worlds install normally.
           </div>
@@ -608,9 +608,9 @@ export function ContentBrowser({
           )}
         {error ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">
-            <Package size={28} className="text-neutral-700" />
-            <p className="mt-3 text-sm font-medium text-neutral-300">Search is unavailable</p>
-            <p className="mt-1 max-w-md text-xs text-neutral-500">{error}</p>
+            <Package size={28} className="text-[#6B707C]" />
+            <p className="mt-3 text-sm font-medium text-[#A7ACB8]">Search is unavailable</p>
+            <p className="mt-1 max-w-md text-xs text-[#8B909C]">{error}</p>
             <Button
               variant="secondary"
               size="sm"
@@ -636,9 +636,9 @@ export function ContentBrowser({
           </div>
         ) : results.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-center">
-            <Search size={26} className="text-neutral-700" />
-            <p className="mt-3 text-sm font-medium text-neutral-300">No results</p>
-            <p className="mt-1 max-w-sm text-xs text-neutral-500">
+            <Search size={26} className="text-[#6B707C]" />
+            <p className="mt-3 text-sm font-medium text-[#A7ACB8]">No results</p>
+            <p className="mt-1 max-w-sm text-xs text-[#8B909C]">
               Try a different search term{useMc || useLoader ? ', or remove a filter chip' : ''}.
             </p>
           </div>
@@ -651,7 +651,7 @@ export function ContentBrowser({
               return (
                 <div
                   key={key}
-                  className="group flex flex-col rounded-xl border border-white/5 bg-ink-800 p-3 transition-colors hover:border-white/10"
+                  className="group flex flex-col rounded-xl border border-[#242832] bg-[#12151B] p-3 transition-colors hover:border-[#323845]"
                 >
                   <button
                     className="flex items-start gap-2.5 text-left"
@@ -662,22 +662,22 @@ export function ContentBrowser({
                       seed={hit.name}
                       letter
                       rounded="rounded-lg"
-                      className="h-12 w-12 shrink-0 border border-white/10"
+                      className="h-12 w-12 shrink-0 border border-[#242832]"
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-[12.5px] font-semibold text-neutral-100">
+                      <p className="truncate text-[12.5px] font-semibold text-[#F4F5F7]">
                         {hit.name}
                       </p>
-                      <p className="truncate text-[10.5px] text-neutral-500">by {hit.author}</p>
+                      <p className="truncate text-[10.5px] text-[#8B909C]">by {hit.author}</p>
                       <div className="mt-1 flex items-center gap-1">
                         <ProviderBadge provider={hit.provider} compact />
-                        <span className="text-[10px] text-neutral-600">
+                        <span className="text-[10px] text-[#6B707C]">
                           {formatNumber(hit.downloads)}
                         </span>
                       </div>
                     </div>
                   </button>
-                  <p className="mt-2 line-clamp-2 min-h-[30px] text-[10.5px] leading-relaxed text-neutral-500">
+                  <p className="mt-2 line-clamp-2 min-h-[30px] text-[10.5px] leading-relaxed text-[#8B909C]">
                     {hit.summary}
                   </p>
                   <div className="mt-2 flex-1" />
@@ -730,7 +730,7 @@ export function ContentBrowser({
               return (
                 <div
                   key={key}
-                  className="group flex items-center gap-3 rounded-xl border border-transparent bg-ink-800/50 px-3 py-2.5 transition-colors hover:border-white/5 hover:bg-ink-800"
+                  className="group flex items-center gap-3 rounded-xl border border-transparent bg-[#12151B] px-3 py-2.5 transition-colors hover:border-[#242832] hover:bg-[#1C1F26]"
                 >
                   {hit.type !== 'modpack' && (
                     <input
@@ -750,7 +750,7 @@ export function ContentBrowser({
                   )}
                   <button
                     onClick={() => setDetail({ provider: hit.provider, id: hit.id })}
-                    className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10"
+                    className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[#242832]"
                     aria-label={`Open ${hit.name}`}
                   >
                     <RemoteImage
@@ -766,20 +766,20 @@ export function ContentBrowser({
                     onClick={() => setDetail({ provider: hit.provider, id: hit.id })}
                   >
                     <div className="flex items-center gap-2">
-                      <p className="truncate text-[12.5px] font-semibold text-neutral-100">
+                      <p className="truncate text-[12.5px] font-semibold text-[#F4F5F7]">
                         {hit.name}
                       </p>
-                      <span className="text-[10px] text-neutral-600">by {hit.author}</span>
+                      <span className="text-[10px] text-[#6B707C]">by {hit.author}</span>
                       <ProviderBadge provider={hit.provider} />
                     </div>
-                    <p className="mt-0.5 line-clamp-1 text-[11px] text-neutral-500">
+                    <p className="mt-0.5 line-clamp-1 text-[11px] text-[#8B909C]">
                       {hit.summary}
                     </p>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       {hit.categories.slice(0, 3).map((category) => (
                         <span
                           key={category}
-                          className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-neutral-500"
+                          className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-[#8B909C]"
                         >
                           {category}
                         </span>
@@ -787,7 +787,7 @@ export function ContentBrowser({
                       {hit.versions.slice(0, 3).map((version) => (
                         <span
                           key={version}
-                          className="rounded bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] text-neutral-600"
+                          className="rounded bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] text-[#6B707C]"
                         >
                           {version}
                         </span>
@@ -795,14 +795,14 @@ export function ContentBrowser({
                     </div>
                   </button>
                   <div className="hidden w-24 shrink-0 text-right md:block">
-                    <p className="text-[11px] font-medium text-neutral-300">
+                    <p className="text-[11px] font-medium text-[#A7ACB8]">
                       {formatNumber(hit.downloads)}
                     </p>
-                    <p className="text-[9.5px] text-neutral-600">downloads</p>
+                    <p className="text-[9.5px] text-[#6B707C]">downloads</p>
                   </div>
                   <div className="hidden w-24 shrink-0 text-right lg:block">
-                    <p className="text-[10.5px] text-neutral-400">{formatDate(hit.updated)}</p>
-                    <p className="text-[9.5px] text-neutral-600">updated</p>
+                    <p className="text-[10.5px] text-[#A7ACB8]">{formatDate(hit.updated)}</p>
+                    <p className="text-[9.5px] text-[#6B707C]">updated</p>
                   </div>
                   <Button
                     variant={
@@ -847,12 +847,12 @@ export function ContentBrowser({
         )}
         <div ref={sentinel} className="h-8" />
         {loadingMore && (
-          <div className="flex items-center justify-center py-3 text-[11px] text-neutral-500">
+          <div className="flex items-center justify-center py-3 text-[11px] text-[#8B909C]">
             <Spinner size={12} className="mr-2" /> Loading more...
           </div>
         )}
         {!loading && results.length > 0 && results.length >= total && (
-          <p className="py-4 text-center text-[10.5px] text-neutral-700">
+          <p className="py-4 text-center text-[10.5px] text-[#6B707C]">
             End of results · {formatNumber(total)} projects
           </p>
         )}
@@ -895,18 +895,18 @@ export function ContentBrowser({
                 setTargetId(entry.id)
                 if (current) void installInto(current.hit, entry, current.fileId)
               }}
-              className="flex w-full items-center gap-2.5 rounded-lg border border-white/5 bg-ink-800 px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-ink-750"
+              className="flex w-full items-center gap-2.5 rounded-lg border border-[#242832] bg-[#12151B] px-2.5 py-2 text-left transition-colors hover:border-[#323845] hover:bg-[#1C1F26]"
             >
-              <div className="checker h-9 w-9 shrink-0 overflow-hidden rounded-md border border-white/10">
+              <div className="checker h-9 w-9 shrink-0 overflow-hidden rounded-md border border-[#242832]">
                 {entry.icon ? (
                   <img src={mediaUrl(entry.icon)} alt="" className="h-full w-full object-cover" />
                 ) : (
-                  <Package size={14} className="m-auto mt-2.5 text-neutral-600" />
+                  <Package size={14} className="m-auto mt-2.5 text-[#6B707C]" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[12px] font-medium text-neutral-200">{entry.name}</p>
-                <p className="text-[10px] text-neutral-500">
+                <p className="truncate text-[12px] font-medium text-[#F4F5F7]">{entry.name}</p>
+                <p className="text-[10px] text-[#8B909C]">
                   Minecraft {entry.mcVersion} · {loaderLabel(entry.loader)}
                 </p>
               </div>
@@ -918,7 +918,7 @@ export function ContentBrowser({
             </button>
           ))}
         </div>
-        <p className="mt-3 text-[10.5px] leading-relaxed text-neutral-600">
+        <p className="mt-3 text-[10.5px] leading-relaxed text-[#6B707C]">
           Dependencies required by the file are installed automatically.
         </p>
       </Modal>

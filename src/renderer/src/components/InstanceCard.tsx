@@ -32,13 +32,13 @@ import { cn, formatPlaytime, loaderLabel, mediaUrl, timeAgo } from '../lib/utils
 import type { Instance, InstanceGroup } from '@shared/types'
 
 const LOADER_COLORS: Record<string, string> = {
-  vanilla: 'from-neutral-500/30 to-neutral-800/10',
-  fabric: 'from-accent/30 to-ink-800/10',
+  vanilla: 'bg-[#1C1F26]',
+  fabric: 'bg-accent/10',
   // Legacy Fabric is an implementation detail: same branding as Fabric.
-  legacyfabric: 'from-accent/30 to-ink-800/10',
-  forge: 'from-red-400/30 to-red-900/10',
-  neoforge: 'from-indigo-400/30 to-indigo-900/10',
-  quilt: 'from-sky-400/30 to-sky-900/10'
+  legacyfabric: 'bg-accent/10',
+  forge: 'bg-[#F87171]/10',
+  neoforge: 'bg-accent/10',
+  quilt: 'bg-[#A7ACB8]/10'
 }
 
 const LOADER_BADGE: Record<string, 'neutral' | 'yellow' | 'red' | 'accent' | 'purple'> = {
@@ -136,13 +136,13 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
       title={running ? 'Stop' : starting ? 'Starting...' : 'Play'}
       aria-label={running ? `Stop ${instance.name}` : starting ? `Starting ${instance.name}` : `Play ${instance.name}`}
       className={cn(
-        'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-lg transition-colors',
+        'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
         running
-          ? 'bg-red-500 text-white hover:bg-red-600'
+          ? 'bg-[#F87171] text-[#F4F5F7] hover:bg-[#E45F5F]'
           : starting
-            ? 'cursor-not-allowed bg-ink-700 text-neutral-400'
+            ? 'cursor-not-allowed bg-[#1C1F26] text-[#A7ACB8]'
             : // Always visible: Play is the main action of a card, not a hover secret.
-              'bg-accent text-ink-950 hover:brightness-110'
+              'bg-[#F2C14E] text-[#0D0F13] hover:bg-[#F6D27A]'
       )}
     >
       {running ? (
@@ -213,7 +213,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           <>
             <div className="fixed inset-0 z-[60]" onMouseDown={closeMenu} onContextMenu={(event) => { event.preventDefault(); closeMenu() }} />
             <div
-              className="fixed z-[61] w-[232px] rounded-xl border border-white/10 bg-ink-800 p-1 shadow-2xl animate-slide-up"
+              className="fixed z-[61] w-[232px] rounded-xl border border-[#242832] bg-[#12151B] p-1 animate-slide-up"
               style={{ left: menu.x, top: menu.y }}
               role="menu"
             >
@@ -223,17 +223,17 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
                 <MenuItem icon={<Play size={13} />} label="Play" onClick={() => { closeMenu(); void window.api.instances.play(instance.id).then(() => refreshInstances()).catch((error: unknown) => toast('error', error instanceof Error ? error.message : 'Could not launch')) }} />
               )}
               <MenuItem icon={<Plus size={13} />} label="Add Content" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'browse' }) }} />
-              <div className="my-1 border-t border-white/5" />
+              <div className="my-1 border-t border-[#242832]" />
               <MenuItem icon={<Pencil size={13} />} label="Edit" onClick={() => { closeMenu(); navigate({ page: 'instance', instanceId: instance.id, action: 'settings' }) }} />
               <MenuItem icon={<Download size={13} />} label="Export…" onClick={() => { closeMenu(); setExportOpen(true) }} />
-              <div className="my-1 border-t border-white/5" />
+              <div className="my-1 border-t border-[#242832]" />
               <MenuItem icon={<FolderOpen size={13} />} label="Open folder" onClick={() => { closeMenu(); void window.api.instances.openFolder(instance.id) }} />
               <MenuItem icon={<FolderPlus size={13} />} label="Move to group…" onClick={() => { closeMenu(); setGroupOpen(true) }} />
-              <div className="my-1 border-t border-white/5" />
+              <div className="my-1 border-t border-[#242832]" />
               <MenuItem icon={<Copy size={13} />} label="Duplicate" onClick={() => void duplicate()} />
               <MenuItem icon={<FileArchive size={13} />} label="Export logs (.zip)" onClick={() => void exportLogs()} />
               <MenuItem icon={<ArchiveRestore size={13} />} label="Backup now" onClick={() => { closeMenu(); void window.api.instances.backup(instance.id).then(() => toast('success', 'Backup created')).catch((error: unknown) => toast('error', error instanceof Error ? error.message : 'Backup failed')) }} />
-              <div className="my-1 border-t border-white/5" />
+              <div className="my-1 border-t border-[#242832]" />
               <MenuItem icon={<Trash2 size={13} />} label="Delete profile" danger onClick={() => { closeMenu(); setDeleteOpen(true) }} />
             </div>
           </>,
@@ -249,7 +249,7 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
       >
         <div className="space-y-1.5">
           {groupList.length === 0 && (
-            <p className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-center text-[11px] text-neutral-500">
+            <p className="rounded-lg border border-dashed border-[#242832] px-3 py-4 text-center text-[11px] text-[#8B909C]">
               No groups yet. Create one from the Groups panel on My Instances.
             </p>
           )}
@@ -264,8 +264,8 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
                 className={cn(
                   'flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-[12px] transition-colors disabled:opacity-50',
                   active
-                    ? 'border-accent/40 bg-accent/[0.06] text-white'
-                    : 'border-white/5 bg-ink-800 text-neutral-300 hover:border-white/15'
+                    ? 'border-accent/40 bg-accent/[0.06] text-[#F4F5F7]'
+                    : 'border-[#242832] bg-[#12151B] text-[#A7ACB8] hover:border-[#323845]'
                 )}
               >
                 <span
@@ -282,9 +282,9 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           <button
             onClick={() => void moveToGroup(null)}
             disabled={moving}
-            className="flex w-full items-center gap-2.5 rounded-lg border border-white/5 bg-ink-800 px-2.5 py-2 text-left text-[12px] text-neutral-400 transition-colors hover:border-white/15 disabled:opacity-50"
+            className="flex w-full items-center gap-2.5 rounded-lg border border-[#242832] bg-[#12151B] px-2.5 py-2 text-left text-[12px] text-[#A7ACB8] transition-colors hover:border-[#323845] disabled:opacity-50"
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/5 text-neutral-500">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/5 text-[#8B909C]">
               <Minus size={12} />
             </span>
             No group
@@ -314,47 +314,47 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
           {...dragProps}
           onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
           onContextMenu={openMenu}
-          className="group flex w-full items-center gap-3.5 rounded-xl border border-white/5 bg-ink-800/70 px-3 py-2.5 text-left transition-colors hover:border-white/10 hover:bg-ink-800"
+          className="group flex w-full items-center gap-3.5 rounded-xl border border-[#242832] bg-[#12151B] px-3 py-2.5 text-left transition-colors hover:border-[#323845] hover:bg-[#1C1F26]"
         >
           <InstanceLogo
             instance={instance}
             size="sm"
             className={cn(
-              'rounded-lg border border-white/10 bg-gradient-to-br',
+              'rounded-lg border border-[#242832]',
               LOADER_COLORS[instance.loader]
             )}
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <p className="truncate text-[13px] font-semibold text-neutral-100">{instance.name}</p>
-              <Badge color="neutral" className="border-white/15 bg-ink-900/80 text-neutral-200">MC {instance.mcVersion}</Badge>
+              <p className="truncate text-[13px] font-semibold text-[#F4F5F7]">{instance.name}</p>
+              <Badge color="neutral" className="border-[#323845] bg-[#0D0F13]/80 text-[#F4F5F7]">MC {instance.mcVersion}</Badge>
               <LoaderBadge instance={instance} />
               {running && (
                 <Badge color="green">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Running
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#4ADE80]" /> Running
                 </Badge>
               )}
               {starting && <Badge color="yellow">Starting…</Badge>}
             </div>
-            <p className="mt-0.5 truncate text-[11px] text-neutral-500">{instance.description || 'No description yet'}</p>
+            <p className="mt-0.5 truncate text-[11px] text-[#8B909C]">{instance.description || 'No description yet'}</p>
           </div>
           <div className="hidden w-24 text-right lg:block">
-            <p className="text-[10px] text-neutral-600">Playtime</p>
-            <p className="text-[11px] text-neutral-300">{formatPlaytime(instance.playtimeMs)}</p>
+            <p className="text-[10px] text-[#6B707C]">Playtime</p>
+            <p className="text-[11px] text-[#A7ACB8]">{formatPlaytime(instance.playtimeMs)}</p>
           </div>
           <div className="hidden w-28 text-right md:block">
-            <p className="text-[10px] text-neutral-600">Last played</p>
-            <p className="text-[11px] text-neutral-300">{timeAgo(instance.lastPlayed)}</p>
+            <p className="text-[10px] text-[#6B707C]">Last played</p>
+            <p className="text-[11px] text-[#A7ACB8]">{timeAgo(instance.lastPlayed)}</p>
           </div>
           <span
             onClick={(event) => void (running ? stop(event) : play(event))}
             className={cn(
-              'flex h-8 w-8 items-center justify-center rounded-lg transition-transform',
+              'flex h-8 w-8 items-center justify-center rounded-lg ',
               running
-                ? 'bg-red-500 text-white hover:bg-red-600'
+                ? 'bg-[#F87171] text-[#F4F5F7] hover:bg-[#E45F5F]'
                 : starting
-                  ? 'bg-ink-700 text-neutral-400'
-                  : 'bg-accent text-ink-950 hover:scale-105'
+                  ? 'bg-[#1C1F26] text-[#A7ACB8]'
+                  : 'bg-accent text-[#0D0F13] '
             )}
             title={running ? 'Stop' : starting ? 'Starting...' : 'Play'}
           >
@@ -381,35 +381,35 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
         onPointerLeave={tilt.onPointerLeave}
         onClick={() => navigate({ page: 'instance', instanceId: instance.id })}
         onContextMenu={openMenu}
-        className="card-hover tilt-card content-card group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-white/5 bg-ink-800"
+        className="card-hover tilt-card content-card group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-[#242832] bg-[#12151B]"
       >
         <div className="tilt-glow" aria-hidden />
-        <div className={cn('relative h-[104px] overflow-hidden bg-gradient-to-br', LOADER_COLORS[instance.loader])}>
+        <div className={cn('relative h-[104px] overflow-hidden ', LOADER_COLORS[instance.loader])}>
           {banner ? (
             // Banner: centre crop with a bottom gradient, so the chips and the
             // name stay readable over bright artwork.
             <AnimatedImage
               src={banner}
-              className="h-full w-full object-cover object-center opacity-90 transition-transform duration-500 group-hover:scale-105"
+              className="h-full w-full object-cover object-center opacity-90"
             />
           ) : (
-            <div className="absolute inset-0 flex items-center justify-center bg-ink-850">
+            <div className="absolute inset-0 flex items-center justify-center bg-[#12151B]">
               <InstanceLogo instance={instance} size="md" className="rounded-xl" />
             </div>
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-ink-800 via-ink-800/20 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-[#0D0F13]/45" />
           <div className="absolute left-2.5 top-2.5 flex gap-1">
-            <Badge color="neutral" className="border-white/15 bg-ink-950/95 text-neutral-100">MC {instance.mcVersion}</Badge>
-            <LoaderBadge instance={instance} className="border-white/15 bg-ink-950/85" />
+            <Badge color="neutral" className="border-[#323845] bg-[#0D0F13]/95 text-[#F4F5F7]">MC {instance.mcVersion}</Badge>
+            <LoaderBadge instance={instance} className="border-[#323845] bg-[#0D0F13]/85" />
           </div>
           {running && (
-            <Badge color="green" className="absolute right-2.5 top-2.5 border-black/20 bg-black/65">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Running
+            <Badge color="green" className="absolute right-2.5 top-2.5 border-[#242832] bg-[#0D0F13]/85">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#4ADE80]" /> Running
             </Badge>
           )}
           {starting && (
-            <Badge color="yellow" className="absolute right-2.5 top-2.5 border-black/20 bg-black/65">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" /> Starting…
+            <Badge color="yellow" className="absolute right-2.5 top-2.5 border-[#242832] bg-[#0D0F13]/85">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" /> Starting…
             </Badge>
           )}
         </div>
@@ -418,16 +418,16 @@ export function InstanceCard({ instance, view }: { instance: Instance; view: 'gr
             <InstanceLogo
               instance={instance}
               size="md"
-              className="-mt-12 rounded-xl border-2 border-ink-800 bg-ink-750 shadow-lg"
+              className="-mt-12 rounded-xl border-2 border-[#12151B] bg-[#1C1F26] "
             />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-semibold text-neutral-100">{instance.name}</p>
-              <p className="mt-0.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-relaxed text-neutral-500">
+              <p className="truncate text-[13px] font-semibold text-[#F4F5F7]">{instance.name}</p>
+              <p className="mt-0.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-relaxed text-[#8B909C]">
                 {instance.description || 'A fresh Minecraft instance.'}
               </p>
             </div>
           </div>
-          <div className="mt-2 flex items-center justify-between border-t border-white/[0.04] pt-2 text-[9.5px] text-neutral-600">
+          <div className="mt-2 flex items-center justify-between border-t border-[#1C1F26] pt-2 text-[9.5px] text-[#6B707C]">
             <span className="flex items-center gap-1"><Clock size={9} /> {formatPlaytime(instance.playtimeMs)}</span>
             <span className="flex items-center gap-1"><Calendar size={9} /> {timeAgo(instance.lastPlayed)}</span>
             {playControl}
@@ -463,14 +463,14 @@ function MenuItem({
       className={cn(
         'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11.5px] transition-colors',
         disabled
-          ? 'cursor-not-allowed text-neutral-600'
+          ? 'cursor-not-allowed text-[#6B707C]'
           : danger
-            ? 'text-red-400 hover:bg-red-500/5'
-            : 'text-neutral-300 hover:bg-white/5'
+            ? 'text-[#F87171] hover:bg-[#F87171]/5'
+            : 'text-[#A7ACB8] hover:bg-white/5'
       )}
     >
       {icon} <span className="flex-1 truncate">{label}</span>
-      {disabled && hint && <span className="text-[9px] text-neutral-600">{hint}</span>}
+      {disabled && hint && <span className="text-[9px] text-[#6B707C]">{hint}</span>}
     </button>
   )
 }

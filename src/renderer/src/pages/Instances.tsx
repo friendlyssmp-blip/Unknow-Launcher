@@ -168,8 +168,8 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
     <div className="px-6 py-5">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl font-semibold tracking-tight text-white">My Instances</h1>
-          <p className="mt-0.5 text-xs text-neutral-500">
+          <h1 className="font-display text-xl font-semibold tracking-tight text-[#F4F5F7]">My Instances</h1>
+          <p className="mt-0.5 text-xs text-[#8B909C]">
             {instances.length} instance{instances.length === 1 ? '' : 's'} · {Math.round(totalPlaytime(instances) / 3_600_000)} hours played
             {groups.length > 0 ? ` · ${groups.length} group${groups.length === 1 ? '' : 's'}` : ''}
           </p>
@@ -187,18 +187,18 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/5 bg-ink-850 p-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#242832] bg-[#12151B] p-2">
         <div className="relative min-w-[190px] flex-1">
-          <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" />
+          <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B909C]" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search instances..."
-            className="h-8 w-full rounded-lg border border-white/5 bg-ink-800 pl-8 pr-3 text-[12px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/50"
+            className="h-8 w-full rounded-lg border border-[#242832] bg-[#12151B] pl-8 pr-3 text-[12px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/50"
           />
         </div>
         <div className="flex items-center gap-1.5">
-          <SlidersHorizontal size={13} className="text-neutral-600" />
+          <SlidersHorizontal size={13} className="text-[#6B707C]" />
           <Select value={loaderFilter} onChange={(event) => setLoaderFilter(event.target.value as typeof loaderFilter)} className="h-8 w-[128px] text-[11px]">
             <option value="all">All loaders</option>
             <option value="vanilla">Vanilla</option>
@@ -214,15 +214,15 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
             <option value="playtime">Most played</option>
           </Select>
         </div>
-        <div className="flex items-center rounded-lg border border-white/5 bg-ink-800 p-0.5">
+        <div className="flex items-center rounded-lg border border-[#242832] bg-[#12151B] p-0.5">
           <IconButton className="h-6 w-7 rounded" onClick={() => setView('grid')} aria-label="Grid view">
-            <Grid2x2 size={13} className={view === 'grid' ? 'text-white' : 'text-neutral-600'} />
+            <Grid2x2 size={13} className={view === 'grid' ? 'text-[#F4F5F7]' : 'text-[#6B707C]'} />
           </IconButton>
           <IconButton className="h-6 w-7 rounded" onClick={() => setView('list')} aria-label="List view">
-            <LayoutList size={13} className={view === 'list' ? 'text-white' : 'text-neutral-600'} />
+            <LayoutList size={13} className={view === 'list' ? 'text-[#F4F5F7]' : 'text-[#6B707C]'} />
           </IconButton>
           <IconButton className="h-6 w-7 rounded" onClick={() => setView('gallery')} aria-label="Gallery view">
-            <LayoutGrid size={13} className={view === 'gallery' ? 'text-white' : 'text-neutral-600'} />
+            <LayoutGrid size={13} className={view === 'gallery' ? 'text-[#F4F5F7]' : 'text-[#6B707C]'} />
           </IconButton>
         </div>
       </div>
@@ -235,7 +235,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
               'rounded-md border px-2 py-1 text-[10.5px] transition-colors',
               groupFilter === 'all'
                 ? 'border-accent/30 bg-accent-soft text-accent'
-                : 'border-white/5 text-neutral-500 hover:text-neutral-200'
+                : 'border-[#242832] text-[#8B909C] hover:text-[#F4F5F7]'
             )}
           >
             All groups
@@ -246,7 +246,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
               onClick={() => setGroupFilter(group.id)}
               className={cn(
                 'flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10.5px] transition-colors',
-                groupFilter === group.id ? 'border-white/20 bg-white/[0.07] text-white' : 'border-white/5 text-neutral-500 hover:text-neutral-200'
+                groupFilter === group.id ? 'border-accent text-accent' : 'border-[#242832] text-[#8B909C] hover:text-[#F4F5F7]'
               )}
             >
               <span className="h-2 w-2 rounded-full" style={{ background: group.color }} />
@@ -258,7 +258,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
             onClick={() => setGroupFilter('ungrouped')}
             className={cn(
               'rounded-md border px-2 py-1 text-[10.5px] transition-colors',
-              groupFilter === 'ungrouped' ? 'border-white/20 bg-white/[0.07] text-white' : 'border-white/5 text-neutral-500 hover:text-neutral-200'
+              groupFilter === 'ungrouped' ? 'border-accent text-accent' : 'border-[#242832] text-[#8B909C] hover:text-[#F4F5F7]'
             )}
           >
             Ungrouped
@@ -339,7 +339,7 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
                     />
                   )}
                   <button onClick={() => toggleGroup(section.key)} className="relative flex min-w-0 flex-1 items-center gap-2 text-left">
-                    <ChevronDown size={14} className={cn('text-neutral-500 transition-transform', isCollapsed && '-rotate-90')} />
+                    <ChevronDown size={14} className={cn('text-[#8B909C] ', isCollapsed && '-rotate-90')} />
                     {group ? (
                       <span
                         className="flex h-5 w-5 items-center justify-center rounded text-[10px]"
@@ -348,13 +348,13 @@ export function InstancesPage({ onCreate }: { onCreate: () => void }): React.JSX
                         {group.icon || <span className="h-2 w-2 rounded-full" style={{ background: group.color }} />}
                       </span>
                     ) : (
-                      <Layers size={13} className="text-neutral-600" />
+                      <Layers size={13} className="text-[#6B707C]" />
                     )}
-                    <h2 className="truncate text-[13px] font-semibold text-neutral-200" style={group ? { color: group.color } : undefined}>
+                    <h2 className="truncate text-[13px] font-semibold text-[#F4F5F7]" style={group ? { color: group.color } : undefined}>
                       {group?.name ?? 'Ungrouped'}
                     </h2>
-                    <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-neutral-500">{section.items.length}</span>
-                    <span className="flex-1 border-t border-white/[0.04]" />
+                    <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-[#8B909C]">{section.items.length}</span>
+                    <span className="flex-1 border-t border-[#1C1F26]" />
                   </button>
                   {group && (
                     <IconButton

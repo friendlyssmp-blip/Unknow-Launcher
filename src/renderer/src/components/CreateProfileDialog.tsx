@@ -273,7 +273,7 @@ export function CreateProfileDialog({
       size="lg"
       footer={
         <div className="flex items-center justify-between">
-          <p className="flex items-center gap-1.5 text-[10.5px] text-neutral-600">
+          <p className="flex items-center gap-1.5 text-[10.5px] text-[#6B707C]">
             <Info size={11} /> Modloader installs can take a few minutes on first launch.
           </p>
           <div className="flex gap-2">
@@ -295,10 +295,10 @@ export function CreateProfileDialog({
       {creating && progress && (
         <div className="mb-4 rounded-xl border border-accent/20 bg-accent/[0.05] px-4 py-3">
           <div className="mb-1.5 flex items-center justify-between text-[11px]">
-            <span className="flex items-center gap-2 text-neutral-300">
+            <span className="flex items-center gap-2 text-[#A7ACB8]">
               <Spinner size={12} className="text-accent" /> {progress.detail ?? 'Preparing files...'}
             </span>
-            <span className="text-neutral-500">
+            <span className="text-[#8B909C]">
               {Math.round((progress.current / Math.max(1, progress.total)) * 100)}%
             </span>
           </div>
@@ -311,59 +311,59 @@ export function CreateProfileDialog({
           <button
             onClick={() => void pickIcon()}
             disabled={creating}
-            className="group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-white/10 bg-ink-800 transition-colors hover:border-accent/40 hover:bg-ink-750"
+            className="group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-[#242832] bg-[#12151B] transition-colors hover:border-accent/40 hover:bg-[#1C1F26]"
           >
             {iconPath ? (
               <>
                 <img src={mediaUrl(iconPath)} alt="Instance icon" className="h-full w-full object-cover" />
-                <span className="absolute inset-0 flex items-center justify-center bg-black/60 opacity-0 transition-opacity group-hover:opacity-100">
-                  <span className="text-[11px] font-medium text-white">Change icon</span>
+                <span className="absolute inset-0 flex items-center justify-center bg-[#0D0F13]/70 opacity-0 transition-opacity group-hover:opacity-100">
+                  <span className="text-[11px] font-medium text-[#F4F5F7]">Change icon</span>
                 </span>
               </>
             ) : (
               <>
-                <ImagePlus size={24} className="text-neutral-600" />
-                <span className="mt-2 text-[10.5px] text-neutral-500">Upload icon</span>
-                <span className="mt-0.5 text-[9.5px] text-neutral-600">PNG or JPG</span>
+                <ImagePlus size={24} className="text-[#6B707C]" />
+                <span className="mt-2 text-[10.5px] text-[#8B909C]">Upload icon</span>
+                <span className="mt-0.5 text-[9.5px] text-[#6B707C]">PNG or JPG</span>
               </>
             )}
           </button>
           {iconPath && (
             <button
               onClick={() => setIconPath(undefined)}
-              className="mt-1.5 flex w-full items-center justify-center gap-1 text-[10px] text-neutral-500 hover:text-red-400"
+              className="mt-1.5 flex w-full items-center justify-center gap-1 text-[10px] text-[#8B909C] hover:text-[#F87171]"
             >
               <X size={10} /> Remove icon
             </button>
           )}
-          <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">
+          <p className="mt-2 text-[10px] leading-relaxed text-[#6B707C]">
             A square image works best. You can change it later in instance settings.
           </p>
 
           <button
             onClick={() => void pickBanner()}
             disabled={creating}
-            className="group relative mt-3 flex aspect-[16/7] w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-white/10 bg-ink-800 transition-colors hover:border-accent/40 hover:bg-ink-750"
+            className="group relative mt-3 flex aspect-[16/7] w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-[#242832] bg-[#12151B] transition-colors hover:border-accent/40 hover:bg-[#1C1F26]"
             title="Optional wide banner for the instance card"
           >
             {bannerPath ? (
               <>
                 <img src={mediaUrl(bannerPath)} alt="Instance banner" className="h-full w-full object-cover" />
-                <span className="absolute inset-0 flex items-center justify-center bg-black/60 opacity-0 transition-opacity group-hover:opacity-100">
-                  <span className="text-[10.5px] font-medium text-white">Change banner</span>
+                <span className="absolute inset-0 flex items-center justify-center bg-[#0D0F13]/70 opacity-0 transition-opacity group-hover:opacity-100">
+                  <span className="text-[10.5px] font-medium text-[#F4F5F7]">Change banner</span>
                 </span>
               </>
             ) : (
               <>
-                <ImagePlus size={18} className="text-neutral-600" />
-                <span className="mt-1 text-[9.5px] text-neutral-500">Add banner (optional)</span>
+                <ImagePlus size={18} className="text-[#6B707C]" />
+                <span className="mt-1 text-[9.5px] text-[#8B909C]">Add banner (optional)</span>
               </>
             )}
           </button>
           {bannerPath && (
             <button
               onClick={() => setBannerPath(undefined)}
-              className="mt-1.5 flex w-full items-center justify-center gap-1 text-[10px] text-neutral-500 hover:text-red-400"
+              className="mt-1.5 flex w-full items-center justify-center gap-1 text-[10px] text-[#8B909C] hover:text-[#F87171]"
             >
               <X size={10} /> Remove banner
             </button>
@@ -378,7 +378,7 @@ export function CreateProfileDialog({
             <Field label="Group" hint="Optional. Pick an existing group or create one right here.">
               <div className="flex items-center gap-1.5">
                 <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/5 bg-ink-800 text-[13px]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#242832] bg-[#12151B] text-[13px]"
                   style={
                     selectedGroup
                       ? { background: `${selectedGroup.color}26`, color: selectedGroup.color }
@@ -386,7 +386,7 @@ export function CreateProfileDialog({
                   }
                   aria-hidden
                 >
-                  {selectedGroup?.icon ?? <Layers size={14} className={selectedGroup ? '' : 'text-neutral-600'} />}
+                  {selectedGroup?.icon ?? <Layers size={14} className={selectedGroup ? '' : 'text-[#6B707C]'} />}
                 </span>
                 <Select
                   value={group}
@@ -415,7 +415,7 @@ export function CreateProfileDialog({
                 </Button>
               </div>
               {newGroupOpen && (
-                <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-white/10 bg-ink-800/70 p-2">
+                <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-[#242832] bg-[#12151B] p-2">
                   <input
                     value={newGroupName}
                     onChange={(event) => setNewGroupName(event.target.value)}
@@ -428,7 +428,7 @@ export function CreateProfileDialog({
                     placeholder="New group name"
                     maxLength={40}
                     autoFocus
-                    className="h-8 min-w-0 flex-1 rounded-md border border-ink-600 bg-ink-900 px-2 text-[12px] text-neutral-200 placeholder:text-neutral-600 focus:border-accent/60"
+                    className="h-8 min-w-0 flex-1 rounded-md border border-[#242832] bg-[#0D0F13] px-2 text-[12px] text-[#F4F5F7] placeholder:text-[#6B707C] focus:border-accent/60"
                   />
                   <Button
                     variant="primary"
@@ -454,11 +454,11 @@ export function CreateProfileDialog({
             />
           </Field>
 
-          <div className="rounded-xl border border-white/5 bg-ink-800/60 p-4">
+          <div className="rounded-xl border border-[#242832] bg-[#12151B] p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold text-neutral-200">Minecraft version</p>
-                <p className="text-[10px] text-neutral-500">Released versions are recommended.</p>
+                <p className="text-xs font-semibold text-[#F4F5F7]">Minecraft version</p>
+                <p className="text-[10px] text-[#8B909C]">Released versions are recommended.</p>
               </div>
               <Segmented
                 size="sm"
@@ -479,7 +479,7 @@ export function CreateProfileDialog({
                 </option>
                 <VersionOptions versions={filteredVersions} />
               </Select>
-              <div className="flex items-center rounded-lg border border-white/5 bg-ink-900/60 px-3 text-[10.5px] text-neutral-500">
+              <div className="flex items-center rounded-lg border border-[#242832] bg-[#12151B] px-3 text-[10.5px] text-[#8B909C]">
                 {loadingVersions ? (
                   <span className="flex items-center gap-2"><Loader2 size={11} className="animate-spin" /> Loading versions...</span>
                 ) : (
@@ -491,10 +491,10 @@ export function CreateProfileDialog({
 
           <div>
             <div className="mb-2 flex items-center gap-1.5">
-              <p className="text-xs font-semibold text-neutral-200">Modloader</p>
+              <p className="text-xs font-semibold text-[#F4F5F7]">Modloader</p>
               <span className="group relative">
-                <Info size={12} className="text-neutral-600" />
-                <span className="pointer-events-none absolute bottom-5 left-1/2 z-20 w-60 -translate-x-1/2 rounded-lg border border-white/10 bg-ink-700 px-3 py-2 text-[10.5px] leading-relaxed text-neutral-300 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                <Info size={12} className="text-[#6B707C]" />
+                <span className="pointer-events-none absolute bottom-5 left-1/2 z-20 w-60 -translate-x-1/2 rounded-lg border border-[#242832] bg-[#1C1F26] px-3 py-2 text-[10.5px] leading-relaxed text-[#A7ACB8] opacity-0 transition-opacity group-hover:opacity-100">
                   Vanilla runs the game without mods. Fabric and Quilt are light and fast, Forge supports older
                   modpacks, and NeoForge is the modern Forge fork.
                 </span>
@@ -513,8 +513,8 @@ export function CreateProfileDialog({
                     'relative flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition-colors',
                     loader === option.value
                       ? 'border-accent/60 bg-accent/[0.07] ring-1 ring-accent/30'
-                      : 'border-white/5 bg-ink-800 hover:border-white/10 hover:bg-ink-750',
-                    !loaderAvailable(option.value) && 'cursor-not-allowed opacity-35 hover:border-white/5'
+                      : 'border-[#242832] bg-[#12151B] hover:border-[#323845] hover:bg-[#1C1F26]',
+                    !loaderAvailable(option.value) && 'cursor-not-allowed opacity-35 hover:border-[#242832]'
                   )}
                   title={
                     matrix
@@ -523,7 +523,7 @@ export function CreateProfileDialog({
                   }
                 >
                   <img src={LOADER_LOGOS[option.value]} alt="" className="h-7 w-full max-w-[88px] object-contain object-left" draggable={false} />
-                  <span className="text-[11px] font-medium text-neutral-200">{option.label}</span>
+                  <span className="text-[11px] font-medium text-[#F4F5F7]">{option.label}</span>
                   {loader === option.value && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-accent" />}
                 </button>
               ))}
@@ -531,7 +531,7 @@ export function CreateProfileDialog({
           </div>
 
           {loaderMissing && (
-            <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-300">
+            <div className="rounded-xl border border-accent/25 bg-accent/[0.07] px-3.5 py-2.5 text-[11px] leading-relaxed text-accent">
               {selectedLoaderLabel} has no builds for Minecraft {mcVersion}.{' '}
               {suggestions.length > 1 ? `Try ${suggestionLabel(suggestions)}, or pick another Minecraft version.` : 'Only Vanilla works for this version. Pick another version for mods.'}
             </div>

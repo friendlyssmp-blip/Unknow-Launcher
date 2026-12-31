@@ -32,8 +32,8 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 | Screen | File | Functions | Status |
 |---|---|---|---|
 | Home | `pages/Home.tsx` | Greeting, latest instance/Continue, stats, popular modpacks, launcher update, news, account panel, quick links footer | hecho |
-| My Instances | `pages/Instances.tsx` | Search, loader filter, sort (last played/name), grid/list toggle, groups view + drag and drop, instance card (play, stop, menu), create, import, groups panel | pendiente |
-| Instance page | `pages/InstancePage.tsx` | Header (logo, name, version/loader/RAM/time), Edit, Play with menu (restart, kill, folder, export…), tabs Content / Logs / Screenshots, content type chips with counters, search, duplicate review, update all, mod rows (enable/disable, update, remove, info), worlds, screenshots, logs viewer, add content | pendiente |
+| My Instances | `pages/Instances.tsx` | Search, loader filter, sort (last played/name), grid/list toggle, groups view + drag and drop, instance card (play, stop, menu), create, import, groups panel | hecho |
+| Instance page | `pages/InstancePage.tsx` | Header (logo, name, version/loader/RAM/time), Edit, Play with menu (restart, kill, folder, export…), tabs Content / Logs / Screenshots, content type chips with counters, search, duplicate review, update all, mod rows (enable/disable, update, remove, info), worlds, screenshots, logs viewer, add content | hecho |
 | Discover | `pages/Discover.tsx` | Version/loader selects, refresh, featured pack, trending modpacks, new modpacks, open project detail, infinite/scroll loads, error/retry | pendiente |
 | Browse | `pages/Browse.tsx` | Install target instance select, search, sort, source chips (both/CurseForge/Modrinth), type chips, cards with install/installed state, remove, pagination | pendiente |
 | Servers | `pages/Servers.tsx` | Saved servers (add, edit, delete, join with instance, ping status), Explore servers (search, category/version filters, add, join) | pendiente |
@@ -46,9 +46,11 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 
 | Dialog | File | Functions | Status |
 |---|---|---|---|
-| Create instance | `components/CreateProfileDialog.tsx` | Icon/banner upload, name, description, group select + inline create, Minecraft version select + Releases/Snapshots/All, loader matrix cards, loader version select, progress while creating, Cancel / Create | pendiente |
-| Add content | `components/ContentBrowser.tsx` | Search, sort, filters (source, version, loader), install/installed/remove states, target instance, pagination | pendiente |
+| Create instance | `components/CreateProfileDialog.tsx` | Icon/banner upload, name, description, group select + inline create, Minecraft version select + Releases/Snapshots/All, loader matrix cards, loader version select, progress while creating, Cancel / Create | hecho |
+| Add content | `components/ContentBrowser.tsx` | Search, sort, filters (source, version, loader), install/installed/remove states, target instance, pagination | hecho |
 | Instance settings | `components/InstanceSettingsModal.tsx` | Depending on tab: name, group, description, Minecraft version, loader, RAM, Java, resolution, fullscreen, JVM args, env vars, pre-launch/post-exit, auto-join, logo editor, banner | pendiente |
+| Instance card | `components/InstanceCard.tsx` | Grid and list card: banner or logo, MC/loader badges, running badge, playtime, last played, play/stop, context menu | hecho |
+| Content list table | `components/ContentListTable.tsx` | Installed content rows: search, sort, checkboxes, update/retry state, environment, enable toggle, delete, info modal, dependency prompt, duplicate review | hecho |
 | Instance logo editor | `components/LogoEditor.tsx` | Pick image, drag/zoom crop, save 256×256 PNG, remove logo | pendiente |
 | Delete instance | `components/DeleteInstanceDialog.tsx` | Info about files/backups, delete backups option, confirm/cancel | pendiente |
 | Groups panel | `components/GroupsPanel.tsx` | Create, rename, delete groups, color/icon picker, order, move instances, drag/drop | pendiente |
@@ -68,10 +70,10 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 |---|---|---|---|
 | Account dropdown | `components/TopBar.tsx` | Switch account, status badges, add Microsoft/offline, manage, sign out | pendiente |
 | Top bar three-dot menu | `components/TopBar.tsx` | Create instance, import, settings, check updates, open data folder, about | pendiente |
-| Instance card menu | `components/InstanceCard.tsx` | Play/stop, edit, export, duplicate, open folder, delete | pendiente |
+| Instance card menu | `components/InstanceCard.tsx` | Play/stop, edit, export, duplicate, open folder, delete | hecho |
 | Instance page Play menu | `pages/InstancePage.tsx` | Play, restart, kill, open folder, export modpack | pendiente |
 | Instance page context menu | `pages/InstancePage.tsx` | Edit, export, open folder, delete | pendiente |
-| Content row menu / actions | `components/ContentListTable.tsx` | Enable/disable, update, remove, info, open file, selection actions (update selected, disable, delete) | pendiente |
+| Content row menu / actions | `components/ContentListTable.tsx` | Enable/disable, update, remove, info, open file, selection actions (update selected, disable, delete) | hecho |
 | Settings section nav | `pages/settings/index.tsx` | Section selection, search results, focus/highlight | pendiente |
 | Server dialogs | `pages/Servers.tsx` | Add/edit/delete saved server, join with instance picker, ping refresh | pendiente |
 | Toast actions | `components/Toasts.tsx` | Inline actions (Undo, Retry, Replace, Cancel, Delete), dismiss | pendiente |
@@ -100,7 +102,7 @@ Status values: **hecho** (redesigned), **pendiente** (not redesigned yet), **bas
 |---|---|---|
 | 1 | Tokens, font and reusable components (`lib/theme.ts`, `index.css`, `ui.tsx`, Tailwind) | hecho |
 | 2 | Sidebar, TitleBar, TopBar, Home, shell/ErrorBoundary | hecho |
-| 3 | My Instances, Instance page, Create instance, Add content | pendiente |
+| 3 | My Instances, Instance page, Create instance, Add content | hecho |
 | 4 | Discover, Browse, Servers | pendiente |
 | 5 | Skins, Downloads, Settings, Help | pendiente |
 | 6 | Dialogs, menus, panels, toasts, intro, overlays and final review | pendiente |
